@@ -102,6 +102,13 @@ export function mergeStoredData(
   merged.records = authoritativeEntries(merged.records, remote.records);
   merged.costs = authoritativeEntries(merged.costs, remote.costs);
   merged.payments = authoritativeEntries(merged.payments, remote.payments);
+  const deleted = new Set(remote.deletedClientIds || []);
+  merged.deletedClientIds = remote.deletedClientIds || [];
+  merged.clients = (merged.clients || []).filter(item => !deleted.has(item.id));
+  merged.records = (merged.records || []).filter(item => !deleted.has(item.clientId));
+  merged.payments = (merged.payments || []).filter(item => !deleted.has(item.clientId));
+  merged.costs = (merged.costs || []).filter(item => !deleted.has(item.clientId));
+  merged.customerInfos = (merged.customerInfos || []).filter(item => !deleted.has(item.clientId));
   return merged;
 }
 

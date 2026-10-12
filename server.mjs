@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { deleteCustomer, protectCustomerDeletion, cleanCustomerAttachments, customerCleanupPending } from "./server/customer-lifecycle.mjs";
 import { inventoryCommand, inventoryView, protectInventorySync, redactInventory, permits } from "./server/inventory.mjs";
 import {
   existsSync,
@@ -81,6 +82,8 @@ const smtpConfig = {
 };
 let smtpTransport;
 let schedulerTimer;
+let cleanupTimer;
+let cleanupRunning = false;
 const emailTestAttempts = new Map();
 const sessions = new Map();
 const pendingUploads = new Map();
@@ -183,7 +186,7 @@ function publicUser(user) {
 
 function publicPayload(payload, userId) {
   if (!payload || typeof payload !== "object") return payload;
-  const { inventory, supplierEntities, ...publicState } = payload;
+  const { inventory, supplierEntities, customerLifecycle, ...publicState } = payload;
   if (inventory && !permits(payload, userId, 'inventorySalePrice')) {
     const hiddenDocs = new Set((payload.records || []).filter(item => item.sourceId).map(item => item.docId));
     publicState.records = (payload.records || []).filter(item => !hiddenDocs.has(item.docId));
@@ -191,6 +194,7 @@ function publicPayload(payload, userId) {
   }
   return {
     ...publicState,
+    deletedClientIds: customerLifecycle?.deletedClientIds || [],
     ...(payload.inventory && !permits(payload, userId, 'inventoryCost') ? { costs: [] } : {}),
     users: Array.isArray(payload.users) ? payload.users.map(publicUser) : [],
     companyInfoEntries: Array.isArray(payload.companyInfoEntries)
@@ -336,6 +340,7 @@ function normalizeIncomingPayload(currentPayload, incomingPayload, userId) {
     throw new Error("INVALID_STATE");
   const current = currentPayload || {};
   const next = { ...incomingPayload };
+  protectCustomerDeletion(current, next);
   protectInventorySync(current, next, userId);
   next.users = preserveAndHashUsers(current.users, incomingPayload.users);
   next.companyInfoEntries = (Array.isArray(incomingPayload.companyInfoEntries) ? incomingPayload.companyInfoEntries : []).map((entry) => {
@@ -723,6 +728,39 @@ async function writeState(expectedVersion, payload) {
     throw error;
   } finally {
     connection.release();
+  }
+}
+
+async function cleanCustomerFiles() {
+  if (cleanupRunning) return;
+  cleanupRunning = true;
+  let connection;
+  try {
+    if (storageMode === "sqlite") {
+      sqliteDb.exec("BEGIN IMMEDIATE");
+      try {
+        const row = sqliteDb.prepare("SELECT version, payload FROM app_state WHERE id = 1").get();
+        if (row) {
+          const payload = JSON.parse(row.payload);
+          if (cleanCustomerAttachments(payload, uploadsDir)) sqliteDb.prepare("UPDATE app_state SET version = ?, payload = ?, updated_at = ? WHERE id = 1").run(Number(row.version) + 1, JSON.stringify(payload), new Date().toISOString());
+        }
+        sqliteDb.exec("COMMIT");
+      } catch (error) { sqliteDb.exec("ROLLBACK"); throw error; }
+    } else {
+      connection = await (await getPool()).getConnection();
+      await connection.beginTransaction();
+      const state = await readState(connection, true);
+      if (state.payload && cleanCustomerAttachments(state.payload, uploadsDir)) {
+        await connection.query("UPDATE app_state SET version = ?, payload = ?, updated_at = ? WHERE id = 1", [state.version + 1, JSON.stringify(state.payload), new Date()]);
+      }
+      await connection.commit();
+    }
+  } catch {
+    if (connection) await connection.rollback().catch(() => {});
+    // Pending tasks stay durable even if persisting their completion fails.
+  } finally {
+    connection?.release();
+    cleanupRunning = false;
   }
 }
 
@@ -1407,6 +1445,27 @@ const server = createServer(async (req, res) => {
     } catch (error) { send(res, error?.message === "FORBIDDEN" ? 403 : 400, { error: error?.message === "FORBIDDEN" ? "Forbidden" : "Unable to reveal password" }); }
     return;
   }
+  const customerDeleteMatch = pathname.match(/^\/api\/clients\/([^/]+)\/delete$/);
+  if (customerDeleteMatch) {
+    const session = currentSession(req, res);
+    if (!session) { sendUnauthorized(res); return; }
+    if (req.method !== "POST") { send(res, 405, { error: "Method not allowed" }); return; }
+    try {
+      const command = await readJsonBody(req, STATE_MAX_BYTES);
+      const state = await readState();
+      const executed = deleteCustomer(state, session.userId, decodeURIComponent(customerDeleteMatch[1]), command, requireAnyPermission);
+      const saved = executed.replay ? state : await writeState(state.version, executed.payload);
+      if (!saved) { send(res, 409, { error: "数据已更新，请刷新后重试" }); return; }
+      await cleanCustomerFiles();
+      const latest = await readState();
+      send(res, 200, { ...latest, payload: publicPayload(latest.payload, session.userId), replay: Boolean(executed.replay), result: { ...executed.result, cleanupPending: customerCleanupPending(latest.payload, command.operationId) } });
+    } catch (error) {
+      if (error.message === "INVALID_JSON" || error instanceof URIError) { send(res, 400, { error: "删除请求无效" }); return; }
+      if (error.message === "PAYLOAD_TOO_LARGE") { send(res, 413, { error: "删除请求过大" }); return; }
+      send(res, error.message === "FORBIDDEN" ? 403 : error.status || 503, { error: error.message === "FORBIDDEN" ? "没有删除客户及关联记录的权限" : error.status ? error.message : "客户删除保存失败，请重试" });
+    }
+    return;
+  }
   if (pathname === "/api/inventory" || pathname === "/api/inventory/commands") {
     const session = currentSession(req, res);
     if (!session) { sendUnauthorized(res); return; }
@@ -1472,7 +1531,7 @@ const server = createServer(async (req, res) => {
         const saved = await writeState(expectedVersion, normalized);
         if (!saved) { send(res, 409, { error: "State conflict" }); return; }
         send(res, 200, { version: saved.version, updatedAt: saved.updatedAt, module: moduleKey, items: publicPayload(saved.payload, session.userId)[moduleKey] });
-      } catch (error) { send(res, error?.message === "FORBIDDEN" ? 403 : 400, { error: error?.message || "Invalid module payload" }); }
+      } catch (error) { send(res, error?.message === "FORBIDDEN" ? 403 : error.status || 400, { error: error?.message || "Invalid module payload" }); }
     }).catch(() => send(res, 400, { error: "Invalid JSON" }));
     return;
   }
@@ -1548,13 +1607,13 @@ const server = createServer(async (req, res) => {
           ].includes(error?.message);
           send(
             res,
-            databaseError ? 503 : forbidden ? 403 : invalidUser ? 400 : 400,
+            databaseError ? 503 : forbidden ? 403 : error.status || 400,
             {
               error: databaseError
                 ? "Database unavailable"
                 : forbidden
                   ? "Forbidden"
-                  : invalidUser
+                  : invalidUser || error.status
                     ? error.message
                     : "Invalid JSON",
             },
@@ -1575,6 +1634,7 @@ const server = createServer(async (req, res) => {
 async function shutdown(signal) {
   console.log(`${signal} received, closing ${storageMode} storage`);
   if (schedulerTimer) clearInterval(schedulerTimer);
+  if (cleanupTimer) clearInterval(cleanupTimer);
   server.close(() =>
     Promise.all([pool?.end?.(), sqliteDb?.close?.()]).finally(() =>
       process.exit(0),
@@ -1600,6 +1660,8 @@ initDatabase()
         `Xinke state API listening on http://127.0.0.1:${port} (${storageLabel})`,
       );
       void runScheduledEmail();
+      void cleanCustomerFiles();
+      cleanupTimer = setInterval(() => void cleanCustomerFiles(), 5000);
       schedulerTimer = setInterval(() => {
         void runScheduledEmail();
       }, 60000);

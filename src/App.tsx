@@ -1965,11 +1965,12 @@ export default function App() {
       ].slice(0, 1000),
     );
   };
+  const deletedClientIds = useRef<string[]>([]);
   const { saveClient, removeClient } = useClientOperations({
-    clients, records, payments, costs, clientModal, formClient,
+    clients, clientModal, formClient,
     canCreateClient, canEditClient, canDeleteClient,
-    setClients, setRecords, setPayments, setCosts, setCustomerInfos,
-    setSelectedId, setClientModal, apiFetch,
+    setClients, setSelectedId, setClientModal,
+    deleteOnServer: (id) => serverSync.deleteCustomer(id),
     confirmAction: (message) => window.confirm(message), recordAudit, notify,
   });
   const feeOperations = useFeeOperations({ setRecords, setPayments, setCosts });
@@ -1977,6 +1978,7 @@ export default function App() {
   const costOperations = useCostOperations(setCosts);
   const dailyExpenseOperations = useDailyExpenseOperations(setDailyExpenses);
   const getDataSnapshot = (): StoredData => ({
+    deletedClientIds: deletedClientIds.current,
     clients,
     clientGroups,
     clientSubgroups,
@@ -2000,6 +2002,7 @@ export default function App() {
     regionCatalog,
   });
   const applyServerData = (data: Partial<StoredData>) => {
+    if (data.deletedClientIds) deletedClientIds.current = data.deletedClientIds;
     if (data.clients)
       setClients(
         data.clients.map((client) =>
@@ -5189,7 +5192,8 @@ export default function App() {
                   <button
                     className="icon-btn danger"
                     onClick={() => removeClient(client.id)}
-                    disabled={!canDeleteClient}
+                    disabled={!canDeleteClient || serverSync.deletingCustomer}
+                    data-deletion-pending={canDeleteClient && serverSync.deletingCustomer || undefined}
                     aria-label={`删除${client.name}`}
                     title="删除客户"
                   >
@@ -5218,7 +5222,7 @@ export default function App() {
         clients={filteredClients}
         clientTypes={new Map(clientGroups.map((group) => [group.id, group.name]))}
         canEdit={canEditClient}
-        canDelete={canDeleteClient}
+        canDelete={canDeleteClient && !serverSync.deletingCustomer}
         onSelect={(clientId) => { setSelectedId(clientId); setActive("clients"); }}
         onEdit={openClient}
         onDelete={removeClient}
@@ -6100,7 +6104,8 @@ export default function App() {
                                           <button
                                             className="icon-btn danger"
                                             onClick={() => removeClient(c.id)}
-                                            disabled={!canDeleteClient}
+                                            disabled={!canDeleteClient || serverSync.deletingCustomer}
+                                            data-deletion-pending={canDeleteClient && serverSync.deletingCustomer || undefined}
                                             aria-label={`删除${c.name}`}
                                             title="删除客户"
                                           >

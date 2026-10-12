@@ -29,6 +29,9 @@ export function useServerSync({
 }) {
   const [hydrated, setHydrated] = useState(false);
   const [pulse, setPulse] = useState(0);
+  const [deletingCustomer, setDeletingCustomer] = useState(false);
+  const commandRunning = useRef(false);
+  const deletionRequests = useRef(new Map<string, { operationId: string; expectedVersion: number; session: string }>());
   const version = useRef<number | null>(null);
   const baseline = useRef<StoredData | null>(null);
   const inFlight = useRef(false);
@@ -82,7 +85,7 @@ export function useServerSync({
   }, [load]);
 
   const persist = useCallback(async (initial: StoredData) => {
-    if (!sessionRef.current || version.current === null || inFlight.current) return;
+    if (!sessionRef.current || version.current === null || inFlight.current) return false;
     inFlight.current = true;
     let saved = false;
     try {
@@ -104,10 +107,11 @@ export function useServerSync({
       } else if (!saved && sessionRef.current && !retryTimer.current) {
         retryTimer.current = setTimeout(() => {
           retryTimer.current = null;
-          if (sessionRef.current && !inFlight.current) void persist(dataRef.current);
+          if (sessionRef.current && !inFlight.current && !commandRunning.current) void persist(dataRef.current);
         }, 15000);
       }
     }
+    return saved;
   }, [apiFetch]);
 
   useEffect(() => {
@@ -116,7 +120,7 @@ export function useServerSync({
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       timer.current = null;
-      if (!inFlight.current) void persist(dataRef.current);
+      if (!inFlight.current && !commandRunning.current) void persist(dataRef.current);
     }, 450);
     return () => {
       if (timer.current) clearTimeout(timer.current);
@@ -125,7 +129,7 @@ export function useServerSync({
   }, [data, hydrated, persist, pulse, sessionId, pendingRevision, hasPending]);
 
   const pollNow = useCallback(async () => {
-    if (!hydrated || !sessionRef.current || version.current === null || inFlight.current || polling.current || timer.current) return;
+    if (!hydrated || !sessionRef.current || version.current === null || inFlight.current || polling.current || timer.current || commandRunning.current) return;
     if (hasPendingRef.current || !canApplyRemotePoll(dataRef.current, baseline.current)) return;
     const requestSession = sessionRef.current;
     const requestEpoch = loadEpoch.current;
@@ -172,5 +176,75 @@ export function useServerSync({
     if (retryTimer.current) clearTimeout(retryTimer.current);
   }, []);
 
-  return { hydrated, version, pulse, pollNow };
+  const deleteCustomer = async (clientId: string) => {
+    if (commandRunning.current) throw new Error("客户删除正在处理中，请稍候");
+    if (!hydrated || !sessionRef.current || version.current === null) throw new Error("数据尚未加载，请稍后重试");
+    commandRunning.current = true;
+    setDeletingCustomer(true);
+    const requestSession = sessionRef.current;
+    try {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      const deadline = Date.now() + 20000;
+      while (inFlight.current || polling.current) {
+        if (Date.now() > deadline) throw new Error("数据正在同步，请稍后重试");
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      if ((hasPendingRef.current || !baseline.current || !storedDataEqual(dataRef.current, baseline.current)) && !await persist(dataRef.current)) {
+        throw new Error("未保存的修改同步失败，客户未删除，请重试");
+      }
+      if (sessionRef.current !== requestSession) throw new Error("登录状态已变更，请重试");
+      const before = baseline.current;
+      let command = deletionRequests.current.get(clientId);
+      if (!command || command.session !== requestSession) {
+        command = { operationId: crypto.randomUUID(), expectedVersion: version.current!, session: requestSession! };
+        deletionRequests.current.set(clientId, command);
+      }
+      let response: Response | undefined;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          response = await apiFetch(`/api/clients/${encodeURIComponent(clientId)}/delete`, {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ operationId: command.operationId, expectedVersion: command.expectedVersion }),
+          });
+          if (response.status < 500 || attempt === 1) break;
+        } catch {
+          if (attempt === 1) throw new Error("删除结果暂未确认，请重试或刷新查看");
+        }
+      }
+      if (!response) throw new Error("删除结果暂未确认，请重试或刷新查看");
+      const result = await response.json() as VersionedState & { error?: string; result: { cleanupPending: boolean } };
+      if (!response.ok) {
+        if (response.status < 500) deletionRequests.current.delete(clientId);
+        if (response.status === 409) {
+          const refresh = await apiFetch("/api/state");
+          if (refresh.ok) {
+            const latest = await refresh.json() as VersionedState;
+            if (latest.payload && sessionRef.current === requestSession) {
+              const merged = mergeStoredData(baseline.current, dataRef.current, latest.payload);
+              baseline.current = latest.payload;
+              version.current = latest.version;
+              dataRef.current = merged;
+              applyRef.current(merged);
+            }
+          }
+        }
+        throw new Error(result.error || "客户删除失败，请重试");
+      }
+      if (sessionRef.current !== requestSession || !result.payload) throw new Error("登录状态已变更，请刷新查看删除结果");
+      const merged = mergeStoredData(before, dataRef.current, result.payload);
+      version.current = result.version;
+      baseline.current = result.payload;
+      dataRef.current = merged;
+      applyRef.current(merged);
+      deletionRequests.current.delete(clientId);
+      return result.result;
+    } finally {
+      commandRunning.current = false;
+      setDeletingCustomer(false);
+      setPulse(current => current + 1);
+    }
+  };
+
+  return { hydrated, version, pulse, pollNow, deleteCustomer, deletingCustomer };
 }

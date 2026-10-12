@@ -1,6 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
-import type { ApiFetch } from "../services/moduleSyncQueue";
-import type { Client, RecordItem, PaymentItem, CostItem, CustomerInfo } from "../types/domain";
+import type { Client } from "../types/domain";
 
 type ClientForm = Pick<Client, "name" | "company" | "phone" | "email" | "startDate" | "endDate" | "province" | "city" | "district" | "customerTypeId" | "groupId" | "subgroupId">;
 
@@ -9,19 +8,17 @@ export function normalizeClientCompanyName(value: string) {
 }
 
 export function useClientOperations({
-  clients, records, payments, costs, clientModal, formClient, canCreateClient, canEditClient, canDeleteClient,
-  setClients, setRecords, setPayments, setCosts, setCustomerInfos, setSelectedId, setClientModal,
-  apiFetch, confirmAction, recordAudit, notify,
+  clients, clientModal, formClient, canCreateClient, canEditClient, canDeleteClient,
+  setClients, setSelectedId, setClientModal,
+  deleteOnServer, confirmAction, recordAudit, notify,
 }: {
-  clients: Client[]; records: RecordItem[]; payments: PaymentItem[]; costs: CostItem[];
+  clients: Client[];
   clientModal: Client | "new" | null; formClient: ClientForm;
   canCreateClient: boolean; canEditClient: boolean; canDeleteClient: boolean;
-  setClients: Dispatch<SetStateAction<Client[]>>;
-  setRecords: Dispatch<SetStateAction<RecordItem[]>>; setPayments: Dispatch<SetStateAction<PaymentItem[]>>;
-  setCosts: Dispatch<SetStateAction<CostItem[]>>; setCustomerInfos: Dispatch<SetStateAction<CustomerInfo[]>>;
-  setSelectedId: Dispatch<SetStateAction<string>>;
+  setClients: Dispatch<SetStateAction<Client[]>>; setSelectedId: Dispatch<SetStateAction<string>>;
   setClientModal: Dispatch<SetStateAction<Client | "new" | null>>;
-  apiFetch: ApiFetch; confirmAction: (message: string) => boolean;
+  confirmAction: (message: string) => boolean;
+  deleteOnServer: (id: string) => Promise<{ cleanupPending: boolean }>;
   recordAudit: (action: "create" | "update" | "delete", entity: string, summary: string, entityId?: string) => void;
   notify: (message: string) => void;
 }) {
@@ -54,43 +51,15 @@ export function useClientOperations({
   }
 
   async function removeClient(id: string) {
-    if (!canDeleteClient) {
-      notify("当前角色没有删除客户权限");
-      return;
+    if (!canDeleteClient) return notify("当前角色没有删除客户权限");
+    if (!confirmAction("确定删除该客户及关联费用、回款、成本和运维资料吗？库存关联业务会阻止删除。")) return;
+    try {
+      const result = await deleteOnServer(id);
+      setSelectedId((current) => current === id ? "" : current);
+      notify(result.cleanupPending ? "客户已删除，部分附件待清理" : "客户已删除");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "客户删除失败，请重试");
     }
-    if (!confirmAction("确定删除该客户及其费用明细吗？")) return;
-    const client = clients.find((item) => item.id === id);
-    const related = [
-      ...records.filter((r) => r.clientId === id),
-      ...payments.filter((p) => p.clientId === id),
-      ...costs.filter((c) => c.clientId === id),
-    ];
-    const attachments = related.flatMap((item) => item.attachments || []);
-    setClients((current) => current.filter((c) => c.id !== id));
-    setRecords((current) => current.filter((r) => r.clientId !== id));
-    setPayments((current) =>
-      current.filter((payment) => payment.clientId !== id),
-    );
-    setCosts((current) => current.filter((cost) => cost.clientId !== id));
-    setCustomerInfos((current) =>
-      current.filter((info) => info.clientId !== id),
-    );
-    setSelectedId((current) => (current === id ? "" : current));
-    const deletionResults = await Promise.all(
-      attachments.map((attachment) =>
-        apiFetch(`/api/uploads/${encodeURIComponent(attachment.id)}`, {
-          method: "DELETE",
-        }).catch(() => null),
-      ),
-    );
-    recordAudit("delete", "客户", `删除客户：${client?.company ?? id}`, id);
-    notify(
-      deletionResults.some(
-        (response) => response && !response.ok && response.status !== 404,
-      )
-        ? "客户已删除，但部分附件删除失败"
-        : "客户已删除",
-    );
   }
 
   return { saveClient, removeClient };

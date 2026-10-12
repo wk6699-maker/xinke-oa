@@ -976,3 +976,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     margin: 0 14px;
   }
 }
+.app-shell button[data-deletion-pending="true"]:disabled:not(.top-avatar):not(.mobile-menu) {
+  display: inline-flex;
+}
