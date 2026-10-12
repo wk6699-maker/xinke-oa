@@ -1,22 +1,24 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+const apiTarget = process.env.VITE_API_TARGET || 'http://127.0.0.1:8788';
+
 export default defineConfig({
   plugins: [react()],
   server: {
     host: '0.0.0.0',
     port: 5173,
     proxy: {
-      '/api': 'http://127.0.0.1:8788',
-      '/uploads': 'http://127.0.0.1:8788'
+      '/api': apiTarget,
+      '/uploads': apiTarget
     }
   },
   preview: {
     host: '0.0.0.0',
     port: 5175,
     proxy: {
-      '/api': 'http://127.0.0.1:8788',
-      '/uploads': 'http://127.0.0.1:8788'
+      '/api': apiTarget,
+      '/uploads': apiTarget
     }
   }
 });

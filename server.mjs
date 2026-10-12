@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { inventoryCommand, inventoryView, protectInventorySync, redactInventory, permits } from "./server/inventory.mjs";
 import {
   existsSync,
   mkdirSync,
@@ -6,7 +7,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import { basename, dirname, extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -85,6 +86,22 @@ const sessions = new Map();
 const pendingUploads = new Map();
 const SESSION_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 const STATE_MAX_BYTES = 5 * 1024 * 1024;
+const companyInfoEncryptionKey = createHash("sha256").update(process.env.COMPANY_INFO_ENCRYPTION_KEY || "xinke-oa-company-info-change-me").digest();
+function encryptCompanyInfoPassword(value) {
+  if (!value) return "";
+  if (String(value).startsWith("enc$")) return String(value);
+  const iv = Buffer.from(randomUUID().replaceAll("-", "").slice(0, 24), "hex");
+  const cipher = createCipheriv("aes-256-gcm", companyInfoEncryptionKey, iv);
+  const encrypted = Buffer.concat([cipher.update(String(value), "utf8"), cipher.final()]);
+  return `enc$${iv.toString("base64url")}$${cipher.getAuthTag().toString("base64url")}$${encrypted.toString("base64url")}`;
+}
+function decryptCompanyInfoPassword(value) {
+  if (!String(value || "").startsWith("enc$")) return String(value || "");
+  const [, ivText, tagText, dataText] = String(value).split("$");
+  const decipher = createDecipheriv("aes-256-gcm", companyInfoEncryptionKey, Buffer.from(ivText, "base64url"));
+  decipher.setAuthTag(Buffer.from(tagText, "base64url"));
+  return Buffer.concat([decipher.update(Buffer.from(dataText, "base64url")), decipher.final()]).toString("utf8");
+}
 
 function sessionCookie(
   token,
@@ -164,11 +181,21 @@ function publicUser(user) {
   return safe;
 }
 
-function publicPayload(payload) {
+function publicPayload(payload, userId) {
   if (!payload || typeof payload !== "object") return payload;
+  const { inventory, supplierEntities, ...publicState } = payload;
+  if (inventory && !permits(payload, userId, 'inventorySalePrice')) {
+    const hiddenDocs = new Set((payload.records || []).filter(item => item.sourceId).map(item => item.docId));
+    publicState.records = (payload.records || []).filter(item => !hiddenDocs.has(item.docId));
+    publicState.payments = (payload.payments || []).filter(item => !hiddenDocs.has(item.docId));
+  }
   return {
-    ...payload,
+    ...publicState,
+    ...(payload.inventory && !permits(payload, userId, 'inventoryCost') ? { costs: [] } : {}),
     users: Array.isArray(payload.users) ? payload.users.map(publicUser) : [],
+    companyInfoEntries: Array.isArray(payload.companyInfoEntries)
+      ? payload.companyInfoEntries.map((entry) => ({ ...entry, password: "", passwordProtected: Boolean(entry.password) }))
+      : [],
   };
 }
 
@@ -176,7 +203,7 @@ function permissionSet(payload, userId) {
   const user = Array.isArray(payload?.users)
     ? payload.users.find((item) => item.id === userId)
     : null;
-  if (!user) return { user: null, permissions: new Set() };
+  if (!user || user.status === "停用") return { user: null, permissions: new Set() };
   if (user.role === "管理员") return { user, permissions: new Set(["*"]) };
   const group = Array.isArray(payload?.permissionGroups)
     ? payload.permissionGroups.find(
@@ -200,7 +227,8 @@ function hasAnyPermission(payload, userId, permissions) {
 }
 
 function requireAnyPermission(payload, userId, permissions) {
-  if (!hasAnyPermission(payload, userId, permissions)) {
+  const user = permissionSet(payload, userId).user;
+  if (user?.role === "查看者" || !hasAnyPermission(payload, userId, permissions)) {
     const error = new Error("FORBIDDEN");
     throw error;
   }
@@ -308,7 +336,13 @@ function normalizeIncomingPayload(currentPayload, incomingPayload, userId) {
     throw new Error("INVALID_STATE");
   const current = currentPayload || {};
   const next = { ...incomingPayload };
+  protectInventorySync(current, next, userId);
   next.users = preserveAndHashUsers(current.users, incomingPayload.users);
+  next.companyInfoEntries = (Array.isArray(incomingPayload.companyInfoEntries) ? incomingPayload.companyInfoEntries : []).map((entry) => {
+    const previous = (current.companyInfoEntries || []).find((item) => item.id === entry.id);
+    const submitted = typeof entry.password === "string" ? entry.password : "";
+    return { ...entry, password: submitted ? encryptCompanyInfoPassword(submitted) : (previous?.password || "") };
+  });
   const actor = (current.users || []).find((item) => item.id === userId);
   const actorIsAdmin = actor?.role === "管理员";
   if (!actorIsAdmin) {
@@ -371,6 +405,12 @@ function normalizeIncomingPayload(currentPayload, incomingPayload, userId) {
       create: ["dailyExpenseCreate"],
       edit: ["dailyExpenseEdit"],
       delete: ["dailyExpenseDelete"],
+    });
+  if (changed("companyInfoEntries"))
+    requireArrayChangePermission(current, next, "companyInfoEntries", userId, {
+      create: ["companyInfoCreate"],
+      edit: ["companyInfoEdit"],
+      delete: ["companyInfoDelete"],
     });
   if (changed("customerInfos"))
     requireArrayChangePermission(current, next, "customerInfos", userId, {
@@ -643,11 +683,12 @@ async function writeState(expectedVersion, payload) {
     if (current.version !== expectedVersion) return null;
     const nextVersion = current.version + 1;
     const updatedAt = new Date().toISOString();
-    sqliteDb
+    const written = sqliteDb
       .prepare(
-        "UPDATE app_state SET version = ?, payload = ?, updated_at = ? WHERE id = 1",
+        "UPDATE app_state SET version = ?, payload = ?, updated_at = ? WHERE id = 1 AND version = ?",
       )
-      .run(nextVersion, JSON.stringify(payload), updatedAt);
+      .run(nextVersion, JSON.stringify(payload), updatedAt, expectedVersion);
+    if (Number(written.changes) !== 1) return null;
     return { version: nextVersion, payload, updatedAt };
   }
   const connection = await (await getPool()).getConnection();
@@ -952,7 +993,7 @@ async function runScheduledEmail() {
   }
 }
 
-const server = createServer((req, res) => {
+const server = createServer(async (req, res) => {
   if (req.method === "OPTIONS") {
     res.writeHead(204, {
       "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
@@ -1350,6 +1391,48 @@ const server = createServer((req, res) => {
       );
     return;
   }
+  const companyInfoPasswordMatch = pathname.match(/^\/api\/company-info\/([^/]+)\/password$/);
+  if (companyInfoPasswordMatch && req.method === "GET") {
+    const session = currentSession(req, res);
+    if (!session) { sendUnauthorized(res); return; }
+    try {
+      const state = await readState();
+      requireAnyPermission(state.payload, session.userId, ["companyInfoViewPassword"]);
+      const entry = (state.payload?.companyInfoEntries || []).find((item) => String(item.id) === decodeURIComponent(companyInfoPasswordMatch[1]));
+      if (!entry) { send(res, 404, { error: "Company information not found" }); return; }
+      const auditLogs = [{ id: `log-${Date.now()}-${randomUUID().slice(0, 6)}`, userId: session.userId, username: session.username || session.name, action: "security", entity: "公司信息密码", entityId: entry.id, summary: `查看公司信息密码：${entry.name}`, createdAt: new Date().toISOString() }, ...(state.payload.auditLogs || [])].slice(0, 1000);
+      const saved = await writeState(state.version, { ...state.payload, auditLogs });
+      if (!saved) { send(res, 409, { error: "State conflict" }); return; }
+      send(res, 200, { password: decryptCompanyInfoPassword(entry.password) });
+    } catch (error) { send(res, error?.message === "FORBIDDEN" ? 403 : 400, { error: error?.message === "FORBIDDEN" ? "Forbidden" : "Unable to reveal password" }); }
+    return;
+  }
+  if (pathname === "/api/inventory" || pathname === "/api/inventory/commands") {
+    const session = currentSession(req, res);
+    if (!session) { sendUnauthorized(res); return; }
+    try {
+      if (pathname === "/api/inventory" && req.method === "GET") {
+        const state = await readState();
+        send(res, 200, inventoryView(state.payload, session.userId));
+      } else if (pathname.endsWith("/commands") && req.method === "POST") {
+        const command = await readJsonBody(req, STATE_MAX_BYTES);
+        let saved = false;
+        for (let attempt = 0; attempt < 20; attempt++) {
+          const state = await readState();
+          const executed = inventoryCommand(state.payload, session.userId, command);
+          if (executed.replay || await writeState(state.version, executed.payload)) {
+            send(res, 200, { result: redactInventory(executed.result, executed.payload, session.userId), replay: Boolean(executed.replay) });
+            saved = true;
+            break;
+          }
+        }
+        if (!saved) send(res, 409, { error: "数据繁忙，请重试" });
+      } else send(res, 405, { error: "Method not allowed" });
+    } catch (error) {
+      send(res, error.message === "FORBIDDEN" ? 403 : 400, { error: error.message });
+    }
+    return;
+  }
   if (pathname === "/api/state" && req.method === "GET") {
     const session = currentSession(req, res);
     if (!session) {
@@ -1363,12 +1446,34 @@ const server = createServer((req, res) => {
           sendUnauthorized(res);
           return;
         }
-        send(res, 200, { ...state, payload: publicPayload(state.payload) });
+        send(res, 200, { ...state, payload: publicPayload(state.payload, session.userId) });
       })
       .catch((error) => {
         console.error("MySQL read failed:", error.message);
         send(res, 503, { error: "Database unavailable" });
       });
+    return;
+  }
+  const moduleMatch = pathname.match(/^\/api\/state\/([A-Za-z][A-Za-z0-9_]*)$/);
+  if (moduleMatch && req.method === "PUT") {
+    const session = currentSession(req, res);
+    if (!session) { sendUnauthorized(res); return; }
+    const moduleKey = moduleMatch[1];
+    const allowedModules = new Set(["clients", "records", "payments", "costs", "dailyExpenses", "companyInfoEntries", "customerInfos", "permissionGroups", "users"]);
+    if (!allowedModules.has(moduleKey)) { send(res, 404, { error: "Unsupported module" }); return; }
+    readJsonBody(req, STATE_MAX_BYTES).then(async (body) => {
+      try {
+        const expectedVersion = Number(String(req.headers["if-match"] || "").replace(/^"|"$/g, ""));
+        if (!Number.isInteger(expectedVersion) || !Array.isArray(body.items)) { send(res, 400, { error: "Invalid module payload" }); return; }
+        const current = await readState();
+        if (current.version !== expectedVersion) { send(res, 409, { error: "State conflict", ...current, payload: publicPayload(current.payload, session.userId) }); return; }
+        const nextPayload = { ...current.payload, [moduleKey]: body.items };
+        const normalized = normalizeIncomingPayload(current.payload, nextPayload, session.userId);
+        const saved = await writeState(expectedVersion, normalized);
+        if (!saved) { send(res, 409, { error: "State conflict" }); return; }
+        send(res, 200, { version: saved.version, updatedAt: saved.updatedAt, module: moduleKey, items: publicPayload(saved.payload, session.userId)[moduleKey] });
+      } catch (error) { send(res, error?.message === "FORBIDDEN" ? 403 : 400, { error: error?.message || "Invalid module payload" }); }
+    }).catch(() => send(res, 400, { error: "Invalid JSON" }));
     return;
   }
   if (pathname === "/api/state" && req.method !== "PUT") {
@@ -1408,7 +1513,7 @@ const server = createServer((req, res) => {
             send(res, 409, {
               error: "State conflict",
               version: current.version,
-              payload: publicPayload(current.payload),
+              payload: publicPayload(current.payload, session.userId),
               updatedAt: current.updatedAt,
             });
             return;
@@ -1424,11 +1529,11 @@ const server = createServer((req, res) => {
             send(res, 409, {
               error: "State conflict",
               ...latest,
-              payload: publicPayload(latest.payload),
+              payload: publicPayload(latest.payload, session.userId),
             });
             return;
           }
-          send(res, 200, { ...saved, payload: publicPayload(saved.payload) });
+          send(res, 200, { ...saved, payload: publicPayload(saved.payload, session.userId) });
         } catch (error) {
           console.error("MySQL write failed:", error.message);
           const databaseError =

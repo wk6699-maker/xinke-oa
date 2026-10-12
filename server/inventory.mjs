@@ -12,6 +12,7 @@ export const inventoryPermissions = [
 
 export function permits(payload, userId, permission) {
   const user = payload.users?.find(user => user.id === userId && user.status !== '停用');
+  if (user?.role === '查看者' && !['inventory', 'inventoryCost', 'inventorySalePrice', 'inventoryExport', 'clients'].includes(permission)) return false;
   return Boolean(user && (user.role === '管理员' || payload.permissionGroups?.find(group => group.id === user.permissionGroupId)?.permissions?.includes(permission)));
 }
 
@@ -453,6 +454,7 @@ export function protectInventorySync(current, next, userId) {
 
 export function inventoryCommand(payload, userId, command) {
   requirePermission(payload, userId, 'inventory');
+  if (payload.users?.find(user => user.id === userId)?.role === '查看者') throw new Error('FORBIDDEN');
   const next = structuredClone(payload);
   const { inventory, suppliers } = inventoryState(payload);
   const operationId = text(command.operationId, '操作ID');

@@ -1,4 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { DashboardPagination, Modal } from "./components/Common";
+import { AppSidebar } from "./components/AppSidebar";
+import { InventoryPanel } from "./components/InventoryPanel";
+import { inventoryPermissions } from './types/inventory';
+import { ClientsPage, ClientManagementPage, FeeDetailPage, PermissionManagementPage, ExpensesPage, RecordTabs, RecentClientsPanel, RecordPanel, RecordPanelHeader, CustomerDetailHeader, ClientListToolbar, PaymentRecordPanel, RecordSummary, FeeRecordTableHeader, FeeRecordRow, PaymentRecordRow, CostRecordRow, CustomerInfoRow } from "./components/ModulePages";
+import { CompanyInfoPanel } from "./components/CompanyInfoPanel";
+import { ClientDirectory } from "./components/ClientDirectory";
+import { ProfitAnalysisPanel } from "./components/ProfitAnalysisPanel";
+import { PermissionTree } from "./components/PermissionTree";
+import { useServerSync } from "./hooks/useServerSync";
+import { usePermissionModule } from "./hooks/usePermissionModule";
+import { useClientModule } from "./hooks/useClientModule";
+import { useClientOperations } from "./hooks/useClientOperations";
+import { useFeeModule } from "./hooks/useFeeModule";
+import { useFeeOperations } from "./hooks/useFeeOperations";
+import { usePaymentModule } from "./hooks/usePaymentModule";
+import { usePaymentOperations } from "./hooks/usePaymentOperations";
+import { useCostModule } from "./hooks/useCostModule";
+import { useCostOperations } from "./hooks/useCostOperations";
+import { useDailyExpenseModule } from "./hooks/useDailyExpenseModule";
+import { useDailyExpenseOperations } from "./hooks/useDailyExpenseOperations";
+import { useRecordIndexes } from "./hooks/useRecordIndexes";
+import { calculateFeeSettlement } from "./services/feeSettlement";
+import { useCustomerInfoModule } from "./hooks/useCustomerInfoModule";
+import { usePagination } from "./hooks/usePagination";
+import { updatePermissionSelection } from "./services/permissions";
+import { withoutCompanyInfoPasswords, withPendingCompanyInfoPasswords, withoutUserPasswords, withPendingUserPasswords } from "./services/userCredentials";
+import type { Role, RegionLevel, RegionCatalog, ClientGroup, ClientSubgroup, Client, Attachment, PendingAttachment, RecordItem, PaymentItem, CostItem, CompanyInfoEntry, DailyExpense, CustomerInfo, EmailFrequency, EmailSchedule, EmailServiceStatus, AuditAction, AuditLog, SupplierDetails, PermissionKey, PermissionGroup, User, StoredData } from "./types/domain";
 import {
   ArrowDown,
   ArrowLeft,
@@ -10,6 +38,7 @@ import {
   ChevronRight,
   CircleDollarSign,
   Edit3,
+  Filter,
   Mail,
   Paperclip,
   TrendingUp,
@@ -28,185 +57,10 @@ import {
   EyeOff,
 } from "lucide-react";
 
-type Role = string;
-type RegionLevel = "province" | "city" | "district";
-type RegionCatalog = Record<string, Record<string, string[]>>;
-type ClientGroup = { id: string; name: string };
-type ClientSubgroup = { id: string; groupId: string; name: string };
-type Client = {
-  id: string;
-  name: string;
-  company: string;
-  phone: string;
-  email: string;
-  startDate: string;
-  endDate: string;
-  createdAt: string;
-  province?: string;
-  city?: string;
-  district?: string;
-  customerTypeId?: string;
-  /** Legacy fields retained while existing records are migrated. */
-  groupId: string;
-  subgroupId?: string;
-};
-type Attachment = {
-  id: string;
-  name: string;
-  mime: string;
-  size: number;
-  url: string;
-};
-type PendingAttachment = {
-  id: string;
-  name: string;
-  size: number;
-  file: File;
-  previewUrl: string;
-  progress: number;
-  status: "uploading" | "error";
-  error?: string;
-  uploadedId?: string;
-};
-type RecordItem = {
-  id: string;
-  docId: string;
-  clientId: string;
-  start: string;
-  end: string;
-  recordDate: string;
-  fee: number;
-  paid: number;
-  paymentDate: string;
-  method: string;
-  feeType: string;
-  employee?: string;
-  projectName?: string;
-  note: string;
-  attachments?: Attachment[];
-};
-type PaymentItem = {
-  id: string;
-  docId: string;
-  clientId: string;
-  paymentDate: string;
-  expectedPaymentDate?: string;
-  method: string;
-  amount: number;
-  note: string;
-  attachments?: Attachment[];
-};
-type CostItem = {
-  id: string;
-  docId: string;
-  clientId: string;
-  supplier?: string;
-  reimburser?: string;
-  costType?: string;
-  feeTypes?: string[];
-  amount: number;
-  note: string;
-  createdAt: string;
-  attachments?: Attachment[];
-};
-type DailyExpense = {
-  id: string;
-  docId: string;
-  recordDate: string;
-  expenseType: string;
-  reimburser: string;
-  amount: number;
-  note: string;
-  attachments?: Attachment[];
-};
-type CustomerInfo = {
-  id: string;
-  clientId: string;
-  name: string;
-  note: string;
-};
-type EmailFrequency = "daily" | "weekly" | "monthly";
-type EmailSchedule = {
-  enabled: boolean;
-  frequency: EmailFrequency;
-  sendTime: string;
-  weekDay?: number;
-  monthDay?: number;
-  recipients: string[];
-  lastSentAt?: string;
-  lastAutoSentAt?: string;
-  lastTestAt?: string;
-  lastError?: string;
-};
-type EmailServiceStatus = { configured: boolean; from: string | null };
-type AuditAction = "create" | "update" | "delete" | "security" | "send";
-type AuditLog = {
-  id: string;
-  userId: string;
-  username: string;
-  action: AuditAction;
-  entity: string;
-  entityId?: string;
-  summary: string;
-  createdAt: string;
-};
-type SupplierDetails = Record<string, { contact: string; phone: string }>;
-type PermissionKey =
-  | "dashboard"
-  | "clients"
-  | "clientGroups"
-  | "clientProvince"
-  | "clientCity"
-  | "clientDistrict"
-  | "clientCreate"
-  | "clientEdit"
-  | "clientDelete"
-  | "fee"
-  | "employees"
-  | "feeTypes"
-  | "feeCreate"
-  | "feeEdit"
-  | "feePayment"
-  | "feeDelete"
-  | "payment"
-  | "paymentCreate"
-  | "paymentEdit"
-  | "paymentDelete"
-  | "cost"
-  | "costTypes"
-  | "costReimbursers"
-  | "costSuppliers"
-  | "costCreate"
-  | "costEdit"
-  | "costDelete"
-  | "info"
-  | "infoCreate"
-  | "infoEdit"
-  | "infoDelete"
-  | "companyExpenses"
-  | "dailyExpenses"
-  | "dailyExpenseTypes"
-  | "dailyExpenseReimbursers"
-  | "dailyExpenseCreate"
-  | "dailyExpenseEdit"
-  | "dailyExpenseDelete"
-  | "users";
-type PermissionGroup = {
-  id: string;
-  name: string;
-  permissions: PermissionKey[];
-};
-type User = {
-  id: string;
-  name: string;
-  username: string;
-  email: string;
-  phone: string;
-  password?: string;
-  mustChangePassword?: boolean;
-  role: Role;
-  status: "正常" | "停用";
-  permissionGroupId?: string;
+const companyInfoExternalUrl = (value: string) => {
+  const url = value.trim();
+  if (!url) return "";
+  return /^(https?:\/\/|mailto:|tel:)/i.test(url) ? url : `https://${url}`;
 };
 
 function normalizeAttachments(value: unknown): Attachment[] {
@@ -481,8 +335,9 @@ const seedUsers: User[] = [
   },
 ];
 const allPermissions: { key: PermissionKey; label: string }[] = [
+  ...inventoryPermissions,
   { key: "dashboard", label: "业务总览" },
-  { key: "clients", label: "客户列表" },
+  { key: "clients", label: "客户管理" },
   { key: "clientGroups", label: "客户类型分类" },
   { key: "clientProvince", label: "省份/直辖市分类" },
   { key: "clientCity", label: "地市分类" },
@@ -490,6 +345,8 @@ const allPermissions: { key: PermissionKey; label: string }[] = [
   { key: "clientCreate", label: "添加客户" },
   { key: "clientEdit", label: "修改客户" },
   { key: "clientDelete", label: "删除客户" },
+  { key: "clientProfitAnalysis", label: "客户利润分析" },
+  { key: "recentClients", label: "最近客户" },
   { key: "fee", label: "费用明细" },
   { key: "employees", label: "业务经理管理" },
   { key: "feeTypes", label: "费用明细类型" },
@@ -512,8 +369,13 @@ const allPermissions: { key: PermissionKey; label: string }[] = [
   { key: "infoCreate", label: "添加运维资料" },
   { key: "infoEdit", label: "修改资料" },
   { key: "infoDelete", label: "删除资料" },
-  { key: "companyExpenses", label: "公司费用管理" },
+  { key: "companyExpenses", label: "公司台账管理" },
   { key: "dailyExpenses", label: "日常费用管理" },
+  { key: "companyInfo", label: "公司信息记录" },
+  { key: "companyInfoCreate", label: "添加信息记录" },
+  { key: "companyInfoEdit", label: "修改信息记录" },
+  { key: "companyInfoDelete", label: "删除信息记录" },
+  { key: "companyInfoViewPassword", label: "查看密码" },
   { key: "dailyExpenseTypes", label: "费用类型" },
   { key: "dailyExpenseReimbursers", label: "报销人" },
   { key: "dailyExpenseCreate", label: "添加日常费用" },
@@ -529,6 +391,8 @@ const clientManagementPermissions: PermissionKey[] = [
   "clientCreate",
   "clientEdit",
   "clientDelete",
+  "clientProfitAnalysis",
+  "recentClients",
 ];
 const clientSubPermissions: PermissionKey[] = [...clientManagementPermissions];
 const feeSubPermissions: PermissionKey[] = [
@@ -564,7 +428,16 @@ const infoSubPermissions: PermissionKey[] = [
   "infoDelete",
 ];
 const infoPermissions: PermissionKey[] = ["info", ...infoSubPermissions];
-const companyExpenseSubPermissions: PermissionKey[] = ["dailyExpenses"];
+const companyExpenseSubPermissions: PermissionKey[] = [
+  "dailyExpenses",
+  "companyInfo",
+];
+const companyInfoSubPermissions: PermissionKey[] = [
+  "companyInfoCreate",
+  "companyInfoEdit",
+  "companyInfoDelete",
+  "companyInfoViewPassword",
+];
 const companyExpensePermissions: PermissionKey[] = [
   "companyExpenses",
   ...companyExpenseSubPermissions,
@@ -638,6 +511,7 @@ function migratePermissionGroup(group: PermissionGroup): PermissionGroup {
     costPermissions,
     infoPermissions,
     dailyExpensePermissions,
+    ["companyInfo", ...companyInfoSubPermissions] as PermissionKey[],
   ].forEach((permissionSet) => {
     const [parent, ...children] = permissionSet;
     // A saved child permission always implies access to its parent section.
@@ -682,6 +556,11 @@ function migratePermissionGroup(group: PermissionGroup): PermissionGroup {
     dailyExpenseSubPermissions.some((permission) => permissions.has(permission))
   )
     permissions.add("companyExpenses");
+  if (
+    permissions.has("companyInfo") ||
+    (["companyInfoCreate", "companyInfoEdit", "companyInfoDelete"] as PermissionKey[]).some((permission) => permissions.has(permission))
+  )
+    permissions.add("companyExpenses");
   return permissions.size === group.permissions.length
     ? group
     : { ...group, permissions: [...permissions] };
@@ -692,28 +571,6 @@ const SESSION_STORAGE_KEY = "yunqiao-ledger-session-v1";
 const SESSION_ACTIVITY_STORAGE_KEY = "yunqiao-ledger-session-activity-v1";
 const SESSION_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 const NAVIGATION_STORAGE_KEY = "yunqiao-ledger-navigation-v1";
-type StoredData = {
-  clients: Client[];
-  clientGroups: ClientGroup[];
-  clientSubgroups: ClientSubgroup[];
-  records: RecordItem[];
-  payments: PaymentItem[];
-  costs: CostItem[];
-  dailyExpenses: DailyExpense[];
-  customerInfos: CustomerInfo[];
-  permissionGroups: PermissionGroup[];
-  feeTypes: string[];
-  employees: string[];
-  costTypes: string[];
-  dailyExpenseTypes: string[];
-  reimbursers: string[];
-  suppliers: string[];
-  supplierDetails: SupplierDetails;
-  emailSchedule: EmailSchedule;
-  auditLogs: AuditLog[];
-  users: User[];
-  regionCatalog: RegionCatalog;
-};
 function readStored<T extends keyof StoredData>(
   key: T,
   fallback: StoredData[T],
@@ -766,8 +623,10 @@ function readNavigationState() {
     return {
       active:
         value.active === "clients" ||
+        value.active === "inventory" ||
         value.active === "companyExpenses" ||
         value.active === "dailyExpenses" ||
+        value.active === "companyInfo" ||
         value.active === "users"
           ? value.active
           : "dashboard",
@@ -782,8 +641,10 @@ function readNavigationState() {
       active:
         | "dashboard"
         | "clients"
+        | "inventory"
         | "companyExpenses"
         | "dailyExpenses"
+        | "companyInfo"
         | "users";
       selectedId: string;
       recordTab: "fee" | "payment" | "cost" | "info";
@@ -838,8 +699,6 @@ const toLocalDateTimeInputValue = (value: string | Date = new Date()) => {
 
 const normalizeLoginIdentifier = (value: string) =>
   value.trim().toLowerCase().replace(/\s+/g, "");
-const normalizeCompanyName = (value: string) =>
-  value.trim().replace(/\s+/g, " ").toLowerCase();
 const isPasswordValid = (value: string) => {
   const types = [
     /[a-z]/.test(value),
@@ -988,35 +847,6 @@ const daysUntil = (date: string) => {
   if (Number.isNaN(target)) return null;
   return Math.round((target - current) / 86400000);
 };
-
-function Modal({
-  title,
-  onClose,
-  children,
-  className = "",
-}: {
-  title: string;
-  onClose: () => void;
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <div
-        className={`modal ${className || (title === "角色权限管理" ? "permission-modal" : "")}`}
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <div className="modal-head">
-          <h3>{title}</h3>
-          <button className="icon-btn" onClick={onClose} aria-label="关闭">
-            <X size={18} />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
 
 function AttachmentPanel({
   note,
@@ -1306,6 +1136,14 @@ export default function App() {
       attachments: normalizeAttachments(expense.attachments),
     })),
   );
+  const [companyInfoEntries, setCompanyInfoEntries] = useState<CompanyInfoEntry[]>(() => withoutCompanyInfoPasswords(readStored("companyInfoEntries", [])));
+  const pendingCompanyInfoPasswords = useRef(new Map<string, string>());
+  const [revealedCompanyInfoPasswords, setRevealedCompanyInfoPasswords] = useState<Record<string, string>>({});
+  const [companyInfoSearch, setCompanyInfoSearch] = useState("");
+  const [companyInfoModalOpen, setCompanyInfoModalOpen] = useState(false);
+  const [editingCompanyInfoId, setEditingCompanyInfoId] = useState<string | null>(null);
+  const [companyInfoForm, setCompanyInfoForm] = useState({ name: "", username: "", password: "", url: "", note: "" });
+  const [companyInfoPasswordConfirm, setCompanyInfoPasswordConfirm] = useState("");
   const [customerInfos, setCustomerInfos] = useState<CustomerInfo[]>(() =>
     readStored("customerInfos", []),
   );
@@ -1316,7 +1154,7 @@ export default function App() {
       ),
   );
   const [feeTypes, setFeeTypes] = useState<string[]>(() =>
-    readStored("feeTypes", seedFeeTypes),
+    sortTextValues(readStored("feeTypes", seedFeeTypes)),
   );
   const [employees, setEmployees] = useState<string[]>(() =>
     sortTextValues(readStored("employees", seedEmployees)),
@@ -1349,15 +1187,10 @@ export default function App() {
     readStored("auditLogs", []),
   );
   const [users, setUsers] = useState<User[]>(() =>
-    readStored("users", seedUsers),
+    withoutUserPasswords(readStored("users", seedUsers)),
   );
-  const [serverHydrated, setServerHydrated] = useState(false);
-  const [serverSyncPulse, setServerSyncPulse] = useState(0);
-  const serverVersion = useRef<number | null>(null);
-  const serverSyncTimer = useRef<number | null>(null);
-  const serverSyncInFlight = useRef(false);
-  const serverSyncQueued = useRef(false);
-  const skipServerSync = useRef(false);
+  const pendingUserPasswords = useRef(new Map<string, string>());
+  const [credentialRevision, setCredentialRevision] = useState(0);
   const recordAttachmentInput = useRef<HTMLInputElement | null>(null);
   const recordDateInput = useRef<HTMLInputElement | null>(null);
   const recordPaymentDateInput = useRef<HTMLInputElement | null>(null);
@@ -1370,7 +1203,7 @@ export default function App() {
   const dailyExpenseNewUploadIds = useRef<Set<string>>(new Set());
   const attachmentUploadGeneration = useRef(0);
   const [active, setActive] = useState<
-    "dashboard" | "clients" | "companyExpenses" | "dailyExpenses" | "users"
+    "dashboard" | "clients" | "inventory" | "companyExpenses" | "dailyExpenses" | "companyInfo" | "users"
   >(navigation.active);
   const [clientsExpanded, setClientsExpanded] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
@@ -1389,7 +1222,14 @@ export default function App() {
   );
   const previousClientsExpanded = useRef(clientsExpanded);
   const [selectedId, setSelectedId] = useState(navigation.selectedId);
+  const [profitDetailScope, setProfitDetailScope] = useState<{ clientId: string; docId: string } | null>(null);
+  useEffect(() => {
+    if (profitDetailScope && (selectedId !== profitDetailScope.clientId || active !== "clients")) {
+      setProfitDetailScope(null);
+    }
+  }, [selectedId, active, profitDetailScope]);
   const [search, setSearch] = useState("");
+  const [feeRecordSearch, setFeeRecordSearch] = useState("");
   const [regionFilters, setRegionFilters] = useState({
     province: "",
     city: "",
@@ -1447,17 +1287,18 @@ export default function App() {
   const [auditPage, setAuditPage] = useState(1);
   const [auditSearch, setAuditSearch] = useState("");
   const [recentClientsCollapsed, setRecentClientsCollapsed] = useState(true);
+  const [clientDirectoryCollapsed, setClientDirectoryCollapsed] = useState(true);
   const [remindersCollapsed, setRemindersCollapsed] = useState(true);
   const [profitAnalysisCollapsed, setProfitAnalysisCollapsed] = useState(true);
   const [profitSearch, setProfitSearch] = useState("");
   const [profitArrearsOnly, setProfitArrearsOnly] = useState(false);
+  const [profitZeroCostOnly, setProfitZeroCostOnly] = useState(false);
   const [profitFilters, setProfitFilters] = useState({
     startDate: "",
     endDate: "",
     employee: "",
-    clientId: "",
+    customerTypeId: "",
     feeType: "",
-    docId: "",
   });
   const [profitAnalysisPageSize, setProfitAnalysisPageSize] = useState(10);
   const [profitAnalysisPage, setProfitAnalysisPage] = useState(1);
@@ -1604,12 +1445,24 @@ export default function App() {
     expenseType: "",
     reimburser: "",
   });
+  const [dashboardDateRange, setDashboardDateRange] = useState(() => {
+    return { start: "", end: "" };
+  });
+  const [dashboardFilterOpen, setDashboardFilterOpen] = useState(false);
+  const [companyExpenseSearch, setCompanyExpenseSearch] = useState("");
+  const [companyExpenseDateDescending, setCompanyExpenseDateDescending] =
+    useState(true);
   const [companyExpenseCollapsed, setCompanyExpenseCollapsed] = useState(true);
   const [companyExpensesExpanded, setCompanyExpensesExpanded] = useState(false);
   const [companyExpensePageSize, setCompanyExpensePageSize] = useState(10);
   const [companyExpensePage, setCompanyExpensePage] = useState(1);
   const [dailyExpensePageSize, setDailyExpensePageSize] = useState(10);
   const [dailyExpensePage, setDailyExpensePage] = useState(1);
+  const [companyInfoPageSize, setCompanyInfoPageSize] = useState(10);
+  const [companyInfoPage, setCompanyInfoPage] = useState(1);
+  const [dailyExpenseSearch, setDailyExpenseSearch] = useState("");
+  const [dailyExpenseDateDescending, setDailyExpenseDateDescending] =
+    useState(true);
   const [supplierSearch, setSupplierSearch] = useState("");
   const [costRecordSelection, setCostRecordSelection] = useState("");
   const [formCustomerInfo, setFormCustomerInfo] = useState({
@@ -1632,81 +1485,16 @@ export default function App() {
     PermissionKey[]
   >(allPermissions.map((item) => item.key));
   const [toast, setToast] = useState("");
-  const sessionPermissionGroup = session?.permissionGroupId
-    ? permissionGroups.find((group) => group.id === session.permissionGroupId)
-    : undefined;
-  const canAccess = (permission: PermissionKey) =>
-    session?.role === "管理员" ||
-    !sessionPermissionGroup ||
-    sessionPermissionGroup.permissions.includes(permission);
-  const canManageClientGroups =
-    session?.role !== "查看者" && canAccess("clientGroups");
-  const canManageClientProvince =
-    session?.role !== "查看者" && canAccess("clientProvince");
-  const canManageClientCity =
-    session?.role !== "查看者" && canAccess("clientCity");
-  const canManageClientDistrict =
-    session?.role !== "查看者" && canAccess("clientDistrict");
+  const toastTimeout = useRef<number | null>(null);
+  const { sessionPermissionGroup, canAccess, canManageClientGroups, canManageClientProvince, canManageClientCity, canManageClientDistrict, canCreateClient, canEditClient, canDeleteClient, canViewDashboard, canViewClients, canViewClientProfitAnalysis, canViewRecentClients, canViewCompanyExpenses, canViewDailyExpenses, canViewCompanyInfo, canCreateCompanyInfo, canEditCompanyInfo, canDeleteCompanyInfo, canViewCompanyInfoPassword, canManageDailyExpenseTypes, canManageDailyExpenseReimbursers, canCreateDailyExpense, canEditDailyExpense, canDeleteDailyExpense, canViewUsers, canViewFee, canViewPayment, canViewInfo, canManageFeeTypes, canManageEmployees, canManageCostTypes, canManageCostReimbursers, canManageCostSuppliers, canManageActiveReimbursers, canCreateFee, canEditFee, canEditFeePayment, canDeleteFee, canCreatePayment, canEditPaymentRecord, canDeletePayment, canViewCost, canCreateCost, canEditCost, canDeleteCost, canCreateInfo, canEditInfoRecord, canDeleteInfo } = usePermissionModule(session, permissionGroups, reimburserManagerScope);
+  const canViewInventory = session?.role === '管理员' || Boolean(sessionPermissionGroup?.permissions.includes('inventory'));
+  const [inventorySourceId, setInventorySourceId] = useState<string | undefined>();
   const canManageRegionLevel = (level: RegionLevel) =>
     level === "province"
       ? canManageClientProvince
       : level === "city"
         ? canManageClientCity
         : canManageClientDistrict;
-  const canCreateClient =
-    session?.role !== "查看者" && canAccess("clientCreate");
-  const canEditClient = session?.role !== "查看者" && canAccess("clientEdit");
-  const canDeleteClient =
-    session?.role !== "查看者" && canAccess("clientDelete");
-  const canViewDashboard = canAccess("dashboard");
-  const canViewClients = canAccess("clients");
-  const canViewCompanyExpenses = canAccess("companyExpenses");
-  const canViewDailyExpenses = canAccess("dailyExpenses");
-  const canManageDailyExpenseTypes =
-    session?.role !== "查看者" && canAccess("dailyExpenseTypes");
-  const canManageDailyExpenseReimbursers =
-    session?.role !== "查看者" && canAccess("dailyExpenseReimbursers");
-  const canCreateDailyExpense =
-    session?.role !== "查看者" && canAccess("dailyExpenseCreate");
-  const canEditDailyExpense =
-    session?.role !== "查看者" && canAccess("dailyExpenseEdit");
-  const canDeleteDailyExpense =
-    session?.role !== "查看者" && canAccess("dailyExpenseDelete");
-  const canViewUsers = canAccess("users");
-  const canViewFee = canAccess("fee");
-  const canViewPayment = canAccess("payment");
-  const canViewInfo = canAccess("info");
-  const canManageFeeTypes = session?.role !== "查看者" && canAccess("feeTypes");
-  const canManageEmployees =
-    session?.role !== "查看者" && canAccess("employees");
-  const canManageCostTypes =
-    session?.role !== "查看者" && canAccess("costTypes");
-  const canManageCostReimbursers =
-    session?.role !== "查看者" && canAccess("costReimbursers");
-  const canManageCostSuppliers =
-    session?.role !== "查看者" && canAccess("costSuppliers");
-  const canManageActiveReimbursers =
-    reimburserManagerScope === "cost"
-      ? canManageCostReimbursers
-      : canManageDailyExpenseReimbursers;
-  const canCreateFee = session?.role !== "查看者" && canAccess("feeCreate");
-  const canEditFee = session?.role !== "查看者" && canAccess("feeEdit");
-  const canEditFeePayment =
-    session?.role !== "查看者" && canAccess("feePayment");
-  const canDeleteFee = session?.role !== "查看者" && canAccess("feeDelete");
-  const canCreatePayment =
-    session?.role !== "查看者" && canAccess("paymentCreate");
-  const canEditPaymentRecord =
-    session?.role !== "查看者" && canAccess("paymentEdit");
-  const canDeletePayment =
-    session?.role !== "查看者" && canAccess("paymentDelete");
-  const canViewCost = canAccess("cost");
-  const canCreateCost = session?.role !== "查看者" && canAccess("costCreate");
-  const canEditCost = session?.role !== "查看者" && canAccess("costEdit");
-  const canDeleteCost = session?.role !== "查看者" && canAccess("costDelete");
-  const canCreateInfo = session?.role !== "查看者" && canAccess("infoCreate");
-  const canEditInfoRecord = session?.role !== "查看者" && canAccess("infoEdit");
-  const canDeleteInfo = session?.role !== "查看者" && canAccess("infoDelete");
   const preferredRecordTab: "fee" | "payment" | "cost" | "info" = canViewFee
     ? "fee"
     : canViewPayment
@@ -1730,62 +1518,39 @@ export default function App() {
           : canViewInfo
             ? recordTab
             : preferredRecordTab;
-  const selected = clients.find((c) => c.id === selectedId);
-  const selectedRecords = records.filter((r) => r.clientId === selected?.id);
-  const selectedCosts = costs.filter((cost) => cost.clientId === selected?.id);
-  const selectedCostRecords = costRecordSelection
-    ? selectedRecords.filter((record) => record.docId === costRecordSelection)
-    : selectedRecords;
-  const selectedCostItems = selectedCosts.filter((cost) =>
-    selectedCostRecords.some((record) => record.docId === cost.docId),
-  );
-  const filteredSuppliers = sortTextValues(
-    suppliers.filter((supplier) =>
-      supplier
-        .toLocaleLowerCase()
-        .includes(supplierSearch.trim().toLocaleLowerCase()),
+  const clientModule = useClientModule(clients, clientGroups, selectedId, search);
+  const selected = clientModule.selected;
+  const { clientsById, paymentsByDocId, costsByDocId } = useRecordIndexes(clients, payments, costs);
+  const detailDocId = profitDetailScope?.clientId === selected?.id ? profitDetailScope?.docId : undefined;
+  const detailRecords = useMemo(() => detailDocId ? records.filter((record) => record.docId === detailDocId) : records, [records, detailDocId]);
+  const detailCosts = useMemo(() => detailDocId ? costs.filter((cost) => cost.docId === detailDocId) : costs, [costs, detailDocId]);
+  const detailPayments = useMemo(() => detailDocId ? payments.filter((payment) => payment.docId === detailDocId) : payments, [payments, detailDocId]);
+  const feeModule = useFeeModule(detailRecords, detailPayments, selected?.id, feeRecordSearch);
+  const selectedRecords = feeModule.entries;
+  const filteredDetailFeeRecords = feeModule.filtered;
+  const costModule = useCostModule(detailCosts, detailRecords, selected?.id, costRecordSelection);
+  const selectedCosts = costModule.clientCosts;
+  const selectedCostRecords = costModule.selectedRecords;
+  const selectedCostItems = costModule.selectedCosts;
+  const filteredSuppliers = useMemo(
+    () => sortTextValues(
+      suppliers.filter((supplier) =>
+        supplier.toLocaleLowerCase().includes(supplierSearch.trim().toLocaleLowerCase()),
+      ),
     ),
+    [suppliers, supplierSearch],
   );
   const costRecordKey = selectedRecords.map((record) => record.docId).join("|");
-  const selectedCustomerInfos = customerInfos.filter(
-    (info) => info.clientId === selected?.id,
+  const selectedCustomerInfos = useCustomerInfoModule(customerInfos, selected?.id);
+  const selectedPayments = usePaymentModule(detailPayments, selected?.id).entries;
+  const selectedCostRows = useMemo(
+    () => selectedCostRecords.flatMap(renderCostRows),
+    [selectedCostRecords, selectedCostItems, canEditCost, canDeleteCost, canCreateCost],
   );
-  const selectedPayments = payments.filter(
-    (payment) => payment.clientId === selected?.id,
-  );
-  const selectedCostRows = selectedCostRecords.flatMap(renderCostRows);
-  const detailFeePageCount = Math.max(
-    1,
-    Math.ceil(selectedRecords.length / detailFeePageSize),
-  );
-  const detailFeePageEntries = selectedRecords.slice(
-    (detailFeePage - 1) * detailFeePageSize,
-    detailFeePage * detailFeePageSize,
-  );
-  const detailPaymentPageCount = Math.max(
-    1,
-    Math.ceil(selectedPayments.length / detailPaymentPageSize),
-  );
-  const detailPaymentPageEntries = selectedPayments.slice(
-    (detailPaymentPage - 1) * detailPaymentPageSize,
-    detailPaymentPage * detailPaymentPageSize,
-  );
-  const detailCostPageCount = Math.max(
-    1,
-    Math.ceil(selectedCostRows.length / detailCostPageSize),
-  );
-  const detailCostPageEntries = selectedCostRows.slice(
-    (detailCostPage - 1) * detailCostPageSize,
-    detailCostPage * detailCostPageSize,
-  );
-  const detailInfoPageCount = Math.max(
-    1,
-    Math.ceil(selectedCustomerInfos.length / detailInfoPageSize),
-  );
-  const detailInfoPageEntries = selectedCustomerInfos.slice(
-    (detailInfoPage - 1) * detailInfoPageSize,
-    detailInfoPage * detailInfoPageSize,
-  );
+  const { pageCount: detailFeePageCount, entries: detailFeePageEntries } = usePagination(filteredDetailFeeRecords, detailFeePage, detailFeePageSize);
+  const { pageCount: detailPaymentPageCount, entries: detailPaymentPageEntries } = usePagination(selectedPayments, detailPaymentPage, detailPaymentPageSize);
+  const { pageCount: detailCostPageCount, entries: detailCostPageEntries } = usePagination(selectedCostRows, detailCostPage, detailCostPageSize);
+  const { pageCount: detailInfoPageCount, entries: detailInfoPageEntries } = usePagination(selectedCustomerInfos, detailInfoPage, detailInfoPageSize);
   useEffect(() => {
     setCostRecordSelection("");
   }, [selected?.id, costRecordKey]);
@@ -1794,17 +1559,36 @@ export default function App() {
       .filter((cost) => cost.docId === docId)
       .reduce((sum, cost) => sum + cost.amount, 0);
   }
-  const paidFor = (record: RecordItem) =>
-    record.paid +
-    payments
-      .filter((payment) => payment.docId === record.docId)
-      .reduce((sum, payment) => sum + payment.amount, 0);
+  const paidFor = (record: RecordItem) => calculateFeeSettlement(record, paymentsByDocId.get(record.docId) || []).received;
+  const dashboardRecords = useMemo(
+    () => records.filter((record) => {
+      const date = record.recordDate || record.start;
+      return (!dashboardDateRange.start || date >= dashboardDateRange.start) &&
+        (!dashboardDateRange.end || date <= dashboardDateRange.end);
+    }),
+    [records, dashboardDateRange],
+  );
+  const dashboardDailyExpenses = useMemo(
+    () => dailyExpenses.filter((expense) =>
+      (!dashboardDateRange.start || expense.recordDate >= dashboardDateRange.start) &&
+      (!dashboardDateRange.end || expense.recordDate <= dashboardDateRange.end),
+    ),
+    [dailyExpenses, dashboardDateRange],
+  );
+  const dashboardCosts = useMemo(
+    () => costs.filter((cost) => {
+      const date = cost.createdAt?.slice(0, 10) || "";
+      return (!dashboardDateRange.start || date >= dashboardDateRange.start) &&
+        (!dashboardDateRange.end || date <= dashboardDateRange.end);
+    }),
+    [costs, dashboardDateRange],
+  );
   const totals = useMemo(
     () => ({
-      total: records.reduce((s, r) => s + r.fee, 0),
-      paid: records.reduce((s, r) => s + paidFor(r), 0),
+      total: dashboardRecords.reduce((s, r) => s + r.fee, 0),
+      paid: dashboardRecords.reduce((s, r) => s + paidFor(r), 0),
     }),
-    [records, payments],
+    [dashboardRecords, payments],
   );
   const reminderRecords = useMemo(
     () =>
@@ -1828,22 +1612,8 @@ export default function App() {
         .slice(0, 100),
     [clients],
   );
-  const recentClientsPageCount = Math.max(
-    1,
-    Math.ceil(latestClients.length / recentClientsPageSize),
-  );
-  const recentClientsPageEntries = latestClients.slice(
-    (recentClientsPage - 1) * recentClientsPageSize,
-    recentClientsPage * recentClientsPageSize,
-  );
-  const remindersPageCount = Math.max(
-    1,
-    Math.ceil(reminderRecords.length / remindersPageSize),
-  );
-  const remindersPageEntries = reminderRecords.slice(
-    (remindersPage - 1) * remindersPageSize,
-    remindersPage * remindersPageSize,
-  );
+  const { pageCount: recentClientsPageCount, entries: recentClientsPageEntries } = usePagination(latestClients, recentClientsPage, recentClientsPageSize);
+  const { pageCount: remindersPageCount, entries: remindersPageEntries } = usePagination(reminderRecords, remindersPage, remindersPageSize);
   const profitAnalysisEmployees = useMemo(
     () =>
       sortTextValues([
@@ -1860,36 +1630,6 @@ export default function App() {
       ),
     [clients],
   );
-  const profitAnalysisDocumentOptions = useMemo(
-    () =>
-      records
-        .filter((record) => {
-          const date = record.recordDate || record.start;
-          return (
-            (!profitFilters.startDate || date >= profitFilters.startDate) &&
-            (!profitFilters.endDate || date <= profitFilters.endDate) &&
-            (!profitFilters.employee ||
-              record.employee === profitFilters.employee) &&
-            (!profitFilters.clientId ||
-              record.clientId === profitFilters.clientId) &&
-            (!profitFilters.feeType ||
-              record.feeType === profitFilters.feeType)
-          );
-        })
-        .sort((left, right) =>
-          (right.recordDate || right.start).localeCompare(
-            left.recordDate || left.start,
-          ),
-        ),
-    [
-      records,
-      profitFilters.startDate,
-      profitFilters.endDate,
-      profitFilters.employee,
-      profitFilters.clientId,
-      profitFilters.feeType,
-    ],
-  );
   const profitAnalysisRows = useMemo(
     () =>
       records
@@ -1900,31 +1640,18 @@ export default function App() {
             (!profitFilters.endDate || date <= profitFilters.endDate) &&
             (!profitFilters.employee ||
               record.employee === profitFilters.employee) &&
-            (!profitFilters.clientId ||
-              record.clientId === profitFilters.clientId) &&
+            (!profitFilters.customerTypeId ||
+              (clientsById.get(record.clientId)?.customerTypeId || clientsById.get(record.clientId)?.groupId) === profitFilters.customerTypeId) &&
             (!profitFilters.feeType ||
-              record.feeType === profitFilters.feeType) &&
-            (!profitFilters.docId || record.docId === profitFilters.docId)
+              record.feeType === profitFilters.feeType)
           );
         })
         .map((record) => {
-          const revenue = record.fee;
-          const cost = costs
-            .filter(
-              (item) =>
-                item.clientId === record.clientId &&
-                item.docId === record.docId,
-            )
-            .reduce((sum, item) => sum + item.amount, 0);
-          const received =
-            record.paid +
-            payments
-              .filter(
-                (payment) =>
-                  payment.clientId === record.clientId &&
-                  payment.docId === record.docId,
-              )
-              .reduce((sum, payment) => sum + payment.amount, 0);
+          const { revenue, cost, profit, arrears } = calculateFeeSettlement(
+            record,
+            paymentsByDocId.get(record.docId) || [],
+            costsByDocId.get(record.docId) || [],
+          );
           return {
             id: record.id,
             clientId: record.clientId,
@@ -1932,14 +1659,13 @@ export default function App() {
             startDate: record.recordDate || record.start,
             endDate: record.end || "",
             client:
-              clients.find((client) => client.id === record.clientId)
-                ?.company || "未知客户",
+              clientsById.get(record.clientId)?.company || "未知客户",
             feeType: record.feeType || "未设置",
             employee: record.employee || "未设置",
             revenue,
             cost,
-            profit: revenue - cost,
-            arrears: Math.max(0, revenue - received),
+            profit,
+            arrears,
           };
         })
         .filter((row) => {
@@ -1954,17 +1680,21 @@ export default function App() {
               row.startDate,
               row.endDate,
             ].some((value) => value.toLocaleLowerCase().includes(keyword));
-          return matchesSearch && (!profitArrearsOnly || row.arrears > 0);
+          return matchesSearch && (!profitArrearsOnly || row.arrears > 0) &&
+            (!profitZeroCostOnly || row.cost === 0);
         })
         .sort((left, right) => right.startDate.localeCompare(left.startDate)),
     [
       records,
       costs,
       payments,
-      clients,
+      clientsById,
+      paymentsByDocId,
+      costsByDocId,
       profitFilters,
       profitSearch,
       profitArrearsOnly,
+      profitZeroCostOnly,
     ],
   );
   const profitAnalysisSummary = useMemo(
@@ -1980,17 +1710,10 @@ export default function App() {
       ),
     [profitAnalysisRows],
   );
-  const profitAnalysisPageCount = Math.max(
-    1,
-    Math.ceil(profitAnalysisRows.length / profitAnalysisPageSize),
-  );
-  const profitAnalysisPageEntries = profitAnalysisRows.slice(
-    (profitAnalysisPage - 1) * profitAnalysisPageSize,
-    profitAnalysisPage * profitAnalysisPageSize,
-  );
+  const { pageCount: profitAnalysisPageCount, entries: profitAnalysisPageEntries } = usePagination(profitAnalysisRows, profitAnalysisPage, profitAnalysisPageSize);
   useEffect(() => {
     setProfitAnalysisPage(1);
-  }, [profitFilters, profitSearch, profitArrearsOnly]);
+  }, [profitFilters, profitSearch, profitArrearsOnly, profitZeroCostOnly]);
   useEffect(() => {
     setProfitAnalysisPage((current) =>
       Math.min(current, profitAnalysisPageCount),
@@ -2008,14 +1731,32 @@ export default function App() {
             (!companyExpenseFilters.expenseType ||
               expense.expenseType === companyExpenseFilters.expenseType) &&
             (!companyExpenseFilters.reimburser ||
-              expense.reimburser === companyExpenseFilters.reimburser),
+              expense.reimburser === companyExpenseFilters.reimburser) &&
+            (!companyExpenseSearch.trim() ||
+              [
+                expense.recordDate,
+                expense.expenseType,
+                expense.reimburser,
+                expense.docId,
+                expense.note,
+              ].some((value) =>
+                String(value || "")
+                  .toLowerCase()
+                  .includes(companyExpenseSearch.trim().toLowerCase()),
+              )),
         )
         .sort(
           (left, right) =>
-            right.recordDate.localeCompare(left.recordDate) ||
-            right.docId.localeCompare(left.docId),
+            (companyExpenseDateDescending ? -1 : 1) *
+              (left.recordDate.localeCompare(right.recordDate) ||
+                left.docId.localeCompare(right.docId)),
         ),
-    [dailyExpenses, companyExpenseFilters],
+    [
+      dailyExpenses,
+      companyExpenseFilters,
+      companyExpenseSearch,
+      companyExpenseDateDescending,
+    ],
   );
   const companyExpenseTotal = useMemo(
     () =>
@@ -2025,17 +1766,7 @@ export default function App() {
       ),
     [companyExpenseRows],
   );
-  const companyExpenseAverage = companyExpenseRows.length
-    ? companyExpenseTotal / companyExpenseRows.length
-    : 0;
-  const companyExpensePageCount = Math.max(
-    1,
-    Math.ceil(companyExpenseRows.length / companyExpensePageSize),
-  );
-  const companyExpensePageEntries = companyExpenseRows.slice(
-    (companyExpensePage - 1) * companyExpensePageSize,
-    companyExpensePage * companyExpensePageSize,
-  );
+  const { pageCount: companyExpensePageCount, entries: companyExpensePageEntries } = usePagination(companyExpenseRows, companyExpensePage, companyExpensePageSize);
   useEffect(() => {
     setCompanyExpensePage(1);
   }, [companyExpenseFilters]);
@@ -2044,94 +1775,82 @@ export default function App() {
       Math.min(current, companyExpensePageCount),
     );
   }, [companyExpensePageCount]);
-  const dailyExpenseRows = useMemo(
-    () =>
-      [...dailyExpenses].sort(
-        (left, right) =>
-          right.recordDate.localeCompare(left.recordDate) ||
-          right.docId.localeCompare(left.docId),
+  const dailyExpenseRows = useDailyExpenseModule(dailyExpenses, dailyExpenseSearch, dailyExpenseDateDescending).entries;
+  const { pageCount: dailyExpensePageCount, entries: dailyExpensePageEntries } = usePagination(dailyExpenseRows, dailyExpensePage, dailyExpensePageSize);
+  const filteredCompanyInfoEntries = useMemo(() => {
+    const keyword = companyInfoSearch.trim().toLowerCase();
+    if (!keyword) return companyInfoEntries;
+    return companyInfoEntries.filter((entry) =>
+      [entry.name, entry.username, entry.password, entry.url, entry.note].some(
+        (value) => String(value || "").toLowerCase().includes(keyword),
       ),
-    [dailyExpenses],
-  );
-  const dailyExpensePageCount = Math.max(
-    1,
-    Math.ceil(dailyExpenseRows.length / dailyExpensePageSize),
-  );
-  const dailyExpensePageEntries = dailyExpenseRows.slice(
-    (dailyExpensePage - 1) * dailyExpensePageSize,
-    dailyExpensePage * dailyExpensePageSize,
-  );
+    );
+  }, [companyInfoEntries, companyInfoSearch]);
+  const { pageCount: companyInfoPageCount, entries: companyInfoPageEntries } = usePagination(filteredCompanyInfoEntries, companyInfoPage, companyInfoPageSize);
+  useEffect(() => {
+    setCompanyInfoPage((current) => Math.min(current, companyInfoPageCount));
+  }, [companyInfoPageCount]);
+  useEffect(() => {
+    setCompanyInfoPage(1);
+  }, [companyInfoSearch]);
   useEffect(() => {
     setDailyExpensePage((current) => Math.min(current, dailyExpensePageCount));
   }, [dailyExpensePageCount]);
+  useEffect(() => {
+    setDailyExpensePage(1);
+  }, [dailyExpenseSearch, dailyExpenseDateDescending]);
   const searchActive = search.trim().length > 0;
-  const searchFilteredClients = clients.filter((c) => {
-    const typeName =
-      clientGroups.find((group) => group.id === (c.customerTypeId || c.groupId))
-        ?.name || "";
-    return [
-      c.name,
-      c.company,
-      c.phone,
-      c.email,
-      c.province || "",
-      c.city || "",
-      c.district || "",
-      typeName,
-    ].some((v) => v.toLowerCase().includes(search.toLowerCase()));
-  });
-  const cityFilterClients = searchFilteredClients.filter(
-    (client) =>
-      !regionFilters.province || client.province === regionFilters.province,
-  );
-  const districtFilterClients = cityFilterClients.filter(
-    (client) => !regionFilters.city || client.city === regionFilters.city,
-  );
-  const typeFilterClients = districtFilterClients.filter(
-    (client) =>
-      !regionFilters.district || client.district === regionFilters.district,
-  );
-  const regionProvinceOptions = sortTextValues([
-    ...new Set([
-      ...Object.keys(regionCatalog),
-      ...(searchFilteredClients
-        .map((client) => client.province)
-        .filter(Boolean) as string[]),
-    ]),
-  ]);
-  const regionCityOptions = sortTextValues([
-    ...new Set([
-      ...Object.keys(regionCatalog[regionFilters.province] || {}),
-      ...(cityFilterClients
-        .map((client) => client.city)
-        .filter(Boolean) as string[]),
-    ]),
-  ]);
-  const regionDistrictOptions = sortTextValues([
-    ...new Set([
-      ...(regionCatalog[regionFilters.province]?.[regionFilters.city] || []),
-      ...(districtFilterClients
-        .map((client) => client.district)
-        .filter(Boolean) as string[]),
-    ]),
-  ]);
-  const regionTypeOptions = clientGroups
-    .filter((type) =>
-      typeFilterClients.some(
-        (client) => (client.customerTypeId || client.groupId) === type.id,
-      ),
-    )
-    .sort((a, b) => compareTextLength(a.name, b.name));
+  const searchFilteredClients = clientModule.filtered;
+  const {
+    cityFilterClients,
+    districtFilterClients,
+    typeFilterClients,
+    regionProvinceOptions,
+    regionCityOptions,
+    regionDistrictOptions,
+    regionTypeOptions,
+  } = useMemo(() => {
+    const cityClients = searchFilteredClients.filter(
+      (client) => !regionFilters.province || client.province === regionFilters.province,
+    );
+    const districtClients = cityClients.filter(
+      (client) => !regionFilters.city || client.city === regionFilters.city,
+    );
+    const typeClients = districtClients.filter(
+      (client) => !regionFilters.district || client.district === regionFilters.district,
+    );
+    const uniqueValues = (values: Array<string | undefined>) =>
+      sortTextValues([...new Set(values.filter((value): value is string => Boolean(value)))]);
+    const availableTypes = new Set(
+      typeClients.map((client) => client.customerTypeId || client.groupId),
+    );
+    return {
+      cityFilterClients: cityClients,
+      districtFilterClients: districtClients,
+      typeFilterClients: typeClients,
+      regionProvinceOptions: uniqueValues([
+        ...Object.keys(regionCatalog),
+        ...searchFilteredClients.map((client) => client.province),
+      ]),
+      regionCityOptions: uniqueValues([
+        ...Object.keys(regionCatalog[regionFilters.province] || {}),
+        ...cityClients.map((client) => client.city),
+      ]),
+      regionDistrictOptions: uniqueValues([
+        ...(regionCatalog[regionFilters.province]?.[regionFilters.city] || []),
+        ...districtClients.map((client) => client.district),
+      ]),
+      regionTypeOptions: clientGroups
+        .filter((type) => availableTypes.has(type.id))
+        .sort((a, b) => compareTextLength(a.name, b.name)),
+    };
+  }, [searchFilteredClients, regionFilters, regionCatalog, clientGroups]);
   const managedRegionItems = getManagedRegionItems(regionManager);
   const filteredClients = typeFilterClients.filter(
     (client) =>
       !regionFilters.customerTypeId ||
       (client.customerTypeId || client.groupId) ===
         regionFilters.customerTypeId,
-  );
-  const clientPageCount = Math.max(
-    1,
-    Math.ceil(filteredClients.length / clientPageSize),
   );
   const sortedClientRows = [...filteredClients].sort((a, b) => {
     const typeName = (client: Client) =>
@@ -2158,14 +1877,71 @@ export default function App() {
     }
     return a.id.localeCompare(b.id);
   });
-  const clientPageEntries = sortedClientRows.slice(
-    (clientPage - 1) * clientPageSize,
-    clientPage * clientPageSize,
-  );
+  const { pageCount: clientPageCount, entries: clientPageEntries } = usePagination(sortedClientRows, clientPage, clientPageSize);
   const notify = (message: string) => {
+    if (toastTimeout.current !== null) window.clearTimeout(toastTimeout.current);
     setToast(message);
-    window.setTimeout(() => setToast(""), 2200);
+    toastTimeout.current = window.setTimeout(() => {
+      setToast("");
+      toastTimeout.current = null;
+    }, 2200);
   };
+  const openCompanyInfoCreate = () => {
+    setCompanyInfoForm({ name: "", username: "", password: "", url: "", note: "" });
+    setCompanyInfoPasswordConfirm("");
+    setEditingCompanyInfoId(null);
+    setCompanyInfoModalOpen(true);
+  };
+  const openCompanyInfoEdit = (entry: CompanyInfoEntry) => {
+    setEditingCompanyInfoId(entry.id);
+    setCompanyInfoForm({ name: entry.name, username: entry.username, password: "", url: entry.url, note: entry.note });
+    setCompanyInfoPasswordConfirm("");
+    setCompanyInfoModalOpen(true);
+  };
+  const removeCompanyInfo = (id: string) => {
+    pendingCompanyInfoPasswords.current.delete(id);
+    const next = companyInfoEntries.filter((item) => item.id !== id);
+    setCompanyInfoEntries(next);
+  };
+  const saveCompanyInfo = () => {
+    const name = companyInfoForm.name.trim();
+    if (!name) return notify("请填写名称");
+    if (companyInfoForm.password && companyInfoForm.password !== companyInfoPasswordConfirm) return notify("两次密码输入不一致");
+    if (!editingCompanyInfoId && companyInfoForm.password !== companyInfoPasswordConfirm) return notify("请确认密码");
+    const { password, ...fields } = companyInfoForm;
+    const entry = { id: editingCompanyInfoId || crypto.randomUUID(), ...fields, password: "", name };
+    if (password) pendingCompanyInfoPasswords.current.set(entry.id, password);
+    const next = editingCompanyInfoId
+      ? companyInfoEntries.map((item) => item.id === editingCompanyInfoId ? entry : item)
+      : [...companyInfoEntries, entry];
+    setCompanyInfoEntries(next);
+    setCredentialRevision((revision) => revision + 1);
+    setCompanyInfoModalOpen(false);
+    setEditingCompanyInfoId(null);
+    setCompanyInfoPasswordConfirm("");
+  };
+  const updateDashboardStart = (value: string) =>
+    setDashboardDateRange((current) => ({ ...current, start: value }));
+  const updateDashboardEnd = (value: string) =>
+    setDashboardDateRange((current) => ({ ...current, end: value }));
+  const updateCompanyInfoField = (field: keyof CompanyInfoEntry, value: string) =>
+    setCompanyInfoForm((current) => ({ ...current, [field]: value }));
+  const closeCompanyInfoModal = () => {
+    setCompanyInfoModalOpen(false);
+    setEditingCompanyInfoId(null);
+    setCompanyInfoPasswordConfirm("");
+  };
+  const openDailyExpenseTypeManager = () => {
+    closeReimburserManager();
+    setDailyExpenseTypeManagerOpen(true);
+  };
+  const openDailyExpenseReimburserManager = () => {
+    closeDailyExpenseTypeManager();
+    setReimburserManagerScope("daily");
+    setReimburserManagerOpen(true);
+  };
+  const toggleDailyExpenseDateSort = () =>
+    setDailyExpenseDateDescending((current) => !current);
   const recordAudit = (
     action: AuditAction,
     entity: string,
@@ -2189,6 +1965,17 @@ export default function App() {
       ].slice(0, 1000),
     );
   };
+  const { saveClient, removeClient } = useClientOperations({
+    clients, records, payments, costs, clientModal, formClient,
+    canCreateClient, canEditClient, canDeleteClient,
+    setClients, setRecords, setPayments, setCosts, setCustomerInfos,
+    setSelectedId, setClientModal, apiFetch,
+    confirmAction: (message) => window.confirm(message), recordAudit, notify,
+  });
+  const feeOperations = useFeeOperations({ setRecords, setPayments, setCosts });
+  const paymentOperations = usePaymentOperations({ setRecords, setPayments });
+  const costOperations = useCostOperations(setCosts);
+  const dailyExpenseOperations = useDailyExpenseOperations(setDailyExpenses);
   const getDataSnapshot = (): StoredData => ({
     clients,
     clientGroups,
@@ -2196,6 +1983,7 @@ export default function App() {
     records,
     payments,
     costs,
+    companyInfoEntries: withoutCompanyInfoPasswords(companyInfoEntries),
     dailyExpenses,
     customerInfos,
     permissionGroups,
@@ -2208,7 +1996,7 @@ export default function App() {
     supplierDetails,
     emailSchedule,
     auditLogs,
-    users,
+    users: withoutUserPasswords(users),
     regionCatalog,
   });
   const applyServerData = (data: Partial<StoredData>) => {
@@ -2252,10 +2040,11 @@ export default function App() {
           attachments: normalizeAttachments(expense.attachments),
         })),
       );
+    if (data.companyInfoEntries) setCompanyInfoEntries(withoutCompanyInfoPasswords(data.companyInfoEntries));
     if (data.customerInfos) setCustomerInfos(data.customerInfos);
     if (data.permissionGroups)
       setPermissionGroups(data.permissionGroups.map(migratePermissionGroup));
-    if (data.feeTypes) setFeeTypes(data.feeTypes);
+    if (data.feeTypes) setFeeTypes(sortTextValues(data.feeTypes));
     if (data.employees) setEmployees(sortTextValues(data.employees));
     if (data.costTypes) setCostTypes(data.costTypes);
     if (data.dailyExpenseTypes)
@@ -2287,9 +2076,31 @@ export default function App() {
       setEmailRecipientsInput(data.emailSchedule.recipients.join(", "));
     }
     if (data.auditLogs) setAuditLogs(data.auditLogs);
-    if (data.users) setUsers(data.users);
+    if (data.users) setUsers(withoutUserPasswords(data.users));
     if (data.regionCatalog) setRegionCatalog(data.regionCatalog);
   };
+  const serverSync = useServerSync({
+    apiFetch,
+    sessionId: session?.id,
+    data: getDataSnapshot(),
+    apply: applyServerData,
+    notify,
+    pendingRevision: credentialRevision,
+    hasPending: pendingUserPasswords.current.size > 0 || pendingCompanyInfoPasswords.current.size > 0,
+    preparePayload: (candidate) => withPendingCompanyInfoPasswords(withPendingUserPasswords(candidate, pendingUserPasswords.current), pendingCompanyInfoPasswords.current),
+    onSaved: (sent) => {
+      for (const user of sent.users) {
+        if (user.password && pendingUserPasswords.current.get(user.id) === user.password)
+          pendingUserPasswords.current.delete(user.id);
+      }
+      for (const entry of sent.companyInfoEntries) {
+        if (entry.password && pendingCompanyInfoPasswords.current.get(entry.id) === entry.password)
+          pendingCompanyInfoPasswords.current.delete(entry.id);
+      }
+      setCredentialRevision((revision) => revision + 1);
+    },
+  });
+  const serverHydrated = serverSync.hydrated;
   const parseRecipients = (value: string) => [
     ...new Set(
       value
@@ -2352,166 +2163,13 @@ export default function App() {
     );
     notify("定时邮件设置已保存");
   };
-  const setChildPermission = (
-    current: PermissionKey[],
-    parent: PermissionKey,
-    children: PermissionKey[],
-    permission: PermissionKey,
-    enabled: boolean,
-  ) => {
-    if (enabled)
-      return [...new Set<PermissionKey>([...current, parent, permission])];
-    const next = current.filter((key) => key !== permission);
-    return children.some((key) => next.includes(key))
-      ? next
-      : next.filter((key) => key !== parent);
-  };
   const setPermissionEnabled = (permission: PermissionKey, enabled: boolean) =>
     setPermissionGroupPermissions((current) => {
-      if (permission === "clients")
-        return enabled
-          ? [
-              ...new Set<PermissionKey>([
-                ...current,
-                "clients",
-                ...clientSubPermissions,
-              ]),
-            ]
-          : current.filter(
-              (key) => key !== "clients" && !clientSubPermissions.includes(key),
-            );
-      if (permission === "fee")
-        return enabled
-          ? [
-              ...new Set<PermissionKey>([
-                ...current,
-                "fee",
-                ...feeSubPermissions,
-              ]),
-            ]
-          : current.filter(
-              (key) => key !== "fee" && !feeSubPermissions.includes(key),
-            );
-      if (permission === "payment")
-        return enabled
-          ? [
-              ...new Set<PermissionKey>([
-                ...current,
-                "payment",
-                ...paymentSubPermissions,
-              ]),
-            ]
-          : current.filter(
-              (key) =>
-                key !== "payment" && !paymentSubPermissions.includes(key),
-            );
-      if (permission === "cost")
-        return enabled
-          ? [
-              ...new Set<PermissionKey>([
-                ...current,
-                "cost",
-                ...costSubPermissions,
-              ]),
-            ]
-          : current.filter(
-              (key) => key !== "cost" && !costSubPermissions.includes(key),
-            );
-      if (permission === "info")
-        return enabled
-          ? [
-              ...new Set<PermissionKey>([
-                ...current,
-                "info",
-                ...infoSubPermissions,
-              ]),
-            ]
-          : current.filter(
-              (key) => key !== "info" && !infoSubPermissions.includes(key),
-            );
-      if (permission === "companyExpenses")
-        return enabled
-          ? [
-              ...new Set<PermissionKey>([
-                ...current,
-                "companyExpenses",
-                ...dailyExpensePermissions,
-              ]),
-            ]
-          : current.filter(
-              (key) =>
-                key !== "companyExpenses" &&
-                !dailyExpensePermissions.includes(key),
-            );
-      if (permission === "dailyExpenses")
-        return enabled
-          ? [
-              ...new Set<PermissionKey>([
-                ...current,
-                "companyExpenses",
-                ...dailyExpensePermissions,
-              ]),
-            ]
-          : current.filter(
-              (key) =>
-                key !== "dailyExpenses" &&
-                !dailyExpenseSubPermissions.includes(key),
-            );
-      if (clientSubPermissions.includes(permission))
-        return setChildPermission(
-          current,
-          "clients",
-          clientSubPermissions,
-          permission,
-          enabled,
-        );
-      if (feeSubPermissions.includes(permission))
-        return setChildPermission(
-          current,
-          "fee",
-          feeSubPermissions,
-          permission,
-          enabled,
-        );
-      if (paymentSubPermissions.includes(permission))
-        return setChildPermission(
-          current,
-          "payment",
-          paymentSubPermissions,
-          permission,
-          enabled,
-        );
-      if (costSubPermissions.includes(permission))
-        return setChildPermission(
-          current,
-          "cost",
-          costSubPermissions,
-          permission,
-          enabled,
-        );
-      if (infoSubPermissions.includes(permission))
-        return setChildPermission(
-          current,
-          "info",
-          infoSubPermissions,
-          permission,
-          enabled,
-        );
-      if (dailyExpenseSubPermissions.includes(permission)) {
-        const next = setChildPermission(
-          current,
-          "dailyExpenses",
-          dailyExpenseSubPermissions,
-          permission,
-          enabled,
-        );
-        return next.includes("dailyExpenses")
-          ? [...new Set<PermissionKey>([...next, "companyExpenses"])]
-          : next;
-      }
-      return enabled
-        ? [...new Set<PermissionKey>([...current, permission])]
-        : current.filter((key) => key !== permission);
+      return updatePermissionSelection(current, permission, enabled, {
+        clientSubPermissions, feeSubPermissions, paymentSubPermissions,
+        costSubPermissions, infoSubPermissions, companyExpensePermissions,
+        dailyExpenseSubPermissions, companyInfoSubPermissions,
+      });
     });
   const closeAccountMenu = () => {
     setAccountMenuOpen(false);
@@ -2533,12 +2191,16 @@ export default function App() {
   };
   const logout = () => {
     void apiFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    pendingUserPasswords.current.clear();
+    pendingCompanyInfoPasswords.current.clear();
     setSession(null);
   };
 
   useEffect(() => {
     const handleAuthExpired = () => {
       attachmentUploadGeneration.current += 1;
+      pendingUserPasswords.current.clear();
+      pendingCompanyInfoPasswords.current.clear();
       setSession(null);
       setAuthChecking(false);
     };
@@ -2567,38 +2229,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!session) {
-      setServerHydrated(false);
-      return;
-    }
-    let cancelled = false;
-    apiFetch("/api/state", { headers: { accept: "application/json" } })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("state api unavailable");
-        return response.json() as Promise<{
-          version: number;
-          payload: StoredData | null;
-        }>;
-      })
-      .then((remote) => {
-        if (cancelled) return;
-        serverVersion.current = remote.version;
-        if (remote.payload) {
-          skipServerSync.current = true;
-          applyServerData(remote.payload);
-        }
-        setServerHydrated(true);
-      })
-      .catch(() => {
-        // Keep the local fallback available when the API is not running.
-        setServerHydrated(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [session]);
-
-  useEffect(() => {
     apiFetch("/api/email/status", { headers: { accept: "application/json" } })
       .then((response) => (response.ok ? response.json() : null))
       .then((status) => {
@@ -2609,156 +2239,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!serverHydrated) return;
-    if (skipServerSync.current) {
-      skipServerSync.current = false;
-      return;
-    }
-    if (serverSyncTimer.current) window.clearTimeout(serverSyncTimer.current);
-    serverSyncTimer.current = window.setTimeout(async () => {
-      if (serverSyncInFlight.current) {
-        serverSyncQueued.current = true;
-        return;
-      }
-      serverSyncInFlight.current = true;
-      try {
-        const response = await apiFetch("/api/state", {
-          method: "PUT",
-          headers: {
-            "content-type": "application/json",
-            "if-match": String(serverVersion.current ?? 0),
-          },
-          body: JSON.stringify({ payload: getDataSnapshot() }),
-        });
-        const result = (await response.json()) as {
-          version?: number;
-          payload?: StoredData;
-          error?: string;
-        };
-        if (response.status === 409 && result.payload) {
-          serverVersion.current = result.version ?? serverVersion.current;
-          // Preserve local edits when another tab/server writer advanced the version.
-          // Local records are authoritative for IDs already present locally; remote-only
-          // records are retained and the merged snapshot is retried on the next effect.
-          const mergeById = <T extends { id: string }>(
-            remoteItems: T[] | undefined,
-            localItems: T[],
-          ) => {
-            const localById = new Map(
-              localItems.map((item) => [item.id, item]),
-            );
-            const merged = (remoteItems || []).map(
-              (item) => localById.get(item.id) || item,
-            );
-            const remoteIds = new Set(
-              (remoteItems || []).map((item) => item.id),
-            );
-            return [
-              ...localItems.filter((item) => !remoteIds.has(item.id)),
-              ...merged,
-            ];
-          };
-          const mergedPayload = {
-            ...result.payload,
-            clients: mergeById(result.payload.clients, clients),
-            clientGroups: mergeById(result.payload.clientGroups, clientGroups),
-            clientSubgroups: mergeById(
-              result.payload.clientSubgroups,
-              clientSubgroups,
-            ),
-            records: mergeById(result.payload.records, records),
-            payments: mergeById(result.payload.payments, payments),
-            costs: mergeById(result.payload.costs, costs),
-            dailyExpenses: mergeById(
-              result.payload.dailyExpenses,
-              dailyExpenses,
-            ),
-            customerInfos: mergeById(
-              result.payload.customerInfos,
-              customerInfos,
-            ),
-            permissionGroups: mergeById(
-              result.payload.permissionGroups,
-              permissionGroups,
-            ),
-            auditLogs: mergeById(result.payload.auditLogs, auditLogs),
-            users: mergeById(result.payload.users, users),
-          };
-          skipServerSync.current = false;
-          applyServerData(mergedPayload);
-          notify("检测到其他用户已更新数据，已合并本次回款修改");
-        } else if (response.ok) {
-          serverVersion.current = result.version ?? serverVersion.current;
-        }
-      } catch {
-        // Local storage remains available while the API is offline.
-      } finally {
-        serverSyncInFlight.current = false;
-        if (serverSyncQueued.current) {
-          serverSyncQueued.current = false;
-          setServerSyncPulse((current) => current + 1);
-        }
-      }
-    }, 450);
-    return () => {
-      if (serverSyncTimer.current) window.clearTimeout(serverSyncTimer.current);
-    };
-  }, [
-    serverHydrated,
-    serverSyncPulse,
-    clients,
-    clientGroups,
-    clientSubgroups,
-    records,
-    payments,
-    costs,
-    dailyExpenses,
-    customerInfos,
-    permissionGroups,
-    feeTypes,
-    employees,
-    costTypes,
-    dailyExpenseTypes,
-    reimbursers,
-    suppliers,
-    supplierDetails,
-    emailSchedule,
-    auditLogs,
-    users,
-    regionCatalog,
-  ]);
-
-  useEffect(() => {
-    if (!serverHydrated) return;
-    const poll = window.setInterval(async () => {
-      if (serverSyncInFlight.current) return;
-      try {
-        const response = await apiFetch("/api/state", {
-          headers: { accept: "application/json" },
-        });
-        if (!response.ok) return;
-        const remote = (await response.json()) as {
-          version: number;
-          payload: StoredData | null;
-        };
-        if (
-          remote.payload &&
-          serverVersion.current !== null &&
-          remote.version !== serverVersion.current
-        ) {
-          serverVersion.current = remote.version;
-          skipServerSync.current = true;
-          applyServerData(remote.payload);
-          notify("数据已同步到其他用户的最新修改");
-        }
-      } catch {
-        // The local fallback continues to work while the API is offline.
-      }
-    }, 15000);
-    return () => window.clearInterval(poll);
-  }, [serverHydrated]);
-
-  useEffect(() => {
     try {
       const data: StoredData = {
         clients,
@@ -2767,6 +2247,7 @@ export default function App() {
         records,
         payments,
         costs,
+        companyInfoEntries: withoutCompanyInfoPasswords(companyInfoEntries),
         dailyExpenses,
         customerInfos,
         permissionGroups,
@@ -2779,10 +2260,11 @@ export default function App() {
         supplierDetails,
         emailSchedule,
         auditLogs,
-        users,
+        users: withoutUserPasswords(users),
         regionCatalog,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      window.localStorage.removeItem("companyInfoEntries");
     } catch {
       // Storage can be unavailable in private browsing or when quota is exceeded.
     }
@@ -2793,6 +2275,7 @@ export default function App() {
     records,
     payments,
     costs,
+    companyInfoEntries,
     dailyExpenses,
     customerInfos,
     permissionGroups,
@@ -2980,6 +2463,10 @@ export default function App() {
     setDetailPaymentPage(1);
     setDetailCostPage(1);
     setDetailInfoPage(1);
+  }, [selected?.id, feeRecordSearch]);
+
+  useEffect(() => {
+    setFeeRecordSearch("");
   }, [selected?.id]);
 
   useEffect(() => {
@@ -3014,12 +2501,14 @@ export default function App() {
     const canStay =
       active === "dashboard"
         ? canViewDashboard
-        : active === "clients"
+        : active === 'inventory' ? canViewInventory : active === "clients"
           ? canViewClients
           : active === "companyExpenses"
             ? canViewCompanyExpenses
             : active === "dailyExpenses"
               ? canViewDailyExpenses
+              : active === "companyInfo"
+                ? canViewCompanyInfo
               : canViewUsers;
     if (!canStay)
       setActive(
@@ -3031,6 +2520,8 @@ export default function App() {
               ? "companyExpenses"
               : canViewDailyExpenses
                 ? "dailyExpenses"
+                : canViewCompanyInfo
+                  ? "companyInfo"
                 : "users",
       );
   }, [
@@ -3040,6 +2531,7 @@ export default function App() {
     active,
     canViewDashboard,
     canViewClients,
+    canViewInventory,
     canViewCompanyExpenses,
     canViewDailyExpenses,
     canViewUsers,
@@ -3113,33 +2605,13 @@ export default function App() {
   useEffect(() => {
     const title = document.querySelector(".topbar h2");
     if (active === "clients" && title)
-      title.textContent = selected ? "客户详情" : "客户列表";
+      title.textContent = selected ? "客户详情" : "客户管理";
     if (active === "users" && title) title.textContent = "权限管理";
     if (active === "companyExpenses" && title)
-      title.textContent = "公司费用管理";
+      title.textContent = "公司台账管理";
     if (active === "dailyExpenses" && title) title.textContent = "日常费用管理";
+    if (active === "companyInfo" && title) title.textContent = "公司信息管理";
   }, [active, selected]);
-
-  useEffect(() => {
-    const groups = Array.from(
-      document.querySelectorAll<HTMLElement>(".app-sidebar .nav-group"),
-    );
-    const companyGroup = groups.find((group) =>
-      group
-        .querySelector(":scope > button")
-        ?.textContent?.includes("公司费用管理"),
-    );
-    const parent =
-      companyGroup?.querySelector<HTMLButtonElement>(":scope > button");
-    const subNav =
-      companyGroup?.querySelector<HTMLElement>(":scope > .sub-nav");
-    if (!companyGroup || !parent || !subNav) return;
-    const hasCompanyNavigation = canViewCompanyExpenses || canViewDailyExpenses;
-    companyGroup.style.display = hasCompanyNavigation ? "" : "none";
-    subNav.style.display =
-      companyExpensesExpanded && canViewDailyExpenses ? "" : "none";
-    parent.setAttribute("aria-expanded", String(companyExpensesExpanded));
-  }, [companyExpensesExpanded, canViewCompanyExpenses, canViewDailyExpenses]);
 
   useEffect(() => {
     const permissionClasses = [
@@ -3200,23 +2672,20 @@ export default function App() {
       ].some((value) => value.toLocaleLowerCase().includes(query)),
     );
   }, [auditLogs, auditSearch]);
-  const auditPageCount = Math.max(
-    1,
-    Math.ceil(auditSearchEntries.length / auditPageSize),
+  const { pageCount: auditPageCount, entries: auditPageEntries } = usePagination(
+    auditSearchEntries,
+    auditPage,
+    auditPageSize,
   );
-  const auditPageEntries = auditSearchEntries.slice(
-    (auditPage - 1) * auditPageSize,
-    auditPage * auditPageSize,
-  );
-  const auditPageNumbers = Array.from(
-    { length: auditPageCount },
-    (_, index) => index + 1,
-  ).filter(
-    (page) =>
-      auditPageCount <= 7 ||
-      page === 1 ||
-      page === auditPageCount ||
-      Math.abs(page - auditPage) <= 1,
+  const auditPagination = (
+    <DashboardPagination
+      total={auditSearchEntries.length}
+      page={auditPage}
+      pageSize={auditPageSize}
+      pageCount={auditPageCount}
+      onPageChange={setAuditPage}
+      onPageSizeChange={setAuditPageSize}
+    />
   );
   useEffect(() => {
     setAuditPage((current) => Math.min(current, auditPageCount));
@@ -3374,73 +2843,6 @@ export default function App() {
           },
     );
   }
-  function saveClient() {
-    const company = formClient.company.trim().replace(/\s+/g, " ");
-    if (!formClient.name.trim() || !company) {
-      notify("请填写公司名称和客户姓名");
-      return;
-    }
-    if (!formClient.customerTypeId) {
-      notify("请选择客户类型");
-      return;
-    }
-    if (
-      formClient.startDate &&
-      formClient.endDate &&
-      formClient.endDate < formClient.startDate
-    ) {
-      notify("结束时间不能早于开始时间");
-      return;
-    }
-    const duplicateCompany = clients.some(
-      (client) =>
-        client.id !== (clientModal === "new" ? "" : clientModal?.id) &&
-        normalizeCompanyName(String(client.company || "")) ===
-          normalizeCompanyName(company),
-    );
-    if (duplicateCompany) {
-      notify("公司名称已存在，请勿重复添加");
-      return;
-    }
-    const nextClient = {
-      ...formClient,
-      company,
-      groupId: formClient.customerTypeId,
-      customerTypeId: formClient.customerTypeId,
-    };
-    if (clientModal === "new") {
-      if (!canCreateClient) {
-        notify("当前角色没有添加客户权限");
-        return;
-      }
-      const id = "c" + Date.now();
-      setClients((current) => [
-        { id, ...nextClient, createdAt: new Date().toISOString() },
-        ...current,
-      ]);
-      setSelectedId(id);
-      recordAudit("create", "客户", `新增客户：${formClient.company}`, id);
-      notify("客户已添加");
-    } else if (clientModal) {
-      if (!canEditClient) {
-        notify("当前角色没有修改客户权限");
-        return;
-      }
-      setClients((current) =>
-        current.map((c) =>
-          c.id === clientModal.id ? { ...c, ...nextClient } : c,
-        ),
-      );
-      recordAudit(
-        "update",
-        "客户",
-        `修改客户：${formClient.company}`,
-        clientModal.id,
-      );
-      notify("客户资料已更新");
-    }
-    setClientModal(null);
-  }
   function addGroup() {
     if (!canManageClientGroups) {
       notify("当前角色没有分组管理权限");
@@ -3490,23 +2892,6 @@ export default function App() {
     setEditingGroupId(null);
     setGroupName("");
     setGroupModalOpen(true);
-  }
-  function moveGroup(id: string, direction: -1 | 1) {
-    if (!canManageClientGroups) return;
-    setClientGroups((current) => {
-      const index = current.findIndex((group) => group.id === id);
-      const target = index + direction;
-      if (index < 0 || target < 0 || target >= current.length) return current;
-      const next = [...current];
-      [next[index], next[target]] = [next[target], next[index]];
-      return next;
-    });
-    recordAudit(
-      "update",
-      "客户分组",
-      `调整分组排序：${clientGroups.find((group) => group.id === id)?.name ?? id}`,
-      id,
-    );
   }
   function removeGroup(id: string) {
     if (!canManageClientGroups) {
@@ -3634,45 +3019,6 @@ export default function App() {
       subgroup.id,
     );
     notify("二级分类已删除");
-  }
-  async function removeClient(id: string) {
-    if (!canDeleteClient) {
-      notify("当前角色没有删除客户权限");
-      return;
-    }
-    if (!confirm("确定删除该客户及其费用明细吗？")) return;
-    const client = clients.find((item) => item.id === id);
-    const related = [
-      ...records.filter((r) => r.clientId === id),
-      ...payments.filter((p) => p.clientId === id),
-      ...costs.filter((c) => c.clientId === id),
-    ];
-    const attachments = related.flatMap((item) => item.attachments || []);
-    setClients((current) => current.filter((c) => c.id !== id));
-    setRecords((current) => current.filter((r) => r.clientId !== id));
-    setPayments((current) =>
-      current.filter((payment) => payment.clientId !== id),
-    );
-    setCosts((current) => current.filter((cost) => cost.clientId !== id));
-    setCustomerInfos((current) =>
-      current.filter((info) => info.clientId !== id),
-    );
-    setSelectedId((current) => (current === id ? "" : current));
-    const deletionResults = await Promise.all(
-      attachments.map((attachment) =>
-        apiFetch(`/api/uploads/${encodeURIComponent(attachment.id)}`, {
-          method: "DELETE",
-        }).catch(() => null),
-      ),
-    );
-    recordAudit("delete", "客户", `删除客户：${client?.company ?? id}`, id);
-    notify(
-      deletionResults.some(
-        (response) => response && !response.ok && response.status !== 404,
-      )
-        ? "客户已删除，但部分附件删除失败"
-        : "客户已删除",
-    );
   }
   const regionLevelLabels: Record<RegionLevel, string> = {
     province: "省份/直辖市",
@@ -4087,7 +3433,7 @@ export default function App() {
       notify("请等待附件上传完成");
       return;
     }
-    if (!savedAttachments.length) {
+    if (formRecord.method !== "未付款" && !savedAttachments.length) {
       notify("请先添加至少一个附件作为费用凭证");
       return;
     }
@@ -4111,10 +3457,7 @@ export default function App() {
       if (recordModal === "new") {
         const id = "r" + Date.now();
         const docId = makeDocId(recordDate, records);
-        setRecords((current) => [
-          { id, docId, clientId: selected.id, ...details },
-          ...current,
-        ]);
+        feeOperations.addRecord({ id, docId, clientId: selected.id, ...details });
         recordAudit(
           "create",
           "费用明细",
@@ -4123,11 +3466,7 @@ export default function App() {
         );
         notify("费用明细已添加");
       } else if (recordModal) {
-        setRecords((current) =>
-          current.map((record) =>
-            record.id === recordModal.id ? { ...record, ...details } : record,
-          ),
-        );
+        feeOperations.updateRecord(recordModal.id, details);
         recordAudit(
           "update",
           "费用明细",
@@ -4307,27 +3646,8 @@ export default function App() {
     setPaymentSaving(true);
     try {
       const attachments = [...savedPaymentAttachments];
-      setRecords((current) =>
-        current.map((item) =>
-          item.docId === formPayment.docId
-            ? { ...item, paymentDate: formPayment.expectedPaymentDate }
-            : item,
-        ),
-      );
       if (editingPaymentId) {
-        setPayments((current) =>
-          current.map((payment) =>
-            payment.id === editingPaymentId
-              ? {
-                  ...payment,
-                  ...formPayment,
-                  note: formPayment.note.trim(),
-                  amount,
-                  attachments,
-                }
-              : payment,
-          ),
-        );
+        paymentOperations.upsertPayment({ ...editingPayment!, ...formPayment, note: formPayment.note.trim(), amount, attachments }, editingPaymentId);
         recordAudit(
           "update",
           "回款明细",
@@ -4337,18 +3657,7 @@ export default function App() {
         notify("回款明细已更新");
       } else {
         const id = "p" + Date.now();
-        setPayments((current) => [
-          {
-            ...formPayment,
-            id,
-            clientId,
-            docId: record.docId,
-            note: formPayment.note.trim(),
-            amount,
-            attachments,
-          },
-          ...current,
-        ]);
+        paymentOperations.upsertPayment({ ...formPayment, id, clientId, docId: record.docId, note: formPayment.note.trim(), amount, attachments });
         recordAudit(
           "create",
           "回款明细",
@@ -4380,7 +3689,7 @@ export default function App() {
   async function removePayment(id: string) {
     if (!confirm("确定删除这条回款明细吗？")) return;
     const payment = payments.find((item) => item.id === id);
-    setPayments((current) => current.filter((payment) => payment.id !== id));
+    paymentOperations.removePayment(id);
     const deletionResults = await Promise.all(
       (payment?.attachments || []).map((attachment) =>
         apiFetch(`/api/uploads/${encodeURIComponent(attachment.id)}`, {
@@ -4539,7 +3848,7 @@ export default function App() {
       };
       if (costModal === "new") {
         const id = "co" + Date.now();
-        setCosts((current) => [{ id, ...details }, ...current]);
+        costOperations.addCost({ id, ...details });
         recordAudit(
           "create",
           "成本明细",
@@ -4548,11 +3857,7 @@ export default function App() {
         );
         notify("成本已添加");
       } else if (costModal) {
-        setCosts((current) =>
-          current.map((cost) =>
-            cost.id === costModal.id ? { ...cost, ...details } : cost,
-          ),
-        );
+        costOperations.updateCost(costModal.id, details);
         recordAudit(
           "update",
           "成本明细",
@@ -4583,7 +3888,7 @@ export default function App() {
     }
     if (!confirm("确定删除这条成本明细吗？")) return;
     const cost = costs.find((item) => item.id === id);
-    setCosts((current) => current.filter((item) => item.id !== id));
+    costOperations.removeCost(id);
     const deletionResults = await Promise.all(
       (cost?.attachments || []).map((attachment) =>
         apiFetch(`/api/uploads/${encodeURIComponent(attachment.id)}`, {
@@ -4755,7 +4060,7 @@ export default function App() {
       if (dailyExpenseModal === "new") {
         const id = "de" + Date.now();
         const docId = formDailyExpense.docId;
-        setDailyExpenses((current) => [{ id, docId, ...details }, ...current]);
+        dailyExpenseOperations.addExpense({ id, docId, ...details });
         recordAudit(
           "create",
           "日常费用",
@@ -4764,11 +4069,7 @@ export default function App() {
         );
         notify("日常费用已添加");
       } else if (dailyExpenseModal) {
-        setDailyExpenses((current) =>
-          current.map((item) =>
-            item.id === dailyExpenseModal.id ? { ...item, ...details } : item,
-          ),
-        );
+        dailyExpenseOperations.updateExpense(dailyExpenseModal.id, details);
         recordAudit(
           "update",
           "日常费用",
@@ -4799,7 +4100,7 @@ export default function App() {
     }
     if (!confirm("确定删除这条日常费用吗？")) return;
     const expense = dailyExpenses.find((item) => item.id === id);
-    setDailyExpenses((current) => current.filter((item) => item.id !== id));
+    dailyExpenseOperations.removeExpense(id);
     const deletionResults = await Promise.all(
       (expense?.attachments || []).map((attachment) =>
         apiFetch(`/api/uploads/${encodeURIComponent(attachment.id)}`, {
@@ -4992,15 +4293,7 @@ export default function App() {
     const relatedPayments = record?.docId
       ? payments.filter((payment) => payment.docId === record.docId)
       : [];
-    setRecords((current) => current.filter((r) => r.id !== id));
-    if (record?.docId)
-      setCosts((current) =>
-        current.filter((cost) => cost.docId !== record.docId),
-      );
-    if (record?.docId)
-      setPayments((current) =>
-        current.filter((payment) => payment.docId !== record.docId),
-      );
+    feeOperations.removeRecordAndRelated(id, record?.docId);
     const attachments = [
       ...(record?.attachments || []),
       ...relatedCosts.flatMap((cost) => cost.attachments || []),
@@ -5036,7 +4329,7 @@ export default function App() {
     if (!name || feeTypes.includes(name)) return;
     const id = `fee-type-${Date.now()}`;
     setFeeTypes((current) =>
-      current.includes(name) ? current : [...current, name],
+      current.includes(name) ? current : sortTextValues([...current, name]),
     );
     setFeeTypeName("");
     recordAudit("create", "费用类型", `新增费用类型：${name}`, id);
@@ -5055,7 +4348,9 @@ export default function App() {
     )
       return;
     setFeeTypes((current) =>
-      current.map((type) => (type === editingFeeType ? name : type)),
+      sortTextValues(
+        current.map((type) => (type === editingFeeType ? name : type)),
+      ),
     );
     setRecords((current) =>
       current.map((record) =>
@@ -5258,7 +4553,7 @@ export default function App() {
     );
     setCosts((current) =>
       current.map((cost) =>
-        cost.supplier === editingSupplier ? { ...cost, supplier: name } : cost,
+        !cost.sourceId && cost.supplier === editingSupplier ? { ...cost, supplier: name } : cost,
       ),
     );
     setSupplierDetails((current) => {
@@ -5306,19 +4601,6 @@ export default function App() {
     }
     recordAudit("delete", "供应商", `删除供应商：${name}`, name);
     notify("供应商已删除");
-  }
-  function moveFeeType(type: string, direction: -1 | 1) {
-    if (!canManageFeeTypes) {
-      notify("当前角色没有费用类型管理权限");
-      return;
-    }
-    const index = feeTypes.indexOf(type);
-    const targetIndex = index + direction;
-    if (index < 0 || targetIndex < 0 || targetIndex >= feeTypes.length) return;
-    const next = [...feeTypes];
-    [next[index], next[targetIndex]] = [next[targetIndex], next[index]];
-    setFeeTypes(next);
-    recordAudit("update", "费用类型", `调整费用类型顺序：${type}`);
   }
   function addPermissionGroup() {
     const name = permissionGroupName.trim();
@@ -5434,12 +4716,14 @@ export default function App() {
     const roleGroupId = permissionGroups.find(
       (group) => group.name === formUser.role,
     )?.id;
+    const { password, ...userFields } = formUser;
     if (userModal === "new") {
       const id = "u" + Date.now();
+      pendingUserPasswords.current.set(id, password);
       setUsers((current) => [
         {
           id,
-          ...formUser,
+          ...userFields,
           mustChangePassword: mustChangeOnFirstLogin,
           permissionGroupId: roleGroupId,
           status: "正常",
@@ -5454,12 +4738,13 @@ export default function App() {
       );
       notify("成员已添加");
     } else if (userModal) {
+      if (password) pendingUserPasswords.current.set(userModal.id, password);
       setUsers((current) =>
         current.map((user) =>
           user.id === userModal.id
             ? {
                 ...user,
-                ...formUser,
+                ...userFields,
                 mustChangePassword: formUser.password
                   ? true
                   : user.mustChangePassword,
@@ -5476,6 +4761,7 @@ export default function App() {
       );
       notify("成员资料已更新");
     }
+    setCredentialRevision((revision) => revision + 1);
     setUserModal(null);
     setFormUser({
       name: "",
@@ -5670,242 +4956,6 @@ export default function App() {
       </div>
     );
   }
-  function renderNestedRegionDirectory() {
-    const typeId = (client: Client) => client.customerTypeId || client.groupId;
-    const toggle = (key: string) =>
-      setExpandedRegionLevels((current) =>
-        current.includes(key)
-          ? current.filter((item) => item !== key)
-          : [...current, key],
-      );
-    const expanded = (key: string) =>
-      searchActive || expandedRegionLevels.includes(key);
-    const levelButton = (
-      key: string,
-      label: string,
-      count: number,
-      className: string,
-    ) => (
-      <button
-        className={className}
-        onClick={() => toggle(key)}
-        aria-expanded={expanded(key)}
-      >
-        <span className="directory-collapse-icon">
-          <ChevronDown size={14} />
-        </span>
-        <strong>{label}</strong>
-        <span>{count} 位客户</span>
-      </button>
-    );
-    const provinces = [
-      ...new Set(
-        filteredClients.map((client) => client.province || "未设置省份"),
-      ),
-    ].sort((a, b) => a.localeCompare(b, "zh-CN"));
-    return (
-      <div className="client-directory region-directory panel">
-        <div className="directory-head">
-          <div>
-            <h3>客户目录</h3>
-            <span>省份/直辖市 → 地市 → 区/县 → 客户类型 → 客户名称</span>
-          </div>
-          <span>{filteredClients.length} 位客户</span>
-        </div>
-        <div className="region-tree">
-          {provinces.map((province) => {
-            const provinceClients = filteredClients.filter(
-              (client) => (client.province || "未设置省份") === province,
-            );
-            const provinceKey = `province:${province}`;
-            return (
-              <section className="directory-region-level" key={provinceKey}>
-                {levelButton(
-                  provinceKey,
-                  province,
-                  provinceClients.length,
-                  "directory-group-head",
-                )}
-                {expanded(provinceKey) && (
-                  <div className="region-tree-children">
-                    {[
-                      ...new Set(
-                        provinceClients.map(
-                          (client) => client.city || "未设置地市",
-                        ),
-                      ),
-                    ]
-                      .sort((a, b) => a.localeCompare(b, "zh-CN"))
-                      .map((city) => {
-                        const cityClients = provinceClients.filter(
-                          (client) => (client.city || "未设置地市") === city,
-                        );
-                        const cityKey = `${provinceKey}/city:${city}`;
-                        return (
-                          <div className="directory-city-level" key={cityKey}>
-                            {levelButton(
-                              cityKey,
-                              city,
-                              cityClients.length,
-                              "directory-subgroup-head",
-                            )}
-                            {expanded(cityKey) && (
-                              <div className="region-tree-children">
-                                {[
-                                  ...new Set(
-                                    cityClients.map(
-                                      (client) =>
-                                        client.district || "未设置区县",
-                                    ),
-                                  ),
-                                ]
-                                  .sort((a, b) => a.localeCompare(b, "zh-CN"))
-                                  .map((district) => {
-                                    const districtClients = cityClients.filter(
-                                      (client) =>
-                                        (client.district || "未设置区县") ===
-                                        district,
-                                    );
-                                    const districtKey = `${cityKey}/district:${district}`;
-                                    return (
-                                      <div
-                                        className="directory-district-level"
-                                        key={districtKey}
-                                      >
-                                        {levelButton(
-                                          districtKey,
-                                          district,
-                                          districtClients.length,
-                                          "directory-subgroup-head",
-                                        )}
-                                        {expanded(districtKey) && (
-                                          <div className="region-tree-children region-type-children">
-                                            {clientGroups.map((type) => {
-                                              const typeClients =
-                                                sortClientsByNameLength(
-                                                  districtClients.filter(
-                                                    (client) =>
-                                                      typeId(client) ===
-                                                      type.id,
-                                                  ),
-                                                );
-                                              if (!typeClients.length)
-                                                return null;
-                                              const typeKey = `${districtKey}/type:${type.id}`;
-                                              return (
-                                                <div
-                                                  className="directory-type-level"
-                                                  key={typeKey}
-                                                >
-                                                  {levelButton(
-                                                    typeKey,
-                                                    type.name,
-                                                    typeClients.length,
-                                                    "directory-type-head",
-                                                  )}
-                                                  {expanded(typeKey) && (
-                                                    <div className="directory-client-grid">
-                                                      {typeClients.map(
-                                                        (client) => (
-                                                          <div
-                                                            className="directory-client"
-                                                            key={client.id}
-                                                          >
-                                                            <button
-                                                              className="directory-client-main"
-                                                              onClick={() => {
-                                                                setSelectedId(
-                                                                  client.id,
-                                                                );
-                                                                setActive(
-                                                                  "clients",
-                                                                );
-                                                              }}
-                                                            >
-                                                              <span className="client-avatar">
-                                                                {client.name.slice(
-                                                                  0,
-                                                                  1,
-                                                                )}
-                                                              </span>
-                                                              <span>
-                                                                <strong>
-                                                                  {
-                                                                    client.company
-                                                                  }
-                                                                </strong>
-                                                                <small>
-                                                                  {client.name}{" "}
-                                                                  ·{" "}
-                                                                  {client.phone ||
-                                                                    "未设置电话"}
-                                                                </small>
-                                                              </span>
-                                                            </button>
-                                                            <div className="directory-client-actions">
-                                                              <button
-                                                                className="icon-btn"
-                                                                onClick={() =>
-                                                                  openClient(
-                                                                    client,
-                                                                  )
-                                                                }
-                                                                disabled={
-                                                                  !canEditClient
-                                                                }
-                                                                aria-label={`编辑${client.name}`}
-                                                                title="编辑客户"
-                                                              >
-                                                                <Edit3
-                                                                  size={15}
-                                                                />
-                                                              </button>
-                                                              <button
-                                                                className="icon-btn danger"
-                                                                onClick={() =>
-                                                                  removeClient(
-                                                                    client.id,
-                                                                  )
-                                                                }
-                                                                disabled={
-                                                                  !canDeleteClient
-                                                                }
-                                                                aria-label={`删除${client.name}`}
-                                                                title="删除客户"
-                                                              >
-                                                                <Trash2
-                                                                  size={15}
-                                                                />
-                                                              </button>
-                                                            </div>
-                                                          </div>
-                                                        ),
-                                                      )}
-                                                    </div>
-                                                  )}
-                                                </div>
-                                              );
-                                            })}
-                                          </div>
-                                        )}
-                                      </div>
-                                    );
-                                  })}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                  </div>
-                )}
-              </section>
-            );
-          })}
-          {!filteredClients.length && <div className="empty">暂无匹配客户</div>}
-        </div>
-      </div>
-    );
-  }
   function renderRegionDirectoryFilters() {
     const updateRegionFilter = (
       key: keyof typeof regionFilters,
@@ -5975,13 +5025,37 @@ export default function App() {
     );
     const hasRegionFilters = Object.values(regionFilters).some(Boolean);
     return (
-      <div className="client-directory region-directory panel">
+      <div className={"client-directory region-directory panel " + (clientDirectoryCollapsed ? "is-collapsed" : "")}>
         <div className="directory-head directory-filter-head">
+          <button
+            className="panel-collapse-head"
+            type="button"
+            onClick={() => setClientDirectoryCollapsed((current) => !current)}
+            aria-expanded={!clientDirectoryCollapsed}
+          >
           <div>
             <h3>客户目录</h3>
             <span>按地区与客户类型快速筛选客户</span>
           </div>
+          <ChevronDown size={17} />
+          </button>
+          <div className="search-wrap directory-search">
+            <Search size={15} />
+            <input
+              placeholder="搜索客户、地区或客户类型"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
           <div className="directory-head-actions">
+            <button
+              className="primary-btn small"
+              onClick={() => openClient("new")}
+              disabled={!canCreateClient}
+            >
+              <Plus size={15} />
+              添加客户
+            </button>
             <span>{filteredClients.length} 位客户</span>
             <button
               className="text-btn"
@@ -6127,112 +5201,28 @@ export default function App() {
           })}
           {!filteredClients.length && <div className="empty">暂无匹配客户</div>}
         </div>
-        {renderDashboardPagination({
-          total: filteredClients.length,
-          page: clientPage,
-          pageSize: clientPageSize,
-          pageCount: clientPageCount,
-          onPageChange: setClientPage,
-          onPageSizeChange: setClientPageSize,
-        })}
+        <DashboardPagination
+          total={filteredClients.length}
+          page={clientPage}
+          pageSize={clientPageSize}
+          pageCount={clientPageCount}
+          onPageChange={setClientPage}
+          onPageSizeChange={setClientPageSize}
+        />
       </div>
     );
   }
   function renderRegionDirectory() {
-    /* Legacy nested renderer retained below while the flat renderer is used.
-    const getTypeId = (client: Client) => client.customerTypeId || client.groupId;
-    const provinces = [...new Set(filteredClients.map(client => client.province || '未设置省份'))].sort((a, b) => a.localeCompare(b, 'zh-CN'));
-    const toggleDirectoryLevel = (key: string) => setDirectoryCollapsedGroups(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key]);
-    const isCollapsed = (key: string) => !searchActive && directoryCollapsedGroups.includes(key);
-    return <div className="client-directory region-directory panel"><div className="directory-head"><div><h3>客户目录</h3><span>地区为公共字段，客户类型统一归档</span></div><span>{filteredClients.length} 位客户</span></div>{provinces.map(province => { const provinceClients = filteredClients.filter(client => (client.province || '未设置省份') === province); const provinceKey = `province:${province}`; const provinceCollapsed = isCollapsed(provinceKey); const cities = [...new Set(provinceClients.map(client => client.city || '未设置地市'))].sort((a, b) => a.localeCompare(b, 'zh-CN')); return <section className="directory-region-level" key={provinceKey}><button className="directory-group-head" onClick={() => toggleDirectoryLevel(provinceKey)} aria-expanded={!provinceCollapsed}><span className="directory-collapse-icon"><ChevronDown size={15} /></span><strong>{province}</strong><span>{provinceClients.length} 位客户</span></button>{!provinceCollapsed && cities.map(city => { const cityClients = provinceClients.filter(client => (client.city || '未设置地市') === city); const cityKey = `${provinceKey}/city:${city}`; const cityCollapsed = isCollapsed(cityKey); const districts = [...new Set(cityClients.map(client => client.district || '未设置区县'))].sort((a, b) => a.localeCompare(b, 'zh-CN')); return <div className="directory-city-level" key={cityKey}><button className="directory-subgroup-head" onClick={() => toggleDirectoryLevel(cityKey)} aria-expanded={!cityCollapsed}><span className="directory-collapse-icon"><ChevronDown size={14} /></span><strong>{city}</strong><span>{cityClients.length} 位客户</span></button>{!cityCollapsed && districts.map(district => { const districtClients = cityClients.filter(client => (client.district || '未设置区县') === district); const districtKey = `${cityKey}/district:${district}`; const districtCollapsed = isCollapsed(districtKey); return <div className="directory-district-level" key={districtKey}><button className="directory-subgroup-head" onClick={() => toggleDirectoryLevel(districtKey)} aria-expanded={!districtCollapsed}><span className="directory-collapse-icon"><ChevronDown size={13} /></span><strong>{district}</strong><span>{districtClients.length} 位客户</span></button>{!districtCollapsed && <div className="directory-type-groups">{clientGroups.map(type => { const typeClients = sortClientsByNameLength(districtClients.filter(client => getTypeId(client) === type.id)); if (!typeClients.length) return null; const typeKey = `${districtKey}/type:${type.id}`; const typeCollapsed = isCollapsed(typeKey); return <div className="directory-type-level" key={typeKey}><button className="directory-type-head" onClick={() => toggleDirectoryLevel(typeKey)} aria-expanded={!typeCollapsed}><span className="directory-collapse-icon"><ChevronDown size={12} /></span><strong>{type.name}</strong><span>{typeClients.length} 位客户</span></button>{!typeCollapsed && <div className="directory-client-grid">{typeClients.map(client => <div className="directory-client" key={client.id}><button className="directory-client-main" onClick={() => { setSelectedId(client.id); setActive('clients'); }}><span className="client-avatar">{client.name.slice(0, 1)}</span><span><strong>{client.company}</strong><small>{client.name} · {client.phone || '未设置电话'}</small></span></button><div className="directory-client-actions"><button className="icon-btn" onClick={() => { setSelectedId(client.id); setActive('clients'); }} aria-label={`查看${client.name}`} title="查看客户详情"><ChevronRight size={15} /></button><button className="icon-btn" onClick={() => openClient(client)} disabled={!canEditClient} aria-label={`编辑${client.name}`} title="编辑客户"><Edit3 size={15} /></button><button className="icon-btn danger" onClick={() => removeClient(client.id)} disabled={!canDeleteClient} aria-label={`删除${client.name}`} title="删除客户"><Trash2 size={15} /></button></div></div>)}</div>}</div>; })}</div>}</div>; })}</div>}</div>; })}{!filteredClients.length && <div className="empty">暂无匹配客户</div>}</div>;
-    */
-    const rows = [...filteredClients].sort((a, b) => {
-      const left = [
-        a.province || "未设置省份",
-        a.city || "未设置地市",
-        a.district || "未设置区县",
-        a.company,
-      ].join("");
-      const right = [
-        b.province || "未设置省份",
-        b.city || "未设置地市",
-        b.district || "未设置区县",
-        b.company,
-      ].join("");
-      return left.localeCompare(right, "zh-CN");
-    });
     return (
-      <div className="client-directory region-directory panel">
-        <div className="directory-head">
-          <div>
-            <h3>客户目录</h3>
-            <span>省份/直辖市 → 地市 → 区/县 → 客户类型 → 客户名称</span>
-          </div>
-          <span>{filteredClients.length} 位客户</span>
-        </div>
-        <div className="region-client-grid">
-          {rows.map((client) => {
-            const type =
-              clientGroups.find(
-                (group) =>
-                  group.id === (client.customerTypeId || client.groupId),
-              )?.name || "未设置客户类型";
-            return (
-              <div className="region-client-row" key={client.id}>
-                <div className="region-breadcrumb">
-                  <span>{client.province || "未设置省份"}</span>
-                  <ChevronRight size={13} />
-                  <span>{client.city || "未设置地市"}</span>
-                  <ChevronRight size={13} />
-                  <span>{client.district || "未设置区县"}</span>
-                  <ChevronRight size={13} />
-                  <strong>{type}</strong>
-                </div>
-                <div className="directory-client">
-                  <button
-                    className="directory-client-main"
-                    onClick={() => {
-                      setSelectedId(client.id);
-                      setActive("clients");
-                    }}
-                  >
-                    <span className="client-avatar">
-                      {client.name.slice(0, 1)}
-                    </span>
-                    <span>
-                      <strong>{client.company}</strong>
-                      <small>
-                        {client.name} · {client.phone || "未设置电话"}
-                      </small>
-                    </span>
-                  </button>
-                  <div className="directory-client-actions">
-                    <button
-                      className="icon-btn"
-                      onClick={() => openClient(client)}
-                      disabled={!canEditClient}
-                      aria-label={`编辑${client.name}`}
-                      title="编辑客户"
-                    >
-                      <Edit3 size={15} />
-                    </button>
-                    <button
-                      className="icon-btn danger"
-                      onClick={() => removeClient(client.id)}
-                      disabled={!canDeleteClient}
-                      aria-label={`删除${client.name}`}
-                      title="删除客户"
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        {!rows.length && <div className="empty">暂无匹配客户</div>}
-      </div>
+      <ClientDirectory
+        clients={filteredClients}
+        clientTypes={new Map(clientGroups.map((group) => [group.id, group.name]))}
+        canEdit={canEditClient}
+        canDelete={canDeleteClient}
+        onSelect={(clientId) => { setSelectedId(clientId); setActive("clients"); }}
+        onEdit={openClient}
+        onDelete={removeClient}
+      />
     );
   }
   const permissionHierarchy: {
@@ -6240,64 +5230,15 @@ export default function App() {
     children: PermissionKey[];
   }[] = [
     { parent: "clients", children: clientSubPermissions },
+    { parent: 'inventory', children: inventoryPermissions.filter(item => item.key !== 'inventory').map(item => item.key) },
     { parent: "fee", children: feeSubPermissions },
     { parent: "payment", children: paymentSubPermissions },
     { parent: "cost", children: costSubPermissions },
     { parent: "info", children: infoSubPermissions },
     { parent: "companyExpenses", children: companyExpenseSubPermissions },
+    { parent: "companyInfo", children: companyInfoSubPermissions },
     { parent: "dailyExpenses", children: dailyExpenseSubPermissions },
   ];
-  const renderPermissionNode = (permission: {
-    key: PermissionKey;
-    label: string;
-  }) => {
-    const hierarchy = permissionHierarchy.find(
-      (item) => item.parent === permission.key,
-    );
-    if (!hierarchy)
-      return (
-        <label key={permission.key}>
-          <input
-            type="checkbox"
-            checked={permissionGroupPermissions.includes(permission.key)}
-            onChange={(event) =>
-              setPermissionEnabled(permission.key, event.target.checked)
-            }
-          />
-          {permission.label}
-        </label>
-      );
-    return (
-      <div className="permission-client-group" key={permission.key}>
-        <label>
-          <input
-            type="checkbox"
-            checked={
-              permissionGroupPermissions.includes(permission.key) ||
-              hierarchy.children.some((key) =>
-                permissionGroupPermissions.includes(key),
-              )
-            }
-            onChange={(event) =>
-              setPermissionEnabled(permission.key, event.target.checked)
-            }
-          />
-          {permission.label}
-        </label>
-        <div className="permission-subitems">
-          {allPermissions
-            .filter((item) => hierarchy.children.includes(item.key))
-            .map(renderPermissionNode)}
-        </div>
-      </div>
-    );
-  };
-  const renderPermissionItem = (permission: {
-    key: PermissionKey;
-    label: string;
-  }) => {
-    return renderPermissionNode(permission);
-  };
   const sortedUsers = [...users].sort(
     (a, b) => Number(b.role === "管理员") - Number(a.role === "管理员"),
   );
@@ -6325,179 +5266,6 @@ export default function App() {
         <span className="audit-summary">{log.summary}</span>
       </div>
     ));
-  const renderAuditPagination = () => (
-    <div className="audit-pagination">
-      <span>
-        共 {auditSearchEntries.length} 条
-        {auditSearch.trim() ? `（全部 ${auditLogs.length} 条）` : ""}
-      </span>
-      <label>
-        每页
-        <select
-          value={auditPageSize}
-          onChange={(event) => {
-            setAuditPageSize(Number(event.target.value));
-            setAuditPage(1);
-          }}
-        >
-          {[10, 20, 30, 50, 100].map((size) => (
-            <option key={size} value={size}>
-              {size}
-            </option>
-          ))}
-        </select>
-        条
-      </label>
-      <button
-        className="icon-btn"
-        onClick={() => setAuditPage((page) => Math.max(1, page - 1))}
-        disabled={auditPage <= 1}
-        aria-label="上一页"
-        title="上一页"
-      >
-        <ArrowLeft size={15} />
-      </button>
-      <div className="audit-page-numbers">
-        {auditPageNumbers.map((page, index) => (
-          <span key={page}>
-            {index > 0 && page - auditPageNumbers[index - 1] > 1 && <i>...</i>}
-            <button
-              className={page === auditPage ? "active" : ""}
-              onClick={() => setAuditPage(page)}
-            >
-              {page}
-            </button>
-          </span>
-        ))}
-      </div>
-      <button
-        className="icon-btn"
-        onClick={() =>
-          setAuditPage((page) => Math.min(auditPageCount, page + 1))
-        }
-        disabled={auditPage >= auditPageCount}
-        aria-label="下一页"
-        title="下一页"
-      >
-        <ChevronRight size={15} />
-      </button>
-      <label className="audit-jump">
-        跳转
-        <input
-          type="number"
-          min="1"
-          max={auditPageCount}
-          value={auditPage}
-          onChange={(event) =>
-            setAuditPage(
-              Math.min(
-                auditPageCount,
-                Math.max(1, Number(event.target.value) || 1),
-              ),
-            )
-          }
-        />
-        页
-      </label>
-    </div>
-  );
-  const renderDashboardPagination = ({
-    total,
-    page,
-    pageSize,
-    pageCount,
-    onPageChange,
-    onPageSizeChange,
-  }: {
-    total: number;
-    page: number;
-    pageSize: number;
-    pageCount: number;
-    onPageChange: (page: number) => void;
-    onPageSizeChange: (size: number) => void;
-  }) => {
-    const pageNumbers = Array.from(
-      { length: pageCount },
-      (_, index) => index + 1,
-    ).filter(
-      (item) =>
-        pageCount <= 7 ||
-        item === 1 ||
-        item === pageCount ||
-        Math.abs(item - page) <= 1,
-    );
-    return (
-      <div className="dashboard-pagination">
-        <span>共 {total} 条</span>
-        <label>
-          每页
-          <select
-            value={pageSize}
-            onChange={(event) => {
-              onPageSizeChange(Number(event.target.value));
-              onPageChange(1);
-            }}
-          >
-            {[10, 20, 30, 50, 100].map((size) => (
-              <option key={size} value={size}>
-                {size}
-              </option>
-            ))}
-          </select>
-          条
-        </label>
-        <button
-          className="icon-btn"
-          onClick={() => onPageChange(Math.max(1, page - 1))}
-          disabled={page <= 1}
-          aria-label="上一页"
-          title="上一页"
-        >
-          <ArrowLeft size={15} />
-        </button>
-        <div className="dashboard-page-numbers">
-          {pageNumbers.map((item, index) => (
-            <span key={item}>
-              {index > 0 && item - pageNumbers[index - 1] > 1 && <i>...</i>}
-              <button
-                className={item === page ? "active" : ""}
-                onClick={() => onPageChange(item)}
-              >
-                {item}
-              </button>
-            </span>
-          ))}
-        </div>
-        <button
-          className="icon-btn"
-          onClick={() => onPageChange(Math.min(pageCount, page + 1))}
-          disabled={page >= pageCount}
-          aria-label="下一页"
-          title="下一页"
-        >
-          <ChevronRight size={15} />
-        </button>
-        <label className="dashboard-jump">
-          跳转
-          <input
-            type="number"
-            min="1"
-            max={pageCount}
-            value={page}
-            onChange={(event) =>
-              onPageChange(
-                Math.min(
-                  pageCount,
-                  Math.max(1, Number(event.target.value) || 1),
-                ),
-              )
-            }
-          />
-          页
-        </label>
-      </div>
-    );
-  };
   const renderCompanyExpenseAnalysisPanel = () => (
     <section
       className={
@@ -6505,7 +5273,7 @@ export default function App() {
         (companyExpenseCollapsed ? "is-collapsed" : "")
       }
     >
-      <div className="panel-head">
+      <div className="panel-head company-expense-analysis-head">
         <button
           className="panel-collapse-head"
           onClick={() => setCompanyExpenseCollapsed((current) => !current)}
@@ -6520,6 +5288,14 @@ export default function App() {
           </div>
           <ChevronDown size={17} />
         </button>
+        <label className="daily-expense-search company-expense-search" aria-label="搜索费用统计">
+          <Search size={15} />
+          <input
+            value={companyExpenseSearch}
+            onChange={(event) => setCompanyExpenseSearch(event.target.value)}
+            placeholder="搜索单据、类型、报销人"
+          />
+        </label>
         <Banknote size={18} aria-hidden="true" />
       </div>
       <div className="profit-analysis-body company-expense-analysis-body">
@@ -6616,14 +5392,19 @@ export default function App() {
             <span>费用笔数</span>
             <strong>{companyExpenseRows.length}</strong>
           </div>
-          <div>
-            <span>平均费用</span>
-            <strong>{money(companyExpenseAverage)}</strong>
-          </div>
         </div>
         <div className="profit-analysis-table company-expense-analysis-table">
           <div className="profit-analysis-row profit-analysis-head">
-            <span>时间</span>
+            <button
+              className="table-sort-button"
+              type="button"
+              onClick={() =>
+                setCompanyExpenseDateDescending((current) => !current)
+              }
+              title={companyExpenseDateDescending ? "切换为正序" : "切换为倒序"}
+            >
+              时间 {companyExpenseDateDescending ? "↓" : "↑"}
+            </button>
             <span>费用类型</span>
             <span>报销人</span>
             <span>费用单据</span>
@@ -6649,292 +5430,16 @@ export default function App() {
             <div className="empty">暂无符合筛选条件的费用记录</div>
           )}
         </div>
-        {companyExpenseRows.length > 0 &&
-          renderDashboardPagination({
-            total: companyExpenseRows.length,
-            page: companyExpensePage,
-            pageSize: companyExpensePageSize,
-            pageCount: companyExpensePageCount,
-            onPageChange: setCompanyExpensePage,
-            onPageSizeChange: setCompanyExpensePageSize,
-          })}
-      </div>
-    </section>
-  );
-  const renderProfitAnalysisPanel = () => (
-    <section
-      className={
-        "panel dashboard-panel profit-analysis-panel " +
-        (profitAnalysisCollapsed ? "is-collapsed" : "")
-      }
-    >
-      <div className="panel-head">
-        <button
-          className="panel-collapse-head"
-          onClick={() => setProfitAnalysisCollapsed((current) => !current)}
-          aria-expanded={!profitAnalysisCollapsed}
-        >
-          <div>
-            <h3>利润分析</h3>
-            <span>
-              按费用单据汇总营收、成本、利润与欠款 · 共{" "}
-              {profitAnalysisRows.length} 条
-            </span>
-          </div>
-          <ChevronDown size={17} />
-        </button>
-        <div className="profit-analysis-head-actions">
-          <label className="profit-analysis-search">
-            <Search size={14} aria-hidden="true" />
-            <input
-              type="search"
-              value={profitSearch}
-              onChange={(event) => setProfitSearch(event.target.value)}
-              placeholder="搜索单据、客户或业务员"
-              aria-label="搜索利润分析"
-            />
-          </label>
-          <button
-            type="button"
-            className={
-              "profit-arrears-toggle " +
-              (profitArrearsOnly ? "is-active" : "")
-            }
-            onClick={() => setProfitArrearsOnly((current) => !current)}
-            aria-pressed={profitArrearsOnly}
-          >
-            <Banknote size={14} aria-hidden="true" />
-            只显示欠款
-          </button>
-        </div>
-        <TrendingUp
-          className="profit-analysis-head-icon"
-          size={18}
-          aria-hidden="true"
-        />
-      </div>
-      <div className="profit-analysis-body">
-        <div className="profit-filter-bar" aria-label="利润分析筛选条件">
-          <label>
-            开始日期
-            <input
-              type="date"
-              value={profitFilters.startDate}
-              onChange={(event) =>
-                setProfitFilters((current) => ({
-                  ...current,
-                  startDate: event.target.value,
-                }))
-              }
-            />
-          </label>
-          <label>
-            结束日期
-            <input
-              type="date"
-              min={profitFilters.startDate || undefined}
-              value={profitFilters.endDate}
-              onChange={(event) =>
-                setProfitFilters((current) => ({
-                  ...current,
-                  endDate: event.target.value,
-                }))
-              }
-            />
-          </label>
-          <label>
-            业务员
-            <select
-              value={profitFilters.employee}
-              onChange={(event) =>
-                setProfitFilters((current) => ({
-                  ...current,
-                  employee: event.target.value,
-                  docId: "",
-                }))
-              }
-            >
-              <option value="">全部业务员</option>
-              {profitAnalysisEmployees.map((employee) => (
-                <option key={employee} value={employee}>
-                  {employee}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            客户
-            <select
-              value={profitFilters.clientId}
-              onChange={(event) =>
-                setProfitFilters((current) => ({
-                  ...current,
-                  clientId: event.target.value,
-                  docId: "",
-                }))
-              }
-            >
-              <option value="">全部客户</option>
-              {profitAnalysisClients.map((client) => (
-                <option key={client.id} value={client.id}>
-                  {client.company}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            费用类型
-            <select
-              value={profitFilters.feeType}
-              onChange={(event) =>
-                setProfitFilters((current) => ({
-                  ...current,
-                  feeType: event.target.value,
-                  docId: "",
-                }))
-              }
-            >
-              <option value="">全部费用类型</option>
-              {feeTypes.map((type) => (
-                <option key={type} value={type}>
-                  {type}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            客户费用单据
-            <select
-              value={profitFilters.docId}
-              onChange={(event) =>
-                setProfitFilters((current) => ({
-                  ...current,
-                  docId: event.target.value,
-                }))
-              }
-            >
-              <option value="">全部费用单据</option>
-              {profitAnalysisDocumentOptions.map((record) => (
-                <option key={record.id} value={record.docId}>
-                  {record.docId} ·{" "}
-                  {clients.find((client) => client.id === record.clientId)
-                    ?.company || "未知客户"}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            className="text-btn profit-filter-reset"
-            onClick={() => {
-              setProfitFilters({
-                startDate: "",
-                endDate: "",
-                employee: "",
-                clientId: "",
-                feeType: "",
-                docId: "",
-              });
-              setProfitSearch("");
-              setProfitArrearsOnly(false);
-            }}
-            disabled={
-              !Object.values(profitFilters).some(Boolean) &&
-              !profitSearch &&
-              !profitArrearsOnly
-            }
-          >
-            清除筛选
-          </button>
-        </div>
-        <div className="profit-summary-grid">
-          <div>
-            <span>营收</span>
-            <strong>{money(profitAnalysisSummary.revenue)}</strong>
-          </div>
-          <div>
-            <span>成本</span>
-            <strong className="red">{money(profitAnalysisSummary.cost)}</strong>
-          </div>
-          <div>
-            <span>利润</span>
-            <strong
-              className={profitAnalysisSummary.profit >= 0 ? "green" : "red"}
-            >
-              {money(profitAnalysisSummary.profit)}
-            </strong>
-          </div>
-          <div>
-            <span>欠款</span>
-            <strong className={profitAnalysisSummary.arrears ? "red" : "green"}>
-              {money(profitAnalysisSummary.arrears)}
-            </strong>
-          </div>
-        </div>
-        <div className="profit-analysis-table">
-          <div className="profit-analysis-row profit-analysis-head">
-            <span>费用单据</span>
-            <span>客户名称</span>
-            <span>费用类型</span>
-            <span>业务员</span>
-            <span>开始时间</span>
-            <span>结束时间</span>
-            <span>营收</span>
-            <span>成本</span>
-            <span>利润</span>
-            <span>欠款</span>
-            <span />
-          </div>
-          {profitAnalysisPageEntries.map((row) => (
-            <div className="profit-analysis-row" key={row.id}>
-              <strong data-label="费用单据">{row.docId}</strong>
-              <span data-label="客户名称">{row.client}</span>
-              <span data-label="费用类型">{row.feeType}</span>
-              <span data-label="业务员">{row.employee}</span>
-              <span data-label="开始时间">{row.startDate}</span>
-              <span data-label="结束时间">{row.endDate || "待定"}</span>
-              <strong data-label="营收">{money(row.revenue)}</strong>
-              <strong className="red" data-label="成本">
-                {money(row.cost)}
-              </strong>
-              <strong
-                className={row.profit >= 0 ? "green" : "red"}
-                data-label="利润"
-              >
-                {money(row.profit)}
-              </strong>
-              <strong
-                className={row.arrears ? "red" : "green"}
-                data-label="欠款"
-              >
-                {money(row.arrears)}
-              </strong>
-              <button
-                type="button"
-                className="icon-btn profit-client-link"
-                onClick={() => {
-                  setSelectedId(row.clientId);
-                  setActive("clients");
-                }}
-                aria-label={`查看${row.client}客户详情`}
-                title="查看客户详情"
-              >
-                <ChevronRight size={15} />
-              </button>
-            </div>
-          ))}
-          {!profitAnalysisRows.length && (
-            <div className="empty">暂无符合筛选条件的费用单据</div>
-          )}
-        </div>
-        {profitAnalysisRows.length > 0 &&
-          renderDashboardPagination({
-            total: profitAnalysisRows.length,
-            page: profitAnalysisPage,
-            pageSize: profitAnalysisPageSize,
-            pageCount: profitAnalysisPageCount,
-            onPageChange: setProfitAnalysisPage,
-            onPageSizeChange: setProfitAnalysisPageSize,
-          })}
+        {companyExpenseRows.length > 0 && (
+          <DashboardPagination
+            total={companyExpenseRows.length}
+            page={companyExpensePage}
+            pageSize={companyExpensePageSize}
+            pageCount={companyExpensePageCount}
+            onPageChange={setCompanyExpensePage}
+            onPageSizeChange={setCompanyExpensePageSize}
+          />
+        )}
       </div>
     </section>
   );
@@ -6948,64 +5453,7 @@ export default function App() {
     return rows.map((cost, index) => {
       const amount = cost?.amount ?? 0;
       const profit = record.fee - amount;
-      return (
-        <div
-          className="record-grid cost-grid cost-record-row"
-          key={cost?.id || `${record.docId}-empty`}
-        >
-          <div>
-            <strong>{record.docId}</strong>
-            {recordCosts.length > 1 && <small>第 {index + 1} 笔成本</small>}
-          </div>
-          <span>{record.feeType || "未设置"}</span>
-          <span>{cost?.reimburser || "未设置"}</span>
-          <strong>{money(record.fee)}</strong>
-          <strong className={cost ? "red" : "cost-empty-value"}>
-            {cost ? money(amount) : "暂无成本记录"}
-          </strong>
-          <strong className={profit >= 0 ? "green" : "red"}>
-            {money(profit)}
-          </strong>
-          <span className="cost-note-cell">{cost?.note || "暂无备注"}</span>
-          <div className="record-actions">
-            {cost && (
-              <>
-                <button
-                  className="icon-btn"
-                  onClick={() => openCostModal(cost)}
-                  disabled={!canEditCost}
-                  aria-label={`修改${record.docId}第${index + 1}笔成本费用`}
-                  title="修改成本费用"
-                >
-                  <Edit3 size={15} />
-                </button>
-                <button
-                  className="icon-btn danger"
-                  onClick={() => removeCost(cost.id)}
-                  disabled={!canDeleteCost}
-                  aria-label={`删除${record.docId}第${index + 1}笔成本费用`}
-                  title="删除成本费用"
-                >
-                  <Trash2 size={15} />
-                </button>
-              </>
-            )}
-            {index === 0 ? (
-              <button
-                className="icon-btn"
-                onClick={() => openCostModal("new", record.docId)}
-                disabled={!canCreateCost}
-                aria-label={`为${record.docId}添加成本费用`}
-                title="添加成本费用"
-              >
-                <Plus size={15} />
-              </button>
-            ) : (
-              <span className="cost-action-placeholder" aria-hidden="true" />
-            )}
-          </div>
-        </div>
-      );
+      return <div key={cost?.id || record.id}><CostRecordRow record={record} cost={cost} index={index} formatMoney={money} canEdit={canEditCost && !cost?.sourceId} canDelete={canDeleteCost && !cost?.sourceId} canCreate={canCreateCost} onEdit={(item) => openCostModal(item as CostItem)} onDelete={(item) => removeCost(item.id)} onCreate={(docId) => openCostModal("new", docId)} />{cost?.sourceId && canViewInventory && <button onClick={() => { setInventorySourceId(cost.sourceId); setActive('inventory'); }}>来源单据</button>}</div>;
     });
   }
 
@@ -7017,119 +5465,24 @@ export default function App() {
         aria-label="关闭菜单"
         onClick={() => setMobileNavOpen(false)}
       />
-      <aside className="app-sidebar" id="main-navigation">
-        <div className="sidebar-brand">
-          <div className="brand-mark">
-            <CircleDollarSign size={20} />
-          </div>
-          <div>
-            <strong>OA帮</strong>
-            <span>费用客户管理系统</span>
-          </div>
-        </div>
-        <nav>
-          {canViewDashboard && (
-            <button
-              className={
-                active === "dashboard" ? "nav-item active" : "nav-item"
-              }
-              onClick={() => {
-                setActive("dashboard");
-                setMobileNavOpen(false);
-              }}
-            >
-              <LayoutDashboard size={17} />
-              总览
-            </button>
-          )}
-          {canViewClients && (
-            <div className="nav-group">
-              <button
-                className={
-                  active === "clients" ? "nav-item active" : "nav-item"
-                }
-                onClick={() => {
-                  const alreadyOnClients = active === "clients";
-                  setActive("clients");
-                  setClientsExpanded((current) =>
-                    alreadyOnClients ? !current : false,
-                  );
-                  if (!alreadyOnClients) setMobileNavOpen(false);
-                }}
-                aria-expanded={clientsExpanded}
-              >
-                <Users size={17} />
-                客户列表
-              </button>
-              {clientsExpanded && (
-                <div className="sub-nav">
-                  {clientGroups.map(renderClientGroup)}
-                  {!filteredClients.length && (
-                    <div className="sub-empty">暂无客户</div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-          <div className="nav-group">
-            <button
-              className={
-                active === "companyExpenses" || active === "dailyExpenses"
-                  ? "nav-item active"
-                  : "nav-item"
-              }
-              onClick={() => {
-                setActive("companyExpenses");
-                setCompanyExpensesExpanded((current) => !current);
-                setMobileNavOpen(false);
-              }}
-              aria-expanded={companyExpensesExpanded}
-            >
-              <Banknote size={17} />
-              公司费用管理
-            </button>
-            <div className="sub-nav">
-              <button
-                className={
-                  "sub-nav-item " + (active === "dailyExpenses" ? "active" : "")
-                }
-                onClick={() => {
-                  setActive("dailyExpenses");
-                  setCompanyExpensesExpanded(true);
-                  setMobileNavOpen(false);
-                }}
-              >
-                日常费用管理
-              </button>
-            </div>
-          </div>
-          {canViewUsers && (
-            <button
-              className={active === "users" ? "nav-item active" : "nav-item"}
-              onClick={() => {
-                setActive("users");
-                setMobileNavOpen(false);
-              }}
-            >
-              <Settings size={17} />
-              权限管理
-            </button>
-          )}
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="profile">
-            <div className="avatar">{session.name.slice(0, 1)}</div>
-            <div>
-              <strong>{session.name}</strong>
-              <span>{session.role}</span>
-            </div>
-          </div>
-          <button className="logout" onClick={logout}>
-            <LogOut size={16} />
-            退出登录
-          </button>
-        </div>
-      </aside>
+      <AppSidebar
+        active={active} session={session} canViewDashboard={canViewDashboard} canViewClients={canViewClients} canViewInventory={canViewInventory} canViewUsers={canViewUsers}
+        canViewCompanyExpenses={canViewCompanyExpenses} canViewDailyExpenses={canViewDailyExpenses} canViewCompanyInfo={canViewCompanyInfo}
+        clientsExpanded={clientsExpanded} companyExpensesExpanded={companyExpensesExpanded} clientGroups={clientGroups}
+        hasFilteredClients={filteredClients.length > 0} renderClientGroup={renderClientGroup}
+        onDashboard={() => { setActive("dashboard"); setMobileNavOpen(false); }}
+        onInventory={() => { setActive("inventory"); setMobileNavOpen(false); }}
+        onClients={() => {
+          const alreadyOnClients = active === "clients";
+          setActive("clients");
+          setClientsExpanded((current) => alreadyOnClients ? !current : false);
+          if (!alreadyOnClients) setMobileNavOpen(false);
+        }}
+        onCompanyExpenses={() => { setActive("companyExpenses"); setCompanyExpensesExpanded((current) => !current); setMobileNavOpen(false); }}
+        onDailyExpenses={() => { setActive("dailyExpenses"); setCompanyExpensesExpanded(true); setMobileNavOpen(false); }}
+        onCompanyInfo={() => { setActive("companyInfo"); setCompanyExpensesExpanded(true); setMobileNavOpen(false); }}
+        onUsers={() => { setActive("users"); setMobileNavOpen(false); }} onLogout={logout}
+      />
       <main className="main">
         <header className="topbar">
           <button
@@ -7148,28 +5501,32 @@ export default function App() {
                 ? "OVERVIEW"
                 : active === "clients"
                   ? "CLIENTS"
-                  : active === "companyExpenses"
+                  : active === "inventory" ? "INVENTORY" : active === "companyExpenses"
                     ? "COMPANY EXPENSES"
                     : active === "dailyExpenses"
                       ? "DAILY EXPENSES"
+                      : active === "companyInfo"
+                        ? "COMPANY INFORMATION"
                       : "ACCESS CONTROL"}
             </p>
             <h2>
               {active === "dashboard"
                 ? "业务总览"
                 : active === "clients"
-                  ? "客户列表"
-                  : active === "companyExpenses"
-                    ? "公司费用管理"
+                  ? "客户管理"
+                  : active === "inventory" ? "进销存管理" : active === "companyExpenses"
+                    ? "公司台账管理"
                     : active === "dailyExpenses"
                       ? "日常费用管理"
+                      : active === "companyInfo"
+                        ? "公司信息管理"
                       : "权限管理"}
             </h2>
           </div>
           <div className="top-actions">
             <span className="today">
               <CalendarDays size={15} />
-              2026年8月21日
+              {new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long", day: "numeric" }).format(new Date())}
             </span>
             <div
               className="account-menu"
@@ -7224,17 +5581,16 @@ export default function App() {
                 <p className="eyebrow">
                   GOOD MORNING, {session.name.toUpperCase()}
                 </p>
-                <h1>今天也把账目理清楚。</h1>
+                <div className="dashboard-title-row"><h1>今天也把账目理清楚。</h1><button className="secondary-btn small dashboard-filter-btn" onClick={() => setDashboardFilterOpen(true)}><Filter size={14} />筛选</button></div>
                 <p>客户服务周期和回款状态都在这里。</p>
               </div>
               <div className="welcome-rate">
-                <span>本月回款率</span>
-                <strong>
+                <div className="welcome-rate-summary"><span>回款率</span><strong>
                   {totals.total
                     ? Math.round((totals.paid / totals.total) * 100)
                     : 0}
                   %
-                </strong>
+                </strong></div>
                 <div className="welcome-rate-bar">
                   <span
                     style={{
@@ -7246,103 +5602,51 @@ export default function App() {
             </section>
             <section className="kpi-grid">
               <div className="kpi">
-                <span>客户总数</span>
-                <strong>{clients.length}</strong>
-                <small>活跃合作客户</small>
-                <Users size={20} />
-              </div>
-              <div className="kpi">
                 <span>应收总额</span>
                 <strong>{money(totals.total)}</strong>
                 <small>所有维护服务周期</small>
                 <CircleDollarSign size={20} />
               </div>
               <div className="kpi">
-                <span>已收款</span>
-                <strong className="green">{money(totals.paid)}</strong>
-                <small>累计已支付金额</small>
-                <Check size={20} />
+                <span>公司费用统计</span>
+                <strong className="red">{money(dashboardDailyExpenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0))}</strong>
+                <small>日常费用支出合计</small>
+                <Banknote size={20} />
+              </div>
+              <div className="kpi">
+                <span>客户成本统计</span>
+                <strong className="red">{canViewCost ? money(dashboardCosts.reduce((sum, cost) => sum + Number(cost.amount || 0), 0)) : '无查看权限'}</strong>
+                <small>客户成本支出合计</small>
+                <CircleDollarSign size={20} />
+              </div>
+              <div className="kpi">
+                <span>利润统计</span>
+                <strong className="green">{canViewCost ? money(totals.total - dashboardDailyExpenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0) - dashboardCosts.reduce((sum, cost) => sum + Number(cost.amount || 0), 0)) : '无查看权限'}</strong>
+                <small>应收总额减去全部成本</small>
+                <TrendingUp size={20} />
               </div>
               <div className="kpi">
                 <span>待收款</span>
-                <strong className="red">
-                  {money(totals.total - totals.paid)}
-                </strong>
+                <strong className="red">{money(totals.total - totals.paid)}</strong>
                 <small>需要跟进的余额</small>
                 <Banknote size={20} />
               </div>
             </section>
             <section className="dashboard-grid">
-              <div
-                className={
-                  "panel dashboard-panel " +
-                  (recentClientsCollapsed ? "is-collapsed" : "")
-                }
-              >
-                <div className="panel-head">
-                  <button
-                    className="panel-collapse-head"
-                    onClick={() =>
-                      setRecentClientsCollapsed((current) => !current)
-                    }
-                    aria-expanded={!recentClientsCollapsed}
-                  >
-                    <div>
-                      <h3>最近客户</h3>
-                      <span>
-                        按增加时间倒序 · 最近 {latestClients.length} /{" "}
-                        {clients.length} 位
-                      </span>
-                    </div>
-                    <ChevronDown size={17} />
-                  </button>
-                  <button
-                    className="text-btn"
-                    onClick={() => setActive("clients")}
-                  >
-                    查看全部 <ChevronRight size={15} />
-                  </button>
-                </div>
-                <div className="dashboard-panel-body">
-                  <div className="dashboard-client-grid">
-                    {recentClientsPageEntries.map((c) => (
-                      <button
-                        className="dashboard-client-card"
-                        key={c.id}
-                        onClick={() => {
-                          setSelectedId(c.id);
-                          setActive("clients");
-                        }}
-                      >
-                        <span className="client-avatar">
-                          {c.name.slice(0, 1)}
-                        </span>
-                        <span className="dashboard-client-copy">
-                          <strong>{c.company}</strong>
-                          <small>
-                            {c.name} · {c.phone}
-                          </small>
-                          <small>
-                            增加时间 {formatClientCreatedAt(c.createdAt)}
-                          </small>
-                        </span>
-                        <ChevronRight size={16} />
-                      </button>
-                    ))}
-                    {!latestClients.length && (
-                      <div className="empty">暂无客户记录</div>
-                    )}
-                  </div>
-                  {renderDashboardPagination({
-                    total: latestClients.length,
-                    page: recentClientsPage,
-                    pageSize: recentClientsPageSize,
-                    pageCount: recentClientsPageCount,
-                    onPageChange: setRecentClientsPage,
-                    onPageSizeChange: setRecentClientsPageSize,
-                  })}
-                </div>
-              </div>
+              <RecentClientsPanel
+                entries={recentClientsPageEntries}
+                totalClients={clients.length}
+                collapsed={recentClientsCollapsed}
+                page={recentClientsPage}
+                pageSize={recentClientsPageSize}
+                pageCount={recentClientsPageCount}
+                onToggle={() => setRecentClientsCollapsed((current) => !current)}
+                onSelect={(id) => { setSelectedId(id); setActive("clients"); }}
+                onViewAll={() => setActive("clients")}
+                onPageChange={setRecentClientsPage}
+                onPageSizeChange={setRecentClientsPageSize}
+                formatCreatedAt={formatClientCreatedAt}
+              />
               <div
                 className={
                   "panel dashboard-panel " +
@@ -7388,37 +5692,107 @@ export default function App() {
                       <div className="empty">暂无收款提醒</div>
                     )}
                   </div>
-                  {renderDashboardPagination({
-                    total: reminderRecords.length,
-                    page: remindersPage,
-                    pageSize: remindersPageSize,
-                    pageCount: remindersPageCount,
-                    onPageChange: setRemindersPage,
-                    onPageSizeChange: setRemindersPageSize,
-                  })}
+                  <DashboardPagination
+                    total={reminderRecords.length}
+                    page={remindersPage}
+                    pageSize={remindersPageSize}
+                    pageCount={remindersPageCount}
+                    onPageChange={setRemindersPage}
+                    onPageSizeChange={setRemindersPageSize}
+                  />
                 </div>
               </div>
             </section>
           </>
         )}
-        {active === "dashboard" && renderProfitAnalysisPanel()}
-        {active === "companyExpenses" &&
-          canViewCompanyExpenses &&
-          renderCompanyExpenseAnalysisPanel()}
+        {active === "companyExpenses" && canViewCompanyExpenses && (
+          <ExpensesPage>{renderCompanyExpenseAnalysisPanel()}</ExpensesPage>
+        )}
+        {active === "companyInfo" && canViewCompanyInfo && (
+          <CompanyInfoPanel
+            entries={filteredCompanyInfoEntries}
+            pageEntries={companyInfoPageEntries}
+            search={companyInfoSearch}
+            onSearchChange={setCompanyInfoSearch}
+            page={companyInfoPage}
+            pageSize={companyInfoPageSize}
+            pageCount={companyInfoPageCount}
+            onPageChange={setCompanyInfoPage}
+            onPageSizeChange={setCompanyInfoPageSize}
+            canCreate={!!canCreateCompanyInfo}
+            canEdit={!!canEditCompanyInfo}
+            canDelete={!!canDeleteCompanyInfo}
+            canViewPassword={!!canViewCompanyInfoPassword}
+            revealedPasswords={revealedCompanyInfoPasswords}
+            onReveal={async (id) => {
+              for (let attempt = 0; pendingCompanyInfoPasswords.current.has(id) && attempt < 50; attempt += 1)
+                await new Promise((resolve) => window.setTimeout(resolve, 100));
+              if (pendingCompanyInfoPasswords.current.has(id)) return notify("信息尚未保存，请稍后重试");
+              try {
+                const response = await apiFetch(`/api/company-info/${encodeURIComponent(id)}/password`);
+                if (!response.ok) return notify("无权查看或密码读取失败");
+                const result = (await response.json()) as { password: string };
+                setRevealedCompanyInfoPasswords((current) => ({ ...current, [id]: result.password }));
+              } catch {
+                notify("密码读取失败，请稍后重试");
+              }
+            }}
+            onAdd={openCompanyInfoCreate}
+            onEdit={openCompanyInfoEdit}
+            onDelete={removeCompanyInfo}
+          />
+        )}
+        {dashboardFilterOpen && (
+          <Modal title="筛选统计时间" onClose={() => setDashboardFilterOpen(false)}>
+            <div className="form-grid">
+              <label>开始时间<input type="date" value={dashboardDateRange.start} onChange={(event) => updateDashboardStart(event.target.value)} /></label>
+              <label>结束时间<input type="date" min={dashboardDateRange.start || undefined} value={dashboardDateRange.end} onChange={(event) => updateDashboardEnd(event.target.value)} /></label>
+            </div>
+            <div className="modal-actions"><button className="secondary-btn" onClick={() => setDashboardFilterOpen(false)}>取消</button><button className="primary-btn" onClick={() => setDashboardFilterOpen(false)}>确定</button></div>
+          </Modal>
+        )}
+        {companyInfoModalOpen && (
+          <Modal title={editingCompanyInfoId ? "编辑信息记录" : "添加信息记录"} onClose={closeCompanyInfoModal}>
+            <div className="form-grid">
+              {(["name", "username", "password"] as const).map((field) => (
+                <label key={field}>
+                  {field === "name" ? "名称" : field === "username" ? "用户名" : "密码"}
+                  <input type="text" autoComplete="off" value={companyInfoForm[field]} onChange={(event) => updateCompanyInfoField(field, event.target.value)} />
+                </label>
+              ))}
+              <label>确认密码<input type="text" autoComplete="off" value={companyInfoPasswordConfirm} onChange={(event) => setCompanyInfoPasswordConfirm(event.target.value)} /></label>
+              {(["url", "note"] as const).map((field) => (
+                <label className="company-info-form-full" key={field}>
+                  {field === "url" ? "网址" : "备注"}
+                  <input type="text" autoComplete="off" value={companyInfoForm[field]} onChange={(event) => updateCompanyInfoField(field, event.target.value)} />
+                </label>
+              ))}
+            </div>
+            <div className="modal-actions">
+              <button className="secondary-btn" onClick={closeCompanyInfoModal}>取消</button>
+              <button className="primary-btn" onClick={saveCompanyInfo}>保存信息</button>
+            </div>
+          </Modal>
+        )}
         {active === "dailyExpenses" && canViewDailyExpenses && (
           <section className="daily-expenses-page">
             <div className="panel-head daily-expenses-head">
-              <div>
+              <div className="daily-expenses-title">
                 <h3>日常费用管理</h3>
+                <label className="daily-expense-search" aria-label="搜索日常费用">
+                  <Search size={15} />
+                  <input
+                    value={dailyExpenseSearch}
+                    onChange={(event) => setDailyExpenseSearch(event.target.value)}
+                    placeholder="搜索单据、类型、报销人"
+                  />
+                </label>
                 <span>记录公司日常报销支出与费用凭证</span>
               </div>
               <div className="toolbar-actions">
                 <button
                   className="secondary-btn small"
-                  onClick={() => {
-                    closeReimburserManager();
-                    setDailyExpenseTypeManagerOpen(true);
-                  }}
+                  onClick={openDailyExpenseTypeManager}
                   disabled={!canManageDailyExpenseTypes}
                 >
                   <Settings size={15} />
@@ -7426,11 +5800,7 @@ export default function App() {
                 </button>
                 <button
                   className="secondary-btn small"
-                  onClick={() => {
-                    closeDailyExpenseTypeManager();
-                    setReimburserManagerScope("daily");
-                    setReimburserManagerOpen(true);
-                  }}
+                  onClick={openDailyExpenseReimburserManager}
                   disabled={!canManageDailyExpenseReimbursers}
                 >
                   <Settings size={15} />
@@ -7449,12 +5819,19 @@ export default function App() {
             <div className="daily-expenses-table">
               <div className="daily-expense-row daily-expense-row-head">
                 <span>费用单据ID</span>
-                <span>时间</span>
+                <button
+                  className="table-sort-button"
+                  type="button"
+                  onClick={toggleDailyExpenseDateSort}
+                  title={dailyExpenseDateDescending ? "切换为正序" : "切换为倒序"}
+                >
+                  时间 {dailyExpenseDateDescending ? "↓" : "↑"}
+                </button>
                 <span>费用类型</span>
                 <span>报销人</span>
                 <span>成本费用（元）</span>
-                <span>备注</span>
                 <span>附件</span>
+                <span>备注</span>
                 <span>操作</span>
               </div>
               {dailyExpensePageEntries.map((expense) => (
@@ -7464,8 +5841,24 @@ export default function App() {
                   <span>{expense.expenseType}</span>
                   <span>{expense.reimburser}</span>
                   <strong>{money(expense.amount)}</strong>
+                  <div className="daily-expense-attachments">
+                    {expense.attachments?.length ? (
+                      expense.attachments.map((attachment) => (
+                        <a
+                          key={attachment.id}
+                          href={attachment.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={`打开附件 ${attachment.name}`}
+                        >
+                          {attachment.name}
+                        </a>
+                      ))
+                    ) : (
+                      <span>无附件</span>
+                    )}
+                  </div>
                   <span className="daily-expense-note">{expense.note}</span>
-                  <span>{expense.attachments?.length || 0} 个</span>
                   <div className="record-actions">
                     <button
                       className="icon-btn"
@@ -7494,116 +5887,85 @@ export default function App() {
             </div>
             {dailyExpenseRows.length > 0 && (
               <div className="daily-expense-pagination">
-                {renderDashboardPagination({
-                  total: dailyExpenseRows.length,
-                  page: dailyExpensePage,
-                  pageSize: dailyExpensePageSize,
-                  pageCount: dailyExpensePageCount,
-                  onPageChange: setDailyExpensePage,
-                  onPageSizeChange: setDailyExpensePageSize,
-                })}
+                <DashboardPagination
+                  total={dailyExpenseRows.length}
+                  page={dailyExpensePage}
+                  pageSize={dailyExpensePageSize}
+                  pageCount={dailyExpensePageCount}
+                  onPageChange={setDailyExpensePage}
+                  onPageSizeChange={setDailyExpensePageSize}
+                />
               </div>
             )}
           </section>
         )}
+        {active === "inventory" && canViewInventory && <InventoryPanel sourceId={inventorySourceId} onChanged={() => { void serverSync.pollNow(); }} onClient={(clientId, docId) => { setSelectedId(clientId); setProfitDetailScope({ clientId, docId }); setActive('clients'); }} />}
         {active === "clients" && (
-          <section className="clients-page">
+          <ClientManagementPage>
+            {!selected && canViewRecentClients && (
+              <RecentClientsPanel
+                entries={recentClientsPageEntries}
+                totalClients={clients.length}
+                collapsed={recentClientsCollapsed}
+                page={recentClientsPage}
+                pageSize={recentClientsPageSize}
+                pageCount={recentClientsPageCount}
+                onToggle={() => setRecentClientsCollapsed((current) => !current)}
+                onSelect={setSelectedId}
+                onPageChange={setRecentClientsPage}
+                onPageSizeChange={setRecentClientsPageSize}
+                formatCreatedAt={formatClientCreatedAt}
+              />
+            )}
             {!selected && (
-              <div className="page-toolbar">
-                <div>
-                  <p className="eyebrow">CLIENT DIRECTORY</p>
-                  <div className="client-context">客户列表</div>
-                  <span className="client-list-description">
-                    未选择分类时显示全部客户，选择后按当前分类筛选
-                  </span>
-                </div>
-                <div className="toolbar-actions">
-                  <div className="search-wrap">
-                    <Search size={17} />
-                    <input
-                      placeholder="搜索客户、地区或客户类型"
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                    />
-                  </div>
-                  <button
-                    className="primary-btn"
-                    onClick={() => openClient("new")}
-                    disabled={!canCreateClient}
-                  >
-                    <Plus size={17} />
-                    添加客户
-                  </button>
-                </div>
+              <ClientListToolbar search={search} canCreate={canCreateClient} onSearchChange={setSearch} onAdd={() => openClient("new")} />
+            )}
+            {!selected && canViewClientProfitAnalysis && (
+              <div className="clients-profit-analysis">
+                <ProfitAnalysisPanel
+                  collapsed={profitAnalysisCollapsed}
+                  onToggleCollapsed={() => setProfitAnalysisCollapsed((current) => !current)}
+                  search={profitSearch}
+                  onSearchChange={setProfitSearch}
+                  arrearsOnly={profitArrearsOnly}
+                  onToggleArrearsOnly={() => setProfitArrearsOnly((current) => !current)}
+                  zeroCostOnly={profitZeroCostOnly}
+                  onToggleZeroCostOnly={() => setProfitZeroCostOnly((current) => !current)}
+                  filters={profitFilters}
+                  onFiltersChange={(update) => setProfitFilters(update)}
+                  employees={profitAnalysisEmployees}
+                  clients={profitAnalysisClients}
+                  customerTypes={clientGroups}
+                  feeTypes={feeTypes}
+                  rows={profitAnalysisPageEntries}
+                  totalRows={profitAnalysisRows.length}
+                  summary={profitAnalysisSummary}
+                  page={profitAnalysisPage}
+                  pageSize={profitAnalysisPageSize}
+                  pageCount={profitAnalysisPageCount}
+                  onPageChange={setProfitAnalysisPage}
+                  onPageSizeChange={setProfitAnalysisPageSize}
+                  onReset={() => {
+                    setProfitFilters({ startDate: "", endDate: "", employee: "", customerTypeId: "", feeType: "" });
+                    setProfitSearch("");
+                    setProfitArrearsOnly(false);
+                    setProfitZeroCostOnly(false);
+                  }}
+                  formatMoney={money}
+                  onOpenClient={(clientId, docId) => {
+                    setProfitDetailScope({ clientId, docId });
+                    setFeeRecordSearch("");
+                    setDetailFeePage(1);
+                    setDetailPaymentPage(1);
+                    setDetailCostPage(1);
+                    setRecordTab("fee");
+                    setSelectedId(clientId);
+                    setActive("clients");
+                  }}
+                />
               </div>
             )}
             {!selected && renderRegionDirectoryFilters()}
-            {!selected && (
-              <div
-                className={
-                  "panel dashboard-panel latest-clients-panel " +
-                  (recentClientsCollapsed ? "is-collapsed" : "")
-                }
-              >
-                <div className="panel-head">
-                  <button
-                    className="panel-collapse-head"
-                    onClick={() =>
-                      setRecentClientsCollapsed((current) => !current)
-                    }
-                    aria-expanded={!recentClientsCollapsed}
-                  >
-                    <div>
-                      <h3>最近客户</h3>
-                      <span>
-                        按增加时间倒序 · 最近 {latestClients.length} /{" "}
-                        {clients.length} 位
-                      </span>
-                    </div>
-                    <ChevronDown size={17} />
-                  </button>
-                  <span className="latest-clients-count">
-                    共 {latestClients.length} 位
-                  </span>
-                </div>
-                <div className="dashboard-panel-body">
-                  <div className="dashboard-client-grid">
-                    {recentClientsPageEntries.map((c) => (
-                      <button
-                        className="dashboard-client-card"
-                        key={c.id}
-                        onClick={() => setSelectedId(c.id)}
-                      >
-                        <span className="client-avatar">
-                          {c.name.slice(0, 1)}
-                        </span>
-                        <span className="dashboard-client-copy">
-                          <strong>{c.company}</strong>
-                          <small>
-                            {c.name} · {c.phone}
-                          </small>
-                          <small>
-                            增加时间 {formatClientCreatedAt(c.createdAt)}
-                          </small>
-                        </span>
-                        <ChevronRight size={16} />
-                      </button>
-                    ))}
-                    {!latestClients.length && (
-                      <div className="empty">暂无客户记录</div>
-                    )}
-                  </div>
-                  {renderDashboardPagination({
-                    total: latestClients.length,
-                    page: recentClientsPage,
-                    pageSize: recentClientsPageSize,
-                    pageCount: recentClientsPageCount,
-                    onPageChange: setRecentClientsPage,
-                    onPageSizeChange: setRecentClientsPageSize,
-                  })}
-                </div>
-              </div>
-            )}
             {false && (
               <div className="client-directory panel">
                 {clientGroups
@@ -7769,65 +6131,35 @@ export default function App() {
               </div>
             )}
             {selected && (
-              <div className="panel detail">
-                <div className="detail-head">
-                  <div>
-                    <div className="detail-avatar">
-                      {selected.name.slice(0, 1)}
-                    </div>
-                    <div>
-                      <h3>{selected.company}</h3>
-                      <span>
-                        {selected.name} · 添加于 {selected.createdAt}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="detail-actions">
-                    <button
-                      className="secondary-btn small"
-                      onClick={() => setSelectedId("")}
-                      aria-label="返回客户列表"
-                      title="返回客户列表"
-                    >
-                      <ArrowLeft size={15} />
-                      返回客户列表
-                    </button>
-                  </div>
-                </div>
-                <div className="contact-strip">
-                  <span>
-                    <UserRound size={14} />
-                    {selected.name}
-                  </span>
-                  <span>{selected.phone}</span>
-                  <span>微信号：{selected.email || "未设置"}</span>
-                </div>
+              <FeeDetailPage>
+                <CustomerDetailHeader
+                  company={selected.company}
+                  name={selected.name}
+                  createdAt={selected.createdAt}
+                  phone={selected.phone}
+                  email={selected.email}
+                  onBack={() => setSelectedId("")}
+                />
                 {visibleRecordTab === "fee" ? (
                   <>
-                    <div className="record-head">
-                      <div className="record-heading record-heading-stack">
-                        <div className="record-tabs">
-                          <button
-                            className="active"
-                            onClick={() => setRecordTab("fee")}
-                          >
-                            费用明细
-                          </button>
-                          <button onClick={() => setRecordTab("payment")}>
-                            回款明细
-                          </button>
-                          {canViewCost && (
-                            <button onClick={() => setRecordTab("cost")}>
-                              成本明细
-                            </button>
-                          )}
-                          <button onClick={() => setRecordTab("info")}>
-                            运维资料
-                          </button>
-                        </div>
-                        <span>可多次添加，按开始时间管理</span>
-                      </div>
-                      <div className="toolbar-actions">
+                    <RecordPanelHeader
+                      active="fee"
+                      canViewCost={canViewCost}
+                      onTabChange={setRecordTab}
+                      description="可多次添加，按开始时间管理"
+                      actions={(
+                        <>
+                        <label className="search-wrap fee-record-search">
+                          <Search size={15} aria-hidden="true" />
+                          <input
+                            value={feeRecordSearch}
+                            onChange={(event) =>
+                              setFeeRecordSearch(event.target.value)
+                            }
+                            placeholder="搜索业务经理或费用类型"
+                            aria-label="搜索业务经理或费用类型"
+                          />
+                        </label>
                         <button
                           className="secondary-btn small"
                           onClick={() => {
@@ -7860,158 +6192,59 @@ export default function App() {
                           <Plus size={16} />
                           增加费用
                         </button>
-                      </div>
-                    </div>
-                    <div className="record-summary">
-                      <div>
-                        <span>总费用</span>
-                        <strong>
-                          {money(
-                            selectedRecords.reduce((s, r) => s + r.fee, 0),
-                          )}
-                        </strong>
-                      </div>
-                      <div>
-                        <span>已支付</span>
-                        <strong className="green">
-                          {money(
-                            selectedRecords.reduce((s, r) => s + paidFor(r), 0),
-                          )}
-                        </strong>
-                      </div>
-                      <div>
-                        <span>未支付</span>
-                        <strong className="red">
-                          {money(
-                            selectedRecords.reduce(
-                              (s, r) => s + r.fee - paidFor(r),
-                              0,
-                            ),
-                          )}
-                        </strong>
-                      </div>
-                    </div>
+                        </>
+                      )}
+                    />
+                    <RecordSummary
+                      total={money(filteredDetailFeeRecords.reduce((sum, row) => sum + row.fee, 0))}
+                      paid={money(filteredDetailFeeRecords.reduce((sum, row) => sum + paidFor(row), 0))}
+                      unpaid={money(filteredDetailFeeRecords.reduce((sum, row) => sum + row.fee - paidFor(row), 0))}
+                    />
                     <div className="records-table">
-                      <div className="record-grid fee-record-grid record-grid-head">
-                        <span>单据ID</span>
-                        <span>费用类型</span>
-                        <span>业务经理</span>
-                        <span>费用</span>
-                        <span>已支付</span>
-                        <span>未支付</span>
-                        <span>支付信息</span>
-                        <span>开始时间</span>
-                        <span>结束时间</span>
-                        <span>预计支付时间</span>
-                        <span />
-                      </div>
+                      <FeeRecordTableHeader />
                       {detailFeePageEntries.map((r) => (
-                        <div className="record-grid fee-record-grid" key={r.id}>
-                          <div>
-                            <strong>{r.docId || r.id}</strong>
-                            <small>
-                              {[
-                                r.projectName && `项目：${r.projectName}`,
-                                r.note || "无备注",
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </small>
-                          </div>
-                          <span>{r.feeType || "维护费"}</span>
-                          <span>{r.employee || "未设置"}</span>
-                          <strong>{money(r.fee)}</strong>
-                          <strong className="green">{money(paidFor(r))}</strong>
-                          <strong
-                            className={r.fee - paidFor(r) ? "red" : "green"}
-                          >
-                            {money(r.fee - paidFor(r))}
-                          </strong>
-                          <div>
-                            <span>{r.method || "未设置"}</span>
-                          </div>
-                          <div>
-                            <strong>{r.recordDate || r.start}</strong>
-                          </div>
-                          <span>{r.end || "待定"}</span>
-                          <span>{r.paymentDate || "待定"}</span>
-                          <div className="record-actions">
-                            <button
-                              className="icon-btn"
-                              onClick={() => openRecord(r)}
-                              disabled={!canEditFee}
-                              aria-label="编辑费用明细"
-                              title="编辑费用明细"
-                            >
-                              <Edit3 size={15} />
-                            </button>
-                            <button
-                              className="icon-btn payment-action"
-                              onClick={() =>
-                                r.fee > paidFor(r)
-                                  ? openPaymentModal(r.docId)
-                                  : notify("该单据已结清")
-                              }
-                              disabled={!canEditFeePayment}
-                              aria-label="添加回款"
-                              title={
-                                r.fee > paidFor(r) ? "添加回款" : "该单据已结清"
-                              }
-                            >
-                              <Banknote size={15} />
-                            </button>
-                            <button
-                              className="icon-btn danger"
-                              onClick={() => removeRecord(r.id)}
-                              disabled={!canDeleteFee}
-                              aria-label="删除费用明细"
-                              title="删除费用明细"
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          </div>
+                        <div key={r.id}>
+                        <FeeRecordRow
+                          key={r.id}
+                          record={r}
+                          paid={paidFor(r)}
+                          formatMoney={money}
+                          canEdit={canEditFee && !r.sourceId}
+                          canAddPayment={canEditFeePayment}
+                          canDelete={canDeleteFee && !r.sourceId}
+                          onEdit={(record) => openRecord(record as RecordItem)}
+                          onAddPayment={(record) => openPaymentModal(record.docId)}
+                          onDelete={(record) => removeRecord(record.id)}
+                          onNotify={notify}
+                        />
+                        {r.sourceId && canViewInventory && <button onClick={() => { setInventorySourceId(r.sourceId); setActive('inventory'); }}>来源单据</button>}
                         </div>
                       ))}
-                      {!selectedRecords.length && (
-                        <div className="empty">暂无费用明细</div>
-                      )}
+                       {!filteredDetailFeeRecords.length && (
+                         <div className="empty">
+                           {feeRecordSearch.trim()
+                             ? "没有匹配的费用明细"
+                             : "暂无费用明细"}
+                         </div>
+                       )}
                     </div>
-                    {selectedRecords.length > 0 &&
-                      renderDashboardPagination({
-                        total: selectedRecords.length,
-                        page: detailFeePage,
-                        pageSize: detailFeePageSize,
-                        pageCount: detailFeePageCount,
-                        onPageChange: setDetailFeePage,
-                        onPageSizeChange: setDetailFeePageSize,
-                      })}
+                    {filteredDetailFeeRecords.length > 0 &&
+                      <DashboardPagination
+                        total={filteredDetailFeeRecords.length}
+                        page={detailFeePage}
+                        pageSize={detailFeePageSize}
+                        pageCount={detailFeePageCount}
+                        onPageChange={setDetailFeePage}
+                        onPageSizeChange={setDetailFeePageSize}
+                      />}
                   </>
                 ) : visibleRecordTab === "payment" ? (
-                  <div className="arrears-page">
-                    <div className="record-head">
-                      <div className="record-heading record-heading-stack">
-                        <div className="record-tabs">
-                          <button onClick={() => setRecordTab("fee")}>
-                            费用明细
-                          </button>
-                          <button
-                            className="active"
-                            onClick={() => setRecordTab("payment")}
-                          >
-                            回款明细
-                          </button>
-                          {canViewCost && (
-                            <button onClick={() => setRecordTab("cost")}>
-                              成本明细
-                            </button>
-                          )}
-                          <button onClick={() => setRecordTab("info")}>
-                            运维资料
-                          </button>
-                        </div>
-                        <span>查看当前客户的回款单据与明细</span>
-                      </div>
-                      <div className="toolbar-actions">
+                  <PaymentRecordPanel
+                    canViewCost={canViewCost}
+                    onTabChange={setRecordTab}
+                    description="查看当前客户的回款单据与明细"
+                    actions={(
+                      <>
                         <button
                           className="primary-btn small"
                           onClick={() => openPaymentModal()}
@@ -8023,8 +6256,9 @@ export default function App() {
                           <Plus size={16} />
                           添加回款
                         </button>
-                      </div>
-                    </div>
+                      </>
+                    )}
+                  >
                     <section
                       className={
                         "arrears-section " +
@@ -8084,81 +6318,49 @@ export default function App() {
                       </div>
                     </div>
                     <div className="records-table">
-                      <div className="record-grid record-grid-head">
+                      <div className="record-grid payment-detail-grid record-grid-head">
                         <span>单据ID</span>
                         <span>收款时间</span>
                         <span>收款方式</span>
                         <span>收款金额</span>
                         <span>备注信息</span>
+                        <span>附件</span>
                         <span>操作</span>
                       </div>
                       {detailPaymentPageEntries.map((p) => (
-                        <div className="record-grid" key={p.id}>
-                          <strong>{p.docId}</strong>
-                          <span>{p.paymentDate}</span>
-                          <span>{p.method}</span>
-                          <strong className="green">{money(p.amount)}</strong>
-                          <span>{p.note || "无备注"}</span>
-                          <div className="record-actions">
-                            <button
-                              className="icon-btn"
-                              onClick={() => openPaymentEdit(p)}
-                              disabled={!canEditPaymentRecord}
-                              aria-label="修改回款"
-                              title="修改回款"
-                            >
-                              <Edit3 size={15} />
-                            </button>
-                            <button
-                              className="icon-btn danger"
-                              onClick={() => removePayment(p.id)}
-                              disabled={!canDeletePayment}
-                              aria-label="删除回款"
-                              title="删除回款"
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          </div>
-                        </div>
+                        <PaymentRecordRow
+                          key={p.id}
+                          record={p}
+                          formatMoney={money}
+                          canEdit={canEditPaymentRecord && !p.sourceId}
+                          canDelete={canDeletePayment && !p.sourceId}
+                          onEdit={(record) => openPaymentEdit(record as PaymentItem)}
+                          onDelete={(record) => removePayment(record.id)}
+                        />
                       ))}
                       {!selectedPayments.length && (
                         <div className="empty">暂无回款明细</div>
                       )}
                     </div>
                     {selectedPayments.length > 0 &&
-                      renderDashboardPagination({
-                        total: selectedPayments.length,
-                        page: detailPaymentPage,
-                        pageSize: detailPaymentPageSize,
-                        pageCount: detailPaymentPageCount,
-                        onPageChange: setDetailPaymentPage,
-                        onPageSizeChange: setDetailPaymentPageSize,
-                      })}
-                  </div>
+                      <DashboardPagination
+                        total={selectedPayments.length}
+                        page={detailPaymentPage}
+                        pageSize={detailPaymentPageSize}
+                        pageCount={detailPaymentPageCount}
+                        onPageChange={setDetailPaymentPage}
+                        onPageSizeChange={setDetailPaymentPageSize}
+                      />}
+                  </PaymentRecordPanel>
                 ) : visibleRecordTab === "cost" ? (
-                  <div className="cost-page">
-                    <div className="record-head">
-                      <div className="record-heading record-heading-stack">
-                        <div className="record-tabs">
-                          <button onClick={() => setRecordTab("fee")}>
-                            费用明细
-                          </button>
-                          <button onClick={() => setRecordTab("payment")}>
-                            回款明细
-                          </button>
-                          <button
-                            className="active"
-                            onClick={() => setRecordTab("cost")}
-                          >
-                            成本明细
-                          </button>
-                          <button onClick={() => setRecordTab("info")}>
-                            运维资料
-                          </button>
-                        </div>
-                        <span>关联费用单据，记录成本并自动计算利润</span>
-                      </div>
-                      <div className="toolbar-actions">
+                  <RecordPanel
+                    className="cost-page"
+                    active="cost"
+                    canViewCost={canViewCost}
+                    onTabChange={setRecordTab}
+                    description="关联费用单据，记录成本并自动计算利润"
+                    actions={(
+                      <>
                         <button
                           className="secondary-btn small"
                           onClick={() => {
@@ -8208,8 +6410,9 @@ export default function App() {
                           <Plus size={16} />
                           添加成本
                         </button>
-                      </div>
-                    </div>
+                      </>
+                    )}
+                  >
                     <div className="cost-record-selector">
                       <div className="cost-record-selector-head">
                         <div>
@@ -8287,6 +6490,7 @@ export default function App() {
                         <span>成本费用</span>
                         <span>利润</span>
                         <span>备注</span>
+                        <span>附件</span>
                         <span>操作</span>
                       </div>
                       {detailCostPageEntries}
@@ -8295,41 +6499,24 @@ export default function App() {
                       )}
                     </div>
                     {selectedCostRows.length > 0 &&
-                      renderDashboardPagination({
-                        total: selectedCostRows.length,
-                        page: detailCostPage,
-                        pageSize: detailCostPageSize,
-                        pageCount: detailCostPageCount,
-                        onPageChange: setDetailCostPage,
-                        onPageSizeChange: setDetailCostPageSize,
-                      })}
-                  </div>
+                      <DashboardPagination
+                        total={selectedCostRows.length}
+                        page={detailCostPage}
+                        pageSize={detailCostPageSize}
+                        pageCount={detailCostPageCount}
+                        onPageChange={setDetailCostPage}
+                        onPageSizeChange={setDetailCostPageSize}
+                      />}
+                  </RecordPanel>
                 ) : (
-                  <div className="customer-info-page">
-                    <div className="record-head">
-                      <div className="record-heading record-heading-stack">
-                        <div className="record-tabs">
-                          <button onClick={() => setRecordTab("fee")}>
-                            费用明细
-                          </button>
-                          <button onClick={() => setRecordTab("payment")}>
-                            回款明细
-                          </button>
-                          {canViewCost && (
-                            <button onClick={() => setRecordTab("cost")}>
-                              成本明细
-                            </button>
-                          )}
-                          <button
-                            className="active"
-                            onClick={() => setRecordTab("info")}
-                          >
-                            运维资料
-                          </button>
-                        </div>
-                        <span>记录当前客户的运维资料</span>
-                      </div>
-                      <div className="toolbar-actions">
+                  <RecordPanel
+                    className="customer-info-page"
+                    active="info"
+                    canViewCost={canViewCost}
+                    onTabChange={setRecordTab}
+                    description="记录当前客户的运维资料"
+                    actions={(
+                      <>
                         <button
                           className="primary-btn small"
                           onClick={openCustomerInfoModal}
@@ -8338,8 +6525,9 @@ export default function App() {
                           <Plus size={16} />
                           添加运维资料
                         </button>
-                      </div>
-                    </div>
+                      </>
+                    )}
+                  >
                     <div className="customer-info-list">
                       <div className="customer-info-row customer-info-head">
                         <span>名称</span>
@@ -8347,47 +6535,24 @@ export default function App() {
                         <span>操作</span>
                       </div>
                       {detailInfoPageEntries.map((info) => (
-                        <div className="customer-info-row" key={info.id}>
-                          <strong>{info.name}</strong>
-                          <span>{info.note || "无备注"}</span>
-                          <div className="record-actions">
-                            <button
-                              className="icon-btn"
-                              onClick={() => openCustomerInfoEdit(info)}
-                              disabled={!canEditInfoRecord}
-                              aria-label={`编辑${info.name}`}
-                              title="编辑运维资料"
-                            >
-                              <Edit3 size={15} />
-                            </button>
-                            <button
-                              className="icon-btn danger"
-                              onClick={() => removeCustomerInfo(info.id)}
-                              disabled={!canDeleteInfo}
-                              aria-label={`删除${info.name}`}
-                              title="删除运维资料"
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          </div>
-                        </div>
+                        <CustomerInfoRow key={info.id} id={info.id} name={info.name} note={info.note} canEdit={canEditInfoRecord} canDelete={canDeleteInfo} onEdit={() => openCustomerInfoEdit(info)} onDelete={() => removeCustomerInfo(info.id)} />
                       ))}
                       {!selectedCustomerInfos.length && (
                         <div className="empty">暂无运维资料</div>
                       )}
                     </div>
                     {selectedCustomerInfos.length > 0 &&
-                      renderDashboardPagination({
-                        total: selectedCustomerInfos.length,
-                        page: detailInfoPage,
-                        pageSize: detailInfoPageSize,
-                        pageCount: detailInfoPageCount,
-                        onPageChange: setDetailInfoPage,
-                        onPageSizeChange: setDetailInfoPageSize,
-                      })}
-                  </div>
+                      <DashboardPagination
+                        total={selectedCustomerInfos.length}
+                        page={detailInfoPage}
+                        pageSize={detailInfoPageSize}
+                        pageCount={detailInfoPageCount}
+                        onPageChange={setDetailInfoPage}
+                        onPageSizeChange={setDetailInfoPageSize}
+                      />}
+                  </RecordPanel>
                 )}
-              </div>
+              </FeeDetailPage>
             )}
             {regionManager && (
               <RegionManagerModal
@@ -8413,10 +6578,10 @@ export default function App() {
                 onSave={saveRegionCategory}
               />
             )}
-          </section>
+          </ClientManagementPage>
         )}
         {active === "users" && (
-          <section
+          <PermissionManagementPage
             className={
               "users-page panel " +
               (usersSectionCollapsed ? "is-collapsed" : "")
@@ -8545,7 +6710,7 @@ export default function App() {
                 </div>
               ))}
             </div>
-          </section>
+          </PermissionManagementPage>
         )}
         {active === "users" && (
           <section
@@ -8789,7 +6954,7 @@ export default function App() {
                 </div>
               )}
             </div>
-            {auditSearchEntries.length > 0 && renderAuditPagination()}
+            {auditSearchEntries.length > 0 && auditPagination}
           </section>
         )}
       </main>
@@ -8987,6 +7152,7 @@ export default function App() {
       {groupModalOpen && (
         <Modal
           title="客户类型管理"
+          className="client-type-manager-modal"
           onClose={() => {
             setGroupModalOpen(false);
             setEditingGroupId(null);
@@ -8995,31 +7161,10 @@ export default function App() {
         >
           <div className="group-manager">
             <span className="group-list-label">客户类型</span>
-            {clientGroups.map((group, groupIndex) => (
+            {[...clientGroups].sort((a, b) => compareTextLength(a.name, b.name)).map((group) => (
               <div className="group-row" key={group.id}>
                 <strong>{group.name}</strong>
                 <div className="group-row-actions">
-                  <button
-                    className="icon-btn sort-btn"
-                    onClick={() => moveGroup(group.id, -1)}
-                    disabled={!canManageClientGroups || groupIndex === 0}
-                    aria-label={`上移${group.name}`}
-                    title="上移客户类型"
-                  >
-                    <ArrowUp size={14} />
-                  </button>
-                  <button
-                    className="icon-btn sort-btn"
-                    onClick={() => moveGroup(group.id, 1)}
-                    disabled={
-                      !canManageClientGroups ||
-                      groupIndex === clientGroups.length - 1
-                    }
-                    aria-label={`下移${group.name}`}
-                    title="下移客户类型"
-                  >
-                    <ArrowDown size={14} />
-                  </button>
                   <button
                     className="icon-btn"
                     onClick={() => {
@@ -9082,31 +7227,11 @@ export default function App() {
       {feeTypeModalOpen && (
         <Modal title="费用类型管理" onClose={() => setFeeTypeModalOpen(false)}>
           <div className="group-manager compact-item-manager">
-            <span className="group-list-label">费用类型</span>
-            {feeTypes.map((type, typeIndex) => (
+            <span className="group-list-label">费用类型（按字符长度自动排序）</span>
+            {feeTypes.map((type) => (
               <div className="group-row compact-item-card" key={type}>
                 <strong title={type}>{type}</strong>
                 <div className="group-row-actions">
-                  <button
-                    className="icon-btn sort-btn"
-                    onClick={() => moveFeeType(type, -1)}
-                    disabled={!canManageFeeTypes || typeIndex === 0}
-                    aria-label={`上移${type}`}
-                    title="上移费用类型"
-                  >
-                    <ArrowUp size={14} />
-                  </button>
-                  <button
-                    className="icon-btn sort-btn"
-                    onClick={() => moveFeeType(type, 1)}
-                    disabled={
-                      !canManageFeeTypes || typeIndex === feeTypes.length - 1
-                    }
-                    aria-label={`下移${type}`}
-                    title="下移费用类型"
-                  >
-                    <ArrowDown size={14} />
-                  </button>
                   <button
                     className="icon-btn"
                     onClick={() => {
@@ -9587,7 +7712,11 @@ export default function App() {
               />
             </label>
             <AttachmentPanel
-              note="费用凭证必填，选中后立即上传"
+              note={
+                formRecord.method === "未付款"
+                  ? "未付款时可不添加凭证，选中后立即上传"
+                  : "费用凭证必填，选中后立即上传"
+              }
               inputRef={recordAttachmentInput}
               savedAttachments={savedAttachments}
               pendingAttachments={pendingAttachments}
@@ -9637,8 +7766,7 @@ export default function App() {
           className="daily-expense-manager-modal"
         >
           <div className="group-manager">
-            <span className="group-list-label">费用类型（按字符长度排序）</span>
-            {dailyExpenseTypes.map((item) => (
+            {sortTextValues(dailyExpenseTypes).map((item) => (
               <div className="group-row" key={item}>
                 <strong>{item}</strong>
                 <div className="group-row-actions">
@@ -9703,8 +7831,7 @@ export default function App() {
           className="daily-expense-manager-modal"
         >
           <div className="group-manager">
-            <span className="group-list-label">报销人（按字符长度排序）</span>
-            {reimbursers.map((item) => (
+            {sortTextValues(reimbursers).map((item) => (
               <div className="group-row" key={item}>
                 <strong>{item}</strong>
                 <div className="group-row-actions">
@@ -10242,6 +8369,7 @@ export default function App() {
       {permissionGroupModal && (
         <Modal
           title="角色权限管理"
+          className="permission-modal"
           onClose={() => {
             setPermissionGroupModal(false);
             setEditingPermissionGroupId(null);
@@ -10344,14 +8472,7 @@ export default function App() {
             </button>
             {!permissionChecksCollapsed && (
               <div className="permission-checks">
-                {allPermissions
-                  .filter(
-                    (permission) =>
-                      !permissionHierarchy.some((item) =>
-                        item.children.includes(permission.key),
-                      ),
-                  )
-                  .map(renderPermissionItem)}
+                <PermissionTree options={allPermissions} hierarchy={permissionHierarchy} selected={permissionGroupPermissions} onChange={(key, enabled) => setPermissionEnabled(key as PermissionKey, enabled)} />
               </div>
             )}
           </section>
@@ -10425,6 +8546,17 @@ export default function App() {
                 value={formUser.username}
                 onChange={(e) =>
                   setFormUser({ ...formUser, username: e.target.value })
+                }
+              />
+            </label>
+            <label>
+              {userModal === "new" ? "初始密码" : "新密码（留空则不修改）"}
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={formUser.password}
+                onChange={(e) =>
+                  setFormUser({ ...formUser, password: e.target.value })
                 }
               />
             </label>
@@ -10536,3 +8668,4 @@ export default function App() {
     </div>
   );
 }
+
