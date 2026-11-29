@@ -6,6 +6,7 @@
   "engines": {
     "node": ">=22.5.0"
   },
+  "packageManager": "npm@11.17.0",
   "scripts": {
     "dev": "node dev.mjs",
     "dev:vite": "vite",
@@ -13,7 +14,12 @@
     "test:unit": "vitest run tests/unit --pool=threads",
     "migrate:mysql": "node scripts/migrate-sqlite-to-mysql.mjs",
     "build": "tsc -b && vite build",
+    "lint": "node node_modules/eslint/bin/eslint.js .",
+    "check:size": "node scripts/check-size.mjs",
+    "check:boundaries": "node scripts/check-boundaries.mjs",
+    "gate": "node node_modules/eslint/bin/eslint.js . && node node_modules/typescript/bin/tsc --noEmit && node node_modules/vitest/vitest.mjs run tests/unit --pool=threads && node scripts/check-size.mjs && node scripts/check-boundaries.mjs",
     "test:e2e": "playwright test",
+    "gate:e2e": "playwright test",
     "test:site": "node scripts/test-site.mjs",
     "deploy:production": "powershell -ExecutionPolicy Bypass -File scripts/deploy-production.ps1",
     "preview": "vite preview"
@@ -27,13 +33,18 @@
     "react-dom": "^19.1.1"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.63.0",
     "@types/node": "^26.2.0",
     "@types/react": "^19.1.12",
     "@types/react-dom": "^19.1.9",
     "@vitejs/plugin-react": "^5.0.2",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.14.0",
     "playwright": "^1.62.1",
     "typescript": "^5.9.2",
+    "typescript-eslint": "^8.74.0",
     "vite": "^7.1.3",
     "vitest": "^5.0.1"
   }
