@@ -1,0 +1,71 @@
+# 当前状态（唯一真源）
+
+本文件是仓库状态的唯一真源。其他文档里的行数、测试数字、门禁结果若与本文件冲突，以本文件为准。
+
+采集规则：状态数字只能来自命令输出，并注明采集日期；不得复制粘贴旧文档里的数字。每次跑完 `npm run gate` 后更新「基线数字」一节，其他内容只在结构或规则变化时修改。
+
+## 基线数字
+
+采集日期：2026-11-29（最后一次 `npm run gate` 与 232 验收，命令见下表）。
+
+| 项目 | 数值 | 命令 |
+| --- | --- | --- |
+| `src/App.tsx` | 8164 行 | `npm run check:size` |
+| `server.mjs` | 1350 行 | 同上（豁免基线，只许持平或下降） |
+| ESLint | 0 error / 106 warning | `npm run lint` |
+| `tsc --noEmit` | 0 error | `npm run gate` |
+| 单元测试 | 162 文件 / 892 项全通过（本机 35.55s，232 49.59s） | `npm run test:unit` |
+| 规模检查 | OK（扫描 203 个文件，豁免 2 个，上限 1200 行） | `npm run check:size` |
+| import 边界 | OK（扫描 192 个文件，src 根仅 App/main） | `npm run check:boundaries` |
+| 构建 | 通过（1806 modules，2026-11-29 前次采集） | `npm run build` |
+
+已知 warning：`App.tsx` 仍有 `no-unused-vars`、`exhaustive-deps` 等既有 warning，属第三刀要清理的范围；`lint` 以 0 error 为通过门槛。
+
+## 结构事实
+
+- `src/` 根只允许 `App.tsx`（装配层）与 `main.tsx`（入口）；其余文件必须归入 `types/`、`services/`、`hooks/`、`components/`。src 根 10 个领域文件已迁入 `src/services/`，杂项 mock 文件 `src/data.ts` 已删除。
+- 分层方向：`shared(0) < types(1) < services(2) < hooks(3) < components(4) < App/main(5)`，低层不得依赖高层；`server.mjs` 与 `server/` 不得依赖 `src/`。
+- `src/App.tsx` 现为 8164 行的单体组件（161 处 `useState` 调用、67 个顶层函数）。第一刀外提 5 个零闭包块（`src/services/apiClient.ts`、`src/services/attachments.ts`、`src/services/formatters.ts`、`src/components/AttachmentPanel.tsx`、`src/components/RegionManagerModal.tsx`）；第二刀已落地 2A/2B/2C：`src/services/appStateRegistry.ts`（`APP_COLLECTIONS` 21 集合 + 快照与密码脱敏）、`src/services/appStateSnapshot.ts`（`getDataSnapshot`/`applyServerData` 收口）、`src/hooks/useAppState.ts`（21 个集合 state 合并为单一 hook），集合 state 不再有第二份源头；2D 客户域已落地：`src/hooks/useClientDomain.ts` 接管客户目录、分组/子组、地区目录、客户资料草稿与附件，`src/services/regionDefaults.ts` 收口默认地区，附件收集统一到 `src/services/attachments.ts` 的 `collectPendingAttachments`。方案见 [app-decomposition-research.md](app-decomposition-research.md)。
+- `server.mjs` 已从 1931 行降到 1350 行，请求分派保留 pathname+method 的 if/else 链，分支体逐步外提为 `server/handlers/*.mjs`；`readState`/`writeState`/`getPool`/`initDatabase` 与业务命令路由仍在内，方案见 [server-layering-research.md](server-layering-research.md)。
+- 单体包管理器：npm（`packageManager: npm@11.17.0`）。`pnpm-lock.yaml` 与 `pnpm-workspace.yaml` 已删除，部署脚本只上传 `package.json` + `package-lock.json`。
+
+## 命令
+
+| 命令 | 作用 |
+| --- | --- |
+| `npm run dev` | 启动开发入口（`dev.mjs`） |
+| `npm run dev:vite` | 只起 Vite |
+| `npm run api` | 只起 API（`server.mjs`） |
+| `npm run test:unit` | 单元测试（162 文件 / 892 项） |
+| `npm run test:e2e` / `npm run gate:e2e` | Playwright E2E；发布前必跑，**不**属于 `gate` |
+| `npm run lint` | ESLint（0 error 为通过） |
+| `npm run check:size` | 文件规模检查（1200 行上限、豁免只降不升） |
+| `npm run check:boundaries` | import 边界检查 |
+| `npm run gate` | `lint && tsc --noEmit && vitest run tests/unit && check:size && check:boundaries`，提交前必绿 |
+| `npm run build` | `tsc -b && vite build` |
+| `npm run migrate:mysql` | MySQL 迁移脚本 |
+| `npm run deploy:production` | 生产部署（PowerShell 脚本） |
+
+PowerShell 直接跑 `npm`/`npx` 会被执行策略拦截；用 `cmd /c npm ...` 或 `node node_modules/...`。
+
+## 生效决策摘要
+
+- [ADR 0001](adr/0001-inventory-links-to-fee-documents.md)：库存单据链接费用单据。
+- [ADR 0002](adr/0002-moving-average-inventory-cost.md)：移动加权平均成本。
+- [ADR 0003](adr/0003-inventory-confirmation-and-reversal.md)：库存确认与冲销。
+- [ADR 0004](adr/0004-dispatch-purchase-source-cost.md)：出库采购来源成本。
+- P0 结构治理（地图 `.scratch/p0-structure/map.md`）：立质量门禁（ESLint + 1200 行上限 + import 边界脚本）、拆 `App.tsx` 第一刀、拆 `server.mjs` 第一刀、src 根归层、双锁文件收敛为 npm、文档单真源化、`App.tsx` 第二刀的状态注册表与集合 state 收口（2A/2B/2C）、客户域 hooks（2D，含默认地区与附件收集收口）。
+- 不引入 tsconfig path alias；ESLint 不覆盖 `server/`；边界规则以脚本为可执行版本。
+- 文档单 context：根 `GLOSSARY.md` 是唯一词汇表，不建 `GLOSSARY-MAP.md`，无 per-context glossary。
+
+## 已知未完成
+
+- `App.tsx` 第三刀：`records`/`payments`/`costs`/`dailyExpenses` 的草稿与保存函数仍是本组件内闭包；需在状态注册表（`useAppState`）与客户域 hooks（`useClientDomain`）之上继续搬，目标把 8164 行降到 3000 行以内；见研究笔记第 6 节与票 `#15`、地图。
+- `server.mjs` 后续刀：dispatch 主体与业务命令路由（`server-layering-research.md` 的 B3+）、`readState`/`writeState`/`getPool`/`initDatabase`（B8）。
+- `lint` 有既有 warning 待清零（`App.tsx` 的 `no-unused-vars`、`exhaustive-deps` 等）。
+- E2E 未进 `gate`；是否纳入仍待决策（`#05` 裁决为“发布前必跑、不进 gate”）。232 上三条客户域 E2E 当前为 7 passed / 2 skipped / 1 failed，失败项是既有不一致（见 `#16`）。
+- 领域行为问题不属本轮结构治理，明确不在范围内：权限逐模块读取过滤、客户删除命令语义、预计/实际收款日期命名、欠款/可退口径、供应商退货来源、单据关联唯一性（清单见 [domain-model-analysis.md](domain-model-analysis.md) 第 3 节）。
+
+## 文档入口
+
+文档地图见 [README.md](README.md)；历史计划与单日记录见 [archive/README.md](archive/README.md)；模块边界见 [module-boundaries.md](module-boundaries.md)。

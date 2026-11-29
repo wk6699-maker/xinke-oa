@@ -1,0 +1,69 @@
+# 文档地图
+
+本文件是 `docs/` 的唯一入口。找文档先看这里；新文档写好后必须在这里登记一行，否则视为未归档。
+
+## 当前真源
+
+| 文档 | 作用 |
+| --- | --- |
+| [current-state.md](current-state.md) | 唯一的状态真源：基线数字、命令表、生效决策摘要、未完成事项。任何文档里的数字与它冲突时，以它为准。 |
+| [module-boundaries.md](module-boundaries.md) | 模块分层与 import 边界规则；`scripts/check-boundaries.mjs` 是它的可执行版本，两者必须同一提交修改。 |
+| [../GLOSSARY.md](../GLOSSARY.md) | 业务词汇表（客户、费用、库存、资金、权限）。这是本仓唯一的词汇表，不存在 per-context glossary。 |
+
+## 决策记录
+
+[adr/](adr/) 保存已生效的架构决策（0001–0004）：库存单据链接费用单据、移动加权成本、库存确认与冲销、出库采购来源成本。
+
+## 业务规则与规格
+
+| 文档 | 作用 |
+| --- | --- |
+| [local-database-invoice-development.md](local-database-invoice-development.md) | 业务说明主文档：业务规则、边界与验收口径。 |
+| [inventory-spec.md](inventory-spec.md) | 库存规格。 |
+| [inventory-design.md](inventory-design.md) | 库存设计说明。 |
+| [inventory-purchase-sources.md](inventory-purchase-sources.md) | 采购来源与成本口径。 |
+| [invoice-model-foundation.md](invoice-model-foundation.md) | 发票模型基础。 |
+| [business-record-numbering.md](business-record-numbering.md) | 业务单据编号规则。 |
+| [finance-approvals.md](finance-approvals.md) | 财务审批规则。 |
+| [customer-deletion-spec.md](customer-deletion-spec.md) | 客户删除/归档的业务命令边界。 |
+
+## 实现与验收记录（仍有效）
+
+| 文档 | 作用 |
+| --- | --- |
+| [inventory-implementation.md](inventory-implementation.md) | 库存实现记录。 |
+| [inventory-mysql-acceptance.md](inventory-mysql-acceptance.md) | 库存 MySQL 验收记录。 |
+| [customer-deletion-acceptance.md](customer-deletion-acceptance.md) | 客户删除验收。 |
+| [customer-deletion-review.md](customer-deletion-review.md) | 客户删除评审意见。 |
+| [customer-deletion-tickets-draft.md](customer-deletion-tickets-draft.md) | 客户删除拆分票草稿。 |
+| [cost-payment-verification.md](cost-payment-verification.md) | 成本付款核实口径与遗留问题。 |
+| [supplier-payment-verification.md](supplier-payment-verification.md) | 供应商付款核实口径与遗留问题。 |
+| [site-test-acceptance.md](site-test-acceptance.md) | 全站测试验收。 |
+| [site-test-review.md](site-test-review.md) | 全站测试评审。 |
+| [database-environment-alignment.md](database-environment-alignment.md) | 数据库环境对齐记录。 |
+| [production-database-maintenance.md](production-database-maintenance.md) | 生产库维护说明。 |
+
+## 设计与研究
+
+| 文档 | 作用 |
+| --- | --- |
+| [codebase-design.md](codebase-design.md) | 深模块评估与后续模块化建议。 |
+| [domain-model-analysis.md](domain-model-analysis.md) | 全站领域模型与优先差异（含待验收场景表）。 |
+| [app-decomposition-research.md](app-decomposition-research.md) | `src/App.tsx` 职责聚类、拆分方案与行号映射（App 第二、三刀的输入）。 |
+| [server-layering-research.md](server-layering-research.md) | `server.mjs` 请求层与业务层解耦研究（server 后续刀的输入）。 |
+| [test-environment-232.md](test-environment-232.md) | 232 测试环境研究笔记：主机、Node、仓库同步、SQLite、端口、Playwright、E2E 实测与落地缺口。 |
+
+## Agent 指南
+
+[agents/](agents/) 是给 agent 的操作契约：issue tracker（[issue-tracker.md](agents/issue-tracker.md)）、triage 标签（[triage-labels.md](agents/triage-labels.md)）、领域文档与词汇表用法（[domain.md](agents/domain.md)）。`agents/workspace.yaml`、`agents/label-colors.yaml` 是 deck 后端的配置。
+
+## 归档
+
+[archive/](archive/) 是历史计划与单日验收/修复记录，只读、不再更新。索引见 [archive/README.md](archive/README.md)。当前生效的规则与数字一律不在归档里找。
+
+## 写入规则
+
+1. 状态数字只能来自命令输出（`npm run gate`），并注明采集日期；不得用旧文档里的数字。
+2. 改代码结构必须同提交更新 [module-boundaries.md](module-boundaries.md) 或对应 ADR。
+3. 新文档必须在上面登记；单日验收/修复记录一律写进 `archive/acceptance/`，不堆在 `docs/` 根。
+4. 同一主题只保留一份当前有效文档；历史版本进归档并在本文件注明。

@@ -1,0 +1,43 @@
+# 归档索引
+
+这里只存放历史计划与单日验收/修复记录。**只读**：不再更新，也不作为当前规则的依据。当前状态看 [../current-state.md](../current-state.md)，业务规则看 [../README.md](../README.md) 里登记的有效文档。
+
+归档中的行数、测试数字、状态均为当日快照，与当前仓库不一致属正常。
+
+## plans/
+
+| 文档 | 内容 |
+| --- | --- |
+| [development-plan-2026-11-20.md](plans/development-plan-2026-11-20.md) | V1.0 开发计划与验收跟踪：需求映射 DB-01…I-01、待确认 Q-01…Q-08、各阶段执行记录。原文件名为 `development-plan.md`。 |
+| [development-baseline-2026-11-20.md](plans/development-baseline-2026-11-20.md) | P0-01/P0-02 基线：起始提交、工作区差异、数据量与附件指纹、隔离验证命令。 |
+
+## acceptance/
+
+| 文档 | 内容 |
+| --- | --- |
+| [cost-payment-source-number-fix-2026-11-25.md](acceptance/cost-payment-source-number-fix-2026-11-25.md) | 成本付款来源单据编号修复。 |
+| [customer-fee-invoice-tab-2026-11-23.md](acceptance/customer-fee-invoice-tab-2026-11-23.md) | 客户详情费用/发票页签。 |
+| [customer-receipt-account-selection-2026-11-23.md](acceptance/customer-receipt-account-selection-2026-11-23.md) | 客户回款账户选择。 |
+| [development-acceptance-2026-11-23.md](acceptance/development-acceptance-2026-11-23.md) | 本地验收矩阵：全站、单元、MariaDB 各批次的通过/失败明细。 |
+| [dispatch-document-layout-2026-11-25.md](acceptance/dispatch-document-layout-2026-11-25.md) | 出库单据版式。 |
+| [filter-style-and-dispatch-search-2026-11-25.md](acceptance/filter-style-and-dispatch-search-2026-11-25.md) | 筛选样式与出库搜索。 |
+| [funds-account-pages-2026-11-24.md](acceptance/funds-account-pages-2026-11-24.md) | 资金账户页面。 |
+| [funds-filters-2026-11-25.md](acceptance/funds-filters-2026-11-25.md) | 资金筛选。 |
+| [funds-history-columns-2026-11-25.md](acceptance/funds-history-columns-2026-11-25.md) | 资金历史列。 |
+| [funds-history-toolbar-2026-11-25.md](acceptance/funds-history-toolbar-2026-11-25.md) | 资金历史工具栏。 |
+| [funds-role-permissions-2026-11-24.md](acceptance/funds-role-permissions-2026-11-24.md) | 资金角色权限。 |
+| [funds-source-details-2026-11-25.md](acceptance/funds-source-details-2026-11-25.md) | 资金来源详情。 |
+| [independent-sale-sheet-2026-11-25.md](acceptance/independent-sale-sheet-2026-11-25.md) | 独立销售单。 |
+| [inventory-document-details-2026-11-25.md](acceptance/inventory-document-details-2026-11-25.md) | 库存单据详情。 |
+| [inventory-sale-payment-account-2026-11-25.md](acceptance/inventory-sale-payment-account-2026-11-25.md) | 库存销售付款账户。 |
+| [inventory-sale-receipt-review-2026-11-25.md](acceptance/inventory-sale-receipt-review-2026-11-25.md) | 库存销售收款复核。 |
+| [invoice-details-layout-2026-11-24.md](acceptance/invoice-details-layout-2026-11-24.md) | 发票详情版式。 |
+| [local-database-migration-2026-11-20.md](acceptance/local-database-migration-2026-11-20.md) | 本地数据库试迁移。 |
+| [local-database-switch-2026-11-20.md](acceptance/local-database-switch-2026-11-20.md) | 本地数据库切换。 |
+| [overview-navigation-2026-11-25.md](acceptance/overview-navigation-2026-11-25.md) | 总览导航。 |
+| [purchase-payment-account-2026-11-25.md](acceptance/purchase-payment-account-2026-11-25.md) | 采购付款账户。 |
+| [receipt-review-state-sync-fix-2026-11-25.md](acceptance/receipt-review-state-sync-fix-2026-11-25.md) | 收款复核状态同步修复。 |
+
+## 溯源约定
+
+需要引用归档内容时，写清「归档 + 日期 + 当时结论」，不要把归档里的数字当成当前基线。当前基线见 [../current-state.md](../current-state.md)。

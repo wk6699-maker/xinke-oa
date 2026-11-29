@@ -3,7 +3,7 @@
 日期：2026-11-20，Asia/Shanghai  
 任务：P0-01、P0-02  
 关联需求：DB-01、DB-02、QA-01、SAFE-01  
-依据：[开发计划](development-plan.md)、[业务说明](local-database-invoice-development.md)
+依据：[开发计划、[业务说明
 
 ## 1. 本次范围与结论
 

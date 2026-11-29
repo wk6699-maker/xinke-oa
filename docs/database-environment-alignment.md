@@ -76,6 +76,6 @@ Q-01版本及关键全局参数已有实测依据；A-01的Windows独立实例�
 - 新增 `tests/unit/localDatabaseStartup.spec.ts`：使用临时目录和隔离TCP服务验证连接参数、连接串两种路径在连接失败后退出码1、不启动API、不创建SQLite；2项通过。
 - 本轮重跑原12个专项文件及新增文件，共13文件57项通过；`npx tsc --noEmit`通过，文档和脚本差异格式检查通过。
 
-以上为A-01安装阶段结果。后续A-02已于2026-11-20完成一致性备份、真实数据本地试迁移、隔离恢复副本及重启核对，详见[本地试迁移记录](local-database-migration-2026-11-20.md)。当前本地应用库已有试迁移状态，不再是空表；项目应用仍使用SQLite。尚未进行应用切换、MySQL模式全站回归与应用级恢复演练，不视为A-03或最终上线验收通过。
+以上为A-01安装阶段结果。后续A-02已于2026-11-20完成一致性备份、真实数据本地试迁移、隔离恢复副本及重启核对，详见[本地试迁移记录](archive/acceptance/local-database-migration-2026-11-20.md)。当前本地应用库已有试迁移状态，不再是空表；项目应用仍使用SQLite。尚未进行应用切换、MySQL模式全站回归与应用级恢复演练，不视为A-03或最终上线验收通过。
 
 本地日常操作：在项目目录运行 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local-mariadb.ps1 -Action Status`；启动用 `Start`，停止用 `Stop`。实例不自启动，重启电脑后需显式启动。停止数据库不等同于关闭目前使用SQLite的网站。

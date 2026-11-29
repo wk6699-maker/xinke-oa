@@ -178,4 +178,4 @@
 13. 重试不重复写入；撤销重确认的新版本正常执行；旧客户端不能删改自动账目。
 14. 运费分摊、部分退货、库存清零尾差正确，流水与库存和客户账目可核对。
 
-术语见 [CONTEXT.md](../CONTEXT.md)。关键决策见 [费用关联](adr/0001-inventory-links-to-fee-documents.md)、[成本计价](adr/0002-moving-average-inventory-cost.md)、[确认与撤销](adr/0003-inventory-confirmation-and-reversal.md)。
+术语见 [GLOSSARY.md](../GLOSSARY.md)。关键决策见 [费用关联](adr/0001-inventory-links-to-fee-documents.md)、[成本计价](adr/0002-moving-average-inventory-cost.md)、[确认与撤销](adr/0003-inventory-confirmation-and-reversal.md)。
