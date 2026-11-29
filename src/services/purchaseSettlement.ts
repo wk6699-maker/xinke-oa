@@ -1,4 +1,4 @@
-import type { InventoryDocument } from './types/inventory';
+import type { InventoryDocument } from '../types/inventory';
 
 export function supplierOffsetAmount(document: InventoryDocument) {
   return (document.supplierOffsets || []).reduce((sum, item) => sum + Math.round(item.amount * 100), 0) / 100;

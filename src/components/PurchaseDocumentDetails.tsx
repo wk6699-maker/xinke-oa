@@ -1,6 +1,6 @@
 import { Eye, Pencil, Undo2 } from 'lucide-react';
 import { invoiceTypes } from '../../shared/invoice-ledger.mjs';
-import { purchaseSettlement, supplierOffsetAmount } from '../purchaseSettlement';
+import { purchaseSettlement, supplierOffsetAmount } from '../services/purchaseSettlement';
 import { recordNumber } from '../services/recordNumber';
 import type { InventoryData, InventoryDocument, InventoryLine } from '../types/inventory';
 import { ScrollableRecords } from './Common';

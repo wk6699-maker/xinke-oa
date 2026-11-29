@@ -1,5 +1,5 @@
 import { purchaseSettlement, supplierOffsetAmount, supplierReturnRemaining } from './purchaseSettlement';
-import type { InventoryDocument } from './types/inventory';
+import type { InventoryDocument } from '../types/inventory';
 
 export function supplierAccounting(documents: InventoryDocument[]) {
   let payable = 0, paid = 0, unpaid = 0, refundable = 0, received = 0, unreceived = 0;

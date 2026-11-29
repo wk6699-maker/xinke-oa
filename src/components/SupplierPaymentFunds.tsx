@@ -5,7 +5,7 @@ import type { FundsAccountsData } from '../types/funds';
 import type { SupplierPaymentCommand } from '../types/supplierPayment';
 import { clearSupplierPaymentRecovery, readSupplierPaymentRecovery, writeSupplierPaymentRecovery } from '../services/supplierPaymentRecovery';
 import { fundsDecimalToMinor } from '../services/fundsMoney';
-import { purchaseSettlement } from '../purchaseSettlement';
+import { purchaseSettlement } from '../services/purchaseSettlement';
 import './SupplierPaymentFunds.css';
 import { PaymentAccountSelect, accountPaymentMethod } from './PaymentAccountSelect';
 

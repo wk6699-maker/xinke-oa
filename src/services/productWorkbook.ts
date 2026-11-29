@@ -1,4 +1,4 @@
-import { productImportColumns, type ProductImportRow } from '../shared/product-import.mjs';
+import { productImportColumns, type ProductImportRow } from '../../shared/product-import.mjs';
 
 export async function downloadProductTemplate(categories: { name: string }[]) {
   const { default: ExcelJS } = await import('exceljs');

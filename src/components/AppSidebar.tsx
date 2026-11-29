@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Banknote, CircleDollarSign, LayoutDashboard, LogOut, Package, Settings, Users } from "lucide-react";
 import type { ClientGroup, User } from "../types/domain";
 import { inventoryPagePermission } from '../../shared/inventory-permissions.mjs';
-import { inventoryTabs } from '../inventoryNavigation';
+import { inventoryTabs } from '../services/inventoryNavigation';
 
 export function AppSidebar({
   active, session, canViewDashboard, canViewClients, canViewInventory, canViewUsers, canViewCompanyExpenses, canViewDailyExpenses, canViewCompanyInfo, canViewPayroll, onPayroll,

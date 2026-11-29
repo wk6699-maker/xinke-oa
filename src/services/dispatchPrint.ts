@@ -1,4 +1,4 @@
-import type { InventoryData, InventoryDocument } from './types/inventory';
+import type { InventoryData, InventoryDocument } from '../types/inventory';
 
 const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!));
 const money = (cents: number) => (cents / 100).toFixed(2);

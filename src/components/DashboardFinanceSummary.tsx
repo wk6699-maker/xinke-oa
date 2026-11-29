@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { supplierAccounting } from '../supplierAccounting';
-import { costPaymentSummary } from '../costPaymentSummary';
+import { supplierAccounting } from '../services/supplierAccounting';
+import { costPaymentSummary } from '../services/costPaymentSummary';
 import type { CostItem } from '../types/domain';
 import type { InventoryData } from '../types/inventory';
 import './DashboardFinanceSummary.css';

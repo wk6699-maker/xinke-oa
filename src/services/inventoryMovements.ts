@@ -1,4 +1,4 @@
-import type { InventoryData } from './types/inventory';
+import type { InventoryData } from '../types/inventory';
 
 export function movementDetails(data: InventoryData, movement: InventoryData['movements'][number]) {
   const product = data.products.find(item => item.id === movement.productId);

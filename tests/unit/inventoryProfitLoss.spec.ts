@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { profitLossContext, profitLossTotals } from '../../src/inventoryProfitLoss';
+import { profitLossContext, profitLossTotals } from '../../src/services/inventoryProfitLoss';
 import type { InventoryData } from '../../src/types/inventory';
 
 describe('库存损益', () => {

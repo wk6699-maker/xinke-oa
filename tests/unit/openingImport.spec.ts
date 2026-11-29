@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { openingImportPlan, type OpeningRow } from '../../src/openingImport';
+import { openingImportPlan, type OpeningRow } from '../../src/services/openingImport';
 import type { InventoryData } from '../../src/types/inventory';
 
 const data: Pick<InventoryData, 'products' | 'movements' | 'devices' | 'documents' | 'permissions'> = {

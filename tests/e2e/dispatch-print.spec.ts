@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { dispatchPrintHtml } from '../../src/dispatchPrint';
+import { dispatchPrintHtml } from '../../src/services/dispatchPrint';
 import type { InventoryData, InventoryDocument } from '../../src/types/inventory';
 
 test('出库单打印分页、汇总及价格权限', async ({ page }) => {

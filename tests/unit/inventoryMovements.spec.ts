@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { movementDetails, signedMovement } from '../../src/inventoryMovements';
+import { movementDetails, signedMovement } from '../../src/services/inventoryMovements';
 import type { InventoryData } from '../../src/types/inventory';
 
 const data: InventoryData = {

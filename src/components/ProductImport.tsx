@@ -3,7 +3,7 @@ import { Check, Download, Upload } from 'lucide-react';
 import { ScrollableRecords } from './Common';
 import { productImportPlan, type ProductImportRow } from '../../shared/product-import.mjs';
 import type { Product, ProductCategory } from '../types/inventory';
-import { downloadProductTemplate, readProductWorkbook } from '../productWorkbook';
+import { downloadProductTemplate, readProductWorkbook } from '../services/productWorkbook';
 
 export function ProductImport({ products, categories, permissions, busy, onImport }: {
   products: Product[]; categories: ProductCategory[]; permissions: string[]; busy: boolean;

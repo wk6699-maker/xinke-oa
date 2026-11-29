@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { supplierAccounting } from '../../src/supplierAccounting';
+import { supplierAccounting } from '../../src/services/supplierAccounting';
 import type { InventoryDocument } from '../../src/types/inventory';
 
 const document = (patch: Partial<InventoryDocument>): InventoryDocument => ({

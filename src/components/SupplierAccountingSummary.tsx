@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
 import { ChevronDown, ChevronRight, Filter } from 'lucide-react';
 import { DashboardPagination, ScrollableRecords } from './Common';
-import { supplierAccounting } from '../supplierAccounting';
+import { supplierAccounting } from '../services/supplierAccounting';
 import { FinancialToolbar } from './FinancialToolbar';
 import type { InventoryData } from '../types/inventory';
 

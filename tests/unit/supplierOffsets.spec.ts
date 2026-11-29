@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { inventoryCommand, redactInventory } from '../../server/inventory.mjs';
-import { purchaseSettlement, supplierReturnRemaining } from '../../src/purchaseSettlement';
-import { supplierAccounting } from '../../src/supplierAccounting';
+import { purchaseSettlement, supplierReturnRemaining } from '../../src/services/purchaseSettlement';
+import { supplierAccounting } from '../../src/services/supplierAccounting';
 
 const attachments = [{ id: 'upload-1234-abcd.png', name: 'proof.png', url: '/uploads/upload-1234-abcd.png' }];
 

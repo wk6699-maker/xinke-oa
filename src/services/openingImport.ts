@@ -1,4 +1,4 @@
-import type { InventoryData, InventoryLine } from './types/inventory';
+import type { InventoryData, InventoryLine } from '../types/inventory';
 
 export const openingHeaders = ['商品编号', '数量', '单位成本', '序列号'];
 export type OpeningRow = { row: number; code: string; quantity: string; unitPrice: string; serials: string };

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Check, Download, Upload } from 'lucide-react';
 import { ScrollableRecords } from './Common';
-import { downloadOpeningTemplate, openingImportPlan, readOpeningWorkbook, type OpeningRow } from '../openingImport';
+import { downloadOpeningTemplate, openingImportPlan, readOpeningWorkbook, type OpeningRow } from '../services/openingImport';
 import type { InventoryData, InventoryLine } from '../types/inventory';
 
 export function OpeningImport({ data, busy, onImport }: { data: InventoryData; busy: boolean; onImport: (date: string, note: string, lines: InventoryLine[]) => Promise<unknown> }) {

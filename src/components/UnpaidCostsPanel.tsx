@@ -10,7 +10,7 @@ import { DashboardPagination, Modal, ScrollableRecords } from "./Common";
 import { FinancialToolbar } from "./FinancialToolbar";
 import { PaymentAccountSelect, accountPaymentMethod } from './PaymentAccountSelect';
 import "./UnpaidCostsPanel.css";
-import { costPaidAmount as paidAmount, costRemainingAmount as remainingAmount, costPaymentSummary, costPaymentStatus } from '../costPaymentSummary';
+import { costPaidAmount as paidAmount, costRemainingAmount as remainingAmount, costPaymentSummary, costPaymentStatus } from '../services/costPaymentSummary';
 
 type Props = {
   initialCostId?: string;

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { costPaymentSummary, costPaymentStatus, costRemainingAmount } from '../../src/costPaymentSummary';
+import { costPaymentSummary, costPaymentStatus, costRemainingAmount } from '../../src/services/costPaymentSummary';
 import type { CostItem } from '../../src/types/domain';
 
 it('uses installment amounts, legacy paid status and keeps unknown states separate', () => {

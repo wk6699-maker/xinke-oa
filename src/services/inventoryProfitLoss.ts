@@ -1,4 +1,4 @@
-import type { InventoryData } from './types/inventory';
+import type { InventoryData } from '../types/inventory';
 
 export const profitLossEvents: Record<string, string> = {
   count: '盘点调整', scrap: '报废损失', offset: '退货冲抵采购',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amountInWords, dispatchPrintHtml } from '../../src/dispatchPrint';
+import { amountInWords, dispatchPrintHtml } from '../../src/services/dispatchPrint';
 import type { InventoryData, InventoryDocument } from '../../src/types/inventory';
 
 export const printData = { products: [{ id: 'p', name: '光纤设备', specification: 'MODEL-X', unit: '台' }], clients: [{ id: 'c', company: '测试客户' }] } as unknown as InventoryData;

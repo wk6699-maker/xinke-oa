@@ -1,4 +1,4 @@
-import type { CostItem } from './types/domain';
+import type { CostItem } from '../types/domain';
 type PaymentCost = Pick<CostItem, 'amount' | 'paymentStatus' | 'paymentRecords' | 'sourceId' | 'costType'>;
 
 // Inventory costs are settled for customer reporting, not supplier cash payments.

@@ -1,5 +1,5 @@
 import { recordNumber } from '../services/recordNumber';
-import { costPaidAmount, costRemainingAmount, costPaymentStatus } from '../costPaymentSummary';
+import { costPaidAmount, costRemainingAmount, costPaymentStatus } from '../services/costPaymentSummary';
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoiceTypes } from '../../shared/invoice-ledger.mjs';
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';

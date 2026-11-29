@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { inventoryCommand, inventoryView, redactInventory } from '../../server/inventory.mjs';
-import { purchaseSettlement } from '../../src/purchaseSettlement';
+import { purchaseSettlement } from '../../src/services/purchaseSettlement';
 const attachments = [{ id: 'upload-1234-abcd.png', name: '付款凭证.png', url: '/uploads/upload-1234-abcd.png' }];
 
 describe('结算金额及单据范围', () => {
