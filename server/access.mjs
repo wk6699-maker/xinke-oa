@@ -1,0 +1,106 @@
+import { permits } from './inventory.mjs';
+import { receiptReviewView } from './customer-receipt-review.mjs';
+import { costPaymentReviewView } from './cost-payment-review.mjs';
+
+function publicUser(user) {
+  if (!user || typeof user !== "object") return user;
+  const { password, passwordHash: ignoredHash, ...safe } = user;
+  return safe;
+}
+
+function publicPayload(payload, userId) {
+  if (!payload || typeof payload !== "object") return payload;
+  const { inventory, supplierEntities, customerLifecycle, payroll, funds, recordNumbering, ...publicState } = payload;
+  if (inventory && !permits(payload, userId, 'inventorySalePrice')) {
+    const hiddenDocs = new Set((payload.records || []).filter(item => item.sourceId).map(item => item.docId));
+    publicState.records = (payload.records || []).filter(item => !hiddenDocs.has(item.docId));
+    publicState.payments = (payload.payments || []).filter(item => !hiddenDocs.has(item.docId));
+  }
+  return {
+    ...publicState,
+    payments: (publicState.payments || []).map(payment => {
+      const posted = (funds?.events || []).find(event => event.sourceType === 'customerReceipt' && event.sourceId === `payment:${payment.id}`);
+      const review = receiptReviewView(payload, payment.id) || (posted ? { status: 'verified', version: 0, accountId: '', rejectionReason: '' } : null);
+      return { ...payment, ...(review ? { receiptReview: review } : {}) };
+    }),
+    deletedClientIds: customerLifecycle?.deletedClientIds || [],
+    costs: (publicState.costs || []).map(cost => ({ ...cost, ...(cost.paymentRecords ? { paymentRecords: cost.paymentRecords.map(payment => ({ ...payment, ...(costPaymentReviewView(payload, payment.id) ? { paymentReview: costPaymentReviewView(payload, payment.id) } : {}) })) } : {}) })),
+    ...(payload.inventory && !['cost', 'clientProfitAnalysis', 'inventoryCost', 'costPaymentStatistics'].some(permission => permits(payload, userId, permission)) ? { costs: [] } : {}),
+    users: Array.isArray(payload.users) ? payload.users.map(publicUser) : [],
+    companyInfoEntries: Array.isArray(payload.companyInfoEntries)
+      ? payload.companyInfoEntries.map((entry) => ({ ...entry, password: "", passwordProtected: Boolean(entry.password) }))
+      : [],
+  };
+}
+
+function permissionSet(payload, userId) {
+  const user = Array.isArray(payload?.users)
+    ? payload.users.find((item) => String(item.id) === String(userId))
+    : null;
+  if (!user || user.status === "停用") return { user: null, permissions: new Set() };
+  if (user.role === "管理员") return { user, permissions: new Set(["*"]) };
+  const group = Array.isArray(payload?.permissionGroups)
+      ? payload.permissionGroups.find(
+        (item) => String(item.id) === String(user.permissionGroupId),
+      ) || payload.permissionGroups.find((item) => item.name === user.role)
+    : null;
+  return {
+    user,
+    permissions: new Set(
+      Array.isArray(group?.permissions) ? group.permissions : [],
+    ),
+  };
+}
+
+function hasAnyPermission(payload, userId, permissions) {
+  const current = permissionSet(payload, userId);
+  return (
+    current.permissions.has("*") ||
+    permissions.some((permission) => current.permissions.has(permission))
+  );
+}
+
+function requireAnyPermission(payload, userId, permissions) {
+  const user = permissionSet(payload, userId).user;
+  if (user?.role === "查看者" || !hasAnyPermission(payload, userId, permissions)) {
+    const error = new Error("FORBIDDEN");
+    throw error;
+  }
+}
+function requireArrayChangePermission(current, next, key, userId, permissions) {
+  const before = Array.isArray(current?.[key]) ? current[key] : [];
+  const after = Array.isArray(next?.[key]) ? next[key] : [];
+  const beforeMap = new Map(
+    before
+      .filter((item) => item && item.id != null)
+      .map((item) => [String(item.id), item]),
+  );
+  const afterMap = new Map(
+    after
+      .filter((item) => item && item.id != null)
+      .map((item) => [String(item.id), item]),
+  );
+  const added = [...afterMap.keys()].some((id) => !beforeMap.has(id));
+  const removed = [...beforeMap.keys()].some((id) => !afterMap.has(id));
+  const changed = [...afterMap.keys()].some(
+    (id) =>
+      beforeMap.has(id) && !sameValue(beforeMap.get(id), afterMap.get(id)),
+  );
+  if (added) requireAnyPermission(current, userId, permissions.create);
+  if (changed) requireAnyPermission(current, userId, permissions.edit);
+  if (removed) requireAnyPermission(current, userId, permissions.delete);
+}
+
+function sameValue(left, right) {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+export {
+  publicUser,
+  publicPayload,
+  permissionSet,
+  hasAnyPermission,
+  requireAnyPermission,
+  requireArrayChangePermission,
+  sameValue,
+};

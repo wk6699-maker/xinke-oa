@@ -22,94 +22,26 @@ import { inventoryView, customerRefundView, protectInventorySync, redactInventor
 import { canReadAllocatedInvoice, canReadInvoiceHistory } from './server/invoice-access.mjs';
 import { financeApprovalView } from './server/finance-approvals.mjs';
 import { dailyExpensePaymentView } from './server/daily-expense-payments.mjs';
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync } from "node:fs";
 import { createCipheriv, createDecipheriv, createHash, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
-import { basename, dirname, extname, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { port, dbConfig, sqlitePath, allowSqliteFallback, storagePreference, smtpConfig, uploadsDir, STATE_MAX_BYTES } from './server/config.mjs';
+import { send, sendWithHeaders, sendUnauthorized, readJsonBody, requestPath } from './server/http.mjs';
+import { sessions, pendingUploads, sessionCookie, currentSession } from './server/session.mjs';
+import { publicUser, publicPayload, permissionSet, requireAnyPermission, requireArrayChangePermission, sameValue } from './server/access.mjs';
+import { uploadFilePath, attachmentPermission } from './server/uploads.mjs';
+import { serveStatic } from './server/static.mjs';
+import { handleLogout, handleMe } from './server/handlers/auth.mjs';
+import { handleStateGet } from './server/handlers/state.mjs';
+import { handleUploadRead, handleUploadCreate, handleUploadDelete } from './server/handlers/uploads.mjs';
 
-function loadDotEnv() {
-  const envPath = resolve(process.cwd(), ".env");
-  if (!existsSync(envPath)) return;
-  for (const line of readFileSync(envPath, "utf8").split(/\r?\n/)) {
-    const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
-    if (
-      !match ||
-      match[1].startsWith("#") ||
-      process.env[match[1]] !== undefined
-    )
-      continue;
-    process.env[match[1]] = match[2].replace(/^(['"])(.*)\1$/, "$2");
-  }
-}
-
-loadDotEnv();
-const port = Number(process.env.API_PORT || 8788);
-const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)));
-const distDir = resolve(projectRoot, "dist");
-const uploadsDir = resolve(process.env.UPLOADS_PATH || "./uploads");
-const maxUploadBodyBytes = 140 * 1024 * 1024;
-const maxUploadFileBytes = 100 * 1024 * 1024;
-mkdirSync(uploadsDir, { recursive: true });
-const databaseUrl = process.env.DATABASE_URL || process.env.MYSQL_URL;
-const databaseName = process.env.MYSQL_DATABASE || "xinke_oa";
-const storagePreference = String(
-  process.env.STORAGE_MODE || "sqlite",
-).toLowerCase();
-
-function getDatabaseConfig() {
-  if (databaseUrl) {
-    const url = new URL(databaseUrl);
-    return {
-      host: url.hostname || "127.0.0.1",
-      port: Number(url.port || 3306),
-      user: decodeURIComponent(url.username || "root"),
-      password: decodeURIComponent(url.password || ""),
-      database:
-        decodeURIComponent(url.pathname.replace(/^\//, "")) || databaseName,
-    };
-  }
-  return {
-    host: process.env.MYSQL_HOST || "127.0.0.1",
-    port: Number(process.env.MYSQL_PORT || 3306),
-    user: process.env.MYSQL_USER || "root",
-    password: process.env.MYSQL_PASSWORD || "",
-    database: databaseName,
-  };
-}
-
-const dbConfig = getDatabaseConfig();
-const sqlitePath = resolve(
-  projectRoot,
-  process.env.SQLITE_PATH || "./data/xinke-email.sqlite",
-);
-const allowSqliteFallback =
-  String(process.env.LOCAL_SQLITE_FALLBACK || "true").toLowerCase() !== "false";
 let sqliteDb;
 let storageMode = "mysql";
 let pool;
-const smtpConfig = {
-  host: process.env.SMTP_HOST || "",
-  port: Number(process.env.SMTP_PORT || 465),
-  secure: String(process.env.SMTP_SECURE || "true").toLowerCase() !== "false",
-  user: process.env.SMTP_USER || "",
-  password: process.env.SMTP_PASSWORD || "",
-  from: process.env.SMTP_FROM || process.env.SMTP_USER || "",
-};
 let smtpTransport;
 let schedulerTimer;
 let cleanupTimer;
 let cleanupRunning = false;
 const emailTestAttempts = new Map();
-const sessions = new Map();
-const pendingUploads = new Map();
-const SESSION_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
-const STATE_MAX_BYTES = 5 * 1024 * 1024;
 const companyInfoEncryptionKey = createHash("sha256").update(process.env.COMPANY_INFO_ENCRYPTION_KEY || "xinke-oa-company-info-change-me").digest();
 function encryptCompanyInfoPassword(value) {
   if (!value) return "";
@@ -125,17 +57,6 @@ function decryptCompanyInfoPassword(value) {
   const decipher = createDecipheriv("aes-256-gcm", companyInfoEncryptionKey, Buffer.from(ivText, "base64url"));
   decipher.setAuthTag(Buffer.from(tagText, "base64url"));
   return Buffer.concat([decipher.update(Buffer.from(dataText, "base64url")), decipher.final()]).toString("utf8");
-}
-
-function sessionCookie(
-  token,
-  maxAge = Math.floor(SESSION_IDLE_TIMEOUT_MS / 1000),
-) {
-  return `xinke_session=${token}; HttpOnly; Path=/; SameSite=Strict; Max-Age=${maxAge}`;
-}
-
-function sendUnauthorized(res) {
-  send(res, 401, { error: "Authentication required" });
 }
 
 function passwordHash(password) {
@@ -168,128 +89,6 @@ function validPassword(value) {
     /[^A-Za-z0-9\s]/.test(password),
   ].filter(Boolean).length;
   return password.length >= 8 && kinds >= 3;
-}
-
-function cleanExpiredSecurityState() {
-  const now = Date.now();
-  for (const [token, session] of sessions)
-    if (session.lastActivity + SESSION_IDLE_TIMEOUT_MS <= now)
-      sessions.delete(token);
-  for (const [id, upload] of pendingUploads)
-    if (upload.expiresAt <= now) pendingUploads.delete(id);
-}
-
-function currentSession(req, res) {
-  cleanExpiredSecurityState();
-  const bearer = String(req.headers.authorization || "").replace(
-    /^Bearer\s+/i,
-    "",
-  );
-  const cookieToken =
-    String(req.headers.cookie || "")
-      .split(/;\s*/)
-      .find((value) => value.startsWith("xinke_session="))
-      ?.slice("xinke_session=".length) || "";
-  const token = bearer || cookieToken;
-  const session = token ? sessions.get(token) : undefined;
-  if (!session) return null;
-  session.lastActivity = Date.now();
-  if (res && !res.headersSent)
-    res.setHeader("set-cookie", sessionCookie(token));
-  return { token, ...session };
-}
-
-function publicUser(user) {
-  if (!user || typeof user !== "object") return user;
-  const { password, passwordHash: ignoredHash, ...safe } = user;
-  return safe;
-}
-
-function publicPayload(payload, userId) {
-  if (!payload || typeof payload !== "object") return payload;
-  const { inventory, supplierEntities, customerLifecycle, payroll, funds, recordNumbering, ...publicState } = payload;
-  if (inventory && !permits(payload, userId, 'inventorySalePrice')) {
-    const hiddenDocs = new Set((payload.records || []).filter(item => item.sourceId).map(item => item.docId));
-    publicState.records = (payload.records || []).filter(item => !hiddenDocs.has(item.docId));
-    publicState.payments = (payload.payments || []).filter(item => !hiddenDocs.has(item.docId));
-  }
-  return {
-    ...publicState,
-    payments: (publicState.payments || []).map(payment => {
-      const posted = (funds?.events || []).find(event => event.sourceType === 'customerReceipt' && event.sourceId === `payment:${payment.id}`);
-      const review = receiptReviewView(payload, payment.id) || (posted ? { status: 'verified', version: 0, accountId: '', rejectionReason: '' } : null);
-      return { ...payment, ...(review ? { receiptReview: review } : {}) };
-    }),
-    deletedClientIds: customerLifecycle?.deletedClientIds || [],
-    costs: (publicState.costs || []).map(cost => ({ ...cost, ...(cost.paymentRecords ? { paymentRecords: cost.paymentRecords.map(payment => ({ ...payment, ...(costPaymentReviewView(payload, payment.id) ? { paymentReview: costPaymentReviewView(payload, payment.id) } : {}) })) } : {}) })),
-    ...(payload.inventory && !['cost', 'clientProfitAnalysis', 'inventoryCost', 'costPaymentStatistics'].some(permission => permits(payload, userId, permission)) ? { costs: [] } : {}),
-    users: Array.isArray(payload.users) ? payload.users.map(publicUser) : [],
-    companyInfoEntries: Array.isArray(payload.companyInfoEntries)
-      ? payload.companyInfoEntries.map((entry) => ({ ...entry, password: "", passwordProtected: Boolean(entry.password) }))
-      : [],
-  };
-}
-
-function permissionSet(payload, userId) {
-  const user = Array.isArray(payload?.users)
-    ? payload.users.find((item) => String(item.id) === String(userId))
-    : null;
-  if (!user || user.status === "停用") return { user: null, permissions: new Set() };
-  if (user.role === "管理员") return { user, permissions: new Set(["*"]) };
-  const group = Array.isArray(payload?.permissionGroups)
-      ? payload.permissionGroups.find(
-        (item) => String(item.id) === String(user.permissionGroupId),
-      ) || payload.permissionGroups.find((item) => item.name === user.role)
-    : null;
-  return {
-    user,
-    permissions: new Set(
-      Array.isArray(group?.permissions) ? group.permissions : [],
-    ),
-  };
-}
-
-function hasAnyPermission(payload, userId, permissions) {
-  const current = permissionSet(payload, userId);
-  return (
-    current.permissions.has("*") ||
-    permissions.some((permission) => current.permissions.has(permission))
-  );
-}
-
-function requireAnyPermission(payload, userId, permissions) {
-  const user = permissionSet(payload, userId).user;
-  if (user?.role === "查看者" || !hasAnyPermission(payload, userId, permissions)) {
-    const error = new Error("FORBIDDEN");
-    throw error;
-  }
-}
-function requireArrayChangePermission(current, next, key, userId, permissions) {
-  const before = Array.isArray(current?.[key]) ? current[key] : [];
-  const after = Array.isArray(next?.[key]) ? next[key] : [];
-  const beforeMap = new Map(
-    before
-      .filter((item) => item && item.id != null)
-      .map((item) => [String(item.id), item]),
-  );
-  const afterMap = new Map(
-    after
-      .filter((item) => item && item.id != null)
-      .map((item) => [String(item.id), item]),
-  );
-  const added = [...afterMap.keys()].some((id) => !beforeMap.has(id));
-  const removed = [...beforeMap.keys()].some((id) => !afterMap.has(id));
-  const changed = [...afterMap.keys()].some(
-    (id) =>
-      beforeMap.has(id) && !sameValue(beforeMap.get(id), afterMap.get(id)),
-  );
-  if (added) requireAnyPermission(current, userId, permissions.create);
-  if (changed) requireAnyPermission(current, userId, permissions.edit);
-  if (removed) requireAnyPermission(current, userId, permissions.delete);
-}
-
-function sameValue(left, right) {
-  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 function normalizeCompanyName(value) {
@@ -817,256 +616,6 @@ async function cleanCustomerFiles() {
   }
 }
 
-const send = (res, status, body) => {
-  const json = JSON.stringify(body);
-  // currentSession() may set a renewal cookie before the route serializes its body.
-  // Preserve headers already queued on the response so writeHead() cannot drop it.
-  res.writeHead(status, {
-    ...res.getHeaders(),
-    "content-type": "application/json; charset=utf-8",
-    "cache-control": "no-store",
-    "access-control-allow-origin": "*",
-  });
-  res.end(json);
-};
-
-const sendWithHeaders = (res, status, body, headers = {}) => {
-  const json = JSON.stringify(body);
-  res.writeHead(status, {
-    ...res.getHeaders(),
-    "content-type": "application/json; charset=utf-8",
-    "cache-control": "no-store",
-    ...headers,
-  });
-  res.end(json);
-};
-
-const contentTypes = {
-  ".css": "text/css; charset=utf-8",
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".svg": "image/svg+xml",
-  ".webp": "image/webp",
-  ".gif": "image/gif",
-  ".pdf": "application/pdf",
-  ".doc": "application/msword",
-  ".docx":
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  ".xls": "application/vnd.ms-excel",
-  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  ".txt": "text/plain; charset=utf-8",
-  ".ico": "image/x-icon",
-  ".woff": "font/woff",
-  ".woff2": "font/woff2",
-};
-
-const allowedUploadExtensions = new Set([
-  ".png",
-  ".jpg",
-  ".jpeg",
-  ".webp",
-  ".gif",
-  ".pdf",
-  ".doc",
-  ".docx",
-  ".xls",
-  ".xlsx",
-  ".txt",
-]);
-function isAllowedUpload(name, mime) {
-  const extension = extname(String(name || "")).toLowerCase();
-  return allowedUploadExtensions.has(extension);
-}
-function uploadFilePath(filename) {
-  const decoded = decodeURIComponent(filename);
-  const filePath = resolve(uploadsDir, decoded);
-  return filePath.startsWith(`${uploadsDir}${sep}`) ? filePath : null;
-}
-function attachmentPermission(payload, userId, attachmentId) {
-  if (Object.values(payload.funds?.costPaymentReviews || {}).some(review => review.verificationAttachments?.some(file => file.id === attachmentId))) return permits(payload, userId, 'fundsReconcile') || permits(payload, userId, 'costPaymentStatistics');
-  if (Object.values(payload.funds?.receiptReviews || {}).some(review => review.verificationAttachments?.some(file => file.id === attachmentId))) return permits(payload, userId, 'fundsReconcile') || permits(payload, userId, 'payment');
-  const nativeInvoices = payload.inventory?.invoiceRegistry?.model?.invoices.filter(item => item.attachments?.some(file => file.id === attachmentId)) || [];
-  if (nativeInvoices.some(item => canReadAllocatedInvoice(payload.inventory, item.id, key => permits(payload, userId, key), payload))) return true;
-  if (payload.inventory?.invoiceRegistry?.audit?.some(event => [event.before, event.snapshot].some(snapshot => snapshot?.invoice?.attachments?.some(file => file.id === attachmentId)) && canReadInvoiceHistory(payload.inventory, event, key => permits(payload, userId, key), payload))) return true;
-  if (payload.inventory?.invoiceEntries?.some(item => item.attachments?.some(file => file.id === attachmentId))) return permits(payload, userId, 'invoiceLedgerView');
-  if (payload.inventory?.financeApprovals?.some(item => [...(item.data.attachments || []), ...(item.payment?.attachments || [])].some(file => file.id === attachmentId))) return permits(payload, userId, 'financeApprovalView');
-  const supplierPayment = payload?.inventory?.documents?.some(document =>
-    document.supplierPayments?.some(payment => payment.attachments?.some(file => file.id === attachmentId)),
-  );
-  if (supplierPayment) return permits(payload, userId, 'inventory') && permits(payload, userId, 'inventoryCost');
-  const supplierRefund = payload?.inventory?.refunds?.some(refund =>
-    refund.supplierId && refund.attachments?.some(file => file.id === attachmentId),
-  );
-  if (supplierRefund) return permits(payload, userId, 'inventory') && permits(payload, userId, 'inventoryCost');
-  const customerRefund = payload?.inventory?.refunds?.some(refund => !refund.supplierId && refund.attachments?.some(file => file.id === attachmentId));
-  if (customerRefund) return permits(payload, userId, 'customerRefunds') || permits(payload, userId, 'inventory') && permits(payload, userId, 'inventorySalePrice') && permits(payload, userId, 'clients');
-  const collections = [
-    ["customerInfos", ["info", "infoCreate", "infoEdit", "infoDelete"]],
-    ["records", ["fee", "feeCreate", "feeEdit", "feeDelete"]],
-    [
-      "payments",
-      [
-        "payment",
-        "paymentCreate",
-        "paymentEdit",
-        "paymentDelete",
-        "feePayment",
-      ],
-    ],
-    ["costs", ["cost", "costCreate", "costEdit", "costDelete", "costPaymentStatistics", "costPaymentCreate", "costPaymentEdit", "costPaymentDelete"]],
-    [
-      "dailyExpenses",
-      [
-        "dailyExpenses",
-        "dailyExpenseCreate",
-        "dailyExpenseEdit",
-        "dailyExpenseDelete",
-        "dailyExpensePay",
-      ],
-    ],
-  ];
-  for (const [key, permissions] of collections) {
-    const item = (payload?.[key] || []).find((record) =>
-      [...(record.attachments || []), ...(['costs', 'dailyExpenses'].includes(key) ? (record.paymentRecords || []).flatMap(payment => payment.attachments || []) : [])].some(
-        (attachment) => attachment.id === attachmentId,
-      ),
-    );
-    if (item) return hasAnyPermission(payload, userId, permissions);
-  }
-  return false;
-}
-
-async function serveUpload(req, res, pathname) {
-  const session = currentSession(req, res);
-  if (!session) {
-    sendUnauthorized(res);
-    return;
-  }
-  if (req.method !== "GET" && req.method !== "HEAD") {
-    send(res, 405, { error: "Method not allowed" });
-    return;
-  }
-  let filename;
-  try {
-    filename = decodeURIComponent(pathname.slice("/uploads/".length));
-  } catch {
-    send(res, 400, { error: "Invalid URL" });
-    return;
-  }
-  const filePath = uploadFilePath(filename);
-  const state = await readState();
-  const pending = pendingUploads.get(filename);
-  if (
-    !attachmentPermission(state.payload, session.userId, filename) &&
-    pending?.userId !== session.userId
-  ) {
-    send(res, 403, { error: "Forbidden" });
-    return;
-  }
-  if (!filePath || basename(filePath) !== filename || !existsSync(filePath)) {
-    send(res, 404, { error: "File not found" });
-    return;
-  }
-  try {
-    const body = readFileSync(filePath);
-    res.writeHead(200, {
-      ...res.getHeaders(),
-      "content-type":
-        contentTypes[extname(filePath).toLowerCase()] ||
-        "application/octet-stream",
-      "content-disposition": "inline",
-      "cache-control": "private, max-age=3600",
-      "x-content-type-options": "nosniff",
-    });
-    if (req.method === "HEAD") res.end();
-    else res.end(body);
-  } catch {
-    send(res, 404, { error: "File not found" });
-  }
-}
-
-function requestPath(req) {
-  try {
-    return new URL(req.url || "/", `http://${req.headers.host || "localhost"}`)
-      .pathname;
-  } catch {
-    return "/";
-  }
-}
-
-function serveStatic(req, res) {
-  if (req.method !== "GET" && req.method !== "HEAD") {
-    send(res, 405, { error: "Method not allowed" });
-    return;
-  }
-  const pathname = requestPath(req);
-  let relativePath;
-  try {
-    relativePath = decodeURIComponent(
-      pathname === "/" ? "/index.html" : pathname,
-    );
-  } catch {
-    send(res, 400, { error: "Invalid URL" });
-    return;
-  }
-  let filePath = resolve(distDir, `.${relativePath}`);
-  const isInsideDist =
-    filePath === distDir || filePath.startsWith(`${distDir}${sep}`);
-  if (!isInsideDist || !existsSync(filePath))
-    filePath = resolve(distDir, "index.html");
-  try {
-    const body = readFileSync(filePath);
-    res.writeHead(200, {
-      ...res.getHeaders(),
-      "content-type":
-        contentTypes[extname(filePath).toLowerCase()] ||
-        "application/octet-stream",
-      "cache-control":
-        extname(filePath) === ".html"
-          ? "no-cache"
-          : "public, max-age=31536000, immutable",
-    });
-    if (req.method === "HEAD") res.end();
-    else res.end(body);
-  } catch {
-    send(res, 404, { error: "Not found" });
-  }
-}
-
-function readJsonBody(req, maxBytes = 1024 * 1024) {
-  return new Promise((resolveBody, reject) => {
-    const declaredLength = Number(req.headers["content-length"] || 0);
-    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-      reject(new Error("PAYLOAD_TOO_LARGE"));
-      return;
-    }
-    let raw = "";
-    let rejected = false;
-    req.setEncoding("utf8");
-    req.on("data", (chunk) => {
-      if (rejected) return;
-      raw += chunk;
-      if (Buffer.byteLength(raw) > maxBytes) {
-        rejected = true;
-        reject(new Error("PAYLOAD_TOO_LARGE"));
-      }
-    });
-    req.on("end", () => {
-      if (rejected) return;
-      try {
-        resolveBody(JSON.parse(raw || "{}"));
-      } catch {
-        reject(new Error("INVALID_JSON"));
-      }
-    });
-    req.on("error", reject);
-  });
-}
-
 async function runScheduledEmail() {
   try {
     const state = await readState();
@@ -1178,28 +727,11 @@ const server = createServer(async (req, res) => {
     return;
   }
   if (pathname === "/api/auth/logout" && req.method === "POST") {
-    const session = currentSession(req);
-    if (session) sessions.delete(session.token);
-    sendWithHeaders(res, 204, null, { "set-cookie": sessionCookie("", 0) });
+    handleLogout(req, res);
     return;
   }
   if (pathname === "/api/auth/me" && req.method === "GET") {
-    const session = currentSession(req, res);
-    if (!session) {
-      sendUnauthorized(res);
-      return;
-    }
-    readState()
-      .then((state) => {
-        const { user } = permissionSet(state.payload, session.userId);
-        if (!user || user.status === "停用") {
-          sessions.delete(session.token);
-          sendUnauthorized(res);
-          return;
-        }
-        send(res, 200, { user: publicUser(user) });
-      })
-      .catch(() => send(res, 503, { error: "Database unavailable" }));
+    handleMe(req, res, { readState });
     return;
   }
   if (pathname === "/api/auth/password" && req.method === "POST") {
@@ -1311,111 +843,15 @@ const server = createServer(async (req, res) => {
     return;
   }
   if (pathname.startsWith("/uploads/")) {
-    void serveUpload(req, res, pathname).catch((error) => {
-      console.error("Upload read failed:", error?.message || error);
-      send(res, 500, { error: "File read failed" });
-    });
+    handleUploadRead(req, res, pathname, { readState });
     return;
   }
   if (pathname === "/api/uploads" && req.method === "POST") {
-    const session = currentSession(req, res);
-    if (!session) {
-      sendUnauthorized(res);
-      return;
-    }
-    readJsonBody(req, maxUploadBodyBytes)
-      .then((body) => {
-        try {
-          const name = basename(String(body.name || "附件"));
-          const mime = String(body.mime || "").toLowerCase();
-          const dataUrl = String(body.dataUrl || "");
-          const match = dataUrl.match(/^data:[^;,]+;base64,([\s\S]+)$/);
-          if (!name || !match || !isAllowedUpload(name, mime)) {
-            send(res, 400, { error: "Unsupported file type" });
-            return;
-          }
-          const buffer = Buffer.from(match[1], "base64");
-          if (!buffer.length || buffer.length > maxUploadFileBytes) {
-            send(res, 413, { error: "File too large" });
-            return;
-          }
-          const extension = extname(name).toLowerCase();
-          const filename = `upload-${randomUUID()}${extension}`;
-          writeFileSync(resolve(uploadsDir, filename), buffer, { flag: "wx" });
-          pendingUploads.set(filename, {
-            userId: session.userId,
-            expiresAt: Date.now() + SESSION_IDLE_TIMEOUT_MS,
-          });
-          send(res, 201, {
-            attachment: {
-              id: filename,
-              name,
-              mime:
-                contentTypes[extension] || mime || "application/octet-stream",
-              size: buffer.length,
-              url: `/uploads/${encodeURIComponent(filename)}`,
-            },
-          });
-        } catch (error) {
-          console.error("Upload failed:", error?.message || error);
-          send(res, 400, { error: "File upload failed" });
-        }
-      })
-      .catch((error) =>
-        send(res, error?.message === "PAYLOAD_TOO_LARGE" ? 413 : 400, {
-          error:
-            error?.message === "PAYLOAD_TOO_LARGE"
-              ? "Request too large"
-              : "Invalid upload",
-        }),
-      );
+    handleUploadCreate(req, res);
     return;
   }
   if (pathname.startsWith("/api/uploads/") && req.method === "DELETE") {
-    const session = currentSession(req, res);
-    if (!session) {
-      sendUnauthorized(res);
-      return;
-    }
-    let filename;
-    try {
-      filename = decodeURIComponent(pathname.slice("/api/uploads/".length));
-    } catch {
-      send(res, 400, { error: "Invalid URL" });
-      return;
-    }
-    const filePath = uploadFilePath(filename);
-    if (!filePath || basename(filePath) !== filename) {
-      send(res, 400, { error: "Invalid file path" });
-      return;
-    }
-    readState()
-      .then((state) => {
-        const pending = pendingUploads.get(filename);
-        if (
-          !attachmentPermission(state.payload, session.userId, filename) &&
-          pending?.userId !== session.userId
-        ) {
-          send(res, 403, { error: "Forbidden" });
-          return;
-        }
-        try {
-          if ([...Object.values(state.payload.funds?.receiptReviews || {}), ...Object.values(state.payload.funds?.costPaymentReviews || {})].some(review => review.verificationAttachments?.some(file => file.id === filename))) {
-            send(res, 409, { error: '核实凭证正在使用，不能删除' });
-            return;
-          }
-          if ((state.payload.costs || []).some(cost => cost.paymentRecords?.some(payment => payment.attachments?.some(file => file.id === filename)))) {
-            send(res, 409, { error: '付款凭证正在使用，不能删除' });
-            return;
-          }
-          if (existsSync(filePath)) unlinkSync(filePath);
-          pendingUploads.delete(filename);
-          send(res, 204, null);
-        } catch {
-          send(res, 500, { error: "File delete failed" });
-        }
-      })
-      .catch(() => send(res, 503, { error: "Database unavailable" }));
+    handleUploadDelete(req, res, pathname, { readState });
     return;
   }
   if (pathname === "/api/email/status" && req.method === "GET") {
@@ -1745,24 +1181,7 @@ const server = createServer(async (req, res) => {
     return;
   }
   if (pathname === "/api/state" && req.method === "GET") {
-    const session = currentSession(req, res);
-    if (!session) {
-      sendUnauthorized(res);
-      return;
-    }
-    readState()
-      .then((state) => {
-        if (!permissionSet(state.payload, session.userId).user) {
-          sessions.delete(session.token);
-          sendUnauthorized(res);
-          return;
-        }
-        send(res, 200, { ...state, payload: publicPayload(state.payload, session.userId) });
-      })
-      .catch((error) => {
-        console.error("MySQL read failed:", error.message);
-        send(res, 503, { error: "Database unavailable" });
-      });
+    handleStateGet(req, res, { readState });
     return;
   }
   const moduleMatch = pathname.match(/^\/api\/state\/([A-Za-z][A-Za-z0-9_]*)$/);
