@@ -1,7 +1,11 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { Client } from "../types/domain";
 
-type ClientForm = Pick<Client, "name" | "company" | "phone" | "email" | "startDate" | "endDate" | "province" | "city" | "district" | "customerTypeId" | "groupId" | "subgroupId">;
+export type ClientForm = Pick<Client, "name" | "company" | "phone" | "email" | "startDate" | "endDate" | "customerTypeId" | "groupId" | "subgroupId"> & {
+  province: string;
+  city: string;
+  district: string;
+};
 
 export function normalizeClientCompanyName(value: string) {
   return value.trim().replace(/\s+/g, " ").toLowerCase();

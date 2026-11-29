@@ -6,7 +6,7 @@ import { costInvoiceSupplierId } from './services/costInvoiceSupplier';
 import { NavigationHistoryProvider, navigationRoute, useNavigationHistory, useNavigationSnapshot } from './hooks/useNavigationHistory';
 import { DashboardPagination, Modal, ScrollableRecords } from "./components/Common";
 import { AppSidebar } from "./components/AppSidebar";
-import { inventoryTabs } from './inventoryNavigation';
+import { inventoryTabs } from './services/inventoryNavigation';
 import { InventorySearchPicker } from './components/PurchaseProductPicker';
 import { DashboardFinanceSummary } from './components/DashboardFinanceSummary';
 import { DashboardOperatingSummary } from './components/DashboardOperatingSummary';
@@ -26,7 +26,7 @@ import type { CustomerReceiptCommand } from './types/customerReceipt';
 import type { FundsAccountsData, FundsSource } from './types/funds';
 import { inventoryPermissions } from './types/inventory';
 import { ClientsPage, ClientManagementPage, FeeDetailPage, PermissionManagementPage, ExpensesPage, RecordTabs, RecentClientsPanel, RecordPanel, RecordPanelHeader, CustomerDetailHeader, ClientListToolbar, PaymentRecordPanel, RecordSummary, FeeRecordTableHeader, FeeRecordRow, PaymentRecordRow, CostRecordRow, CustomerInfoRow } from "./components/ModulePages";
-import { costPaymentSummary, costRemainingAmount, costPaymentStatus } from './costPaymentSummary';
+import { costPaymentSummary, costRemainingAmount, costPaymentStatus } from './services/costPaymentSummary';
 import { CompanyInfoPanel } from "./components/CompanyInfoPanel";
 import { DailyExpensePayment } from './components/DailyExpensePayment';
 import { DailyExpenseTable } from './components/DailyExpenseTable';
@@ -38,10 +38,11 @@ import { ProfitAnalysisPanel } from "./components/ProfitAnalysisPanel";
 import { UnpaidCostsPanel } from "./components/UnpaidCostsPanel";
 import { CostRecordGroup } from "./components/ModulePages";
 import { PermissionTree } from "./components/PermissionTree";
+import { useAppState } from "./hooks/useAppState";
 import { useServerSync } from "./hooks/useServerSync";
 import { usePermissionModule } from "./hooks/usePermissionModule";
 import { useClientModule } from "./hooks/useClientModule";
-import { useClientOperations } from "./hooks/useClientOperations";
+import { useClientDomain, type ClientDomainCallbacks } from "./hooks/useClientDomain";
 import { useFeeModule } from "./hooks/useFeeModule";
 import { useFeeOperations } from "./hooks/useFeeOperations";
 import { usePaymentModule } from "./hooks/usePaymentModule";
@@ -56,8 +57,16 @@ import { calculateCostProfit, calculateFeeSettlement } from "./services/feeSettl
 import { useCustomerInfoModule } from "./hooks/useCustomerInfoModule";
 import { usePagination } from "./hooks/usePagination";
 import { permissionGroupSelection, updatePermissionSelection } from "./services/permissions";
+import { applyServerSnapshot } from "./services/appStateSnapshot";
+import type { CollectionValues } from "./services/appStateRegistry";
 import { withoutCompanyInfoPasswords, withPendingCompanyInfoPasswords, withoutUserPasswords, withPendingUserPasswords } from "./services/userCredentials";
 import type { Role, RegionLevel, RegionCatalog, ClientGroup, ClientSubgroup, Client, Attachment, PendingAttachment, RecordItem, PaymentItem, CostItem, CompanyInfoEntry, DailyExpense, CustomerInfo, EmailFrequency, EmailSchedule, EmailServiceStatus, AuditAction, AuditLog, SupplierDetails, PermissionKey, PermissionGroup, User, StoredData } from "./types/domain";
+import { defaultCity, defaultDistrict, defaultProvince } from './services/regionDefaults';
+import { apiFetch } from './services/apiClient';
+import { MAX_ATTACHMENT_SIZE, collectPendingAttachments as collectPendingAttachmentsFromService, isSupportedAttachment, normalizeAttachments, uploadAttachment } from './services/attachments';
+import { compareTextLength, formatClientCreatedAt, isPasswordValid, makeDailyExpenseDocId, makeDocId, money, sortClientsByNameLength, sortTextValues, toLocalDateTimeInputValue } from './services/formatters';
+import { AttachmentPanel } from "./components/AttachmentPanel";
+import { RegionManagerModal } from "./components/RegionManagerModal";
 import {
   ArrowDown,
   ArrowLeft,
@@ -75,7 +84,6 @@ import {
   FileText,
   Filter,
   Mail,
-  Paperclip,
   TrendingUp,
   LayoutDashboard,
   LogOut,
@@ -96,66 +104,6 @@ const FundsAccounts = lazy(() => import('./components/FundsAccounts').then(modul
 const InvoiceLedger = lazy(() => import('./components/InvoiceLedger').then(module => ({ default: module.InvoiceLedger })));
 const PayrollPanel = lazy(() => import('./components/PayrollPanel').then(module => ({ default: module.PayrollPanel })));
 const InventoryPanel = lazy(() => import('./components/InventoryPanel').then(module => ({ default: module.InventoryPanel })));
-
-const companyInfoExternalUrl = (value: string) => {
-  const url = value.trim();
-  if (!url) return "";
-  return /^(https?:\/\/|mailto:|tel:)/i.test(url) ? url : `https://${url}`;
-};
-
-function normalizeAttachments(value: unknown): Attachment[] {
-  let sourceValue = value;
-  if (typeof sourceValue === "string") {
-    try {
-      const parsed = JSON.parse(sourceValue);
-      sourceValue = parsed;
-    } catch {
-      sourceValue = [sourceValue];
-    }
-  }
-  if (!Array.isArray(sourceValue)) return [];
-  return sourceValue.flatMap((item, index) => {
-    if (typeof item === "string") {
-      const name = item.split("/").pop() || `附件${index + 1}`;
-      const id = item.split("/").pop() || `legacy-attachment-${index}`;
-      return [
-        { id, name, mime: "", size: 0, url: normalizeAttachmentUrl(item, id) },
-      ];
-    }
-    if (!item || typeof item !== "object") return [];
-    const source = item as Record<string, unknown>;
-    const rawId = String(source.id || source.filename || "").trim();
-    const rawName = String(
-      source.name || source.fileName || source.filename || "",
-    ).trim();
-    if (!rawId && !rawName) return [];
-    const id = rawId || `legacy-attachment-${index}-${rawName}`;
-    const name = rawName || id;
-    const rawUrl = String(source.url || "").trim();
-    const size = Number(source.size);
-    return [
-      {
-        id,
-        name,
-        mime: String(source.mime || source.type || ""),
-        size: Number.isFinite(size) ? size : 0,
-        url: normalizeAttachmentUrl(rawUrl, id),
-      },
-    ];
-  });
-}
-
-function normalizeAttachmentUrl(rawUrl: string, id: string) {
-  if (rawUrl.startsWith("/uploads/")) return rawUrl;
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.pathname.startsWith("/uploads/"))
-      return `${parsed.pathname}${parsed.search}`;
-  } catch {
-    // Invalid or legacy URLs fall back to the current site's upload route.
-  }
-  return `/uploads/${encodeURIComponent(id)}`;
-}
 
 const seedClients: Client[] = [
   {
@@ -215,9 +163,6 @@ const seedSubgroups: ClientSubgroup[] = [
   { id: "sg1", groupId: "g1", name: "默认分类" },
   { id: "sg2", groupId: "g2", name: "默认分类" },
 ];
-const defaultProvince = "内蒙古自治区";
-const defaultCity = "鄂尔多斯市";
-const defaultDistrict = "";
 const defaultRegionCatalog: RegionCatalog = {
   内蒙古自治区: {
     鄂尔多斯市: [
@@ -729,431 +674,48 @@ function readNavigationState() {
   }
 }
 
-const localDateKey = (value = new Date()) => {
-  const year = value.getFullYear();
-  const month = String(value.getMonth() + 1).padStart(2, "0");
-  const day = String(value.getDate()).padStart(2, "0");
-  return `${year}${month}${day}`;
-};
-
-const makeDocId = (_date: string, records: RecordItem[]) => {
-  // Document IDs are issued from the current local date and are immutable after creation.
-  const prefix = localDateKey();
-  const next =
-    records
-      .filter((record) => record.docId?.startsWith(prefix))
-      .reduce(
-        (max, record) =>
-          Math.max(max, Number(String(record.docId).slice(prefix.length)) || 0),
-        0,
-      ) + 1;
-  return `${prefix}${String(next).padStart(4, "0")}`;
-};
-
-const makeDailyExpenseDocId = (_date: string, expenses: DailyExpense[]) => {
-  // Issue the ID once from today's local date; the expense date is independent.
-  const prefix = localDateKey();
-  const next =
-    expenses
-      .filter((expense) => expense.docId?.startsWith(prefix))
-      .reduce(
-        (max, expense) =>
-          Math.max(max, Number(expense.docId.slice(-4)) || 4999),
-        4999,
-      ) + 1;
-  return `${prefix}${String(Math.max(5000, next)).padStart(4, "0")}`;
-};
-
-const toLocalDateTimeInputValue = (value: string | Date = new Date()) => {
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-    .toISOString()
-    .slice(0, 16);
-};
-
-const normalizeLoginIdentifier = (value: string) =>
-  value.trim().toLowerCase().replace(/\s+/g, "");
-const isPasswordValid = (value: string) => {
-  const types = [
-    /[a-z]/.test(value),
-    /[A-Z]/.test(value),
-    /\d/.test(value),
-    /[^A-Za-z0-9\s]/.test(value),
-  ].filter(Boolean).length;
-  return value.length >= 8 && types >= 3;
-};
-const money = (n: number) =>
-  "¥" +
-  n.toLocaleString("zh-CN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-const MAX_ATTACHMENT_SIZE = 100 * 1024 * 1024;
-const MAX_ATTACHMENTS_TOTAL_SIZE = 200 * 1024 * 1024;
-const attachmentAccept = "image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt";
-const formatFileSize = (size: number) =>
-  size < 1024 * 1024
-    ? `${Math.max(1, Math.round(size / 1024))} KB`
-    : `${(size / 1024 / 1024).toFixed(1)} MB`;
-const isSupportedAttachment = (file: File) => {
-  const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
-  return (
-    file.type.startsWith("image/") ||
-    [".pdf", ".doc", ".docx", ".xls", ".xlsx", ".txt"].includes(extension)
-  );
-};
-const readFileAsDataUrl = (file: File) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(new Error("FILE_READ_FAILED"));
-    reader.readAsDataURL(file);
-  });
-const dispatchAuthExpired = () => {
-  if (typeof window !== "undefined")
-    window.dispatchEvent(new Event("xinke-auth-expired"));
-};
-const apiFetch = (input: RequestInfo | URL, init: RequestInit = {}) =>
-  fetch(input, { ...init, credentials: "include" }).then((response) => {
-    if (response.status === 401) dispatchAuthExpired();
-    return response;
-  });
-const uploadAttachment = async (
-  file: File,
-  onProgress?: (progress: number) => void,
-): Promise<Attachment> => {
-  const dataUrl = await readFileAsDataUrl(file);
-  onProgress?.(5);
-  return await new Promise<Attachment>((resolve, reject) => {
-    const request = new XMLHttpRequest();
-    request.open("POST", "/api/uploads");
-    request.withCredentials = true;
-    request.setRequestHeader("content-type", "application/json");
-    request.upload.onprogress = (event) => {
-      if (event.lengthComputable)
-        onProgress?.(
-          Math.min(
-            99,
-            Math.max(5, Math.round((event.loaded / event.total) * 100)),
-          ),
-        );
-    };
-    request.onerror = () => reject(new Error("UPLOAD_FAILED"));
-    request.onabort = () => reject(new Error("UPLOAD_ABORTED"));
-    request.onload = () => {
-      let result: { attachment?: Attachment; error?: string } = {};
-      try {
-        result = JSON.parse(request.responseText || "{}");
-      } catch {
-        /* handled by response check */
-      }
-      if (request.status === 401) dispatchAuthExpired();
-      if (request.status < 200 || request.status >= 300 || !result.attachment) {
-        reject(
-          new Error(
-            request.status === 401
-              ? "登录已过期，请重新登录"
-              : result.error || "UPLOAD_FAILED",
-          ),
-        );
-        return;
-      }
-      onProgress?.(100);
-      resolve(result.attachment);
-    };
-    request.send(JSON.stringify({ name: file.name, mime: file.type, dataUrl }));
-  });
-};
-const formatClientCreatedAt = (value: string) => {
-  if (!value) return "未知";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  const datePart = date
-    .toLocaleDateString("zh-CN", {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    })
-    .replace(/\//g, "-");
-  const timePart = /T\d{2}:\d{2}/.test(value)
-    ? date.toLocaleTimeString("zh-CN", {
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-      })
-    : "00:00";
-  return `${datePart} ${timePart}`;
-};
-const customerNameLength = (client: Client) =>
-  Array.from(client.company || client.name || "").length;
-const sortClientsByNameLength = (items: Client[]) =>
-  [...items].sort((a, b) => {
-    const lengthDifference = customerNameLength(a) - customerNameLength(b);
-    return (
-      lengthDifference ||
-      (a.company || a.name).localeCompare(b.company || b.name, "zh-CN")
-    );
-  });
-const compareTextLength = (left: string, right: string) => {
-  const lengthDifference =
-    Array.from(left.trim()).length - Array.from(right.trim()).length;
-  return lengthDifference || left.localeCompare(right, "zh-CN");
-};
-const sortTextValues = (items: string[]) => [...items].sort(compareTextLength);
-const monthsBetween = (start: string, end: string) => {
-  if (!start || !end) return 0;
-  const s = new Date(start),
-    e = new Date(end);
-  if (e < s) return 0;
-  return (
-    (e.getFullYear() - s.getFullYear()) * 12 + e.getMonth() - s.getMonth() + 1
-  );
-};
-
-function AttachmentPanel({
-  note,
-  inputRef,
-  savedAttachments,
-  pendingAttachments,
-  onChange,
-  onRemoveSaved,
-  onRemovePending,
-}: {
-  note: string;
-  inputRef: React.RefObject<HTMLInputElement | null>;
-  savedAttachments: Attachment[];
-  pendingAttachments: PendingAttachment[];
-  onChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
-  onRemoveSaved: (attachment: Attachment) => void;
-  onRemovePending: (id: string) => void;
-}) {
-  return (
-    <div className="record-attachments full">
-      <div className="record-attachments-head">
-        <div>
-          <strong>附件</strong>
-          <small>{note}</small>
-        </div>
-        <button
-          type="button"
-          className="secondary-btn"
-          onClick={() => inputRef.current?.click()}
-        >
-          <Paperclip size={15} />
-          添加附件
-        </button>
-        <input
-          ref={inputRef}
-          type="file"
-          hidden
-          multiple
-          accept={attachmentAccept}
-          onChange={onChange}
-        />
-      </div>
-      <div className="attachment-list" aria-live="polite">
-        {savedAttachments.map((attachment) => (
-          <div className="attachment-item" key={attachment.id}>
-            <a
-              href={attachment.url}
-              target="_blank"
-              rel="noreferrer"
-              title={`在线预览 ${attachment.name}`}
-            >
-              {attachment.name}
-            </a>
-            <span>{formatFileSize(attachment.size)}</span>
-            <button
-              type="button"
-              className="icon-btn danger"
-              onClick={() => onRemoveSaved(attachment)}
-              aria-label={`删除附件${attachment.name}`}
-              title={`删除附件${attachment.name}`}
-            >
-              <Trash2 size={14} />
-            </button>
-          </div>
-        ))}
-        {pendingAttachments.map((attachment) => (
-          <div
-            className="attachment-item attachment-pending"
-            key={attachment.id}
-          >
-            <a
-              href={attachment.previewUrl}
-              target="_blank"
-              rel="noreferrer"
-              title={`预览 ${attachment.name}`}
-            >
-              {attachment.name}
-            </a>
-            <div className="attachment-upload-status">
-              <span>
-                {attachment.status === "error"
-                  ? `上传失败：${attachment.error || "请移除后重试"}`
-                  : `正在上传 ${attachment.progress}%`}{" "}
-                · {formatFileSize(attachment.size)}
-              </span>
-              {attachment.status === "uploading" && (
-                <progress
-                  max="100"
-                  value={attachment.progress}
-                  aria-label={`上传${attachment.name}`}
-                />
-              )}
-            </div>
-            <button
-              type="button"
-              className="icon-btn danger"
-              onClick={() => onRemovePending(attachment.id)}
-              aria-label={`删除附件${attachment.name}`}
-              title={`删除附件${attachment.name}`}
-            >
-              <Trash2 size={14} />
-            </button>
-          </div>
-        ))}
-        {!savedAttachments.length && !pendingAttachments.length && (
-          <span className="attachment-empty">尚未添加凭证附件</span>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function RegionManagerModal({
-  manager,
-  items,
-  regionCatalog,
-  regionLevelLabels,
-  regionName,
-  editingRegionName,
-  canManage,
-  onClose,
-  onParentChange,
-  onNameChange,
-  onEdit,
-  onRemove,
-  onSave,
-}: {
-  manager: { level: RegionLevel; province: string; city: string };
-  items: string[];
-  regionCatalog: RegionCatalog;
-  regionLevelLabels: Record<RegionLevel, string>;
-  regionName: string;
-  editingRegionName: string | null;
-  canManage: boolean;
-  onClose: () => void;
-  onParentChange: (field: "province" | "city", value: string) => void;
-  onNameChange: (value: string) => void;
-  onEdit: (name: string) => void;
-  onRemove: (name: string) => void;
-  onSave: () => void;
-}) {
-  const provinces = sortTextValues(Object.keys(regionCatalog));
-  const cities = sortTextValues(
-    Object.keys(regionCatalog[manager.province] || {}),
-  );
-  const sortedItems = sortTextValues(items);
-  return (
-    <Modal
-      title={`${regionLevelLabels[manager.level]}管理`}
-      onClose={onClose}
-      className="region-manager-modal"
-    >
-      <div className="region-manager-context">
-        <strong>独立管理{regionLevelLabels[manager.level]}分类</strong>
-        <span>新增或修改后会同步到筛选和客户资料。</span>
-      </div>
-      {manager.level !== "province" && (
-        <label className="region-manager-parent">
-          所属省份/直辖市
-          <select
-            value={manager.province}
-            onChange={(event) => onParentChange("province", event.target.value)}
-            disabled={!canManage}
-          >
-            {provinces.map((province) => (
-              <option key={province} value={province}>
-                {province}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {manager.level === "district" && (
-        <label className="region-manager-parent">
-          所属地市
-          <select
-            value={manager.city}
-            onChange={(event) => onParentChange("city", event.target.value)}
-            disabled={!canManage}
-          >
-            {cities.map((city) => (
-              <option key={city} value={city}>
-                {city}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <div className="region-manager-list">
-        {sortedItems.map((item) => (
-          <div className="region-manager-row" key={item}>
-            <strong>{item}</strong>
-            <div className="region-manager-actions">
-              <button
-                className="icon-btn"
-                onClick={() => onEdit(item)}
-                disabled={!canManage}
-                aria-label={`编辑${item}`}
-                title={`编辑${item}`}
-              >
-                <Edit3 size={15} />
-              </button>
-              <button
-                className="icon-btn danger"
-                onClick={() => onRemove(item)}
-                disabled={!canManage}
-                aria-label={`删除${item}`}
-                title={`删除${item}`}
-              >
-                <Trash2 size={15} />
-              </button>
-            </div>
-          </div>
-        ))}
-        {!items.length && <div className="empty">暂无分类，请先添加</div>}
-      </div>
-      <div className="region-manager-add">
-        <input
-          value={regionName}
-          onChange={(event) => onNameChange(event.target.value)}
-          disabled={!canManage}
-          placeholder={
-            editingRegionName
-              ? `修改${regionLevelLabels[manager.level]}名称`
-              : `新增${regionLevelLabels[manager.level]}名称`
-          }
-        />
-        <button
-          className="secondary-btn"
-          onClick={onSave}
-          disabled={!canManage}
-        >
-          {editingRegionName ? <Check size={15} /> : <Plus size={15} />}
-          {editingRegionName ? "保存修改" : "添加分类"}
-        </button>
-      </div>
-      <div className="modal-actions">
-        <button className="primary-btn" onClick={onClose}>
-          <Check size={16} />
-          完成
-        </button>
-      </div>
-    </Modal>
-  );
+/**
+ * `useAppState` 的播种初值：等价于原先 AppContent 里 21 个集合 useState 的初始化函数。
+ * 读的 localStorage 键、默认种子与归一化顺序与旧实现逐项一致（只在首次渲染执行一次）。
+ */
+function readInitialCollections(): CollectionValues {
+  const storedSuppliers = readStored("suppliers", seedSuppliers);
+  return {
+    clients: readStored("clients", seedClients),
+    clientGroups: readStored("clientGroups", seedGroups),
+    clientSubgroups: readStored("clientSubgroups", seedSubgroups),
+    records: readStored("records", seedRecords).map((record) => ({
+      ...record,
+      attachments: normalizeAttachments(record.attachments),
+    })),
+    payments: readStored("payments", []).map((payment) => ({
+      ...payment,
+      attachments: normalizeAttachments(payment.attachments),
+    })),
+    costs: readStored("costs", []).map((cost) => ({
+      ...cost,
+      costType: cost.costType || cost.feeTypes?.[0],
+      attachments: normalizeAttachments(cost.attachments),
+    })),
+    dailyExpenses: readStored("dailyExpenses", []).map((expense) => ({
+      ...expense,
+      attachments: normalizeAttachments(expense.attachments),
+    })),
+    companyInfoEntries: withoutCompanyInfoPasswords(readStored("companyInfoEntries", [])),
+    customerInfos: readStored("customerInfos", []),
+    permissionGroups: readStored("permissionGroups", seedPermissionGroups).map(migratePermissionGroup),
+    feeTypes: sortTextValues(readStored("feeTypes", seedFeeTypes)),
+    employees: sortTextValues(readStored("employees", seedEmployees)),
+    costTypes: readStored("costTypes", seedCostTypes),
+    dailyExpenseTypes: sortTextValues(readStored("dailyExpenseTypes", seedDailyExpenseTypes)),
+    reimbursers: sortTextValues(readStored("reimbursers", seedReimbursers)),
+    suppliers: sortTextValues(storedSuppliers.length ? storedSuppliers : seedSuppliers),
+    supplierDetails: normalizeSupplierDetails(readStored("supplierDetails", {})),
+    emailSchedule: readStored("emailSchedule", seedEmailSchedule),
+    auditLogs: readStored("auditLogs", []),
+    users: withoutUserPasswords(readStored("users", seedUsers)),
+    regionCatalog: readRegionCatalog(),
+  };
 }
 
 export default function App() {
@@ -1168,43 +730,31 @@ function AppContent() {
   const [loginPasswordVisible, setLoginPasswordVisible] = useState(false);
   const [loginError, setLoginError] = useState("");
   const [authChecking, setAuthChecking] = useState(true);
-  const [clients, setClients] = useState<Client[]>(() =>
-    readStored("clients", seedClients),
-  );
-  const [regionCatalog, setRegionCatalog] =
-    useState<RegionCatalog>(readRegionCatalog);
-  const [clientGroups, setClientGroups] = useState<ClientGroup[]>(() =>
-    readStored("clientGroups", seedGroups),
-  );
-  const [clientSubgroups, setClientSubgroups] = useState<ClientSubgroup[]>(() =>
-    readStored("clientSubgroups", seedSubgroups),
-  );
-  const [records, setRecords] = useState<RecordItem[]>(() =>
-    readStored("records", seedRecords).map((record) => ({
-      ...record,
-      attachments: normalizeAttachments(record.attachments),
-    })),
-  );
-  const [payments, setPayments] = useState<PaymentItem[]>(() =>
-    readStored("payments", []).map((payment) => ({
-      ...payment,
-      attachments: normalizeAttachments(payment.attachments),
-    })),
-  );
-  const [costs, setCosts] = useState<CostItem[]>(() =>
-    readStored("costs", []).map((cost) => ({
-      ...cost,
-      costType: cost.costType || cost.feeTypes?.[0],
-      attachments: normalizeAttachments(cost.attachments),
-    })),
-  );
-  const [dailyExpenses, setDailyExpenses] = useState<DailyExpense[]>(() =>
-    readStored("dailyExpenses", []).map((expense) => ({
-      ...expense,
-      attachments: normalizeAttachments(expense.attachments),
-    })),
-  );
-  const [companyInfoEntries, setCompanyInfoEntries] = useState<CompanyInfoEntry[]>(() => withoutCompanyInfoPasswords(readStored("companyInfoEntries", [])));
+  const {
+    clients, setClients,
+    regionCatalog, setRegionCatalog,
+    clientGroups, setClientGroups,
+    clientSubgroups, setClientSubgroups,
+    records, setRecords,
+    payments, setPayments,
+    costs, setCosts,
+    dailyExpenses, setDailyExpenses,
+    companyInfoEntries, setCompanyInfoEntries,
+    customerInfos, setCustomerInfos,
+    permissionGroups, setPermissionGroups,
+    feeTypes, setFeeTypes,
+    employees, setEmployees,
+    costTypes, setCostTypes,
+    dailyExpenseTypes, setDailyExpenseTypes,
+    reimbursers, setReimbursers,
+    suppliers, setSuppliers,
+    supplierDetails, setSupplierDetails,
+    emailSchedule, setEmailSchedule,
+    auditLogs, setAuditLogs,
+    users, setUsers,
+    deletedClientIds,
+    registry,
+  } = useAppState(readInitialCollections);
   const pendingCompanyInfoPasswords = useRef(new Map<string, string>());
   const [revealedCompanyInfoPasswords, setRevealedCompanyInfoPasswords] = useState<Record<string, string>>({});
   const [companyInfoSearch, setCompanyInfoSearch] = useState("");
@@ -1212,51 +762,11 @@ function AppContent() {
   const [editingCompanyInfoId, setEditingCompanyInfoId] = useState<string | null>(null);
   const [companyInfoForm, setCompanyInfoForm] = useState({ name: "", username: "", password: "", url: "", note: "" });
   const [companyInfoPasswordConfirm, setCompanyInfoPasswordConfirm] = useState("");
-  const [customerInfos, setCustomerInfos] = useState<CustomerInfo[]>(() =>
-    readStored("customerInfos", []),
-  );
-  const [permissionGroups, setPermissionGroups] = useState<PermissionGroup[]>(
-    () =>
-      readStored("permissionGroups", seedPermissionGroups).map(
-        migratePermissionGroup,
-      ),
-  );
-  const [feeTypes, setFeeTypes] = useState<string[]>(() =>
-    sortTextValues(readStored("feeTypes", seedFeeTypes)),
-  );
-  const [employees, setEmployees] = useState<string[]>(() =>
-    sortTextValues(readStored("employees", seedEmployees)),
-  );
-  const [costTypes, setCostTypes] = useState<string[]>(() =>
-    readStored("costTypes", seedCostTypes),
-  );
-  const [dailyExpenseTypes, setDailyExpenseTypes] = useState<string[]>(() =>
-    sortTextValues(readStored("dailyExpenseTypes", seedDailyExpenseTypes)),
-  );
-  const [reimbursers, setReimbursers] = useState<string[]>(() =>
-    sortTextValues(readStored("reimbursers", seedReimbursers)),
-  );
-  const [suppliers, setSuppliers] = useState<string[]>(() => {
-    const stored = readStored("suppliers", seedSuppliers);
-    return sortTextValues(stored.length ? stored : seedSuppliers);
-  });
-  const [supplierDetails, setSupplierDetails] = useState<SupplierDetails>(() =>
-    normalizeSupplierDetails(readStored("supplierDetails", {})),
-  );
-  const [emailSchedule, setEmailSchedule] = useState<EmailSchedule>(() =>
-    readStored("emailSchedule", seedEmailSchedule),
-  );
   const [emailRecipientsInput, setEmailRecipientsInput] = useState(() =>
     readStored("emailSchedule", seedEmailSchedule).recipients.join(", "),
   );
   const [emailServiceStatus, setEmailServiceStatus] =
     useState<EmailServiceStatus>({ configured: false, from: null });
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() =>
-    readStored("auditLogs", []),
-  );
-  const [users, setUsers] = useState<User[]>(() =>
-    withoutUserPasswords(readStored("users", seedUsers)),
-  );
   const pendingUserPasswords = useRef(new Map<string, string>());
   const [credentialRevision, setCredentialRevision] = useState(0);
   const recordAttachmentInput = useRef<HTMLInputElement | null>(null);
@@ -1316,23 +826,6 @@ function AppContent() {
   }, [selectedId, active, profitDetailScope]);
   const [search, setSearch] = useState("");
   const [feeRecordSearch, setFeeRecordSearch] = useState("");
-  const [regionFilters, setRegionFilters] = useState({
-    province: "",
-    city: "",
-    district: "",
-    customerTypeId: "",
-  });
-  const [clientModal, setClientModal] = useState<Client | "new" | null>(null);
-  const [regionManager, setRegionManager] = useState<{
-    level: RegionLevel;
-    province: string;
-    city: string;
-  } | null>(null);
-  const [regionName, setRegionName] = useState("");
-  const [editingRegionName, setEditingRegionName] = useState<string | null>(
-    null,
-  );
-  const [groupModalOpen, setGroupModalOpen] = useState(false);
   const [feeTypeModalOpen, setFeeTypeModalOpen] = useState(false);
   const [employeeModalOpen, setEmployeeModalOpen] = useState(false);
   const [costTypeModalOpen, setCostTypeModalOpen] = useState(false);
@@ -1357,10 +850,6 @@ function AppContent() {
   const [recordTab, setRecordTab] = useState<
     "fee" | "payment" | "cost" | "info"
   >(navigation.recordTab);
-  const [customerInfoModal, setCustomerInfoModal] = useState(false);
-  const [editingCustomerInfoId, setEditingCustomerInfoId] = useState<
-    string | null
-  >(null);
   const [userModal, setUserModal] = useState<"new" | User | null>(null);
   const [passwordModal, setPasswordModal] = useState(false);
   const [mustChangeOnFirstLogin, setMustChangeOnFirstLogin] = useState(true);
@@ -1385,7 +874,6 @@ function AppContent() {
   const [auditPage, setAuditPage] = useState(1);
   const [auditSearch, setAuditSearch] = useState("");
   const [recentClientsCollapsed, setRecentClientsCollapsed] = useState(true);
-  const [clientDirectoryCollapsed, setClientDirectoryCollapsed] = useState(true);
   const [remindersCollapsed, setRemindersCollapsed] = useState(false);
   const [profitAnalysisCollapsed, setProfitAnalysisCollapsed] = useState(false);
   const [profitSearch, setProfitSearch] = useState("");
@@ -1404,8 +892,6 @@ function AppContent() {
   const [recentClientsPage, setRecentClientsPage] = useState(1);
   const [remindersPageSize, setRemindersPageSize] = useState(10);
   const [remindersPage, setRemindersPage] = useState(1);
-  const [clientPageSize, setClientPageSize] = useState(10);
-  const [clientPage, setClientPage] = useState(1);
   const [detailFeePageSize, setDetailFeePageSize] = useState(10);
   const [detailFeePage, setDetailFeePage] = useState(1);
   const [detailPaymentPageSize, setDetailPaymentPageSize] = useState(10);
@@ -1415,27 +901,6 @@ function AppContent() {
   const [detailInfoPageSize, setDetailInfoPageSize] = useState(10);
   const [detailInfoPage, setDetailInfoPage] = useState(1);
   const [arrearsCollapsed, setArrearsCollapsed] = useState(true);
-  const [formClient, setFormClient] = useState({
-    name: "",
-    company: "",
-    phone: "",
-    email: "",
-    startDate: "",
-    endDate: "",
-    province: defaultProvince,
-    city: defaultCity,
-    district: defaultDistrict,
-    customerTypeId: "g1",
-    groupId: "g1",
-    subgroupId: "",
-  });
-  const [groupName, setGroupName] = useState("");
-  const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
-  const [subgroupName, setSubgroupName] = useState("");
-  const [subgroupParentId, setSubgroupParentId] = useState<string | null>(null);
-  const [editingSubgroupId, setEditingSubgroupId] = useState<string | null>(
-    null,
-  );
   const [feeTypeName, setFeeTypeName] = useState("");
   const [editingFeeType, setEditingFeeType] = useState<string | null>(null);
   const [employeeName, setEmployeeName] = useState("");
@@ -1594,15 +1059,7 @@ function AppContent() {
   const [costRecordSelection, setCostRecordSelection] = useState("");
   const [pendingCostRecordSelection, setPendingCostRecordSelection] = useState<{ clientId: string; docId: string; costId: string } | null>(null);
   const [pendingCostId, setPendingCostId] = useState<string | null>(null);
-  const [formCustomerInfo, setFormCustomerInfo] = useState({
-    name: "",
-    note: "",
-  });
   const infoAttachmentInput = useRef<HTMLInputElement>(null);
-  const [infoAttachments, setInfoAttachments] = useState<Attachment[]>([]);
-  const [infoPendingAttachments, setInfoPendingAttachments] = useState<PendingAttachment[]>([]);
-  const infoUploadIds = useRef(new Set<string>());
-  const infoPendingIds = useRef(new Set<string>());
   const [formUser, setFormUser] = useState({
     name: "",
     username: "",
@@ -1631,6 +1088,53 @@ function AppContent() {
   const [fundsSourceFocus, setFundsSourceFocus] = useState<{ type: string; id: string } | null>(null);
   const [inventoryView, setInventoryView] = useState(navigation.inventoryView);
   const [inventoryExpanded, setInventoryExpanded] = useState(navigation.active === 'inventory');
+  const clientDomainCallbacks = useRef<ClientDomainCallbacks>({
+    notify: () => {},
+    recordAudit: () => {},
+    deleteOnServer: async () => ({ cleanupPending: false }),
+    onCreated: () => {},
+    getSelected: () => undefined,
+    getSession: () => null,
+    getCustomerInfos: () => [],
+  });
+  const {
+    regionFilters, setRegionFilters,
+    clientModal, setClientModal,
+    regionManager, setRegionManager,
+    regionName, setRegionName,
+    editingRegionName, setEditingRegionName,
+    groupModalOpen, setGroupModalOpen,
+    clientDirectoryCollapsed, setClientDirectoryCollapsed,
+    clientPageSize, setClientPageSize,
+    clientPage, setClientPage,
+    formClient, setFormClient,
+    groupName, setGroupName,
+    editingGroupId, setEditingGroupId,
+    subgroupName, setSubgroupName,
+    subgroupParentId, setSubgroupParentId,
+    editingSubgroupId, setEditingSubgroupId,
+    canManageRegionLevel,
+    regionLevelLabels,
+    saveClient, removeClient,
+    openClient, addGroup, saveGroupEdit, openGroupManager, removeGroup,
+    openSubgroupEditor, saveSubgroup, moveSubgroup, removeSubgroup,
+    openRegionManager, getManagedRegionItems, updateRegionManagerParent,
+    saveRegionCategory, removeRegionCategory,
+    customerInfoModal, setCustomerInfoModal,
+    editingCustomerInfoId, setEditingCustomerInfoId,
+    formCustomerInfo, setFormCustomerInfo,
+    infoAttachments, setInfoAttachments,
+    infoPendingAttachments, setInfoPendingAttachments,
+    infoUploadIds, infoPendingIds,
+    openCustomerInfoModal, openCustomerInfoEdit, closeCustomerInfoModal,
+    handleInfoAttachments, saveCustomerInfo, removeCustomerInfo,
+  } = useClientDomain({
+    clients, clientGroups, clientSubgroups,
+    setClients, setClientGroups, setClientSubgroups, setRegionCatalog, regionCatalog, setCustomerInfos, setSelectedId,
+    canCreateClient, canEditClient, canDeleteClient,
+    canManageClientGroups, canManageClientProvince, canManageClientCity, canManageClientDistrict,
+    callbacks: clientDomainCallbacks,
+  });
   const pageSnapshot = useNavigationSnapshot('app', {
     active: [active, setActive], financialView: [financialView, setFinancialView],
     selectedId: [selectedId, setSelectedId], recordTab: [recordTab, setRecordTab],
@@ -1674,12 +1178,6 @@ function AppContent() {
   useEffect(() => {
     if (active === 'inventory') setInventoryExpanded(true);
   }, [active]);
-  const canManageRegionLevel = (level: RegionLevel) =>
-    level === "province"
-      ? canManageClientProvince
-      : level === "city"
-        ? canManageClientCity
-        : canManageClientDistrict;
   const preferredRecordTab: "fee" | "payment" | "cost" | "info" = canViewFee
     ? "fee"
     : canViewPayment
@@ -2184,126 +1682,34 @@ function AppContent() {
       ].slice(0, 1000),
     );
   };
-  const deletedClientIds = useRef<string[]>([]);
   const inventoryClientClosed = useRef<(() => void) | null>(null);
   const inventoryClientCreated = useRef<((client: Client) => void) | null>(null);
-  const { saveClient, removeClient } = useClientOperations({
-    clients, clientModal, formClient,
-    canCreateClient, canEditClient, canDeleteClient,
-    setClients, setSelectedId, setClientModal,
-    deleteOnServer: (id) => serverSync.deleteCustomer(id),
-    confirmAction: (message) => window.confirm(message), recordAudit, notify,
-    onCreated: client => { inventoryClientCreated.current?.(client); inventoryClientCreated.current = null; inventoryClientClosed.current = null; },
-  });
   const feeOperations = useFeeOperations({ setRecords, setPayments, setCosts, actor: session });
   const paymentOperations = usePaymentOperations({ setRecords, setPayments });
   const costOperations = useCostOperations(setCosts);
   const dailyExpenseOperations = useDailyExpenseOperations(setDailyExpenses);
-  const getDataSnapshot = (): StoredData => ({
-    deletedClientIds: deletedClientIds.current,
-    clients,
-    clientGroups,
-    clientSubgroups,
-    records,
-    payments,
-    costs,
-    companyInfoEntries: withoutCompanyInfoPasswords(companyInfoEntries),
-    dailyExpenses,
-    customerInfos,
-    permissionGroups,
-    feeTypes,
-    employees,
-    costTypes,
-    dailyExpenseTypes,
-    reimbursers,
-    suppliers,
-    supplierDetails,
-    emailSchedule,
-    auditLogs,
-    users: withoutUserPasswords(users),
-    regionCatalog,
-  });
-  const applyServerData = (data: Partial<StoredData>) => {
-    if (data.deletedClientIds) deletedClientIds.current = data.deletedClientIds;
-    if (data.clients)
-      setClients(
-        data.clients.map((client) =>
-          migrateClientLocation(
-            client,
-            data.clientGroups || clientGroups,
-            data.clientSubgroups || clientSubgroups,
-          ),
-        ),
-      );
-    if (data.clientGroups) setClientGroups(data.clientGroups);
-    if (data.clientSubgroups) setClientSubgroups(data.clientSubgroups);
-    if (data.records)
-      setRecords(
-        data.records.map((record) => ({
-          ...record,
-          attachments: normalizeAttachments(record.attachments),
-        })),
-      );
-    if (data.payments)
-      setPayments(
-        data.payments.map((payment) => ({
-          ...payment,
-          attachments: normalizeAttachments(payment.attachments),
-        })),
-      );
-    if (data.costs)
-      setCosts(
-        data.costs.map((cost) => ({
-          ...cost,
-          attachments: normalizeAttachments(cost.attachments),
-        })),
-      );
-    if (data.dailyExpenses)
-      setDailyExpenses(
-        data.dailyExpenses.map((expense) => ({
-          ...expense,
-          attachments: normalizeAttachments(expense.attachments),
-        })),
-      );
-    if (data.companyInfoEntries) setCompanyInfoEntries(withoutCompanyInfoPasswords(data.companyInfoEntries));
-    if (data.customerInfos) setCustomerInfos(data.customerInfos);
-    if (data.permissionGroups)
-      setPermissionGroups(data.permissionGroups.map(migratePermissionGroup));
-    if (data.feeTypes) setFeeTypes(sortTextValues(data.feeTypes));
-    if (data.employees) setEmployees(sortTextValues(data.employees));
-    if (data.costTypes) setCostTypes(data.costTypes);
-    if (data.dailyExpenseTypes)
-      setDailyExpenseTypes(
-        sortTextValues(
-          data.dailyExpenseTypes.length
-            ? data.dailyExpenseTypes
-            : seedDailyExpenseTypes,
-        ),
-      );
-    if (data.reimbursers)
-      setReimbursers(
-        sortTextValues(
-          data.reimbursers.length ? data.reimbursers : seedReimbursers,
-        ),
-      );
-    if (data.suppliers)
-      setSuppliers(
-        sortTextValues(data.suppliers.length ? data.suppliers : seedSuppliers),
-      );
-    if (data.supplierDetails)
-      setSupplierDetails(normalizeSupplierDetails(data.supplierDetails));
-    if (data.emailSchedule) {
-      setEmailSchedule({
-        ...data.emailSchedule,
-        weekDay: data.emailSchedule.weekDay ?? 1,
-        monthDay: data.emailSchedule.monthDay ?? 1,
-      });
-      setEmailRecipientsInput(data.emailSchedule.recipients.join(", "));
-    }
-    if (data.auditLogs) setAuditLogs(data.auditLogs);
-    if (data.users) setUsers(withoutUserPasswords(data.users));
-    if (data.regionCatalog) setRegionCatalog(data.regionCatalog);
-  };
+  const getDataSnapshot = (): StoredData =>
+    registry.snapshot({ deletedClientIds: deletedClientIds.current });
+  const applyServerData = (data: Partial<StoredData>) =>
+    applyServerSnapshot(
+      data,
+      registry.setters,
+      {
+        currentClientGroups: () => clientGroups,
+        currentClientSubgroups: () => clientSubgroups,
+        migrateClientLocation,
+        normalizeAttachments,
+        migratePermissionGroup,
+        normalizeSupplierDetails,
+        seedDailyExpenseTypes,
+        seedReimbursers,
+        seedSuppliers,
+        setDeletedClientIds: (ids) => {
+          deletedClientIds.current = ids;
+        },
+        setEmailRecipientsInput,
+      },
+    );
   const serverSync = useServerSync({
     apiFetch,
     sessionId: session?.id,
@@ -2324,6 +1730,21 @@ function AppContent() {
       }
       setCredentialRevision((revision) => revision + 1);
     },
+  });
+  useEffect(() => {
+    clientDomainCallbacks.current = {
+      notify,
+      recordAudit,
+      deleteOnServer: (id) => serverSync.deleteCustomer(id),
+      onCreated: (client) => {
+        inventoryClientCreated.current?.(client);
+        inventoryClientCreated.current = null;
+        inventoryClientClosed.current = null;
+      },
+      getSelected: () => selected,
+      getSession: () => session,
+      getCustomerInfos: () => customerInfos,
+    };
   });
   const serverHydrated = serverSync.hydrated;
   useEffect(() => {
@@ -3152,412 +2573,6 @@ function AppContent() {
       </div>
     );
 
-  function openClient(c: Client | "new") {
-    if (c === "new" ? !canCreateClient : !canEditClient) {
-      notify("当前角色没有此操作权限");
-      return;
-    }
-    const customerTypeId =
-      c === "new" ? (clientGroups[0]?.id ?? "") : c.customerTypeId || c.groupId;
-    setClientModal(c);
-    setFormClient(
-      c === "new"
-        ? {
-            name: "",
-            company: "",
-            phone: "",
-            email: "",
-            startDate: "",
-            endDate: "",
-            province: defaultProvince,
-            city: defaultCity,
-            district: defaultDistrict,
-            customerTypeId,
-            groupId: customerTypeId,
-            subgroupId: "",
-          }
-        : {
-            name: c.name,
-            company: c.company,
-            phone: c.phone,
-            email: c.email,
-            startDate: c.startDate,
-            endDate: c.endDate,
-            province: c.province || "",
-            city: c.city || "",
-            district: c.district || "",
-            customerTypeId,
-            groupId: customerTypeId,
-            subgroupId: c.subgroupId || "",
-          },
-    );
-  }
-  function addGroup() {
-    if (!canManageClientGroups) {
-      notify("当前角色没有分组管理权限");
-      return;
-    }
-    const name = groupName.trim();
-    if (!name || clientGroups.some((group) => group.name === name)) return;
-    const id = "g" + Date.now();
-    setClientGroups((current) =>
-      current.some((group) => group.name === name)
-        ? current
-        : [...current, { id, name }],
-    );
-    setGroupName("");
-    recordAudit("create", "客户分组", `新增分组：${name}`, id);
-    notify("客户分组已添加");
-  }
-  function saveGroupEdit() {
-    if (!canManageClientGroups) {
-      notify("当前角色没有分组管理权限");
-      return;
-    }
-    const name = groupName.trim();
-    if (
-      !editingGroupId ||
-      !name ||
-      clientGroups.some(
-        (group) => group.id !== editingGroupId && group.name === name,
-      )
-    )
-      return;
-    setClientGroups((current) =>
-      current.map((group) =>
-        group.id === editingGroupId ? { ...group, name } : group,
-      ),
-    );
-    setGroupName("");
-    recordAudit("update", "客户分组", `修改分组：${name}`, editingGroupId);
-    setEditingGroupId(null);
-    notify("客户分组已更新");
-  }
-  function openGroupManager() {
-    if (!canManageClientGroups) {
-      notify("当前角色没有分组管理权限");
-      return;
-    }
-    setEditingGroupId(null);
-    setGroupName("");
-    setGroupModalOpen(true);
-  }
-  function removeGroup(id: string) {
-    if (!canManageClientGroups) {
-      notify("当前角色没有分组管理权限");
-      return;
-    }
-    if (clients.some((client) => client.groupId === id)) {
-      notify("该分组有客户信息，不能删除");
-      return;
-    }
-    if (clientSubgroups.some((subgroup) => subgroup.groupId === id)) {
-      notify("该分组有二级分类，不能删除");
-      return;
-    }
-    if (!confirm("确定删除该客户分类吗？")) return;
-    const name = clientGroups.find((group) => group.id === id)?.name ?? id;
-    setClientGroups((current) => current.filter((group) => group.id !== id));
-    if (editingGroupId === id) {
-      setEditingGroupId(null);
-      setGroupName("");
-    }
-    recordAudit("delete", "客户分组", `删除分组：${name}`, id);
-    notify("客户分组已删除");
-  }
-  function openSubgroupEditor(groupId: string, subgroup?: ClientSubgroup) {
-    setSubgroupParentId(groupId);
-    setEditingSubgroupId(subgroup?.id ?? null);
-    setSubgroupName(subgroup?.name ?? "");
-  }
-  function saveSubgroup() {
-    if (!canManageClientGroups || !subgroupParentId) {
-      notify("当前角色没有分组管理权限");
-      return;
-    }
-    const name = subgroupName.trim();
-    if (
-      !name ||
-      clientSubgroups.some(
-        (subgroup) =>
-          subgroup.groupId === subgroupParentId &&
-          subgroup.id !== editingSubgroupId &&
-          subgroup.name === name,
-      )
-    ) {
-      notify("请输入不重复的二级分类名称");
-      return;
-    }
-    if (editingSubgroupId) {
-      setClientSubgroups((current) =>
-        current.map((subgroup) =>
-          subgroup.id === editingSubgroupId ? { ...subgroup, name } : subgroup,
-        ),
-      );
-      recordAudit(
-        "update",
-        "客户二级分类",
-        `修改二级分类：${name}`,
-        editingSubgroupId,
-      );
-      notify("二级分类已更新");
-    } else {
-      const id = "sg" + Date.now();
-      setClientSubgroups((current) => [
-        ...current,
-        { id, groupId: subgroupParentId, name },
-      ]);
-      recordAudit("create", "客户二级分类", `新增二级分类：${name}`, id);
-      notify("二级分类已添加");
-    }
-    setSubgroupName("");
-    setSubgroupParentId(null);
-    setEditingSubgroupId(null);
-  }
-  function moveSubgroup(id: string, direction: -1 | 1) {
-    if (!canManageClientGroups) return;
-    setClientSubgroups((current) => {
-      const item = current.find((subgroup) => subgroup.id === id);
-      if (!item) return current;
-      const positions = current
-        .map((subgroup, index) =>
-          subgroup.groupId === item.groupId ? index : -1,
-        )
-        .filter((index) => index >= 0);
-      const index = positions.findIndex(
-        (position) => current[position].id === id,
-      );
-      const target = index + direction;
-      if (index < 0 || target < 0 || target >= positions.length) return current;
-      const next = [...current];
-      [next[positions[index]], next[positions[target]]] = [
-        next[positions[target]],
-        next[positions[index]],
-      ];
-      return next;
-    });
-    recordAudit(
-      "update",
-      "客户二级分类",
-      `调整二级分类排序：${clientSubgroups.find((item) => item.id === id)?.name ?? id}`,
-      id,
-    );
-  }
-  function removeSubgroup(subgroup: ClientSubgroup) {
-    if (!canManageClientGroups) {
-      notify("当前角色没有分组管理权限");
-      return;
-    }
-    if (clients.some((client) => client.subgroupId === subgroup.id)) {
-      notify("该二级分类有客户信息，不能删除");
-      return;
-    }
-    if (!confirm(`确定删除二级分类“${subgroup.name}”吗？`)) return;
-    setClientSubgroups((current) =>
-      current.filter((item) => item.id !== subgroup.id),
-    );
-    if (editingSubgroupId === subgroup.id) {
-      setSubgroupName("");
-      setSubgroupParentId(null);
-      setEditingSubgroupId(null);
-    }
-    recordAudit(
-      "delete",
-      "客户二级分类",
-      `删除二级分类：${subgroup.name}`,
-      subgroup.id,
-    );
-    notify("二级分类已删除");
-  }
-  const regionLevelLabels: Record<RegionLevel, string> = {
-    province: "省份/直辖市",
-    city: "地市",
-    district: "区/县",
-  };
-  function openRegionManager(level: RegionLevel) {
-    if (!canManageRegionLevel(level)) {
-      notify(`当前角色没有${regionLevelLabels[level]}分类管理权限`);
-      return;
-    }
-    const province =
-      regionFilters.province || Object.keys(regionCatalog)[0] || "";
-    const city =
-      regionFilters.city || Object.keys(regionCatalog[province] || {})[0] || "";
-    setRegionManager({ level, province, city });
-    setRegionName("");
-    setEditingRegionName(null);
-  }
-  function getManagedRegionItems(
-    manager: { level: RegionLevel; province: string; city: string } | null,
-  ) {
-    if (!manager) return [];
-    if (manager.level === "province") return Object.keys(regionCatalog);
-    if (manager.level === "city")
-      return Object.keys(regionCatalog[manager.province] || {});
-    return regionCatalog[manager.province]?.[manager.city] || [];
-  }
-  function updateRegionManagerParent(
-    field: "province" | "city",
-    value: string,
-  ) {
-    if (!regionManager) return;
-    if (field === "province") {
-      setRegionManager({
-        ...regionManager,
-        province: value,
-        city: Object.keys(regionCatalog[value] || {})[0] || "",
-      });
-    } else {
-      setRegionManager({ ...regionManager, city: value });
-    }
-    setRegionName("");
-    setEditingRegionName(null);
-  }
-  function saveRegionCategory() {
-    if (!regionManager || !canManageRegionLevel(regionManager.level)) return;
-    const name = regionName.trim();
-    if (!name) {
-      notify(`请输入${regionLevelLabels[regionManager.level]}名称`);
-      return;
-    }
-    const items = getManagedRegionItems(regionManager);
-    if (items.some((item) => item !== editingRegionName && item === name)) {
-      notify("分类名称已存在");
-      return;
-    }
-    const oldName = editingRegionName;
-    setRegionCatalog((current) => {
-      const next = JSON.parse(JSON.stringify(current)) as RegionCatalog;
-      if (regionManager.level === "province") {
-        if (oldName) {
-          next[name] = next[oldName] || {};
-          delete next[oldName];
-        } else next[name] = {};
-      } else if (regionManager.level === "city") {
-        next[regionManager.province] = {
-          ...(next[regionManager.province] || {}),
-        };
-        if (oldName) {
-          next[regionManager.province][name] =
-            next[regionManager.province][oldName] || [];
-          delete next[regionManager.province][oldName];
-        } else next[regionManager.province][name] = [];
-      } else {
-        next[regionManager.province] = {
-          ...(next[regionManager.province] || {}),
-        };
-        next[regionManager.province][regionManager.city] = [
-          ...(next[regionManager.province][regionManager.city] || []),
-        ];
-        if (oldName)
-          next[regionManager.province][regionManager.city] = next[
-            regionManager.province
-          ][regionManager.city].map((item) => (item === oldName ? name : item));
-        else next[regionManager.province][regionManager.city].push(name);
-      }
-      return next;
-    });
-    if (oldName) {
-      const managedProvince = regionManager.province;
-      const managedCity = regionManager.city;
-      setClients((current) =>
-        current.map((client) => {
-          const matches =
-            regionManager.level === "province"
-              ? client.province === oldName
-              : regionManager.level === "city"
-                ? client.province === managedProvince && client.city === oldName
-                : client.province === managedProvince &&
-                  client.city === managedCity &&
-                  client.district === oldName;
-          return matches
-            ? {
-                ...client,
-                ...(regionManager.level === "province"
-                  ? { province: name }
-                  : regionManager.level === "city"
-                    ? { city: name }
-                    : { district: name }),
-              }
-            : client;
-        }),
-      );
-      setRegionFilters((current) => ({
-        ...current,
-        ...(regionManager.level === "province" && current.province === oldName
-          ? { province: name, city: "", district: "" }
-          : {}),
-        ...(regionManager.level === "city" &&
-        current.province === managedProvince &&
-        current.city === oldName
-          ? { city: name, district: "" }
-          : {}),
-        ...(regionManager.level === "district" &&
-        current.province === managedProvince &&
-        current.city === managedCity &&
-        current.district === oldName
-          ? { district: name }
-          : {}),
-      }));
-      setRegionManager((current) => {
-        if (!current) return current;
-        if (
-          regionManager.level === "city" &&
-          current.level === "city" &&
-          current.province === managedProvince &&
-          current.city === oldName
-        )
-          return { ...current, city: name };
-        if (
-          regionManager.level === "province" &&
-          current.level === "province" &&
-          current.province === oldName
-        )
-          return { ...current, province: name };
-        return current;
-      });
-      notify(`${regionLevelLabels[regionManager.level]}已修改`);
-    } else notify(`${regionLevelLabels[regionManager.level]}已添加`);
-    setRegionName("");
-    setEditingRegionName(null);
-  }
-  function removeRegionCategory(name: string) {
-    if (!regionManager || !canManageRegionLevel(regionManager.level)) return;
-    const inUse = clients.some((client) =>
-      regionManager.level === "province"
-        ? client.province === name
-        : regionManager.level === "city"
-          ? client.province === regionManager.province && client.city === name
-          : client.province === regionManager.province &&
-            client.city === regionManager.city &&
-            client.district === name,
-    );
-    if (inUse) {
-      notify("该地区分类已有客户使用，不能删除");
-      return;
-    }
-    if (
-      !confirm(`确定删除${regionLevelLabels[regionManager.level]}“${name}”吗？`)
-    )
-      return;
-    setRegionCatalog((current) => {
-      const next = JSON.parse(JSON.stringify(current)) as RegionCatalog;
-      if (regionManager.level === "province") delete next[name];
-      else if (regionManager.level === "city") {
-        if (next[regionManager.province])
-          delete next[regionManager.province][name];
-      } else if (next[regionManager.province]?.[regionManager.city])
-        next[regionManager.province][regionManager.city] = next[
-          regionManager.province
-        ][regionManager.city].filter((item) => item !== name);
-      return next;
-    });
-    if (editingRegionName === name) {
-      setEditingRegionName(null);
-      setRegionName("");
-    }
-    notify(`${regionLevelLabels[regionManager.level]}已删除`);
-  }
   function openRecord(record: RecordItem | "new") {
     attachmentUploadGeneration.current += 1;
     recordNewUploadIds.current.clear();
@@ -3620,39 +2635,11 @@ function AppContent() {
     event: React.ChangeEvent<HTMLInputElement>,
     existingAttachments: Array<Attachment | PendingAttachment>,
   ) {
-    const files = Array.from(event.target.files || []);
-    event.target.value = "";
-    if (!files.length) return [];
-    const unsupported = files.find((file) => !isSupportedAttachment(file));
-    if (unsupported) {
-      notify(
-        `不支持上传 ${unsupported.name}，请选择图片、PDF、Word、Excel 或文本文件`,
-      );
-      return [];
-    }
-    const oversized = files.find((file) => file.size > MAX_ATTACHMENT_SIZE);
-    if (oversized) {
-      notify(`附件 ${oversized.name} 超过 100 MB，无法上传`);
-      return [];
-    }
-    const totalSize =
-      existingAttachments.reduce(
-        (total, attachment) => total + attachment.size,
-        0,
-      ) + files.reduce((total, file) => total + file.size, 0);
-    if (totalSize > MAX_ATTACHMENTS_TOTAL_SIZE) {
-      notify("单条记录的附件总大小不能超过 200 MB");
-      return [];
-    }
-    return files.map((file, index) => ({
-      id: `pending-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 7)}`,
-      file,
-      previewUrl: URL.createObjectURL(file),
-      name: file.name,
-      size: file.size,
-      progress: 0,
-      status: "uploading" as const,
-    }));
+    return collectPendingAttachmentsFromService(
+      event,
+      existingAttachments,
+      notify,
+    );
   }
   function uploadSelectedAttachments(
     attachments: PendingAttachment[],
@@ -3990,7 +2977,7 @@ function AppContent() {
         : [...current, attachment],
     );
   }
-  async function useSavedPayment() {
+  async function keepServerSavedPayment() {
     if (paymentSaveRunning.current || !paymentDraftId.current || !selected?.id || !legacyPaymentPending.current) return;
     if (!confirm('使用服务器已保存的原回款，放弃本窗口尚未保存的修改？不会新增收款或改变账户余额。')) return;
     paymentSaveRunning.current = true;
@@ -4755,113 +3742,6 @@ function AppContent() {
     setReimburserManagerOpen(false);
     setEditingReimburser(null);
     setReimburserName("");
-  }
-  function openCustomerInfoModal() {
-    setInfoAttachments([]);
-    setInfoPendingAttachments([]);
-    setEditingCustomerInfoId(null);
-    setFormCustomerInfo({ name: "", note: "" });
-    setCustomerInfoModal(true);
-  }
-  function openCustomerInfoEdit(info: CustomerInfo) {
-    setInfoAttachments(info.attachments || []);
-    setInfoPendingAttachments([]);
-    setEditingCustomerInfoId(info.id);
-    setFormCustomerInfo({ name: info.name, note: info.note });
-    setCustomerInfoModal(true);
-  }
-  function closeCustomerInfoModal() {
-    infoPendingIds.current.clear();
-    infoPendingAttachments.forEach(item => URL.revokeObjectURL(item.previewUrl));
-    for (const id of infoUploadIds.current) {
-      void apiFetch(`/api/uploads/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null);
-    }
-    infoUploadIds.current.clear();
-    setInfoPendingAttachments([]);
-    setInfoAttachments([]);
-    setCustomerInfoModal(false);
-    setEditingCustomerInfoId(null);
-  }
-  function handleInfoAttachments(event: React.ChangeEvent<HTMLInputElement>) {
-    const pending = collectPendingAttachments(event, [...infoAttachments, ...infoPendingAttachments]);
-    pending.forEach(item => infoPendingIds.current.add(item.id));
-    setInfoPendingAttachments(current => [...current, ...pending]);
-    pending.forEach(async item => {
-      try {
-        const uploaded = await uploadAttachment(item.file, progress => {
-          setInfoPendingAttachments(current => current.map(file => file.id === item.id ? { ...file, progress } : file));
-        });
-        if (!infoPendingIds.current.delete(item.id)) {
-          await apiFetch(`/api/uploads/${encodeURIComponent(uploaded.id)}`, { method: "DELETE" }).catch(() => null);
-          return;
-        }
-        infoUploadIds.current.add(uploaded.id);
-        setInfoAttachments(current => [...current, uploaded]);
-        setInfoPendingAttachments(current => current.filter(file => file.id !== item.id));
-      } catch (error) {
-        setInfoPendingAttachments(current => current.map(file => file.id === item.id ? { ...file, status: "error", error: error instanceof Error ? error.message : "上传失败" } : file));
-      } finally {
-        URL.revokeObjectURL(item.previewUrl);
-      }
-    });
-  }
-  function saveCustomerInfo() {
-    if (!session) return;
-    if (infoPendingAttachments.length) { notify("请等待附件上传完成，或移除上传失败的附件"); return; }
-    if (!selected || !formCustomerInfo.name.trim()) {
-      notify("请填写运维资料名称");
-      return;
-    }
-    const details = {
-      name: formCustomerInfo.name.trim(),
-      note: formCustomerInfo.note.trim(),
-      attachments: infoAttachments,
-      operatorId: session.id,
-      operatorName: session.name || session.username,
-      operatorUpdatedAt: new Date().toISOString(),
-    };
-    if (editingCustomerInfoId) {
-      setCustomerInfos((current) =>
-        current.map((info) =>
-          info.id === editingCustomerInfoId ? { ...info, ...details } : info,
-        ),
-      );
-      recordAudit(
-        "update",
-        "运维资料",
-        `修改运维资料：${selected.company}，${details.name}`,
-        editingCustomerInfoId,
-      );
-      notify("运维资料已更新");
-    } else {
-      const id = "ci" + Date.now();
-      setCustomerInfos((current) => [
-        { id, clientId: selected.id, ...details },
-        ...current,
-      ]);
-      recordAudit(
-        "create",
-        "运维资料",
-        `新增运维资料：${selected.company}，${details.name}`,
-        id,
-      );
-      notify("运维资料已添加");
-    }
-    infoUploadIds.current.clear();
-    setCustomerInfoModal(false);
-    setEditingCustomerInfoId(null);
-  }
-  function removeCustomerInfo(id: string) {
-    if (!confirm("确定删除这条运维资料吗？")) return;
-    const info = customerInfos.find((item) => item.id === id);
-    setCustomerInfos((current) => current.filter((info) => info.id !== id));
-    recordAudit(
-      "delete",
-      "运维资料",
-      `删除运维资料：${selected?.company ?? ""}，${info?.name ?? id}`,
-      id,
-    );
-    notify("运维资料已删除");
   }
   async function removeRecord(id: string) {
     if (!canDeleteFee) {
@@ -6639,171 +5519,6 @@ function AppContent() {
               <ClientListToolbar search={search} canCreate={canCreateClient} onSearchChange={setSearch} onAdd={() => openClient("new")} />
             )}
             {!selected && renderRegionDirectoryFilters()}
-            {false && (
-              <div className="client-directory panel">
-                {clientGroups
-                  .filter(
-                    (group) =>
-                      !searchActive ||
-                      filteredClients.some(
-                        (client) => client.groupId === group.id,
-                      ),
-                  )
-                  .map((group) => {
-                    const groupCollapsed =
-                      !searchActive &&
-                      directoryCollapsedGroups.includes(group.id);
-                    const groupSubgroups = clientSubgroups.filter(
-                      (subgroup) => subgroup.groupId === group.id,
-                    );
-                    const visibleSubgroups = groupSubgroups.filter(
-                      (subgroup) =>
-                        !searchActive ||
-                        filteredClients.some(
-                          (client) =>
-                            client.groupId === group.id &&
-                            client.subgroupId === subgroup.id,
-                        ),
-                    );
-                    return (
-                      <section className="directory-group" key={group.id}>
-                        <button
-                          className="directory-group-head"
-                          onClick={() =>
-                            setDirectoryCollapsedGroups((current) =>
-                              groupCollapsed
-                                ? current.filter((id) => id !== group.id)
-                                : [...current, group.id],
-                            )
-                          }
-                          aria-expanded={!groupCollapsed}
-                        >
-                          <span className="directory-collapse-icon">
-                            <ChevronDown size={15} />
-                          </span>
-                          <strong>{group.name}</strong>
-                          <span>
-                            {
-                              filteredClients.filter(
-                                (c) => c.groupId === group.id,
-                              ).length
-                            }{" "}
-                            位客户
-                          </span>
-                        </button>
-                        {!groupCollapsed &&
-                          visibleSubgroups.map((subgroup) => {
-                            const subgroupCollapsed =
-                              !searchActive &&
-                              directoryCollapsedSubgroups.includes(subgroup.id);
-                            const subgroupClients = sortClientsByNameLength(
-                              filteredClients.filter(
-                                (c) => c.subgroupId === subgroup.id,
-                              ),
-                            );
-                            return (
-                              <div
-                                className="directory-subgroup"
-                                key={subgroup.id}
-                              >
-                                <button
-                                  className="directory-subgroup-head"
-                                  onClick={() =>
-                                    setDirectoryCollapsedSubgroups((current) =>
-                                      subgroupCollapsed
-                                        ? current.filter(
-                                            (id) => id !== subgroup.id,
-                                          )
-                                        : [...current, subgroup.id],
-                                    )
-                                  }
-                                  aria-expanded={!subgroupCollapsed}
-                                >
-                                  <span className="directory-collapse-icon">
-                                    <ChevronDown size={14} />
-                                  </span>
-                                  <strong>{subgroup.name}</strong>
-                                  <span>{subgroupClients.length} 位</span>
-                                </button>
-                                {!subgroupCollapsed && (
-                                  <div className="directory-client-grid">
-                                    {subgroupClients.map((c) => (
-                                      <div
-                                        className="directory-client"
-                                        key={c.id}
-                                      >
-                                        <button
-                                          className="directory-client-main"
-                                          onClick={() => {
-                                            setSelectedId(c.id);
-                                            setActive("clients");
-                                          }}
-                                        >
-                                          <span className="client-avatar">
-                                            {c.name.slice(0, 1)}
-                                          </span>
-                                          <span>
-                                            <strong>{c.company}</strong>
-                                            <small>
-                                              {c.name} · {c.phone}
-                                            </small>
-                                          </span>
-                                        </button>
-                                        <div className="directory-client-actions">
-                                          <button
-                                            className="icon-btn"
-                                            onClick={() => {
-                                              setSelectedId(c.id);
-                                              setActive("clients");
-                                            }}
-                                            aria-label={`查看${c.name}`}
-                                            title="查看客户详情"
-                                          >
-                                            <ChevronRight size={15} />
-                                          </button>
-                                          <button
-                                            className="icon-btn"
-                                            onClick={() => openClient(c)}
-                                            disabled={!canEditClient}
-                                            aria-label={`编辑${c.name}`}
-                                            title="编辑客户"
-                                          >
-                                            <Edit3 size={15} />
-                                          </button>
-                                          <button
-                                            className="icon-btn danger"
-                                            onClick={() => removeClient(c.id)}
-                                            disabled={!canDeleteClient || serverSync.deletingCustomer}
-                                            data-deletion-pending={canDeleteClient && serverSync.deletingCustomer || undefined}
-                                            aria-label={`删除${c.name}`}
-                                            title="删除客户"
-                                          >
-                                            <Trash2 size={15} />
-                                          </button>
-                                        </div>
-                                      </div>
-                                    ))}
-                                    {!subgroupClients.length && (
-                                      <div className="sub-empty">
-                                        该二级分类暂无客户
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        {!visibleSubgroups.length && (
-                          <div className="sub-empty">该分组暂无匹配分类</div>
-                        )}
-                      </section>
-                    );
-                  })}
-                {!filteredClients.length && (
-                  <div className="empty">暂无匹配客户</div>
-                )}
-              </div>
-            )}
             {selected && (
               <FeeDetailPage>
                 <CustomerDetailHeader
@@ -8735,7 +7450,7 @@ function AppContent() {
           {paymentError && <p role="alert" className="form-error">{paymentError}</p>}
           {legacyPaymentPending.current && paymentError && (
             <div className="form-actions">
-              <button type="button" className="button secondary" disabled={paymentSaving} onClick={() => void useSavedPayment()}>
+              <button type="button" className="button secondary" disabled={paymentSaving} onClick={() => void keepServerSavedPayment()}>
                 使用已入账数据
               </button>
             </div>
