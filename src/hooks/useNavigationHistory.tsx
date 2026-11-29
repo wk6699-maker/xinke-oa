@@ -1,0 +1,189 @@
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+
+type Values = Record<string, unknown>;
+type Binding = { read: () => Values; restore: (values: Values) => void };
+type ScrollPosition = { x: number; y: number; panels: [number, number][] };
+type Entry = { id: string; route: string; values: Record<string, Values>; scroll: ScrollPosition };
+const storageKey = 'yunqiao-page-history-v1';
+const markerKey = 'yunqiaoPage';
+const scrollSelector = '.main, .records-scroll-control > :first-child';
+const emptyScroll = (): ScrollPosition => ({ x: 0, y: 0, panels: [] });
+
+export function navigationRoute(active: string, client: string, tab: string, inventory: string, financial: string, source?: string, scope?: string) {
+  return JSON.stringify(active === 'clients' ? [active, client, client ? tab : '', client ? scope || '' : '']
+    : active === 'inventory' ? [active, inventory, source || '']
+      : active === 'financial' ? [active, financial, source || ''] : [active]);
+}
+
+// Only UI state is registered here. Business records, credentials and forms never enter history.
+export class NavigationHistory {
+  bindings = new Map<string, Binding>();
+  entries: Entry[] = [];
+  index = -1;
+  owner = '';
+  restoring = false;
+  restoredEntry?: Entry;
+  revision = 0;
+  private listeners = new Set<() => void>();
+  private timer?: ReturnType<typeof setTimeout>;
+  private cancelScroll?: () => void;
+  private bouncing = false;
+  subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
+  version = () => this.revision;
+  private notify() { this.revision++; this.listeners.forEach(listener => listener()); }
+  get current() { return this.entries[this.index]; }
+  get canBack() { return this.index > 0; }
+  get canForward() { return this.index >= 0 && this.index < this.entries.length - 1; }
+  private persist() {
+    try { sessionStorage.setItem(storageKey, JSON.stringify({ owner: this.owner, entries: this.entries, index: this.index })); } catch { /* History still works when storage is full or disabled. */ }
+  }
+  capture = () => {
+    if (!this.current || this.restoring) return;
+    this.bindings.forEach((binding, key) => { this.current.values[key] = binding.read(); });
+    this.current.scroll = { x: window.scrollX, y: window.scrollY, panels: Array.from(document.querySelectorAll(scrollSelector), node => [node.scrollLeft, node.scrollTop]) };
+  };
+  private apply(entry: Entry) {
+    this.restoredEntry = entry;
+    this.restoring = true;
+    this.bindings.forEach((binding, key) => { if (entry.values[key]) binding.restore(entry.values[key]); });
+    this.notify();
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.restoring = false;
+      this.restoreScroll(entry);
+    }, 0);
+  }
+  private restoreScroll(entry: Entry) {
+    this.cancelScroll?.();
+    let frame = 0;
+    let stopped = false;
+    const stop = () => { stopped = true; cancelAnimationFrame(frame); observer.disconnect(); mutations.disconnect(); clearTimeout(timeout); window.removeEventListener('wheel', stop); window.removeEventListener('touchstart', stop); window.removeEventListener('pointerdown', stop); window.removeEventListener('keydown', stop); };
+    const restore = () => {
+      if (stopped) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        window.scrollTo(entry.scroll.x, entry.scroll.y);
+        document.querySelectorAll(scrollSelector).forEach((node, index) => {
+          const position = entry.scroll.panels[index];
+          if (position) { node.scrollLeft = position[0]; node.scrollTop = position[1]; }
+        });
+      });
+    };
+    // Tables may arrive asynchronously after the page mounts.
+    const observer = new ResizeObserver(restore);
+    const mutations = new MutationObserver(restore);
+    if (document.querySelector('.main')) mutations.observe(document.querySelector('.main')!, { childList: true, subtree: true });
+    if (document.querySelector('.main')) observer.observe(document.querySelector('.main')!);
+    observer.observe(document.body);
+    const timeout = setTimeout(stop, 2500);
+    window.addEventListener('wheel', stop, { passive: true });
+    window.addEventListener('touchstart', stop, { passive: true });
+    window.addEventListener('pointerdown', stop);
+    window.addEventListener('keydown', stop);
+    this.cancelScroll = stop;
+    restore();
+  }
+  commit(owner: string, route: string) {
+    if (!owner) { this.reset(); return; }
+    if (this.owner !== owner) {
+      this.owner = owner;
+      let saved: { owner: string; entries: Entry[]; index: number } | undefined;
+      try { saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null'); } catch { /* Start a fresh history. */ }
+      const marker = window.history.state?.[markerKey];
+      if (saved?.owner === owner && Array.isArray(saved.entries) && saved.entries[saved.index]?.id === marker?.id && marker.owner === owner) {
+        this.entries = saved.entries; this.index = saved.index;
+        this.apply(this.current);
+        return;
+      }
+      this.entries = []; this.index = -1;
+    }
+    if (this.restoring) return;
+    if (this.current?.route === route) { this.capture(); this.persist(); return; }
+    this.cancelScroll?.();
+    const entry: Entry = { id: crypto.randomUUID(), route, values: {}, scroll: emptyScroll() };
+    // Keep the previous committed snapshot intact: children may already have unmounted.
+    this.entries = this.entries.slice(0, this.index + 1);
+    this.entries.push(entry); this.index++;
+    this.restoredEntry = undefined;
+    this.capture();
+    entry.scroll = emptyScroll();
+    const state = { ...window.history.state, [markerKey]: { id: entry.id, owner } };
+    if (this.index === 0) window.history.replaceState(state, '');
+    else window.history.pushState(state, '');
+    this.persist(); this.notify();
+  }
+  blocked() {
+    const modal = document.querySelector('.modal-backdrop, [role="dialog"][aria-modal="true"]');
+    if (!modal?.querySelector('input:not([disabled]), textarea:not([disabled]), select:not([disabled])')) return false;
+    window.alert('请先保存或关闭当前表单，再返回或前进。');
+    return true;
+  }
+  back = () => { if (this.canBack && !this.blocked()) { this.capture(); this.persist(); window.history.back(); } };
+  forward = () => { if (this.canForward && !this.blocked()) { this.capture(); this.persist(); window.history.forward(); } };
+  pop = (event: PopStateEvent) => {
+    if (this.bouncing) { this.bouncing = false; return; }
+    const marker = event.state?.[markerKey];
+    const index = marker?.owner === this.owner ? this.entries.findIndex(entry => entry.id === marker.id) : -1;
+    if (index < 0 || index === this.index) return;
+    if (this.blocked()) { this.bouncing = true; window.history.go(this.index - index); return; }
+    this.capture(); this.index = index; this.apply(this.current); this.persist();
+  };
+  reset() {
+    if (!this.owner) return;
+    this.cancelScroll?.(); clearTimeout(this.timer);
+    this.owner = ''; this.entries = []; this.index = -1; this.restoring = false; this.restoredEntry = undefined;
+    try { sessionStorage.removeItem(storageKey); } catch { /* Optional storage. */ }
+    const state = { ...window.history.state }; delete state[markerKey]; window.history.replaceState(state, '');
+    this.notify();
+  }
+  dispose() { clearTimeout(this.timer); this.cancelScroll?.(); }
+  save = () => { this.capture(); this.persist(); };
+}
+
+const NavigationContext = createContext<NavigationHistory | null>(null);
+export function NavigationHistoryProvider({ children }: { children: ReactNode }) {
+  const [history] = useState(() => new NavigationHistory());
+  useEffect(() => {
+    const capture = () => { history.capture(); };
+    const persist = history.save;
+    window.addEventListener('popstate', history.pop);
+    document.addEventListener('click', capture, true);
+    document.addEventListener('keydown', capture, true);
+    window.addEventListener('pagehide', persist);
+    return () => { window.removeEventListener('popstate', history.pop); document.removeEventListener('click', capture, true); document.removeEventListener('keydown', capture, true); window.removeEventListener('pagehide', persist); history.dispose(); };
+  }, [history]);
+  return <NavigationContext.Provider value={history}>{children}</NavigationContext.Provider>;
+}
+
+export function useNavigationHistory() {
+  const history = useContext(NavigationContext);
+  useSyncExternalStore(history?.subscribe ?? (() => () => {}), history?.version ?? (() => 0));
+  return history;
+}
+
+export function useNavigationSnapshot<T extends Record<string, readonly [unknown, (value: never) => void]>>(key: string, state: T) {
+  const history = useContext(NavigationContext);
+  const latest = useRef(state); latest.current = state;
+  const restored = useRef<Entry | undefined>(undefined);
+  const status = useRef({ restoring: false });
+  useLayoutEffect(() => {
+    if (!history) return;
+    const binding: Binding = {
+      read: () => Object.fromEntries(Object.entries(latest.current).map(([key, pair]) => [key, pair[0]])),
+      restore: values => {
+        status.current.restoring = true;
+        for (const [name, value] of Object.entries(values)) {
+          const pair = latest.current[name];
+          if (pair) pair[1](value as never);
+        }
+        setTimeout(() => { status.current.restoring = false; }, 0);
+      },
+    };
+    history.bindings.set(key, binding);
+    const entry = history.current;
+    if (entry && restored.current !== entry && history.restoredEntry === entry && entry.values[key]) binding.restore(entry.values[key]);
+    restored.current = entry;
+    return () => { if (history.bindings.get(key) === binding) history.bindings.delete(key); };
+  });
+  return status.current;
+}

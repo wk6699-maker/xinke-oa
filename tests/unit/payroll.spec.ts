@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import { payrollCommand, payrollView, salaryFields } from '../../server/payroll.mjs';
+
+const salary = (extra = {}) => ({ employeeId: 'employee', month: '2026-11', ...Object.fromEntries(salaryFields.map((key: string) => [key, 0])), base: 8000, insurance: 500, housingFund: 300, tax: 100, ...extra });
+const seed = () => ({
+  employees: ['员工', '无账号员工'],
+  users: [
+    { id: 'admin', name: '管理员', username: 'admin', status: '正常', role: '管理员' },
+    { id: 'reviewer', name: '审核员', username: 'reviewer', status: '正常', role: '审核', permissionGroupId: 'review' },
+    { id: 'employee', name: '员工', username: 'employee', status: '正常', role: '员工', permissionGroupId: 'own' },
+    { id: 'ledger', name: '台账', username: 'ledger', status: '正常', role: '台账', permissionGroupId: 'ledger' },
+  ], permissionGroups: [
+    { id: 'review', permissions: ['payroll'] },
+    { id: 'own', permissions: ['payrollOwn', 'payrollPay'] },
+    { id: 'ledger', permissions: ['companyExpenses', 'dailyExpenses'] },
+  ], auditLogs: [],
+});
+
+describe('工资管理', () => {
+  it('使用业务经理名单，支持没有登录账号的员工并校验新增权限', () => {
+    const before = seed();
+    const employees = payrollView(before, 'admin').employees;
+    expect(employees.map((item: { name: string }) => item.name)).toEqual(['员工', '无账号员工']);
+    const created = payrollCommand(before, 'admin', { type: 'employeeCreate', name: ' 新员工 ' });
+    expect(created.payload.employees).toContain('新员工');
+    expect(created.payload.users).toEqual(before.users);
+    expect(payrollCommand(created.payload, 'admin', { type: 'save', data: salary({ employeeId: created.result.id }) }).result.employeeName).toBe('新员工');
+    expect(payrollCommand(created.payload, 'admin', { type: 'employeeCreate', name: '新员工' }).payload.employees.filter((name: string) => name === '新员工')).toHaveLength(1);
+    expect(() => payrollCommand(before, 'reviewer', { type: 'employeeCreate', name: '越权' })).toThrow('FORBIDDEN');
+    expect(() => payrollCommand(before, 'admin', { type: 'employeeCreate', name: ' ' })).toThrow();
+  });
+  it('使用分计算应发扣款和实发，操作员由服务端记录', () => {
+    const { result } = payrollCommand(seed(), 'admin', { type: 'save', data: salary({ base: 8000.12, bonus: 0.18, operatorName: '伪造' }) });
+    expect(result).toMatchObject({ gross: 8000.3, deduction: 900, net: 7100.3, status: 'draft', operatorName: '管理员', version: 1 });
+  });
+  it.each([{ base: -1 }, { tax: NaN }, { tax: Infinity }, { base: 0.001 }, { base: '8000' }, { month: '2026-13' }, { employeeId: 'missing' }, { base: 1 }])('拒绝无效工资输入 %j', extra => {
+    expect(() => payrollCommand(seed(), 'admin', { type: 'save', data: salary(extra) })).toThrow();
+  });
+  it('相同员工月份不能重复且不允许过期版本覆盖', () => {
+    const first = payrollCommand(seed(), 'admin', { type: 'save', data: salary() });
+    expect(() => payrollCommand(first.payload, 'admin', { type: 'save', data: salary() })).toThrow('已存在');
+    expect(() => payrollCommand(first.payload, 'admin', { type: 'save', id: first.result.id, version: 0, data: salary() })).toThrow('已更新');
+  });
+  it('普通台账不能查看工资，本人只能查看自己已发放工资', () => {
+    const first = payrollCommand(seed(), 'admin', { type: 'save', data: salary() });
+    expect(() => payrollView(first.payload, 'ledger')).toThrow('FORBIDDEN');
+    expect(payrollView(first.payload, 'employee')).toEqual({ records: [], employees: [] });
+    expect(() => payrollCommand(first.payload, 'employee', { type: 'pay', id: first.result.id, version: 1 })).toThrow('FORBIDDEN');
+    const payload = { ...first.payload, payroll: { records: [{ ...first.result, status: 'paid' }, { ...first.result, id: 'other', employeeId: 'admin', status: 'paid' }] } };
+    expect(payrollView(payload, 'employee').records.map((item: { id: string }) => item.id)).toEqual([first.result.id]);
+  });
+  it('提交账户后等待资金核实，旧审批入口和直接发放不可绕过核实', () => {
+    let state = payrollCommand(seed(), 'admin', { type: 'save', data: salary() });
+    for (const type of ['submit', 'approve', 'reject']) expect(() => payrollCommand(state.payload, 'admin', { type, id: state.result.id, version: state.result.version })).toThrow('FORBIDDEN');
+    expect(() => payrollCommand(state.payload, 'reviewer', { type: 'pay', id: state.result.id, version: state.result.version, paymentDate: '2026-11-16' })).toThrow('FORBIDDEN');
+    const submission = salary({ accountId: 'cash', method: '现金', paymentDate: '2026-11-16' });
+    expect(() => payrollCommand(state.payload, 'admin', { type: 'save', id: state.result.id, version: state.result.version, data: { ...submission, paymentDate: '2026-02-30' } })).toThrow('有效');
+    state = payrollCommand(state.payload, 'admin', { type: 'save', id: state.result.id, version: state.result.version, data: submission });
+    expect(state.result).toMatchObject({ status: 'pending', fundsSubmitted: true, paymentDate: '2026-11-16', net: 7100 });
+    expect(payrollView(state.payload, 'employee').records).toHaveLength(0);
+    for (const type of ['pay', 'delete']) expect(() => payrollCommand(state.payload, 'admin', { type, id: state.result.id, version: state.result.version })).toThrow('资金核实');
+  });
+  it('草稿可修改和删除，不修改其他账务数据', () => {
+    const before = { ...seed(), costs: [{ id: 'cost' }], dailyExpenses: [{ id: 'expense' }] };
+    let state = payrollCommand(before, 'admin', { type: 'save', data: salary() });
+    state = payrollCommand(state.payload, 'admin', { type: 'save', id: state.result.id, version: state.result.version, data: salary({ base: 8100 }) });
+    expect(state.result.net).toBe(7200);
+    state = payrollCommand(state.payload, 'admin', { type: 'delete', id: state.result.id, version: state.result.version });
+    expect(state.payload.payroll.records).toHaveLength(0);
+    expect(state.payload.costs).toEqual(before.costs);
+    expect(state.payload.dailyExpenses).toEqual(before.dailyExpenses);
+    expect(state.payload.auditLogs).toHaveLength(3);
+  });
+});

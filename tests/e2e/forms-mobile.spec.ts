@@ -175,18 +175,24 @@ test.describe("隔离前端表单和移动端回归", () => {
     await modal.getByLabel("开始时间").fill("2026-09-24");
     await modal.getByLabel("业务经理").selectOption({ index: 1 });
     await modal.getByLabel("费用金额（元）").fill("100");
-    await modal.getByLabel("支付金额（元）").fill("0");
-    await modal.getByLabel("支付方式").selectOption("未付款");
+    await expect(modal.getByLabel("支付金额（元）")).toHaveCount(0);
+    await expect(modal.getByLabel("支付方式", { exact: true })).toHaveCount(0);
     await modal.getByRole("button", { name: "保存费用明细" }).click();
     await expect(modal).toHaveCount(0);
 
+    const accountsResponse = await page.request.get('/api/funds/accounts');
+    expect(accountsResponse.ok()).toBe(true);
+    const accounts = await accountsResponse.json();
+    const createdAccount = await page.request.post('/api/funds/commands', { data: { type: 'funds.account.save', operationId: `${marker}-receipt-account`, version: accounts.version, data: { name: `${marker}-receipt-cash`, kind: 'cash', ownership: 'corporate', custodian: 'Fixture', institution: '', last4: '', currency: 'CNY', openingDate: '2026-01-01', openingBalanceMinor: 0, enabled: true, grants: [] } } });
+    expect(createdAccount.ok()).toBe(true);
+    const accountId = (await createdAccount.json()).result.account.id;
     await page.getByRole("button", { name: "添加回款" }).first().click();
     modal = page.locator(".modal").last();
     await modal.getByRole("button", { name: "添加回款" }).click();
     await expect(modal).toBeVisible();
     await modal.getByLabel("收款时间").fill("2026-09-24");
-    await modal.getByLabel("修改预计支付时间").fill("2026-09-30");
-    await modal.getByLabel("收款方式").selectOption("银行转账");
+    await modal.getByLabel("剩余尾款支付时间").fill("2026-09-30");
+    await modal.getByLabel("收款方式").selectOption(accountId);
     await modal.getByLabel("收款金额（元）").fill("25");
     await modal.getByLabel("备注信息").fill("回归回款");
     await modal.locator('input[type="file"]').setInputFiles({ name: "payment.txt", mimeType: "text/plain", buffer: Buffer.from("payment") });

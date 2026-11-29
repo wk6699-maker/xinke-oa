@@ -36,18 +36,22 @@ test.describe("隔离数据库全流程", () => {
       dailyExpenses: { id: `${marker}-daily`, docId: `${marker}-daily-doc`, recordDate: "2026-09-24", expenseType: "办公", reimburser: "测试", amount: 10, note: "测试" },
       customerInfos: { id: `${marker}-info`, clientId: `${marker}-client`, name: "测试资料", note: "测试" },
     };
+    const originals: Record<string, Record<string, unknown>[]> = {};
     for (const [key, item] of Object.entries(fixtures)) {
       const initial = await state(request);
       const original = initial.payload[key] as Record<string, unknown>[];
+      originals[key] = original;
       const created = await putModule(request, key, [...original, item]);
       expect(created.status(), `${key} create: ${await created.text()}`).toBe(200);
       const updated = await putModule(request, key, [...original, { ...item, note: "已修改" }]);
       expect(updated.status(), `${key} update: ${await updated.text()}`).toBe(200);
       expect(((await state(request)).payload[key] as Record<string, unknown>[]).find((row) => row.id === item.id)?.note).toBe("已修改");
-      if (key === "clients") continue;
+      if (key === "clients" || key === "records") continue;
       const deleted = await putModule(request, key, original);
       expect(deleted.status(), `${key} delete: ${await deleted.text()}`).toBe(200);
     }
+    const deletedRecord = await putModule(request, "records", originals.records);
+    expect(deletedRecord.status(), await deletedRecord.text()).toBe(200);
     const current = await state(request);
     const deletedClient = await request.post(`/api/clients/${fixtures.clients.id}/delete`, {
       data: { operationId: randomUUID(), expectedVersion: current.version },

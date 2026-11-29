@@ -1,0 +1,58 @@
+const documentPrefixes = { purchase: 'CG', dispatch: 'CK', customerReturn: 'KT', supplierReturn: 'GT', opening: 'QC', count: 'PD', repair: 'WX', scrap: 'BF' };
+
+function entries(payload) {
+  const result = [];
+  const add = (scope, prefix, rows) => {
+    for (const row of rows || []) if (row?.id) result.push({ key: JSON.stringify([scope, row.id]), prefix, row });
+  };
+  for (const [collection, prefix] of Object.entries({ records: 'FY', payments: 'HK', costs: 'CB', dailyExpenses: 'RC', customerInfos: 'KHZL', companyInfoEntries: 'GSZL' })) {
+    add(collection, prefix, payload?.[collection]);
+  }
+  for (const cost of payload?.costs || []) add('costPayment', 'FK', cost.paymentRecords);
+  for (const expense of payload?.dailyExpenses || []) add(`expensePayment:${expense.id}`, 'FK', expense.paymentRecords);
+  add('payroll', 'GZ', payload?.payroll?.records);
+  const inventory = payload?.inventory;
+  for (const doc of inventory?.documents || []) {
+    add('inventoryDocument', documentPrefixes[doc.kind] || 'DJ', [doc]);
+    add(`inventoryLine:${doc.id}`, 'MX', doc.lines);
+    add(`supplierPayment:${doc.id}`, 'FK', doc.supplierPayments);
+    add(`supplierOffset:${doc.id}`, 'CD', doc.supplierOffsets);
+  }
+  add('refund', 'TK', inventory?.refunds);
+  add('movement', 'KC', inventory?.movements);
+  add('profitLoss', 'SY', inventory?.profitLoss);
+  add('invoice', 'FP', inventory?.invoiceEntries);
+  add('invoice', 'FP', inventory?.invoiceRegistry?.model?.invoices);
+  add('approval', 'SP', inventory?.financeApprovals);
+  return result;
+}
+
+// Called inside the state's version-checked write, never trust incoming counters or numbers.
+export function assignRecordNumbers(current, next, now = new Date()) {
+  const previous = new Map(entries(current).map(item => [item.key, item.row]));
+  const registry = structuredClone(current?.recordNumbering || { counters: {}, assigned: {} });
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now).replaceAll('-', '');
+  for (const { key, prefix, row } of entries(next)) {
+    const before = previous.get(key);
+    if (JSON.parse(key)[0] === 'inventoryDocument' && /^\d{13}$/.test(String(row.id))) {
+      row.recordNumber = row.id;
+      registry.assigned[key] = row.id;
+      continue;
+    }
+    let number = registry.assigned[key] || before?.recordNumber;
+    if (!number && !before) {
+      const costPayment = JSON.parse(key)[0] === 'costPayment';
+      const bucket = costPayment ? `costPayment-FK-${date}` : `${prefix}-${date}`;
+      const sequence = (registry.counters[bucket] || 0) + 1;
+      if (!Number.isSafeInteger(sequence)) throw new Error('Record number sequence exhausted');
+      if (costPayment && sequence > 9999) throw new Error('当日付款单据四位编号已用完');
+      registry.counters[bucket] = sequence;
+      number = costPayment ? `FK${date}${String(sequence).padStart(4, '0')}` : `${bucket}-${String(sequence).padStart(5, '0')}`;
+      registry.assigned[key] = number;
+    }
+    if (number) row.recordNumber = number;
+    else delete row.recordNumber;
+  }
+  next.recordNumbering = registry;
+  return next;
+}

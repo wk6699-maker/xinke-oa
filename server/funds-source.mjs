@@ -1,0 +1,78 @@
+import { permits } from './inventory.mjs';
+import { purchasePaymentEvidence } from './purchase-payment-evidence.mjs';
+
+const permissions = {
+  customerReceipt: ['payment'], customerRefund: ['customerRefunds'],
+  supplierPayment: ['supplierPurchaseView', 'inventoryCost'],
+  supplierRefund: ['supplierReturnView', 'inventoryCost'],
+  costPayment: ['costPaymentStatistics'], payrollPayment: ['payroll'],
+  dailyExpensePayment: ['dailyExpenses'],
+};
+const labels = {
+  customerReceipt: '客户回款', customerRefund: '客户退款', supplierPayment: '采购付款',
+  supplierRefund: '供应商退款', costPayment: '成本付款', payrollPayment: '工资发放',
+  dailyExpensePayment: '日常费用付款',
+};
+
+function readableNumber(value) {
+  if (typeof value !== 'string') return '';
+  const number = value.trim().replace(/^FK-(\d{8})-0(\d{4})$/, 'FK$1$2');
+  if (/^\d{11,13}$/.test(number) || /^[A-Z]{1,5}-?\d{8}-?\d{4,5}$/.test(number)) return number;
+  return /^sale-(\d{11,13})-\d+$/.exec(number)?.[1] || '';
+}
+
+// Build references from exact business identities, not user-controlled labels or fuzzy matches.
+export function fundsSourceIndex(payload, userId, { forHistory = false } = {}) {
+  const user = payload.users?.find(item => item.id === userId && item.status === '正常');
+  const index = new Map();
+  function add(type, sourceId, record, payment = record) {
+    if (!record?.id || !user || !permissions[type] || user.role !== '管理员' && !(forHistory && permits(payload, userId, 'fundsHistoryView')) && !permissions[type].every(permission => permits(payload, userId, permission))) return;
+    const key = JSON.stringify([type, sourceId]);
+    const source = index.get(key) || { type, id: sourceId, label: labels[type], records: [], counterpartyName: '', note: '' };
+    const supplier = (payload.supplierEntities || []).find(item => item.id === record.supplierId)?.name?.trim()
+      || record.supplierName?.trim()
+      || record.supplier?.trim()
+      || payment.supplierName?.trim()
+      || payment.supplier?.trim();
+    const client = (payload.clients || []).find(item => item.id === record.clientId);
+    const name = type === 'costPayment' ? payment.supplier?.trim() || record.supplier?.trim()
+      : type === 'supplierPayment' || type === 'supplierRefund' ? supplier
+      : type === 'customerReceipt' || type === 'customerRefund' ? client?.company?.trim()
+      : type === 'payrollPayment' ? record.employeeName?.trim()
+      : type === 'dailyExpensePayment' ? record.reimburser?.trim()
+      : '';
+    const note = payment.note?.trim() || record.note?.trim();
+    const linkedDocument = record.sourceId && (payload.inventory?.documents || []).find(item => item.id === record.sourceId);
+    const sourceNumber = [payment.recordNumber, record.docId, record.recordNumber, linkedDocument?.id, linkedDocument?.recordNumber, record.id].map(readableNumber).find(Boolean) || '';
+    if (name && !source.counterpartyName.split('；').includes(name)) source.counterpartyName = [source.counterpartyName, name].filter(Boolean).join('；');
+    if (note && !source.note.split('；').includes(note)) source.note = [source.note, note].filter(Boolean).join('；');
+    source.records.push({
+      id: record.id, documentId: record.docId || record.id, paymentId: payment.id,
+      clientId: record.clientId || null, date: payment.paymentDate || payment.date || null,
+      sourceNumber, counterpartyName: name || '', note: note || '',
+      ...(record.sourceId ? { inventoryDocumentId: record.sourceId } : {}),
+    });
+    index.set(key, source);
+  }
+  for (const payment of payload.payments || []) {
+    if (!payment.inventoryRefund) add(payment.amount < 0 ? 'customerRefund' : 'customerReceipt', `payment:${payment.id}`, payment);
+  }
+  for (const record of payload.records || []) if (record.paid > 0) add('customerReceipt', `base:${record.id}`, record);
+  for (const cost of payload.costs || []) {
+    for (const payment of cost.paymentRecords || []) add('costPayment', `cost:${payment.id}`, cost, payment);
+  }
+  for (const document of payload.inventory?.documents || []) {
+    if (document.kind !== 'purchase' || document.status !== 'confirmed') continue;
+    for (const payment of purchasePaymentEvidence(document, payload)) add('supplierPayment', `purchase:${document.id}:${payment.id}`, document, payment);
+  }
+  for (const refund of payload.inventory?.refunds || []) {
+    if (refund.status !== 'cancelled') add(refund.supplierId ? 'supplierRefund' : 'customerRefund', `refund:${refund.id}`, refund);
+  }
+  for (const record of payload.payroll?.records || []) {
+    if (record.status === 'paid' || ['pending', 'rejected'].includes(record.status) && record.fundsSubmitted && record.accountId) add('payrollPayment', `payroll:${record.id}`, record);
+  }
+  for (const expense of payload.dailyExpenses || []) {
+    for (const payment of expense.paymentRecords || []) add('dailyExpensePayment', `expense:${expense.id}:${payment.id}`, expense, payment);
+  }
+  return index;
+}

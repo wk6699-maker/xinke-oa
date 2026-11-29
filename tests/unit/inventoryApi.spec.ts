@@ -118,6 +118,10 @@ describe('进销存业务接口', () => {
     const view = (await api.request('/api/inventory')).body;
     const sale = await api.command({ type: 'document.save', data: { kind: 'dispatch', mode: 'sale', clientId: 'client', employee: '业务员', date: '2026-10-12', lines: [{ productId: view.products[0].id, quantity: '2', unitPrice: '400' }] } });
     await api.command({ type: 'document.confirm', data: { id: sale.body.result.id, version: 1 } });
+    const receiptState = (await api.request('/api/state')).body;
+    const receiptFee = receiptState.payload.records.find(item => item.sourceId === sale.body.result.id);
+    const paid = { id: 'receipt-test', clientId: 'client', docId: receiptFee.docId, amount: 800, date: '2026-10-12' };
+    expect((await api.request('/api/state/payments', { items: [...receiptState.payload.payments, paid] }, 'PUT', { 'if-match': String(receiptState.version) })).status).toBe(200);
     const returned = await api.command({ type: 'document.save', data: { kind: 'customerReturn', sourceId: sale.body.result.id, bucket: 'pending', date: '2026-10-12', lines: [{ productId: view.products[0].id, quantity: '1' }] } });
     expect(returned.status, JSON.stringify(returned.body)).toBe(200);
     const confirmed = await api.command({ type: 'document.confirm', data: { id: returned.body.result.id, version: 1 } });
@@ -128,29 +132,52 @@ describe('进销存业务接口', () => {
     expect(state.costs.filter(item => item.docId === fee.docId).reduce((sum, item) => sum + item.amount, 0)).toBe(250);
     expect((await api.request('/api/inventory')).body.balances[0].pending).toBe(1);
   });
+  it('同一原出库单不能重复创建客户退货草稿，编辑和取消后重建可用', async () => {
+    const product = await api.command({ type: 'product.save', data: { code: 'RETURN-DRAFT', name: '退货草稿测试', unit: '台', purchasePrice: '200', salePrice: '400', enabled: true } });
+    expect(product.status).toBe(200);
+    const productId = product.body.result.id;
+    const opening = await api.command({ type: 'document.save', data: { kind: 'opening', date: '2026-10-12', lines: [{ productId, quantity: '2', unitPrice: '200' }] } });
+    expect(opening.status).toBe(200);
+    expect((await api.command({ type: 'document.confirm', data: { id: opening.body.result.id, version: 1 } })).status).toBe(200);
+    const sale = await api.command({ type: 'document.save', data: { kind: 'dispatch', mode: 'sale', clientId: 'client', employee: '业务员', date: '2026-10-12', lines: [{ productId, quantity: '2', unitPrice: '400' }] } });
+    expect(sale.status).toBe(200);
+    expect((await api.command({ type: 'document.confirm', data: { id: sale.body.result.id, version: 1 } })).status).toBe(200);
+    const data = { kind: 'customerReturn', sourceId: sale.body.result.id, bucket: 'pending', date: '2026-10-12', lines: [{ productId, quantity: '1' }] };
+    const first = await api.command({ type: 'document.save', data });
+    expect(first.status).toBe(200);
+    const duplicate = await api.command({ type: 'document.save', data });
+    expect(duplicate.status).toBe(400);
+    expect(duplicate.body.error).toContain('退货草稿');
+    expect((await api.request('/api/inventory')).body.documents.filter(item => item.kind === 'customerReturn' && item.sourceId === data.sourceId && item.status === 'draft')).toHaveLength(1);
+    expect((await api.command({ type: 'document.save', data: { ...data, id: first.body.result.id, version: 1 } })).status).toBe(200);
+    expect((await api.command({ type: 'document.cancel', data: { id: first.body.result.id, version: 2 } })).status).toBe(200);
+    expect((await api.command({ type: 'document.save', data })).status).toBe(200);
+  });
   it('退款保留原收款且不能超过可退余额', async () => {
     const view = (await api.request('/api/inventory')).body;
-    const sale = view.documents.findLast(item => item.mode === 'sale' && item.status === 'confirmed');
+    const returned = view.documents.findLast(item => item.kind === 'customerReturn' && item.status === 'confirmed');
+    const sale = view.documents.find(item => item.id === returned.sourceId);
     const state = (await api.request('/api/state')).body;
     const record = state.payload.records.find(item => item.docId === sale.feeDocId);
-    // Existing receipt entry is registered through the established payments module.
-    const paid = { id: 'receipt-test', clientId: 'client', docId: record.docId, amount: 800, date: '2026-10-12' };
-    const receipt = await api.request('/api/state/payments', { items: [...state.payload.payments, paid] }, 'PUT', { 'if-match': String(state.version) });
-    expect(receipt.status, JSON.stringify(receipt.body)).toBe(200);
-    const refunded = await api.command({ type: 'refund.save', data: { docId: record.docId, amount: '400', date: '2026-10-12', method: '现金' } });
+    expect(state.payload.payments.find(item => item.id === 'receipt-test')).toMatchObject({ docId: record.docId, amount: 800 });
+    const uploaded = await api.request('/api/uploads', { name: 'proof.txt', mime: 'text/plain', dataUrl: 'data:text/plain;base64,dGVzdA==' });
+    expect(uploaded.status).toBe(201);
+    const refunded = await api.command({ type: 'refund.save', data: { docId: record.docId, amount: '400', date: '2026-10-12', method: '现金', attachments: [uploaded.body.attachment] } });
     expect(refunded.status, JSON.stringify(refunded.body)).toBe(200);
     expect((await api.command({ type: 'refund.save', data: { docId: record.docId, amount: '0.01', date: '2026-10-12', method: '现金' } })).status).toBe(400);
-    expect((await api.request('/api/state')).body.payload.payments.some(item => item.id === paid.id)).toBe(true);
+    expect((await api.request('/api/state')).body.payload.payments.some(item => item.id === 'receipt-test')).toBe(true);
   });
-  it('供应商退货按当前成本出库，到账单独登记价差', async () => {
+  it('供应商退货按当前成本出库，自动冲抵欠款并登记价差', async () => {
     const view = (await api.request('/api/inventory')).body;
     const draft = await api.command({ type: 'document.save', data: { kind: 'supplierReturn', supplierId: view.suppliers[0].id, date: '2026-10-12', lines: [{ productId: view.products[0].id, quantity: '1', unitPrice: '300' }] } });
     expect(draft.status, JSON.stringify(draft.body)).toBe(200);
     const confirmed = await api.command({ type: 'document.confirm', data: { id: draft.body.result.id, version: 1 } });
     expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(200);
     expect(confirmed.body.result.lines[0].cost).toBe(25000);
+    expect(confirmed.body.result.supplierOffsets.reduce((sum, item) => sum + item.amount, 0)).toBe(300);
+    expect(confirmed.body.result.received).toBe(0);
     const received = await api.command({ type: 'supplierRefund.save', data: { id: confirmed.body.result.id, amount: '300', date: '2026-10-12', method: '转账' } });
-    expect(received.status, JSON.stringify(received.body)).toBe(200);
+    expect(received.status, JSON.stringify(received.body)).toBe(400);
     expect((await api.request('/api/inventory')).body.profitLoss.some(item => item.amount === 50 && item.kind === 'supplierReturn')).toBe(true);
   });
   it('维修只转库存状态，报废记录损失；盘点锁定商品并核对差异', async () => {
@@ -287,4 +314,27 @@ describe('进销存业务接口', () => {
     expect(state.records.find(item => item.sourceId === sale.id).fee).toBe(0);
     expect(state.costs.filter(item => item.docId === sale.feeDocId).reduce((sum, item) => sum + Math.round(item.amount * 100), 0)).toBe(0);
   });
+ 
+  it('客户添加销售回款并更新预计支付时间后结算同步到账及欠款', async () => {
+    const product = (await api.command({ type: 'product.save', data: { name: '回款同步商品', unit: '台' } })).body.result;
+    const opening = (await api.command({ type: 'document.save', data: { kind: 'opening', date: '2026-10-16', lines: [{ productId: product.id, quantity: '1', unitPrice: '20' }] } })).body.result;
+    await api.command({ type: 'document.confirm', data: { id: opening.id, version: opening.version } });
+    const draft = (await api.command({ type: 'document.save', data: { kind: 'dispatch', mode: 'sale', clientId: 'client', employee: '经理', date: '2026-10-16', lines: [{ productId: product.id, quantity: '1', unitPrice: '800' }] } })).body.result;
+    const sale = (await api.command({ type: 'document.confirm', data: { id: draft.id, version: draft.version } })).body.result;
+    const state = (await api.request('/api/state')).body;
+    const payment = { id: 'customer-payment-sync', clientId: 'client', docId: sale.feeDocId, amount: 500, method: '微信支付', paymentDate: '2026-10-16', expectedPaymentDate: '2026-10-20', note: '客户回款', attachments: [] };
+    const payload = { ...state.payload, records: state.payload.records.map(record => record.docId === sale.feeDocId ? { ...record, paymentDate: payment.expectedPaymentDate } : record), payments: [...state.payload.payments, payment] };
+    const saved = await api.request('/api/state', { payload }, 'PUT', { 'if-match': String(state.version) });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    const settlement = (await api.request('/api/inventory')).body.settlements.find(item => item.docId === sale.feeDocId);
+    expect(settlement).toMatchObject({ revenue: 800, received: 500, debt: 300 });
+    const persisted = (await api.request('/api/state')).body;
+    expect(persisted.payload.records.find(record => record.docId === sale.feeDocId).paymentDate).toBe('2026-10-20');
+    const forged = { ...persisted.payload, records: persisted.payload.records.map(record => record.docId === sale.feeDocId ? { ...record, fee: 1 } : record) };
+    expect((await api.request('/api/state', { payload: forged }, 'PUT', { 'if-match': String(persisted.version) })).status).toBe(400);
+    const fullyPaid = { ...persisted.payload, payments: persisted.payload.payments.map(item => item.id === payment.id ? { ...item, amount: 800 } : item) };
+    expect((await api.request('/api/state', { payload: fullyPaid }, 'PUT', { 'if-match': String(persisted.version) })).status).toBe(200);
+    expect((await api.request('/api/inventory')).body.settlements.find(item => item.docId === sale.feeDocId)).toMatchObject({ received: 800, debt: 0 });
+  });
+
 });

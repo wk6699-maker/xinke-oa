@@ -1,0 +1,87 @@
+.clients-profit-analysis .unpaid-costs-panel { min-width: 0; border: 1px solid var(--ui-border, #dfe9e6); border-radius: 8px; background: var(--ui-surface, #fff); overflow: hidden; }
+.clients-profit-analysis .unpaid-costs-panel > .panel-head { min-height: 64px; height: auto; padding: 10px 0; flex-wrap: wrap; gap: 12px; align-items: center; }
+.clients-profit-analysis .unpaid-costs-panel .panel-collapse-head { justify-content: flex-start; text-align: left; }
+.unpaid-costs-panel > .panel-head > .panel-collapse-head { flex: 0 0 auto; width: auto; }
+.unpaid-costs-panel > .panel-head > .financial-toolbar { flex: 0 1 auto; min-width: 0; margin: 0; }
+.unpaid-costs-panel > .panel-head { overflow: visible; justify-content: flex-start; }
+.clients-profit-analysis .unpaid-costs-panel { overflow: visible; }
+.clients-profit-analysis .unpaid-costs-panel.is-collapsed > .panel-head { min-height: 56px; height: 56px; padding-top: 8px; padding-bottom: 8px; }
+.clients-profit-analysis .unpaid-costs-panel.is-collapsed { min-height: 58px; }
+.unpaid-cost-totals { display: grid; grid-template-columns: repeat(4, minmax(110px, 1fr)); gap: 16px; margin: 0 14px 14px; padding: 14px 0; border-bottom: 1px solid var(--ui-border, #dfe9e6); overflow-x: auto; font-size: 13px; color: var(--ui-ink-soft, #526864); }
+.unpaid-cost-totals span { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.unpaid-cost-body { padding: 0 14px 12px; min-width: 0; }
+.unpaid-cost-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.unpaid-cost-toolbar select { height: 40px; border: 1px solid var(--ui-border-strong, #c7dbd5); border-radius: 7px; padding: 0 10px; min-width: 112px; background: #fff; color: var(--ui-ink, #193230); font-size: 12px; }
+.unpaid-cost-search { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; height: 40px; padding: 0 10px; border: 1px solid var(--ui-border-strong, #c7dbd5); border-radius: 7px; color: var(--ui-muted, #71837e); }
+.unpaid-cost-search:focus-within { border-color: var(--ui-brand, #176b64); box-shadow: 0 0 0 3px rgba(23, 107, 100, .1); }
+.unpaid-cost-search svg { flex-shrink: 0; }
+.unpaid-cost-toolbar .unpaid-cost-search input { width: 100%; min-width: 0; height: 100%; border: 0; padding: 0; outline: 0; box-shadow: none; background: transparent; font-size: 12px; }
+.unpaid-cost-unknown { color: #75817e; font-size: 12px; }
+.unpaid-cost-table { overflow-x: auto; max-width: 100%; border: 1px solid var(--ui-border, #dfe9e6); border-radius: 6px; -webkit-overflow-scrolling: touch; }
+.unpaid-cost-table table { border-collapse: collapse; width: 100%; min-width: 1100px; font-size: 12px; }
+.unpaid-cost-table td, .unpaid-cost-table th { padding: 12px 10px; border-bottom: 1px solid #e7eeeb; text-align: left; vertical-align: top; }
+.unpaid-cost-table th { background: var(--ui-surface-muted, #f8fbfa); color: var(--ui-ink-soft, #526864); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.unpaid-cost-table td { max-width: 220px; overflow-wrap: anywhere; }
+.unpaid-cost-link { padding: 0; border: 0; background: transparent; color: var(--ui-brand, #176b64); font: inherit; text-align: left; cursor: pointer; }
+.unpaid-cost-link:hover { text-decoration: underline; }
+.unpaid-cost-payment-record { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; min-width: 0; overflow-x: auto; white-space: nowrap; font-size: 12px; }
+.unpaid-cost-payment-record > span, .unpaid-cost-payment-record > small { flex-shrink: 0; }
+.unpaid-cost-payment-record > div { display: flex; align-items: center; flex-shrink: 0; margin-left: auto; }
+.unpaid-cost-payment-record a { flex: 1; min-width: 48px; overflow: hidden; text-overflow: ellipsis; color: #176b64; text-decoration: underline; }
+.cost-records-table .cost-payment-record-row { min-height: 60px; background: var(--ui-surface-muted, #f8fbfa); }
+.cost-records-table .cost-payment-record-row small { display: block; margin-top: 4px; color: var(--ui-muted, #71837e); font-size: 10px; }
+.unpaid-cost-table tbody tr:last-child td { border-bottom: 0; }
+.unpaid-cost-table tbody tr:hover { background: var(--ui-surface-muted, #f8fbfa); }
+.unpaid-cost-table input[type="checkbox"] { accent-color: var(--ui-brand, #176b64); width: 16px; height: 16px; }
+.unpaid-cost-totals strong { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cost-payment-summary { padding-bottom: 12px; border-bottom: 1px solid var(--ui-border, #dfe9e6); color: var(--ui-ink-soft, #526864); font-size: 13px; overflow-wrap: anywhere; }
+.modal.cost-payment-modal { width: min(960px, calc(100vw - 32px)); }
+.cost-payment-main-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cost-payment-history-wrap { max-width: 100%; min-width: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.cost-payment-history-table { width: 100%; min-width: 780px; border-collapse: collapse; font-size: 12px; }
+.cost-payment-history-table th, .cost-payment-history-table td { padding: 10px 4px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--ui-border, #dfe9e6); }
+.cost-payment-history-table th { white-space: nowrap; font-weight: 600; color: var(--ui-ink-soft, #526864); }
+.cost-payment-history-table td { max-width: 180px; overflow-wrap: anywhere; }
+.cost-payment-history-table tbody tr:last-child td { border-bottom: 0; }
+.cost-payment-history-table a, .cost-payment-history-table small { display: block; }
+.cost-payment-history-table a { color: var(--ui-brand, #176b64); text-decoration: underline; }
+.cost-payment-history-actions { display: flex; align-items: center; gap: 4px; width: max-content; }
+.cost-payment-history-actions .icon-btn { flex: 0 0 28px; width: 28px; height: 28px; }
+.cost-payment-history-attachments { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.cost-payment-history-table .cost-payment-history-attachments a { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; text-decoration: none; }
+.cost-payment-history-attachments a svg { flex-shrink: 0; }
+.cost-payment-history-attachments a span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cost-payment-modal .form-grid { gap: 10px; }
+.cost-payment-modal .cost-payment-summary { padding-bottom: 8px; }
+@media (min-width: 761px) {
+  .cost-payment-modal .form-grid { min-width: 0; }
+  .cost-payment-history-table { min-width: 0; table-layout: fixed; }
+  .cost-payment-history-table th:first-child { width: 17%; }
+  .cost-payment-history-table th:nth-child(2) { width: 12%; }
+  .cost-payment-history-table th:nth-child(3) { width: 12%; }
+  .cost-payment-history-table th:nth-child(5) { width: 9%; }
+  .cost-payment-history-table th:nth-child(8) { width: 72px; }
+  .cost-payment-history-actions { width: max-content; flex-wrap: nowrap; }
+}
+.cost-payment-main-fields > label, .cost-payment-main-fields input, .cost-payment-main-fields select { min-width: 0; width: 100%; }
+@media (max-width: 600px) {
+  .cost-payment-main-fields { grid-template-columns: minmax(0, 1fr); }
+}
+.cost-payment-splits { display: grid; gap: 10px; min-width: 0; }
+.cost-payment-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, .6fr) 32px; align-items: end; gap: 8px; }
+.cost-payment-split label, .cost-payment-split input, .cost-payment-split select { min-width: 0; width: 100%; }
+.cost-payment-splits > button { justify-self: start; }
+.cost-payment-modal [role="status"], .cost-payment-modal [role="alert"] { overflow-wrap: anywhere; }
+.app-shell .cost-payment-modal button:disabled:not(.top-avatar):not(.mobile-menu) { display: inline-flex; }
+@media (max-width: 400px) {
+  .cost-payment-split { grid-template-columns: minmax(0, 1fr) 32px; }
+  .cost-payment-split > label:first-child { grid-column: 1 / -1; }
+}
+.cost-payment-modal .attachment-item .cost-payment-file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-ink, #193230); font-size: 12px; }
+@media (max-width: 760px) {
+  .unpaid-cost-body { padding: 0 12px 12px; }
+  .clients-profit-analysis .unpaid-costs-panel > .panel-head,
+  .clients-profit-analysis .unpaid-costs-panel.is-collapsed > .panel-head { height: auto; padding: 12px; }
+  .unpaid-cost-totals { margin-inline: 12px; gap: 10px; }
+  .unpaid-cost-search { flex-basis: 100%; }
+}

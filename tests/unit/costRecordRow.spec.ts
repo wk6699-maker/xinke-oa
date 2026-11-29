@@ -1,0 +1,143 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { CostRecordGroup, CostRecordRow } from "../../src/components/ModulePages";
+import { calculateFeeSettlement } from "../../src/services/feeSettlement";
+
+describe("cost record cumulative profit", () => {
+  it('shows installment balances from the cost payment record', () => {
+    const html = renderToStaticMarkup(createElement(CostRecordRow, {
+      record: { id: 'fee', docId: 'doc', fee: 1000 },
+      cost: { id: 'cost', amount: 100, paymentStatus: 'unpaid', paymentRecords: [{ id: 'payment', costIds: ['cost'], supplier: 'supplier', amount: 50, totalAmount: 50, paymentDate: '2026-11-28', createdAt: '2026-11-28', operatorId: 'user', operatorName: 'user', attachments: [] }] },
+      previousCost: 0, index: 0, formatMoney: String,
+      canEdit: false, canDelete: false, canCreate: false,
+      onEdit: () => {}, onDelete: () => {}, onCreate: () => {},
+    }));
+    expect(html).toContain('已付 50 · 未付 50');
+  });
+  it('places the invoice button after edit and before delete', () => {
+    const html = renderToStaticMarkup(createElement(CostRecordRow, {
+      record: { id: 'fee', docId: 'doc', fee: 100 },
+      cost: { id: 'cost', amount: 10 }, previousCost: 0, index: 0,
+      showCreate: false, formatMoney: String,
+      canEdit: true, canDelete: true, canCreate: false,
+      invoiceAction: createElement('button', { type: 'button', title: '发票明细' }, 'invoice'),
+      onEdit: () => {}, onDelete: () => {}, onCreate: () => {},
+    }));
+    const actions = html.slice(html.indexOf('class="record-actions"'));
+    expect(actions.indexOf('title="修改成本费用"')).toBeLessThan(actions.indexOf('title="发票明细"'));
+    expect(actions.indexOf('title="发票明细"')).toBeLessThan(actions.indexOf('title="删除成本费用"'));
+    expect(actions).not.toContain('cost-action-placeholder');
+  });
+  it('shows supplier invoice requirements only in individual cost entries', () => {
+    const record = { id: 'fee', docId: 'doc', fee: 100 };
+    const cost = { id: 'one', amount: 10, invoiceRequirement: { status: 'required' as const, invoiceType: 'vat13Special' } };
+    const row = createElement(CostRecordRow, {
+      record, cost, previousCost: 0, index: 0, formatMoney: String,
+      canEdit: false, canDelete: false, canCreate: false,
+      onEdit: () => {}, onDelete: () => {}, onCreate: () => {},
+    });
+    const renderGroup = (targetCostId?: string) => renderToStaticMarkup(createElement(CostRecordGroup, {
+      record, costs: [cost], formatMoney: String, canCreate: false,
+      onCreate: () => {}, children: row, targetCostId,
+    }));
+    expect(renderGroup()).not.toContain('13%专票');
+    const expanded = renderGroup(cost.id);
+    expect(expanded).toContain('<span class="cost-invoice-requirement">13%专票</span>');
+    expect(expanded.match(/13%专票/g)).toHaveLength(1);
+  });
+  it.each([
+    [{ status: 'required' as const, invoiceType: 'vat13Special' }, '13%专票'],
+    [{ status: 'required' as const, invoiceType: 'vat6Special' }, '6%专票'],
+    [{ status: 'required' as const }, '需要发票'],
+    [{ status: 'notRequired' as const }, '不含票'],
+    [{ status: 'unknown' as const }, '-'],
+    [undefined, '-'],
+  ])('displays supplier invoice requirement %j as %s', (invoiceRequirement, label) => {
+    const html = renderToStaticMarkup(createElement(CostRecordRow, {
+      record: { id: 'fee', docId: 'doc', fee: 100 },
+      cost: { id: 'cost', amount: 10, invoiceRequirement },
+      previousCost: 0, index: 0, formatMoney: String,
+      canEdit: false, canDelete: false, canCreate: false,
+      onEdit: () => {}, onDelete: () => {}, onCreate: () => {},
+    }));
+    expect(html).toContain(`<span class="cost-invoice-requirement">${label}</span>`);
+  });
+
+  it("labels a product return as a return reversal while preserving cumulative profit", () => {
+    const html = renderToStaticMarkup(createElement(CostRecordRow, {
+      record: { id: "record", docId: "202609240005", fee: 100 },
+      cost: { id: "return", amount: -20, costType: "商品退货" },
+      previousCost: 50, index: 1,
+      formatMoney: (value: number) => `money:${value}`,
+      canEdit: false, canDelete: false, canCreate: false,
+      onEdit: () => {}, onDelete: () => {}, onCreate: () => {},
+    }));
+    expect(html).toContain("<small>退货冲回</small>");
+    expect(html).not.toContain("<small>第 2 笔成本</small>");
+    expect(html).toContain("money:70");
+  });
+
+  const renderRows = (amounts: number[], fee = 100) => {
+    return (amounts.length ? amounts : [null]).map((amount, index) =>
+      renderToStaticMarkup(createElement(CostRecordRow, {
+        record: { id: "record", docId: "202609240005", fee },
+        cost: amount === null ? null : { id: `cost-${index}`, amount },
+        previousCost: amounts.slice(0, index).reduce((sum, value) => sum + value, 0),
+        index,
+        formatMoney: (value: number) => `money:${value}`,
+        canEdit: false, canDelete: false, canCreate: false,
+        onEdit: () => {}, onDelete: () => {}, onCreate: () => {},
+      })),
+    ).join("");
+  };
+
+  it("restores profit when a returned cost offsets an outgoing cost", () => {
+    const html = renderRows([510, -510]);
+    expect(html).toContain("money:-410");
+    expect(html).not.toContain("money:610");
+    expect(html.match(/money:100/g)).toHaveLength(3);
+    expect(html.match(/money:510/g)).toHaveLength(1);
+    expect(html).toContain("money:-510");
+  });
+
+  it("subtracts accumulated costs from the fixed associated fee", () => {
+    const html = renderRows([30, 20], 80);
+    expect(html).toContain("<small>第 2 笔成本</small>");
+    expect(html).toContain("money:50");
+    expect(html).not.toContain("money:60");
+    expect(html.match(/money:30/g)).toHaveLength(2);
+    expect(html.match(/money:80/g)).toHaveLength(2);
+    expect(html).not.toContain("money:-20");
+  });
+
+  it("shows the full income as profit when there are no costs", () => {
+    expect(renderRows([]).match(/money:100/g)).toHaveLength(2);
+  });
+
+  it("calculates each row after all preceding costs", () => {
+    const html = renderRows([20, 0, 490, -510]);
+    const profits = Array.from(html.matchAll(/<strong[^>]*title="[^"]*">money:(-?\d+)/g), (match) => Number(match[1]));
+    expect(profits).toEqual([80, 80, -410, 100]);
+  });
+
+  it("reconciles fee 20260603001 including the return and subsequent outgoing cost", () => {
+    const html = renderRows([1000, 500, 1000, 500, 520, -520, 520], 30000);
+    const profits = Array.from(html.matchAll(/<strong[^>]*title="[^"]*">money:(-?\d+)/g), match => Number(match[1]));
+    expect(profits).toEqual([29000, 28500, 27500, 27000, 26480, 27000, 26480]);
+  });
+
+  it("reconciles the final detail profit with settlement independently for each customer and fee", () => {
+    const fees = [
+      { clientId: "a", docId: "same", fee: 30000, paid: 0, amounts: [1000, 500, 1000, 500, 520, -520, 520] },
+      { clientId: "b", docId: "same", fee: 800, paid: 0, amounts: [100, 200, -50] },
+      { clientId: "a", docId: "other", fee: 100, paid: 0, amounts: [120, -10] },
+    ];
+    const costs = fees.flatMap(fee => fee.amounts.map((amount, index) => ({ clientId: fee.clientId, docId: fee.docId, amount, paymentStatus: index % 2 ? "paid" : "unpaid" })));
+    for (const fee of fees) {
+      const html = renderRows(fee.amounts, fee.fee);
+      const profits = Array.from(html.matchAll(/<strong[^>]*title="[^"]*">money:(-?\d+)/g), match => Number(match[1]));
+      expect(profits.at(-1)).toBe(calculateFeeSettlement(fee, [], costs).profit);
+    }
+  });
+});

@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { StoredData } from "../types/domain";
+import type { Attachment, PaymentItem, StoredData } from "../types/domain";
+import type { CostPaymentCommand } from '../types/costPayment';
+import type { CustomerReceiptCommand } from '../types/customerReceipt';
+import { matchesPayment, syncCompletedPaymentInfo, upsertPaymentItems } from '../services/paymentChanges';
+import { clearPaymentRecovery, readPaymentRecovery, writePaymentRecovery } from '../services/paymentRecovery';
+import { readConfirmedPayment, readSavedPayment } from '../services/confirmedPayment';
 import type { ApiFetch } from "../services/moduleSyncQueue";
 import { mergeStoredData, storedDataEqual } from "../services/stateMerge";
 import { canApplyRemotePoll, mergeLoadedState, mergePolledState, persistStateSnapshot } from "../services/serverStateSync";
@@ -39,6 +44,7 @@ export function useServerSync({
   const loadEpoch = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rejectedSnapshot = useRef<StoredData | null>(null);
   const applyRef = useRef(apply);
   const dataRef = useRef(data);
   const notifyRef = useRef(notify);
@@ -65,6 +71,14 @@ export function useServerSync({
       if (!response.ok) throw new Error("Unable to load server state");
       const remote = await response.json() as VersionedState;
       if (sessionRef.current !== sessionId || loadEpoch.current !== epoch) return;
+      try {
+        const pending = readPaymentRecovery(window.localStorage, sessionId);
+        if (pending && matchesPayment(remote.payload?.payments.find(item => item.id === pending.payment.id), pending.payment)) {
+          clearPaymentRecovery(window.localStorage, sessionId, pending.payment.id);
+        }
+      } catch {
+        notifyRef.current?.('未确认回款恢复信息无法读取，请核实原回款，勿重复新建');
+      }
       version.current = remote.version;
       baseline.current = remote.payload;
       if (remote.payload) applyRef.current(mergeLoadedState(atRequest, dataRef.current, remote.payload));
@@ -80,14 +94,18 @@ export function useServerSync({
     const epoch = ++loadEpoch.current;
     if (retryTimer.current) clearTimeout(retryTimer.current);
     retryTimer.current = null;
+    rejectedSnapshot.current = null;
     void load(epoch);
     return () => { loadEpoch.current += 1; };
   }, [load]);
 
-  const persist = useCallback(async (initial: StoredData) => {
+  const persist = useCallback(async (initial: StoredData, onFailure?: (message: string) => void) => {
     if (!sessionRef.current || version.current === null || inFlight.current) return false;
     inFlight.current = true;
+    const requestSession = sessionRef.current;
+    const requestEpoch = loadEpoch.current;
     let saved = false;
+    let rejected = false;
     try {
       saved = await persistStateSnapshot({
         apiFetch,
@@ -97,17 +115,26 @@ export function useServerSync({
         getLocal: () => dataRef.current,
         apply: (next) => applyRef.current(next),
         notify: (message) => notifyRef.current?.(message),
+        onFailure,
         preparePayload: (candidate) => preparePayloadRef.current?.(candidate) ?? candidate,
         onSaved: (sent) => onSavedRef.current?.(sent),
+        onRejected: (candidate) => {
+          rejected = true;
+          rejectedSnapshot.current = candidate;
+          if (retryTimer.current) clearTimeout(retryTimer.current);
+          retryTimer.current = null;
+        },
+        isCurrent: () => sessionRef.current === requestSession && loadEpoch.current === requestEpoch,
       });
     } finally {
       inFlight.current = false;
+      if (saved) rejectedSnapshot.current = null;
       if (saved && baseline.current && !storedDataEqual(dataRef.current, baseline.current)) {
         setPulse((current) => current + 1);
-      } else if (!saved && sessionRef.current && !retryTimer.current) {
+      } else if (!saved && !rejected && sessionRef.current === requestSession && loadEpoch.current === requestEpoch && !retryTimer.current) {
         retryTimer.current = setTimeout(() => {
           retryTimer.current = null;
-          if (sessionRef.current && !inFlight.current && !commandRunning.current) void persist(dataRef.current);
+          if (sessionRef.current && !inFlight.current && !commandRunning.current && (!rejectedSnapshot.current || !storedDataEqual(dataRef.current, rejectedSnapshot.current))) void persist(dataRef.current);
         }, 15000);
       }
     }
@@ -116,6 +143,7 @@ export function useServerSync({
 
   useEffect(() => {
     if (!hydrated || !sessionId || version.current === null) return;
+    if (rejectedSnapshot.current && storedDataEqual(data, rejectedSnapshot.current)) return;
     if (baseline.current && storedDataEqual(data, baseline.current) && !hasPending) return;
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
@@ -246,5 +274,157 @@ export function useServerSync({
     }
   };
 
-  return { hydrated, version, pulse, pollNow, deleteCustomer, deletingCustomer };
+  const payCosts = async (command: CostPaymentCommand) => {
+    if (commandRunning.current) throw new Error("其他操作正在处理中，请稍后重试");
+    if (!hydrated || !sessionRef.current || version.current === null) throw new Error("数据尚未加载，请稍后重试");
+    commandRunning.current = true;
+    const requestSession = sessionRef.current;
+    try {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      const deadline = Date.now() + 20000;
+      while (inFlight.current || polling.current) {
+        if (Date.now() > deadline) throw new Error("数据正在同步，请稍后重试");
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      if ((hasPendingRef.current || !baseline.current || !storedDataEqual(dataRef.current, baseline.current)) && !await persist(dataRef.current)) {
+        throw new Error("成本修改同步失败，请重试后付款");
+      }
+      if (sessionRef.current !== requestSession) throw new Error("登录状态已变更，请重试");
+      const before = baseline.current;
+      const response = await apiFetch("/api/cost-payments", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(command),
+      });
+      const result = await response.json() as VersionedState & { error?: string };
+      if (!response.ok) throw Object.assign(new Error(result.error || "付款保存失败，请重试"), { status: response.status });
+      if (sessionRef.current !== requestSession || !result.payload) throw new Error("登录状态已变更，请刷新查看付款结果");
+      const merged = mergeStoredData(before, dataRef.current, result.payload);
+      baseline.current = result.payload;
+      version.current = result.version;
+      dataRef.current = merged;
+      applyRef.current(merged);
+      notifyRef.current?.("成本付款已保存，待核实后计入账户流水");
+    } finally {
+      commandRunning.current = false;
+      setPulse(current => current + 1);
+    }
+  };
+
+  const receivePayment = async (command: CustomerReceiptCommand) => {
+    if (commandRunning.current) throw new Error('其他操作正在处理中，请稍后重试');
+    if (!hydrated || !sessionRef.current || version.current === null) throw new Error('数据尚未加载，请稍后重试');
+    commandRunning.current = true;
+    const requestSession = sessionRef.current;
+    try {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      const deadline = Date.now() + 20000;
+      while (inFlight.current || polling.current) {
+        if (Date.now() > deadline) throw new Error('数据正在同步，请稍后重试');
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      if ((hasPendingRef.current || !baseline.current || !storedDataEqual(dataRef.current, baseline.current)) && !await persist(dataRef.current)) {
+        throw new Error('数据同步失败，请重试后登记收款');
+      }
+      if (sessionRef.current !== requestSession) throw new Error('登录状态已变更，请重试');
+      const before = baseline.current;
+      const response = await apiFetch('/api/customer-receipts', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(command),
+      });
+      const result = await response.json() as VersionedState & { error?: string };
+      if (!response.ok) throw Object.assign(new Error(result.error || '回款保存失败，请重试'), { status: response.status });
+      if (sessionRef.current !== requestSession || !result.payload) throw new Error('登录状态已变更，请刷新查看回款结果');
+      const merged = mergeStoredData(before, dataRef.current, result.payload);
+      baseline.current = result.payload;
+      version.current = result.version;
+      dataRef.current = merged;
+      applyRef.current(merged);
+    } finally {
+      commandRunning.current = false;
+      setPulse(current => current + 1);
+    }
+  };
+
+  const savePayment = async (payment: PaymentItem, editing: boolean) => {
+    if (commandRunning.current) throw new Error('其他操作正在处理中，请稍后重试');
+    if (!hydrated || !sessionRef.current || version.current === null) throw new Error('数据尚未加载，请稍后重试');
+    commandRunning.current = true;
+    const requestSession = sessionRef.current;
+    try {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      const deadline = Date.now() + 20000;
+      while (inFlight.current || polling.current) {
+        if (Date.now() > deadline) throw new Error('数据正在同步，请稍后重试');
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      if (sessionRef.current !== requestSession) throw new Error('登录状态已变更，请重试');
+      writePaymentRecovery(window.localStorage, requestSession, payment, editing);
+      let paymentDifference = '';
+      const confirmed = await readConfirmedPayment(apiFetch, payment, message => { paymentDifference = message; });
+      if (sessionRef.current !== requestSession) throw new Error('登录状态已变更，请重试');
+      if (confirmed?.payload) {
+        const merged = mergeStoredData(baseline.current, dataRef.current, confirmed.payload);
+        baseline.current = confirmed.payload;
+        version.current = confirmed.version;
+        dataRef.current = merged;
+        applyRef.current(merged);
+        clearPaymentRecovery(window.localStorage, requestSession, payment.id);
+        return;
+      }
+      const payments = upsertPaymentItems(dataRef.current.payments, payment);
+      const candidate = { ...dataRef.current, payments, records: syncCompletedPaymentInfo(payments, dataRef.current.records) };
+      dataRef.current = candidate;
+      applyRef.current(candidate);
+      let failureMessage = '';
+      if (!await persist(candidate, message => { failureMessage = message; })) {
+        if (failureMessage.includes('不可直接修改') && paymentDifference) {
+          throw new Error(`${failureMessage}。${paymentDifference}。如需保留原回款，请点击“使用已入账数据”。`);
+        }
+        throw new Error(failureMessage || '回款保存结果尚未确认，请重试，勿重复新建回款');
+      }
+      if (sessionRef.current !== requestSession) throw new Error('登录状态已变更，请刷新查看回款结果');
+      if (!matchesPayment(baseline.current?.payments.find(item => item.id === payment.id), payment)) {
+        throw new Error('回款数据已变化，请核实后重试');
+      }
+      clearPaymentRecovery(window.localStorage, requestSession, payment.id);
+    } finally {
+      commandRunning.current = false;
+      setPulse(current => current + 1);
+    }
+  };
+
+  const restoreSavedPayment = async (id: string, clientId: string) => {
+    if (commandRunning.current) throw new Error('其他操作正在处理中，请稍后重试');
+    if (!hydrated || !sessionRef.current) throw new Error('数据尚未加载，请稍后重试');
+    commandRunning.current = true;
+    const requestSession = sessionRef.current;
+    try {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      const deadline = Date.now() + 20000;
+      while (inFlight.current || polling.current) {
+        if (Date.now() > deadline) throw new Error('数据正在同步，请稍后重试');
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      const remote = await readSavedPayment(apiFetch, id, clientId);
+      if (sessionRef.current !== requestSession) throw new Error('登录状态已变更，请重试');
+      const merged = mergeStoredData(baseline.current, dataRef.current, remote.payload!);
+      // Discard only this receipt's local draft after explicit user confirmation.
+      merged.payments = merged.payments.some(item => item.id === id)
+        ? merged.payments.map(item => item.id === id ? remote.payment : item)
+        : [remote.payment, ...merged.payments];
+      baseline.current = remote.payload;
+      version.current = remote.version;
+      dataRef.current = merged;
+      applyRef.current(merged);
+      clearPaymentRecovery(window.localStorage, requestSession, id);
+      return remote.payment;
+    } finally {
+      commandRunning.current = false;
+      setPulse(current => current + 1);
+    }
+  };
+
+  return { hydrated, version, pulse, pollNow, deleteCustomer, deletingCustomer, payCosts, receivePayment, savePayment, restoreSavedPayment };
 }

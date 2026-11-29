@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { calculateFeeSettlement } from '../../src/services/feeSettlement';
+import { calculateCostDraftProfit, calculateFeeSettlement } from '../../src/services/feeSettlement';
 
 const fee = { docId: 'fee', clientId: 'client', fee: 100, paid: 20 };
 const amount = (value: number) => ({ docId: 'fee', clientId: 'client', amount: value });
 
 describe('fee settlement', () => {
+  it('previews the whole fee profit while replacing only the edited cost', () => {
+    const record = { ...fee, fee: 30000 };
+    const costs = [520, -520, 520, 500, 2000, 500, 600, 1000].map((value, index) => ({ ...amount(value), id: `cost-${index}` }));
+    expect(calculateCostDraftProfit(record, costs, 500, 'cost-3')).toBe(24880);
+    expect(calculateCostDraftProfit(record, costs, 800, 'cost-3')).toBe(24580);
+    expect(calculateCostDraftProfit(record, costs, 100)).toBe(24780);
+    expect(calculateCostDraftProfit(record, [...costs, { ...amount(999), id: 'other', clientId: 'other' }], 500, 'cost-3')).toBe(24880);
+  });
   it('combines base payments, multiple receipts and costs', () => {
     expect(calculateFeeSettlement(fee, [amount(30), amount(10)], [amount(25), amount(5)]))
       .toEqual({ revenue: 100, received: 60, cost: 30, profit: 70, arrears: 40, refundable: 0 });

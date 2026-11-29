@@ -101,6 +101,12 @@ export function mergeStoredData(
   }
   merged.records = authoritativeEntries(merged.records, remote.records);
   merged.costs = authoritativeEntries(merged.costs, remote.costs);
+  const paidCosts = new Map((remote.costs || []).filter(cost => cost.paymentRecords?.length).map(cost => [cost.id, cost]));
+  // A server-confirmed payment must survive stale edits from another browser.
+  merged.costs = merged.costs.map(cost => {
+    const paid = paidCosts.get(cost.id);
+    return paid ? { ...cost, amount: paid.amount, supplier: paid.supplier, paymentStatus: paid.paymentStatus, paymentRecords: paid.paymentRecords } : cost;
+  });
   merged.payments = authoritativeEntries(merged.payments, remote.payments);
   const deleted = new Set(remote.deletedClientIds || []);
   merged.deletedClientIds = remote.deletedClientIds || [];

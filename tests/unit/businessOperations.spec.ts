@@ -19,6 +19,19 @@ const payment: PaymentItem = { id: "p1", docId: "doc1", clientId: "c1", paymentD
 const cost: CostItem = { id: "co1", docId: "doc1", clientId: "c1", amount: 3, note: "", createdAt: "" };
 
 describe("business operations", () => {
+  it("immediately attributes new and edited fees to the logged-in operator", () => {
+    const records = stateSetter<RecordItem[]>([]);
+    const operations = useFeeOperations({
+      setRecords: records.set, setPayments: stateSetter<PaymentItem[]>([]).set,
+      setCosts: stateSetter<CostItem[]>([]).set,
+      actor: { id: "u1", name: "财务", username: "finance" },
+    });
+    operations.addRecord(record);
+    expect(records.get()[0]).toMatchObject({ operatorId: "u1", operatorName: "财务" });
+    records.set([{ ...record, operatorId: "old", operatorName: "旧人员" }]);
+    operations.updateRecord(record.id, { fee: 20 });
+    expect(records.get()[0]).toMatchObject({ fee: 20, operatorId: "u1", operatorName: "财务" });
+  });
   it("keeps fee deletion scoped to its linked payment and cost records", () => {
     const records = stateSetter([record, { ...record, id: "r2", docId: "doc2" }]);
     const payments = stateSetter([payment, { ...payment, id: "p2", docId: "doc2" }]);
@@ -36,9 +49,19 @@ describe("business operations", () => {
     const payments = stateSetter([payment, { ...payment, id: "p2", docId: "doc2" }]);
     const operations = usePaymentOperations({ setRecords: records.set, setPayments: payments.set });
 
-    operations.upsertPayment({ ...payment, amount: 7, expectedPaymentDate: "2026-09-23" }, "p1");
+    operations.upsertPayment({ ...payment, amount: 7, expectedPaymentDate: "2026-09-23" }, "p1", [payment, { ...payment, id: "p2", docId: "doc2" }]);
     expect(payments.get().map((item) => item.amount)).toEqual([7, 5]);
-    expect(records.get().map((item) => item.paymentDate)).toEqual(["2026-09-23", ""]);
+    expect(records.get().map((item) => item.paymentDate)).toEqual(["", ""]);
+  });
+
+  it("updates fee payment information after cumulative receipts fully settle it", () => {
+    const records = stateSetter([{ ...record, fee: 10, method: "未付款" }]);
+    const payments = stateSetter([{ ...payment, amount: 4 }]);
+    const operations = usePaymentOperations({ setRecords: records.set, setPayments: payments.set });
+
+    operations.upsertPayment({ ...payment, id: "p2", amount: 6, method: "微信支付" }, null, [payments.get()[0]]);
+
+    expect(records.get()[0].method).toBe("微信支付");
   });
 
   it("retains customer details when the server refuses deletion", async () => {

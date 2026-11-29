@@ -1,4 +1,4 @@
-import { Banknote, ChevronDown, ChevronRight, Search, TrendingUp } from "lucide-react";
+import { Banknote, ChevronDown, ChevronRight, Download, Search, TrendingUp } from "lucide-react";
 import { DashboardPagination } from "./Common";
 
 export type ProfitAnalysisRow = {
@@ -14,6 +14,7 @@ export type ProfitAnalysisRow = {
   cost: number;
   profit: number;
   arrears: number;
+  note: string;
 };
 
 export type ProfitFilters = {
@@ -29,7 +30,7 @@ export function ProfitAnalysisPanel({
   onToggleArrearsOnly, zeroCostOnly, onToggleZeroCostOnly, filters, onFiltersChange, employees, clients,
   feeTypes, customerTypes, rows, totalRows, summary, page, pageSize,
   pageCount, onPageChange, onPageSizeChange, onReset, formatMoney,
-  onOpenClient,
+  onOpenClient, exportRows,
 }: {
   collapsed: boolean;
   onToggleCollapsed: () => void;
@@ -46,6 +47,7 @@ export function ProfitAnalysisPanel({
   customerTypes: Array<{ id: string; name: string }>;
   feeTypes: string[];
   rows: ProfitAnalysisRow[];
+  exportRows: ProfitAnalysisRow[];
   totalRows: number;
   summary: { revenue: number; cost: number; profit: number; arrears: number };
   page: number;
@@ -57,6 +59,22 @@ export function ProfitAnalysisPanel({
   formatMoney: (value: number) => string;
   onOpenClient: (clientId: string, docId: string) => void;
 }) {
+  const exportCsv = () => {
+    const cells = [
+      ["费用单据", "客户名称", "费用类型", "业务员", "开始时间", "结束时间", "营收", "成本", "利润", "欠款", "备注"],
+      ...exportRows.map(row => [row.docId, row.client, row.feeType, row.employee, row.startDate, row.endDate || "待定", row.revenue, row.cost, row.profit, row.arrears, row.note]),
+    ];
+    const csv = cells.map(row => row.map(value => {
+      const text = typeof value === "number" ? value.toFixed(2) : value.replace(/^(\s*[=+@-])/, "'$1");
+      return `"${text.replaceAll('"', '""')}"`;
+    }).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `客户利润分析-${new Date().toLocaleDateString("sv-SE")}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   return (
     <section className={`panel dashboard-panel profit-analysis-panel ${collapsed ? "is-collapsed" : ""}`}>
       <div className="panel-head">
@@ -68,6 +86,7 @@ export function ProfitAnalysisPanel({
           <label className="profit-analysis-search"><Search size={14} aria-hidden="true" /><input type="search" value={search} onChange={(event) => onSearchChange(event.target.value)} placeholder="搜索单据、客户或业务员" aria-label="搜索利润分析" /></label>
           <button type="button" className={`profit-arrears-toggle ${arrearsOnly ? "is-active" : ""}`} onClick={onToggleArrearsOnly} aria-pressed={arrearsOnly}><Banknote size={14} aria-hidden="true" />只显示欠款</button>
           <button type="button" className={`profit-arrears-toggle ${zeroCostOnly ? "is-active" : ""}`} onClick={onToggleZeroCostOnly} aria-pressed={zeroCostOnly}><Banknote size={14} aria-hidden="true" />只显示成本为零</button>
+          <button type="button" className="profit-arrears-toggle" onClick={exportCsv} disabled={!exportRows.length}><Download size={14} aria-hidden="true" />导出 CSV</button>
         </div>
         <TrendingUp className="profit-analysis-head-icon" size={18} aria-hidden="true" />
       </div>
@@ -92,6 +111,7 @@ export function ProfitAnalysisPanel({
             <strong data-label="费用单据">{row.docId}</strong><span data-label="客户名称">{row.client}</span><span data-label="费用类型">{row.feeType}</span><span data-label="业务员">{row.employee}</span><span data-label="开始时间">{row.startDate}</span><span data-label="结束时间">{row.endDate || "待定"}</span>
             <strong data-label="营收">{formatMoney(row.revenue)}</strong><strong className="red" data-label="成本">{formatMoney(row.cost)}</strong><strong className={row.profit >= 0 ? "green" : "red"} data-label="利润">{formatMoney(row.profit)}</strong><strong className={row.arrears ? "red" : "green"} data-label="欠款">{formatMoney(row.arrears)}</strong>
             <button type="button" className="icon-btn profit-client-link" onClick={() => onOpenClient(row.clientId, row.docId)} aria-label={`查看${row.client}单据${row.docId}详情`} title="查看当前费用单据"><ChevronRight size={15} /></button>
+            <span className="profit-analysis-note" data-label="备注">{row.note || "无备注"}</span>
           </div>)}
           {!totalRows && <div className="empty">暂无符合筛选条件的费用单据</div>}
         </div>

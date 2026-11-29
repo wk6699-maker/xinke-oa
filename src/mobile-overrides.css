@@ -29,8 +29,32 @@
   .profile { justify-content: flex-start; }
   .app-shell .app-sidebar .logout { min-height: 44px; justify-content: flex-start; font-size: 13px !important; }
 
-  .main { min-width: 0; padding: 0 14px 28px; overflow-x: visible; }
-  .topbar { position: sticky; z-index: 20; top: 0; height: 68px; gap: 10px; background: #f5f7f8; }
+  .app-shell .main { min-width: 0; padding: 0 14px 28px; overflow-x: visible; }
+  .app-shell .topbar { position: sticky; z-index: 20; top: 0; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto 40px; align-items: center; height: auto; min-height: 56px; padding: 6px 0; gap: 0 4px; background: #fff; border-bottom: 1px solid #e2e9e7; }
+  .app-shell .topbar > .mobile-menu { grid-column: 1; grid-row: 1; width: 40px; height: 44px; margin: 0; }
+  .app-shell .topbar > .topbar-title,
+  .app-shell .topbar-title > .page-title-with-tools { display: contents; }
+  .app-shell .topbar-title > .eyebrow { display: none; }
+  .app-shell .topbar .page-title-with-tools > h2 { grid-column: 2; grid-row: 1; margin: 0; font-size: 18px; line-height: 1.4; letter-spacing: 0; }
+  .app-shell .topbar .page-title-with-tools > div { grid-column: 1 / -1; min-width: 0; max-width: 100%; }
+  .app-shell .topbar > .page-history-controls { grid-column: 3; grid-row: 1; gap: 0; margin: 0; }
+  .app-shell .page-history-controls .icon-btn { width: 36px; min-width: 36px; height: 44px; min-height: 44px; flex-basis: 36px; }
+  .app-shell .page-history-controls .icon-btn:disabled { opacity: .3; }
+  .app-shell .topbar > .top-actions { grid-column: 4; grid-row: 1; margin: 0; justify-content: center; }
+  .app-shell .topbar .today { display: none; }
+  .app-shell .topbar .top-avatar { width: 32px; height: 32px; background: #e4f1ee; color: #24685f; box-shadow: none; font-size: 14px; }
+  .app-shell .topbar [id$="-page-tools"] .financial-toolbar { flex-wrap: wrap; gap: 8px; padding-block: 8px; }
+  .app-shell .topbar :is(#product-page-tools, #supplier-page-tools, #purchase-page-tools, #dispatch-page-tools, #movement-page-tools, #profit-loss-page-tools, #manage-page-tools) .financial-toolbar .search-wrap { flex: 1 1 100%; width: 100%; min-width: 0; max-width: none; }
+  .app-shell .topbar .financial-toolbar button { white-space: nowrap; }
+  .app-shell .topbar .financial-toolbar select { min-height: 40px; max-width: 100%; }
+
+  .app-shell .payroll-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 12px 0; }
+  .app-shell .payroll-toolbar h3 { grid-column: 1 / -1; }
+  .app-shell .payroll-toolbar label { grid-column: 1 / -1; min-width: 0; }
+  .app-shell .payroll-toolbar label input { flex: 1; }
+  .app-shell .payroll-toolbar > input { grid-column: 1 / -1; }
+  .app-shell .payroll-toolbar input, .app-shell .payroll-toolbar select { width: 100%; min-width: 0; max-width: none; min-height: 40px; }
+  .app-shell .payroll-toolbar .toolbar-actions { grid-column: 1 / -1; display: flex; width: 100%; margin: 0; }
   .mobile-menu { display: inline-flex; flex: 0 0 44px; width: 44px; height: 44px; margin-right: 0; }
   .topbar > div:first-of-type { min-width: 0; flex: 1; }
   .topbar h2 { overflow: hidden; font-size: 19px; text-overflow: ellipsis; white-space: nowrap; }
@@ -38,8 +62,14 @@
   .top-avatar { width: 40px; height: 40px; }
   .account-menu-popover { position: fixed; top: 58px; right: 14px; width: min(220px, calc(100vw - 28px)); }
 
-  .welcome { padding: 22px 0 18px; gap: 16px; }
-  .welcome h1 { font-size: 25px; line-height: 1.28; }
+  .app-shell .welcome { padding: 18px 0; gap: 12px; }
+  .app-shell .welcome h1 { margin: 6px 0; font-size: 22px; line-height: 1.4; letter-spacing: 0; }
+  .app-shell .welcome .eyebrow { font-size: 11px; letter-spacing: 0; }
+  .app-shell .dashboard-title-row { gap: 10px; justify-content: space-between; }
+  .app-shell .dashboard-title-row h1 { min-width: 0; }
+  .app-shell .dashboard-filter-actions { flex: 0 0 auto; }
+  .app-shell .dashboard-title-row .dashboard-filter-btn { display: inline-flex; flex-wrap: nowrap; white-space: nowrap; margin: 0; min-height: 36px; padding: 0 10px; font-size: 13px; }
+  .app-shell .welcome-rate strong { font-size: 32px; }
   .welcome h1:after { content: none; }
   .welcome p:not(.eyebrow) { font-size: 13px; line-height: 1.55; }
   .page-toolbar, .record-head, .daily-expenses-head, .cost-record-selector-head { align-items: stretch; flex-direction: column; gap: 12px; }
@@ -52,7 +82,50 @@
   .icon-btn { min-width: 40px; min-height: 40px; }
   .panel-head { align-items: flex-start; gap: 10px; }
   .panel-head > .text-btn { flex: 0 0 auto; }
-  .record-tabs { width: 100%; overflow-x: auto; scrollbar-width: thin; }
+  .app-shell :is(.users-page, .audit-log) > .panel-head { flex-direction: column; align-items: stretch; height: auto; gap: 10px; }
+  .app-shell :is(.users-page, .audit-log) > .panel-head > .panel-collapse-head { width: 100%; flex: 0 0 auto; }
+  .app-shell :is(.users-page, .audit-log) > .panel-head h3 { white-space: nowrap; }
+  .app-shell .users-page .toolbar-actions button { white-space: nowrap; }
+  .app-shell .audit-log .toolbar-actions { display: flex; min-width: 0; align-items: center; }
+  .app-shell .audit-log .panel-head .audit-search-field { flex: 1; width: 100%; min-width: 0; }
+  .app-shell .audit-log .toolbar-actions > svg { flex: 0 0 auto; }
+  .clients-page > .region-directory,
+  .clients-page > .region-directory.is-collapsed,
+  .clients-page > .region-directory .directory-filter-head,
+  .clients-page > .region-directory.is-collapsed .directory-filter-head {
+    height: auto !important;
+    max-height: none !important;
+  }
+  .clients-page > .region-directory .directory-filter-head { flex-wrap: wrap; padding: 12px; }
+  .region-directory .directory-filter-head .panel-collapse-head { flex: 1 1 100%; min-width: 0; }
+  .region-directory .directory-search { flex: 1 1 100%; width: 100%; min-width: 0; }
+  .region-directory .directory-head-actions { flex-wrap: wrap; flex-direction: row; max-width: 100%; margin-left: 0; }
+  .clients-profit-analysis .profit-analysis-panel > .panel-head {
+    height: auto;
+    min-height: 64px;
+    flex-wrap: wrap;
+    padding: 12px;
+  }
+  .clients-profit-analysis .panel-collapse-head { flex: 1 1 100%; min-width: 0; }
+  .clients-profit-analysis .panel-collapse-head > div { min-width: 0; }
+  .clients-profit-analysis .panel-collapse-head span { white-space: normal; }
+  .clients-profit-analysis .profit-analysis-head-actions {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    margin-left: 0;
+    gap: 8px;
+    min-width: 0;
+  }
+  .clients-profit-analysis .profit-analysis-search { flex: 1 1 100%; width: 100%; height: 42px; }
+  .clients-profit-analysis .profit-arrears-toggle { min-height: 40px; }
+  .clients-profit-analysis .profit-analysis-head-icon { display: none; }
+  .clients-profit-analysis .profit-filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .clients-profit-analysis .profit-filter-bar label:has(input[type="date"]) { grid-column: 1 / -1; }
+  .clients-profit-analysis .profit-filter-bar input,
+  .clients-profit-analysis .profit-filter-bar select { height: 44px; max-width: 100%; font-size: 16px; }
+  .clients-profit-analysis .profit-analysis-search input { font-size: 16px; }
+  .record-tabs { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .record-tabs button { flex: 0 0 auto; min-height: 42px; }
   .record-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; padding: 0 12px 12px; }
   .record-summary > div { min-width: 0; padding: 12px 8px; }
@@ -68,7 +141,7 @@
   .daily-expenses-head { padding: 14px; }
   .daily-expense-pagination, .dashboard-pagination { padding-inline: 0; }
 
-  .modal-backdrop, .confirm-backdrop { padding: 12px; align-items: center; }
+  .modal-backdrop, .confirm-backdrop { z-index: 60; padding: 12px; align-items: center; }
   .modal, .confirm-modal { width: 100%; max-width: none; max-height: calc(100dvh - 24px); overflow: auto; }
   .modal-head { position: sticky; z-index: 1; top: 0; background: #fff; }
   .form-grid { grid-template-columns: 1fr; gap: 12px; }
@@ -78,6 +151,12 @@
   .form-actions .primary-btn, .form-actions .secondary-btn { flex: 1; min-height: 44px; }
   .attachment-list, .attachment-upload-row { min-width: 0; }
   .attachment-name, .attachment-item { overflow-wrap: anywhere; }
+  .app-shell input:not([type="checkbox"]):not([type="radio"]),
+  .app-shell select, .app-shell textarea,
+  .modal input:not([type="checkbox"]):not([type="radio"]),
+  .modal select, .modal textarea,
+  .inventory-dialog input:not([type="checkbox"]):not([type="radio"]),
+  .inventory-dialog select, .inventory-dialog textarea { font-size: 16px; }
 }
 
 @media (max-width: 359px) {
@@ -86,4 +165,14 @@
   .toolbar-actions { grid-template-columns: 1fr; }
   .toolbar-actions > * { grid-column: 1 / -1; }
   .topbar h2 { font-size: 18px; }
+}
+
+.record-summary.cost-payment-summary {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 760px) {
+  .record-summary.cost-payment-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

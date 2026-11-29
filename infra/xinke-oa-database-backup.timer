@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Xinke OA database and attachment backup
+
+[Timer]
+OnCalendar=*-*-* 03:45:00
+RandomizedDelaySec=5m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

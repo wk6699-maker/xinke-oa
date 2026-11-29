@@ -26,6 +26,9 @@ export async function persistStateSnapshot({
   notify,
   preparePayload = (candidate: StoredData) => candidate,
   onSaved,
+  onRejected,
+  onFailure,
+  isCurrent = () => true,
   attempts = 4,
   wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
 }: {
@@ -38,6 +41,9 @@ export async function persistStateSnapshot({
   notify?: (message: string) => void;
   preparePayload?: (candidate: StoredData) => StoredData;
   onSaved?: (sent: StoredData) => void;
+  onRejected?: (candidate: StoredData) => void;
+  onFailure?: (message: string) => void;
+  isCurrent?: () => boolean;
   attempts?: number;
   wait?: (milliseconds: number) => Promise<unknown>;
 }): Promise<boolean> {
@@ -45,6 +51,7 @@ export async function persistStateSnapshot({
   let candidate = initial;
   let observedLocal = initial;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (!isCurrent()) return false;
     // A prior attempt may have been in flight while the user made more edits.
     if (attempt > 0) {
       const latestLocal = getLocal();
@@ -60,12 +67,28 @@ export async function persistStateSnapshot({
         body: JSON.stringify({ payload: sent }),
       });
     } catch {
-      if (attempt + 1 >= attempts) return false;
+      if (attempt + 1 >= attempts) {
+        onFailure?.('网络连接异常，保存结果尚未确认，请检查连接后重试，勿重复新建回款');
+        return false;
+      }
       await wait(Math.min(500 * 2 ** attempt, 4000));
       continue;
     }
 
-    const result = await response.json() as VersionedState & { error?: string };
+    let result: VersionedState & { error?: string };
+    try {
+      result = await response.json() as VersionedState & { error?: string };
+    } catch {
+      if (attempt + 1 < attempts) {
+        await wait(Math.min(500 * 2 ** attempt, 4000));
+        continue;
+      }
+      const message = `保存接口返回了无效响应（HTTP ${response.status}），请检查本地服务后重试`;
+      notify?.(message);
+      onFailure?.(message);
+      return false;
+    }
+    if (!isCurrent()) return false;
     if (response.status === 409 && result.payload) {
       observedLocal = getLocal();
       candidate = mergeStoredData(baseline.current, observedLocal, result.payload);
@@ -85,8 +108,13 @@ export async function persistStateSnapshot({
       await wait(Math.min(500 * 2 ** attempt, 4000));
       continue;
     }
+    if (response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429) onRejected?.(candidate);
+    const message = result.error || `保存失败（HTTP ${response.status}），请检查权限或刷新后重试`;
+    notify?.(message);
+    onFailure?.(message);
     return false;
   }
+  onFailure?.('数据并发更新，保存结果尚未确认，请稍后重试，勿重复新建回款');
   return false;
 }
 

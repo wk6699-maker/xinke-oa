@@ -1,6 +1,27 @@
 import { createServer } from "node:http";
+import { assignRecordNumbers } from './server/record-numbering.mjs';
+import { payrollView } from './server/payroll.mjs';
+import { payrollFundsCommand } from './server/payroll-funds-command.mjs';
+import { stampRecordOperators } from "./server/record-operators.mjs";
+import { prepareCustomerInvoiceSources } from './server/customer-invoice-sources.mjs';
+import { validateCustomerPayments } from './server/customer-payment-validation.mjs';
+import { syncInventoryCustomerRecords } from "./server/inventory-customer-records.mjs";
+import { payCustomerCostsWithFunds } from "./server/cost-payment-funds.mjs";
+import { submitCostPaymentForReview, rejectCostPayment, costPaymentReviewView, protectCostPaymentReviews, savePaidCostForReview } from './server/cost-payment-review.mjs';
+import { receiveCustomerPaymentWithFunds } from './server/customer-receipt-funds.mjs';
+import { submitCustomerReceiptForReview, rejectCustomerReceipt, deleteRejectedCustomerReceipt, receiptReviewView, protectReceiptReviews } from './server/customer-receipt-review.mjs';
+import { inventoryFundsCommand } from './server/inventory-funds-command.mjs';
+import { fundsAccountsView, saveFundsAccount } from './server/funds-accounts.mjs';
+import { fundsHistoryView, reconcileFundsHistory, revokeFundsReconciliation, protectReconciledFundsHistory, rejectSubmittedPayment } from './server/funds-history.mjs';
+import { deleteRejectedPayment } from './server/rejected-payment-delete.mjs';
+import { correctFundsTransfer, reallocateFundsEvent, transferFunds } from './server/funds-ledger.mjs';
+import { supplierPaymentCorrection } from './server/supplier-payment-correction.mjs';
+import { fundsLedgerView, fundsTransfersView } from './server/funds-report.mjs';
 import { deleteCustomer, protectCustomerDeletion, cleanCustomerAttachments, customerCleanupPending } from "./server/customer-lifecycle.mjs";
-import { inventoryCommand, inventoryView, protectInventorySync, redactInventory, permits } from "./server/inventory.mjs";
+import { inventoryView, customerRefundView, protectInventorySync, redactInventory, permits } from "./server/inventory.mjs";
+import { canReadAllocatedInvoice, canReadInvoiceHistory } from './server/invoice-access.mjs';
+import { financeApprovalView } from './server/finance-approvals.mjs';
+import { dailyExpensePaymentView } from './server/daily-expense-payments.mjs';
 import {
   existsSync,
   mkdirSync,
@@ -186,7 +207,7 @@ function publicUser(user) {
 
 function publicPayload(payload, userId) {
   if (!payload || typeof payload !== "object") return payload;
-  const { inventory, supplierEntities, customerLifecycle, ...publicState } = payload;
+  const { inventory, supplierEntities, customerLifecycle, payroll, funds, recordNumbering, ...publicState } = payload;
   if (inventory && !permits(payload, userId, 'inventorySalePrice')) {
     const hiddenDocs = new Set((payload.records || []).filter(item => item.sourceId).map(item => item.docId));
     publicState.records = (payload.records || []).filter(item => !hiddenDocs.has(item.docId));
@@ -194,8 +215,14 @@ function publicPayload(payload, userId) {
   }
   return {
     ...publicState,
+    payments: (publicState.payments || []).map(payment => {
+      const posted = (funds?.events || []).find(event => event.sourceType === 'customerReceipt' && event.sourceId === `payment:${payment.id}`);
+      const review = receiptReviewView(payload, payment.id) || (posted ? { status: 'verified', version: 0, accountId: '', rejectionReason: '' } : null);
+      return { ...payment, ...(review ? { receiptReview: review } : {}) };
+    }),
     deletedClientIds: customerLifecycle?.deletedClientIds || [],
-    ...(payload.inventory && !permits(payload, userId, 'inventoryCost') ? { costs: [] } : {}),
+    costs: (publicState.costs || []).map(cost => ({ ...cost, ...(cost.paymentRecords ? { paymentRecords: cost.paymentRecords.map(payment => ({ ...payment, ...(costPaymentReviewView(payload, payment.id) ? { paymentReview: costPaymentReviewView(payload, payment.id) } : {}) })) } : {}) })),
+    ...(payload.inventory && !['cost', 'clientProfitAnalysis', 'inventoryCost', 'costPaymentStatistics'].some(permission => permits(payload, userId, permission)) ? { costs: [] } : {}),
     users: Array.isArray(payload.users) ? payload.users.map(publicUser) : [],
     companyInfoEntries: Array.isArray(payload.companyInfoEntries)
       ? payload.companyInfoEntries.map((entry) => ({ ...entry, password: "", passwordProtected: Boolean(entry.password) }))
@@ -205,14 +232,14 @@ function publicPayload(payload, userId) {
 
 function permissionSet(payload, userId) {
   const user = Array.isArray(payload?.users)
-    ? payload.users.find((item) => item.id === userId)
+    ? payload.users.find((item) => String(item.id) === String(userId))
     : null;
   if (!user || user.status === "停用") return { user: null, permissions: new Set() };
   if (user.role === "管理员") return { user, permissions: new Set(["*"]) };
   const group = Array.isArray(payload?.permissionGroups)
-    ? payload.permissionGroups.find(
-        (item) => item.id === user.permissionGroupId,
-      )
+      ? payload.permissionGroups.find(
+        (item) => String(item.id) === String(user.permissionGroupId),
+      ) || payload.permissionGroups.find((item) => item.name === user.role)
     : null;
   return {
     user,
@@ -340,7 +367,13 @@ function normalizeIncomingPayload(currentPayload, incomingPayload, userId) {
     throw new Error("INVALID_STATE");
   const current = currentPayload || {};
   const next = { ...incomingPayload };
+  // Salary data can only be changed through the permission-checked payroll API.
+  next.payroll = current.payroll;
+  next.funds = current.funds;
   protectCustomerDeletion(current, next);
+  // Strip review-only display fields before comparing protected inventory entries.
+  protectReceiptReviews(current, next);
+  protectCostPaymentReviews(current, next);
   protectInventorySync(current, next, userId);
   next.users = preserveAndHashUsers(current.users, incomingPayload.users);
   next.companyInfoEntries = (Array.isArray(incomingPayload.companyInfoEntries) ? incomingPayload.companyInfoEntries : []).map((entry) => {
@@ -405,12 +438,23 @@ function normalizeIncomingPayload(currentPayload, incomingPayload, userId) {
       edit: ["costEdit"],
       delete: ["costDelete"],
     });
+  for (const cost of next.costs || []) {
+    const before = (current.costs || []).find(item => item.id === cost.id);
+    if (!sameValue(before?.paymentRecords || [], cost.paymentRecords || [])) throw Object.assign(new Error('付款记录必须通过登记付款保存'), { status: 400 });
+    if (before?.paymentRecords?.length && (cost.paymentStatus !== before.paymentStatus || cost.amount !== before.amount || cost.supplier !== before.supplier)) throw Object.assign(new Error('已登记付款的成本不能修改金额、供应商或付款状态'), { status: 400 });
+  }
   if (changed("dailyExpenses"))
     requireArrayChangePermission(current, next, "dailyExpenses", userId, {
       create: ["dailyExpenseCreate"],
       edit: ["dailyExpenseEdit"],
       delete: ["dailyExpenseDelete"],
     });
+  for (const expense of next.dailyExpenses || []) {
+    const before = (current.dailyExpenses || []).find(item => item.id === expense.id);
+    if (!sameValue(before?.paymentRecords || [], expense.paymentRecords || [])) throw Object.assign(new Error('日常费用付款须通过登记付款保存'), { status: 400 });
+    if (before?.paymentRecords?.length && ['amount', 'docId', 'reimburser'].some(key => !sameValue(before[key], expense[key]))) throw Object.assign(new Error('已付款费用的金额、单据及报销人不可直接修改'), { status: 400 });
+  }
+  if ((current.dailyExpenses || []).some(item => item.paymentRecords?.length && !(next.dailyExpenses || []).some(expense => expense.id === item.id))) throw Object.assign(new Error('已付款费用不可直接删除，请走受控更正'), { status: 400 });
   if (changed("companyInfoEntries"))
     requireArrayChangePermission(current, next, "companyInfoEntries", userId, {
       create: ["companyInfoCreate"],
@@ -439,6 +483,9 @@ function normalizeIncomingPayload(currentPayload, incomingPayload, userId) {
     requireAnyPermission(current, userId, ["dailyExpenseTypes"]);
   if (changed("emailSchedule"))
     requireAnyPermission(current, userId, ["users"]);
+  prepareCustomerInvoiceSources(current, next);
+  validateCustomerPayments(current, next);
+  stampRecordOperators(current, next, userId);
   return next;
 }
 
@@ -453,6 +500,8 @@ async function getPool() {
       queueLimit: 0,
       charset: "utf8mb4",
       dateStrings: true,
+      // Match SQLite ISO timestamps and migration snapshots on every host.
+      timezone: "Z",
     });
   }
   return pool;
@@ -665,7 +714,7 @@ async function readState(connection, forUpdate = false) {
     if (!row) return { version: 0, payload: null, updatedAt: null };
     return {
       version: Number(row.version),
-      payload: JSON.parse(row.payload),
+      payload: syncInventoryCustomerRecords(JSON.parse(row.payload)),
       updatedAt: row.updated_at,
     };
   }
@@ -677,15 +726,17 @@ async function readState(connection, forUpdate = false) {
   if (!row) return { version: 0, payload: null, updatedAt: null };
   return {
     version: Number(row.version),
-    payload: JSON.parse(row.payload),
+    payload: syncInventoryCustomerRecords(JSON.parse(row.payload)),
     updatedAt: row.updated_at,
   };
 }
 
-async function writeState(expectedVersion, payload) {
+async function writeState(expectedVersion, payload, approvedReplacementEventId = null) {
   if (storageMode === "sqlite") {
     const current = await readState();
     if (current.version !== expectedVersion) return null;
+    protectReconciledFundsHistory(current.payload, payload, approvedReplacementEventId);
+    assignRecordNumbers(current.payload, payload);
     const nextVersion = current.version + 1;
     const updatedAt = new Date().toISOString();
     const written = sqliteDb
@@ -704,6 +755,8 @@ async function writeState(expectedVersion, payload) {
       await connection.rollback();
       return null;
     }
+    protectReconciledFundsHistory(current.payload, payload, approvedReplacementEventId);
+    assignRecordNumbers(current.payload, payload);
     const nextVersion = current.version + 1;
     const updatedAt = new Date();
     if (current.payload === null) {
@@ -834,7 +887,25 @@ function uploadFilePath(filename) {
   return filePath.startsWith(`${uploadsDir}${sep}`) ? filePath : null;
 }
 function attachmentPermission(payload, userId, attachmentId) {
+  if (Object.values(payload.funds?.costPaymentReviews || {}).some(review => review.verificationAttachments?.some(file => file.id === attachmentId))) return permits(payload, userId, 'fundsReconcile') || permits(payload, userId, 'costPaymentStatistics');
+  if (Object.values(payload.funds?.receiptReviews || {}).some(review => review.verificationAttachments?.some(file => file.id === attachmentId))) return permits(payload, userId, 'fundsReconcile') || permits(payload, userId, 'payment');
+  const nativeInvoices = payload.inventory?.invoiceRegistry?.model?.invoices.filter(item => item.attachments?.some(file => file.id === attachmentId)) || [];
+  if (nativeInvoices.some(item => canReadAllocatedInvoice(payload.inventory, item.id, key => permits(payload, userId, key), payload))) return true;
+  if (payload.inventory?.invoiceRegistry?.audit?.some(event => [event.before, event.snapshot].some(snapshot => snapshot?.invoice?.attachments?.some(file => file.id === attachmentId)) && canReadInvoiceHistory(payload.inventory, event, key => permits(payload, userId, key), payload))) return true;
+  if (payload.inventory?.invoiceEntries?.some(item => item.attachments?.some(file => file.id === attachmentId))) return permits(payload, userId, 'invoiceLedgerView');
+  if (payload.inventory?.financeApprovals?.some(item => [...(item.data.attachments || []), ...(item.payment?.attachments || [])].some(file => file.id === attachmentId))) return permits(payload, userId, 'financeApprovalView');
+  const supplierPayment = payload?.inventory?.documents?.some(document =>
+    document.supplierPayments?.some(payment => payment.attachments?.some(file => file.id === attachmentId)),
+  );
+  if (supplierPayment) return permits(payload, userId, 'inventory') && permits(payload, userId, 'inventoryCost');
+  const supplierRefund = payload?.inventory?.refunds?.some(refund =>
+    refund.supplierId && refund.attachments?.some(file => file.id === attachmentId),
+  );
+  if (supplierRefund) return permits(payload, userId, 'inventory') && permits(payload, userId, 'inventoryCost');
+  const customerRefund = payload?.inventory?.refunds?.some(refund => !refund.supplierId && refund.attachments?.some(file => file.id === attachmentId));
+  if (customerRefund) return permits(payload, userId, 'customerRefunds') || permits(payload, userId, 'inventory') && permits(payload, userId, 'inventorySalePrice') && permits(payload, userId, 'clients');
   const collections = [
+    ["customerInfos", ["info", "infoCreate", "infoEdit", "infoDelete"]],
     ["records", ["fee", "feeCreate", "feeEdit", "feeDelete"]],
     [
       "payments",
@@ -846,7 +917,7 @@ function attachmentPermission(payload, userId, attachmentId) {
         "feePayment",
       ],
     ],
-    ["costs", ["cost", "costCreate", "costEdit", "costDelete"]],
+    ["costs", ["cost", "costCreate", "costEdit", "costDelete", "costPaymentStatistics", "costPaymentCreate", "costPaymentEdit", "costPaymentDelete"]],
     [
       "dailyExpenses",
       [
@@ -854,12 +925,13 @@ function attachmentPermission(payload, userId, attachmentId) {
         "dailyExpenseCreate",
         "dailyExpenseEdit",
         "dailyExpenseDelete",
+        "dailyExpensePay",
       ],
     ],
   ];
   for (const [key, permissions] of collections) {
     const item = (payload?.[key] || []).find((record) =>
-      (record.attachments || []).some(
+      [...(record.attachments || []), ...(['costs', 'dailyExpenses'].includes(key) ? (record.paymentRecords || []).flatMap(payment => payment.attachments || []) : [])].some(
         (attachment) => attachment.id === attachmentId,
       ),
     );
@@ -1328,6 +1400,14 @@ const server = createServer(async (req, res) => {
           return;
         }
         try {
+          if ([...Object.values(state.payload.funds?.receiptReviews || {}), ...Object.values(state.payload.funds?.costPaymentReviews || {})].some(review => review.verificationAttachments?.some(file => file.id === filename))) {
+            send(res, 409, { error: '核实凭证正在使用，不能删除' });
+            return;
+          }
+          if ((state.payload.costs || []).some(cost => cost.paymentRecords?.some(payment => payment.attachments?.some(file => file.id === filename)))) {
+            send(res, 409, { error: '付款凭证正在使用，不能删除' });
+            return;
+          }
           if (existsSync(filePath)) unlinkSync(filePath);
           pendingUploads.delete(filename);
           send(res, 204, null);
@@ -1466,11 +1546,58 @@ const server = createServer(async (req, res) => {
     }
     return;
   }
-  if (pathname === "/api/inventory" || pathname === "/api/inventory/commands") {
+  if (pathname === '/api/payroll' || pathname === '/api/payroll/commands') {
     const session = currentSession(req, res);
     if (!session) { sendUnauthorized(res); return; }
     try {
-      if (pathname === "/api/inventory" && req.method === "GET") {
+      if (pathname === '/api/payroll' && req.method === 'GET') {
+        const state = await readState();
+        send(res, 200, payrollView(state.payload, session.userId));
+      } else if (pathname === '/api/payroll/commands' && req.method === 'POST') {
+        const command = await readJsonBody(req, STATE_MAX_BYTES);
+        let saved = false;
+        for (let attempt = 0; attempt < 20; attempt++) {
+          const state = await readState();
+          const executed = payrollFundsCommand(state.payload, session.userId, command);
+          if (await writeState(state.version, executed.payload)) {
+            send(res, 200, { result: executed.result, ...(executed.replay ? { replay: true } : {}) }); saved = true; break;
+          }
+        }
+        if (!saved) send(res, 409, { error: '数据繁忙，请重试' });
+      } else send(res, 405, { error: 'Method not allowed' });
+    } catch (error) {
+      send(res, error.status || 400, { error: error.message === 'FORBIDDEN' ? '没有工资操作权限' : error.message });
+    }
+    return;
+  }
+  if (pathname === '/api/customer-invoice-suppliers') {
+    const session = currentSession(req, res);
+    if (!session) { sendUnauthorized(res); return; }
+    if (req.method !== 'GET') { send(res, 405, { error: 'Method not allowed' }); return; }
+    try {
+      const state = await readState();
+      requireAnyPermission(state.payload, session.userId, ['clients']);
+      requireAnyPermission(state.payload, session.userId, ['cost']);
+      send(res, 200, (state.payload.supplierEntities || []).map(item => ({ id: item.id, name: item.name, archived: Boolean(item.archived) })));
+    } catch (error) {
+      send(res, error.message === 'FORBIDDEN' ? 403 : 400, { error: error.message });
+    }
+    return;
+  }
+  if (pathname === "/api/inventory" || pathname === "/api/inventory/commands" || pathname === '/api/customer-refunds' || pathname === '/api/finance-approvals' || pathname === '/api/daily-expense-payment') {
+    const session = currentSession(req, res);
+    if (!session) { sendUnauthorized(res); return; }
+    try {
+      if (pathname === '/api/daily-expense-payment' && req.method === 'GET') {
+        const state = await readState();
+        send(res, 200, dailyExpensePaymentView(state.payload, session.userId, new URL(req.url, 'http://localhost').searchParams.get('id'), permits));
+      } else if (pathname === '/api/finance-approvals' && req.method === 'GET') {
+        const state = await readState();
+        send(res, 200, financeApprovalView(state.payload, session.userId, permits));
+      } else if (pathname === '/api/customer-refunds' && req.method === 'GET') {
+        const state = await readState();
+        send(res, 200, customerRefundView(state.payload, session.userId));
+      } else if (pathname === "/api/inventory" && req.method === "GET") {
         const state = await readState();
         send(res, 200, inventoryView(state.payload, session.userId));
       } else if (pathname.endsWith("/commands") && req.method === "POST") {
@@ -1478,9 +1605,20 @@ const server = createServer(async (req, res) => {
         let saved = false;
         for (let attempt = 0; attempt < 20; attempt++) {
           const state = await readState();
-          const executed = inventoryCommand(state.payload, session.userId, command);
+          const executed = inventoryFundsCommand(state.payload, session.userId, command);
+          const paymentAttachments = ['invoice.allocate', 'invoice.updateAllocated'].includes(command.type) ? executed.result.invoice.attachments || [] : command.type === 'invoice.add' ? executed.result.attachments || [] : executed.result.history && executed.result.type
+            ? (command.type === 'approval.pay' ? executed.result.payment?.attachments : executed.result.data?.attachments) || []
+            : ['supplierPayment.add', 'supplierPayment.attach'].includes(command.type)
+              ? executed.result.supplierPayments?.find(payment => payment.id === (command.type === 'supplierPayment.add' ? command.operationId : command.data.paymentId))?.attachments || [] : ['supplierRefund.save', 'refund.save', 'refund.edit', 'dailyExpense.pay', 'dailyExpense.save'].includes(command.type) ? executed.result.attachments || [] : [];
+          if (paymentAttachments.length && !executed.replay) {
+            for (const attachment of paymentAttachments) {
+              const pending = pendingUploads.get(attachment.id);
+              if (!existsSync(uploadFilePath(attachment.id)) || !((pending?.userId === session.userId && pending.expiresAt > Date.now()) || attachmentPermission(state.payload, session.userId, attachment.id))) throw new Error('附件不存在或无权使用，请重新上传');
+            }
+          }
           if (executed.replay || await writeState(state.version, executed.payload)) {
-            send(res, 200, { result: redactInventory(executed.result, executed.payload, session.userId), replay: Boolean(executed.replay) });
+            for (const attachment of paymentAttachments) pendingUploads.delete(attachment.id);
+            send(res, 200, { result: redactInventory(executed.result, executed.payload, session.userId), replay: Boolean(executed.replay), approvalRequested: executed.result.type && ['supplierPayment.add', 'refund.save', 'dailyExpense.pay'].includes(command.type) && Boolean(executed.payload.inventory?.financeWorkflow?.enabled) });
             saved = true;
             break;
           }
@@ -1490,6 +1628,120 @@ const server = createServer(async (req, res) => {
     } catch (error) {
       send(res, error.message === "FORBIDDEN" ? 403 : 400, { error: error.message });
     }
+    return;
+  }
+  if (pathname === '/api/funds/accounts' || pathname === '/api/funds/history' || pathname === '/api/funds/ledger' || pathname === '/api/funds/transfers' || pathname === '/api/funds/commands') {
+    const session = currentSession(req, res);
+    if (!session) { sendUnauthorized(res); return; }
+    try {
+      if (pathname === '/api/funds/transfers' && req.method === 'GET') {
+        const state = await readState();
+        send(res, 200, fundsTransfersView(state.payload, session.userId));
+      } else if (pathname === '/api/funds/ledger' && req.method === 'GET') {
+        const state = await readState();
+        const query = Object.fromEntries(new URL(req.url, 'http://localhost').searchParams);
+        send(res, 200, fundsLedgerView(state.payload, session.userId, query, query.export === 'true' ? 'export' : 'view'));
+      } else if (pathname === '/api/funds/history' && req.method === 'GET') {
+        const state = await readState();
+        send(res, 200, fundsHistoryView(state.payload, session.userId));
+      } else if (pathname === '/api/funds/accounts' && req.method === 'GET') {
+        const state = await readState();
+        send(res, 200, fundsAccountsView(state.payload, session.userId));
+      } else if (pathname === '/api/funds/commands' && req.method === 'POST') {
+        const command = await readJsonBody(req, STATE_MAX_BYTES);
+        for (let attempt = 0; attempt < 20; attempt++) {
+          const state = await readState();
+          const executed = typeof command?.type === 'string' && command.type.startsWith('correction.')
+            ? supplierPaymentCorrection(state.payload, session.userId, command)
+            : command?.type === 'funds.reconcile'
+            ? reconcileFundsHistory(state.payload, session.userId, command)
+            : command?.type === 'funds.reconcile.revoke'
+            ? revokeFundsReconciliation(state.payload, session.userId, command)
+            : command?.type === 'funds.receipt.reject'
+            ? rejectCustomerReceipt(state.payload, session.userId, command)
+            : command?.type === 'funds.receipt.delete'
+            ? deleteRejectedCustomerReceipt(state.payload, session.userId, command)
+            : command?.type === 'funds.cost.reject'
+            ? rejectCostPayment(state.payload, session.userId, command)
+            : command?.type === 'funds.payment.reject'
+            ? rejectSubmittedPayment(state.payload, session.userId, command)
+            : command?.type === 'funds.payment.delete'
+            ? deleteRejectedPayment(state.payload, session.userId, command)
+            : command?.type === 'funds.event.reallocate'
+            ? reallocateFundsEvent(state.payload, session.userId, command)
+            : command?.type === 'funds.transfer.correct'
+            ? correctFundsTransfer(state.payload, session.userId, command)
+            : command?.type === 'funds.transfer'
+            ? transferFunds(state.payload, session.userId, command)
+            : saveFundsAccount(state.payload, session.userId, command);
+          if (!executed.replay && command.type === 'funds.reconcile') {
+            for (const attachment of command.verificationAttachments || []) {
+              const pending = pendingUploads.get(attachment.id);
+              if (!existsSync(uploadFilePath(attachment.id)) || !((pending?.userId === session.userId && pending.expiresAt > Date.now()) || attachmentPermission(state.payload, session.userId, attachment.id))) throw new Error('核实附件不存在或无权使用，请重新上传');
+            }
+          }
+          if (executed.replay || await writeState(state.version, executed.payload, command.type === 'correction.execute' ? executed.result.eventId : null)) {
+            for (const attachment of command.verificationAttachments || []) pendingUploads.delete(attachment.id);
+            send(res, 200, { result: executed.result, replay: executed.replay });
+            return;
+          }
+        }
+        send(res, 409, { error: '数据正在更新，请重试' });
+      } else send(res, 405, { error: 'Method not allowed' });
+    } catch (error) { send(res, error.status || 400, { error: error.message }); }
+    return;
+  }
+  if (pathname === '/api/customer-receipts' && req.method === 'POST') {
+    const session = currentSession(req, res);
+    if (!session) { sendUnauthorized(res); return; }
+    try {
+      const command = await readJsonBody(req, STATE_MAX_BYTES);
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const state = await readState();
+        const alreadyPosted = state.payload.funds?.events?.some(event => event.sourceType === 'customerReceipt' && event.sourceId === `payment:${command?.payment?.id}`);
+        const executed = alreadyPosted && !receiptReviewView(state.payload, command?.payment?.id)
+          ? receiveCustomerPaymentWithFunds(state.payload, session.userId, command, requireAnyPermission)
+          : submitCustomerReceiptForReview(state.payload, session.userId, command, requireAnyPermission);
+        if (!executed.replay) {
+          for (const attachment of command.payment.attachments) {
+            const pending = pendingUploads.get(attachment.id);
+            if (!existsSync(uploadFilePath(attachment.id)) || !((pending?.userId === session.userId && pending.expiresAt > Date.now()) || attachmentPermission(state.payload, session.userId, attachment.id))) throw new Error('附件不存在或无权使用，请重新上传');
+          }
+        }
+        if (executed.replay || await writeState(state.version, executed.payload)) {
+          for (const attachment of command.payment.attachments) pendingUploads.delete(attachment.id);
+          send(res, 200, { version: state.version + (executed.replay ? 0 : 1), payload: publicPayload(executed.payload, session.userId), payment: executed.payment, replay: Boolean(executed.replay) });
+          return;
+        }
+      }
+      send(res, 409, { error: '数据正在更新，请重试' });
+    } catch (error) { send(res, error.message === 'FORBIDDEN' ? 403 : error.status || 400, { error: error.message === 'FORBIDDEN' ? '没有登记回款权限' : error.message }); }
+    return;
+  }
+  if (pathname === "/api/cost-payments" && req.method === "POST") {
+    const session = currentSession(req, res);
+    if (!session) { sendUnauthorized(res); return; }
+    try {
+      const command = await readJsonBody(req, STATE_MAX_BYTES);
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const state = await readState();
+        const executed = command.cost
+          ? savePaidCostForReview(state.payload, session.userId, command, requireAnyPermission, normalizeIncomingPayload)
+          : submitCostPaymentForReview(state.payload, session.userId, command, requireAnyPermission);
+        if (!executed.replay) {
+          for (const attachment of command.attachments || []) {
+            const pending = pendingUploads.get(attachment.id);
+            if (!existsSync(uploadFilePath(attachment.id)) || !((pending?.userId === session.userId && pending.expiresAt > Date.now()) || attachmentPermission(state.payload, session.userId, attachment.id))) throw new Error('附件不存在或无权使用，请重新上传');
+          }
+        }
+        if (executed.replay || await writeState(state.version, executed.payload)) {
+          for (const attachment of command.attachments || []) pendingUploads.delete(attachment.id);
+          send(res, 200, { version: state.version + (executed.replay ? 0 : 1), payload: publicPayload(executed.payload, session.userId), costs: executed.costs, replay: Boolean(executed.replay) });
+          return;
+        }
+      }
+      send(res, 409, { error: '数据正在更新，请重试' });
+    } catch (error) { send(res, error.message === 'FORBIDDEN' ? 403 : error.status || 400, { error: error.message === 'FORBIDDEN' ? '没有对应的成本付款操作权限' : error.message }); }
     return;
   }
   if (pathname === "/api/state" && req.method === "GET") {

@@ -8,11 +8,12 @@ import mysql from 'mysql2/promise';
 
 const mysqlStateSchema = 'CREATE TABLE app_state (id TINYINT UNSIGNED NOT NULL PRIMARY KEY, version BIGINT UNSIGNED NOT NULL, payload LONGTEXT NOT NULL, updated_at DATETIME(3) NOT NULL, CONSTRAINT app_state_singleton CHECK (id = 1)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
 
-export async function inventoryFixture(port = 18789) {
+export async function inventoryFixture(port = 18789, { setupPayload } = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'xinke-inventory-'));
   const database = join(directory, 'state.sqlite');
   const password = `Test!${randomUUID()}`;
   const mysqlMode = process.env.INVENTORY_TEST_MYSQL_PORT !== undefined;
+  const mysqlUser = process.env.INVENTORY_TEST_MYSQL_USER || 'root';
   const schema = `xinke_inventory_test_${randomUUID().replaceAll('-', '')}`;
   let connection;
   const payload = {
@@ -22,9 +23,10 @@ export async function inventoryFixture(port = 18789) {
     records: [{ id: 'fee', docId: 'fee', clientId: 'client', fee: 1000, paid: 0, note: '', start: '2026-10-12', end: '2026-10-12', recordDate: '2026-10-12', paymentDate: '', method: '', feeType: '服务费', attachments: [] }],
     costs: [], payments: [], dailyExpenses: [], customerInfos: [], companyInfoEntries: [], auditLogs: [],
   };
+  if (setupPayload) setupPayload(payload);
   if (mysqlMode) {
     try {
-      connection = await mysql.createConnection({ host: '127.0.0.1', port: Number(process.env.INVENTORY_TEST_MYSQL_PORT), user: 'root', password: process.env.INVENTORY_TEST_MYSQL_PASSWORD || '' });
+      connection = await mysql.createConnection({ host: '127.0.0.1', port: Number(process.env.INVENTORY_TEST_MYSQL_PORT), user: mysqlUser, password: process.env.INVENTORY_TEST_MYSQL_PASSWORD || '', dateStrings: true });
       await connection.query(`CREATE DATABASE \`${schema}\``);
       await connection.query(`USE \`${schema}\``);
     } catch (error) {
@@ -44,7 +46,7 @@ export async function inventoryFixture(port = 18789) {
   let child;
   function start(apiPort = port) { return spawn(process.execPath, ['server.mjs'], {
     cwd: resolve('.'), windowsHide: true,
-    env: { ...process.env, API_PORT: String(apiPort), STORAGE_MODE: mysqlMode ? 'mysql' : 'sqlite', DATABASE_URL: '', MYSQL_URL: '', LOCAL_SQLITE_FALLBACK: 'false', MYSQL_HOST: '127.0.0.1', MYSQL_PORT: process.env.INVENTORY_TEST_MYSQL_PORT || '3306', MYSQL_USER: 'root', MYSQL_PASSWORD: process.env.INVENTORY_TEST_MYSQL_PASSWORD || '', MYSQL_DATABASE: schema, SQLITE_PATH: database, UPLOADS_PATH: join(directory, 'uploads'), SMTP_HOST: '', SMTP_USER: '', SMTP_PASSWORD: '' },
+    env: { ...process.env, API_PORT: String(apiPort), STORAGE_MODE: mysqlMode ? 'mysql' : 'sqlite', DATABASE_URL: '', MYSQL_URL: '', LOCAL_SQLITE_FALLBACK: 'false', MYSQL_HOST: '127.0.0.1', MYSQL_PORT: process.env.INVENTORY_TEST_MYSQL_PORT || '3306', MYSQL_USER: mysqlUser, MYSQL_PASSWORD: process.env.INVENTORY_TEST_MYSQL_PASSWORD || '', MYSQL_DATABASE: schema, SQLITE_PATH: database, UPLOADS_PATH: join(directory, 'uploads'), SMTP_HOST: '', SMTP_USER: '', SMTP_PASSWORD: '' },
     stdio: ['ignore', 'pipe', 'pipe'],
   }); }
   child = start();
@@ -84,8 +86,28 @@ export async function inventoryFixture(port = 18789) {
     throw new Error(`Fixture login failed: ${login.status}`);
   }
   cookie = login.response.headers.get('set-cookie').split(';')[0];
+  async function readPersistedPayload() {
+    if (connection) {
+      const [rows] = await connection.query('SELECT payload FROM app_state WHERE id = 1');
+      return JSON.parse(rows[0].payload);
+    }
+    const db = new DatabaseSync(database);
+    try { return JSON.parse(String(db.prepare('SELECT payload FROM app_state WHERE id = 1').get().payload)); }
+    finally { db.close(); }
+  }
   return {
     request, baseURL, password, cookie, database,
+    readPersistedPayload,
+    async updatePersistedPayload(update) {
+      const payload = await readPersistedPayload();
+      update(payload);
+      if (connection) await connection.execute('UPDATE app_state SET payload = ?, version = version + 1 WHERE id = 1', [JSON.stringify(payload)]);
+      else {
+        const db = new DatabaseSync(database);
+        try { db.prepare('UPDATE app_state SET payload = ?, version = version + 1 WHERE id = 1').run(JSON.stringify(payload)); }
+        finally { db.close(); }
+      }
+    },
     command: data => request('/api/inventory/commands', { operationId: randomUUID(), ...data }),
     async withWriteFailure(run) {
       if (mysqlMode) {
@@ -137,7 +159,7 @@ export async function inventoryFixture(port = 18789) {
         await connection.query('DROP TABLE app_state');
         await connection.query(mysqlStateSchema);
         for (const row of JSON.parse(readFileSync(snapshot, 'utf8'))) {
-          await connection.execute('INSERT INTO app_state VALUES (?, ?, ?, ?)', [row.id, row.version, row.payload, new Date(row.updated_at)]);
+          await connection.execute('INSERT INTO app_state VALUES (?, ?, ?, ?)', [row.id, row.version, row.payload, row.updated_at]);
         }
       } else {
         copyFileSync(database, backup);

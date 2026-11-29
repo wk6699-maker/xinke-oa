@@ -18,6 +18,68 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 describe("serverStateSync", () => {
+  it('marks a protected financial rejection as terminal without discarding local edits', async () => {
+    const original = state();
+    const local = state({ feeTypes: ['unsaved'] });
+    const version = { current: 1 as number | null };
+    const baseline = { current: original as StoredData | null };
+    const apiFetch = vi.fn<ApiFetch>(async () => jsonResponse({ error: '已入账收付不可直接修改或删除，请使用受控更正' }, 400));
+    const onRejected = vi.fn();
+    const onFailure = vi.fn();
+    const apply = vi.fn();
+    const wait = vi.fn();
+    expect(await persistStateSnapshot({ apiFetch, version, baseline, initial: local, getLocal: () => local, apply, onRejected, onFailure, wait })).toBe(false);
+    expect(onFailure).toHaveBeenCalledWith('已入账收付不可直接修改或删除，请使用受控更正');
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    expect(onRejected).toHaveBeenCalledWith(local);
+    expect(wait).not.toHaveBeenCalled();
+    expect(apply).not.toHaveBeenCalled();
+    expect(baseline.current).toBe(original);
+  });
+  it("ignores a save response after the login session changes", async () => {
+    const original = state();
+    const version = { current: 1 as number | null };
+    const baseline = { current: original as StoredData | null };
+    let current = true;
+    const apply = vi.fn();
+    const onSaved = vi.fn();
+    const apiFetch = vi.fn<ApiFetch>(async () => {
+      current = false;
+      return jsonResponse({ version: 2 });
+    });
+    await expect(persistStateSnapshot({
+      apiFetch, version, baseline, initial: original, getLocal: () => original,
+      apply, onSaved, isCurrent: () => current,
+    })).resolves.toBe(false);
+    expect(version.current).toBe(1);
+    expect(baseline.current).toBe(original);
+    expect(apply).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it("reconciles a lost response without duplicating the receipt", async () => {
+    const base = state();
+    const payment = { id: 'receipt', clientId: 'client', docId: 'doc', amount: 50, method: 'cash', paymentDate: '', note: '' };
+    const local = state({ payments: [payment] });
+    const version = { current: 1 as number | null };
+    const baseline = { current: base as StoredData | null };
+    let calls = 0;
+    const sent: StoredData[] = [];
+    const apiFetch = vi.fn<ApiFetch>(async (_url, init) => {
+      sent.push(JSON.parse(String(init?.body)).payload);
+      calls += 1;
+      if (calls === 1) throw new Error('response lost after commit');
+      if (calls === 2) return jsonResponse({ version: 2, payload: local }, 409);
+      return jsonResponse({ version: 3 });
+    });
+    await expect(persistStateSnapshot({
+      apiFetch, version, baseline, initial: local, getLocal: () => local,
+      apply: () => {}, wait: async () => {},
+    })).resolves.toBe(true);
+    expect(sent).toHaveLength(3);
+    expect(sent.every(snapshot => snapshot.payments.length === 1)).toBe(true);
+    expect(baseline.current?.payments).toEqual([payment]);
+  });
   it("does not overwrite edits made while the initial load is in flight", () => {
     const before = state({ feeTypes: ["base"] });
     const current = state({ feeTypes: ["base", "local"] });

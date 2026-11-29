@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { assignRecordNumbers } from '../../server/record-numbering.mjs';
+import { recordNumber } from '../../src/services/recordNumber';
+
+describe('business record numbers', () => {
+  it('uses the original numeric inventory document number for existing and new documents', () => {
+    const doc = { id: '2026112400001', kind: 'purchase', recordNumber: 'CG-20261124-00001' };
+    expect(recordNumber(doc)).toBe(doc.id);
+    const next = assignRecordNumbers({ inventory: { documents: [doc] } }, { inventory: { documents: [{ ...doc }, { id: '2026112400002', kind: 'purchase' }] } });
+    expect(next.inventory.documents.map(recordNumber)).toEqual(['2026112400001', '2026112400002']);
+  });
+  const now = new Date('2026-11-23T16:01:00Z');
+  it('assigns Shanghai creation dates, consistent format and separate business sequences without changing IDs', () => {
+    const next = { records: [{ id: 'fee', docId: 'old-reference' }], payments: [{ id: 'payment', docId: 'old-reference' }], inventory: { documents: [{ id: 'doc', kind: 'purchase', lines: [{ id: 'line' }] }] } };
+    assignRecordNumbers({}, next, now);
+    expect(recordNumber(next.records[0])).toBe('FY-20261124-00001');
+    expect(recordNumber(next.payments[0])).toBe('HK-20261124-00001');
+    expect(recordNumber(next.inventory.documents[0])).toBe('CG-20261124-00001');
+    expect(recordNumber(next.inventory.documents[0].lines[0])).toBe('MX-20261124-00001');
+    expect(next.records[0].docId).toBe('old-reference');
+    expect(next.records[0].id).toBe('fee');
+  });
+  it('preserves historical records and rejects client-supplied numbers and counters', () => {
+    const next = { records: [{ id: 'old', recordNumber: 'spoof' }, { id: 'new', recordNumber: 'spoof' }], recordNumbering: { counters: { 'FY-20261124': 999 } } };
+    assignRecordNumbers({ records: [{ id: 'old' }] }, next, now);
+    expect(next.records[0].recordNumber).toBeUndefined();
+    expect(next.records[1].recordNumber).toBe('FY-20261124-00001');
+  });
+  it('keeps numbers on edit, does not reuse deleted numbers, and restores omitted metadata', () => {
+    const first = assignRecordNumbers({}, { records: [{ id: 'a' }, { id: 'b' }] }, now);
+    const second = assignRecordNumbers(first, { records: [{ id: 'b', recordNumber: 'spoof' }, { id: 'c' }] }, now);
+    expect(second.records.map(recordNumber)).toEqual(['FY-20261124-00002', 'FY-20261124-00003']);
+    const third = assignRecordNumbers(second, { records: [{ id: 'a' }] }, now);
+    expect(third.records.map(recordNumber)).toEqual(['FY-20261124-00001']);
+  });
+  it('numbers duplicate projections of a payment only once', () => {
+    const next = assignRecordNumbers({}, { costs: [{ id: 'a', paymentRecords: [{ id: 'shared' }] }, { id: 'b', paymentRecords: [{ id: 'shared' }] }] }, now);
+    expect(next.costs[0].paymentRecords[0].recordNumber).toBe(next.costs[1].paymentRecords[0].recordNumber);
+    expect(next.costs[0].paymentRecords[0].recordNumber).toBe('FK202611240001');
+    expect(next.recordNumbering.counters['costPayment-FK-20261124']).toBe(1);
+  });
+  it('increments cost payment IDs per Shanghai creation day and preserves them on edit and deletion', () => {
+    const first = assignRecordNumbers({}, { costs: [{ id: 'c', paymentRecords: [{ id: 'a' }, { id: 'b' }] }] }, now);
+    expect(first.costs[0].paymentRecords.map(recordNumber)).toEqual(['FK202611240001', 'FK202611240002']);
+    const edited = assignRecordNumbers(first, { costs: [{ id: 'c', paymentRecords: [{ id: 'b', recordNumber: 'fake' }, { id: 'c' }] }] }, now);
+    expect(edited.costs[0].paymentRecords.map(recordNumber)).toEqual(['FK202611240002', 'FK202611240003']);
+    const tomorrow = assignRecordNumbers(edited, { costs: [{ id: 'c', paymentRecords: [{ id: 'b' }, { id: 'd' }] }] }, new Date('2026-11-24T16:01:00Z'));
+    expect(tomorrow.costs[0].paymentRecords.map(recordNumber)).toEqual(['FK202611240002', 'FK202611250001']);
+  });
+  it('does not alter old payment IDs or collide with other payment numbering formats', () => {
+    const current = { costs: [{ id: 'c', paymentRecords: [{ id: 'old', recordNumber: 'FK-20261124-00001' }] }] };
+    const next = assignRecordNumbers(current, { costs: [{ id: 'c', paymentRecords: [{ id: 'old' }, { id: 'new' }] }], dailyExpenses: [{ id: 'e', paymentRecords: [{ id: 'expense' }] }] }, now);
+    expect(next.costs[0].paymentRecords.map(recordNumber)).toEqual(['FK-20261124-00001', 'FK202611240001']);
+    expect(next.dailyExpenses[0].paymentRecords[0].recordNumber).toBe('FK-20261124-00001');
+  });
+  it('rejects cost payment sequence overflow instead of producing a fifth digit', () => {
+    expect(() => assignRecordNumbers({ recordNumbering: { counters: { 'costPayment-FK-20261124': 9999 }, assigned: {} } }, { costs: [{ id: 'c', paymentRecords: [{ id: 'new' }] }] }, now)).toThrow('四位编号已用完');
+  });
+  it('uses different identities for lines from different documents', () => {
+    const next = assignRecordNumbers({}, { inventory: { documents: [{ id: 'a', lines: [{ id: 'line' }] }, { id: 'b', lines: [{ id: 'line' }] }] } }, now);
+    expect(next.inventory.documents[0].lines[0].recordNumber).not.toBe(next.inventory.documents[1].lines[0].recordNumber);
+  });
+});

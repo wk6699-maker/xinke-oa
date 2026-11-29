@@ -1,0 +1,1 @@
+export function matchScannedProducts<T extends { id: string; code: string; specification: string; scanSerials?: string[] }>(value: string, products: T[], devices: { serial: string; mac: string; productId: string }[]): T[];

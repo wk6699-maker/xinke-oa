@@ -114,9 +114,164 @@
   padding: 6px 2px;
 }
 
-.fee-record-grid {
-  grid-template-columns: 1.35fr .88fr .8fr .86fr .86fr .86fr 1.02fr .88fr .88fr .88fr 96px;
+.records-table,
+.records-scroll-viewport {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
 }
+
+.records-scroll-control {
+  min-width: 0;
+}
+
+.fee-reversed-status { display: inline-block; margin-left: 8px; color: #71837e; font-size: 11px; }
+
+.records-scroll-track {
+  position: relative;
+  height: 16px;
+  margin: 3px 14px 2px;
+  border-radius: 8px;
+  background: #edf2f0;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.records-scroll-thumb {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  height: 10px;
+  min-width: 36px;
+  border-radius: 5px;
+  background: #91a7a1;
+  touch-action: none;
+  will-change: transform;
+}
+
+.records-scroll-thumb.is-dragging,
+.records-scroll-track:active .records-scroll-thumb {
+  background: #3d7169;
+}
+
+.records-scroll-track:active {
+  cursor: grabbing;
+}
+
+@media (max-width: 760px) {
+  .records-scroll-track {
+    height: 18px;
+    margin: 4px 10px 4px;
+    border-radius: 9px;
+  }
+
+  .records-scroll-thumb {
+    top: 3px;
+    height: 12px;
+    min-width: 42px;
+    border-radius: 6px;
+  }
+
+  .record-tabs,
+  .region-breadcrumb,
+  .unpaid-cost-payment-record {
+    scrollbar-width: thin;
+    scrollbar-color: #91a7a1 #edf2f0;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .record-tabs::-webkit-scrollbar,
+  .region-breadcrumb::-webkit-scrollbar,
+  .unpaid-cost-payment-record::-webkit-scrollbar {
+    height: 6px;
+  }
+
+  .record-tabs::-webkit-scrollbar-track,
+  .region-breadcrumb::-webkit-scrollbar-track,
+  .unpaid-cost-payment-record::-webkit-scrollbar-track {
+    border-radius: 3px;
+    background: #edf2f0;
+  }
+
+  .record-tabs::-webkit-scrollbar-thumb,
+  .region-breadcrumb::-webkit-scrollbar-thumb,
+  .unpaid-cost-payment-record::-webkit-scrollbar-thumb {
+    border: 1px solid #edf2f0;
+    border-radius: 4px;
+    background: #91a7a1;
+  }
+}
+
+@media (min-width: 761px) {
+  .records-scroll-track { display: none; }
+}
+
+.fee-record-grid {
+  grid-template-columns: 1.35fr .88fr .8fr .86fr .86fr .86fr .88fr .88fr .88fr 110px .6fr 1.2fr .8fr 96px;
+  min-width: 1350px;
+}
+
+.fee-record-grid.record-grid-head > span {
+  text-align: center;
+}
+
+@media (min-width: 761px) {
+  .fee-record-grid {
+    min-width: 0;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, .85fr) minmax(0, .65fr) repeat(3, minmax(0, .95fr)) repeat(3, minmax(0, 1fr)) minmax(0, 1fr) minmax(0, .55fr) minmax(0, 1fr) minmax(0, .6fr) 120px;
+    gap: 6px;
+  }
+
+  .fee-record-grid > * { min-width: 0; overflow-wrap: anywhere; }
+  .fee-record-grid .fee-return-amount > strong,
+  .fee-record-grid .fee-money-cell > strong,
+  .fee-record-grid .fee-amount-caption,
+  .fee-record-grid .fee-refunded-caption { white-space: normal; }
+  .fee-record-grid .record-actions { flex-wrap: nowrap; gap: 2px; }
+  .fee-record-grid .record-actions .icon-btn { width: 28px; height: 28px; flex: 0 0 28px; padding: 0; }
+  .records-table:has(.fee-record-grid) .fee-return-records { min-width: 0; }
+}
+
+.detail-attachment-links { display: grid; gap: 3px; min-width: 0; }
+.fee-note-cell { white-space: pre-wrap; overflow-wrap: anywhere; }
+.record-empty-value { width: 100%; text-align: center; }
+.fee-return-amount, .fee-money-cell { display: grid; gap: 5px; font-variant-numeric: tabular-nums; }
+.fee-return-amount > strong, .fee-money-cell > strong { white-space: nowrap; }
+.fee-record-grid .fee-amount-caption, .fee-record-grid .fee-refunded-caption { margin: 0; font-size: 11px; line-height: 1.5; white-space: nowrap; color: #71837e; }
+.records-table .fee-record-grid:not(.record-grid-head) > .fee-refund-pending > strong.red,
+.records-table .fee-record-grid:not(.record-grid-head) > .fee-money-cell > small.fee-refunded-caption,
+.records-table .fee-record-grid:not(.record-grid-head) > .fee-money-cell.fee-refund-pending > small.fee-amount-caption:not(.red):not(.green) { color: #dc2626 !important; }
+.fee-source-link { display: inline-flex; align-items: center; gap: 4px; padding: 0; margin-top: 5px; border: 0; background: transparent; color: #176b64; font: inherit; font-size: 11px; cursor: pointer; }
+.fee-source-link:hover { text-decoration: underline; }
+.record-summary.fee-refund-summary { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 760px) {
+  .record-summary.fee-refund-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 400px) {
+  .record-summary.fee-refund-summary { grid-template-columns: 1fr; }
+}
+.fee-return-records { min-width: 1240px; padding: 12px 16px 8px; background: #f5f8f7; border-bottom: 1px solid #dce6e2; }
+.fee-return-summary { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-bottom: 12px; font-size: 12px; }
+.fee-return-summary > strong { display: flex; align-items: center; gap: 8px; }
+.fee-return-summary > strong span { font-weight: 400; color: #71837e; }
+.fee-return-summary > div { display: flex; gap: 24px; }
+.fee-return-summary > div > span { display: inline-flex; align-items: baseline; gap: 8px; color: #71837e; white-space: nowrap; }
+.fee-return-summary b { color: #263c35; font-variant-numeric: tabular-nums; }
+.fee-return-row { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1.2fr 1fr 2fr; gap: 12px; align-items: center; padding: 8px 0; font-size: 12px; }
+.fee-return-row > * { min-width: 0; overflow-wrap: anywhere; }
+.fee-return-head { color: #71837e; border-bottom: 1px solid #dce6e2; }
+.fee-return-link { padding: 0; border: 0; background: transparent; color: #176b64; text-decoration: underline; text-align: left; font: inherit; cursor: pointer; }
+.detail-attachment-links a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #176b64; text-decoration: underline; }
+.detail-attachment-links span { color: #8b9996; }
+.cost-edit-modal .unpaid-cost-payment-record { min-width: 0; flex-wrap: wrap; }
+.cost-edit-modal .unpaid-cost-payment-record > strong,
+.cost-edit-modal .unpaid-cost-payment-record > span,
+.cost-edit-modal .unpaid-cost-payment-record > a { overflow-wrap: anywhere; white-space: normal; }
+.detail-attachment-icons { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.detail-attachment-icons a.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: 0 0 28px; padding: 0; text-decoration: none; }
 
 @media (max-width: 760px) {
   .record-attachments-head {
@@ -141,6 +296,6 @@
   }
 
   .fee-record-grid {
-    min-width: 980px;
+    min-width: 1350px;
   }
 }

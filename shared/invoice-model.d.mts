@@ -1,0 +1,15 @@
+import type { InvoiceEntry, InventoryDocument } from '../src/types/inventory';
+export type InvoiceRequirement = { status: 'unknown' | 'required' | 'notRequired'; invoiceType: string | null };
+export type InvoiceSource = { sourceType: 'purchaseLine' | 'dispatchLine'; sourceId: string; documentId: string } | { sourceType: 'fee' | 'cost' | 'standalone'; sourceId: string };
+export type InvoiceMaster = { id: string; direction: 'purchase' | 'customer'; amountMinor: number; status: 'active' | 'voided'; standalone?: boolean; version?: number; number?: string; date?: string; invoiceType?: string; note?: string; partyId?: string; attachments?: import('../src/types/inventory').InventoryAttachment[] };
+export type InvoiceAllocation = InvoiceSource & { id: string; invoiceId: string; documentId?: string; lineId?: string; amountMinor: number; quantityUnits?: number; quantityPrecision?: number };
+export type InvoiceModel = { schemaVersion: 2; invoices: InvoiceMaster[]; allocations: InvoiceAllocation[]; issues: { entryId: string | null; code: string }[] };
+export const invoiceModelVersion: 2;
+export function invoiceRequirement(value?: string | { status?: string; invoiceType?: string }): InvoiceRequirement;
+export function invoiceMinorUnits(value: string | number): number;
+export function invoiceQuantityUnits(value: string | number, precision: number): number;
+export function invoiceSourceQuantityProgress(model: InvoiceModel, source: InvoiceSource, expectedUnits: number, precision: number): { expectedUnits: number; precision: number; registeredUnits: number; unknownAllocations: number; remainingUnits: number | null; excessUnits: number; status: 'unknown' | 'pending' | 'partial' | 'registered' };
+export function legacyInvoiceModel(inventory: { invoiceEntries?: InvoiceEntry[]; documents?: (Omit<InventoryDocument, 'lines'> & { lines: (InventoryDocument['lines'][number] & { id?: string })[] })[] }): InvoiceModel;
+export function invoiceModelTotals(model: InvoiceModel): { purchaseMinor: number; customerMinor: number; standalonePurchaseMinor: number; standaloneCustomerMinor: number };
+export function auditInvoiceAllocations(model: InvoiceModel): { issues: { code: 'invalidInvoiceId' | 'duplicateInvoiceId' | 'invalidInvoiceAmount' | 'invalidAllocationId' | 'duplicateAllocationId' | 'invalidAllocationAmount' | 'orphanAllocation' | 'invoiceOverallocated'; id: string | null }[]; balances: { invoiceId: string; status: InvoiceMaster['status']; allocatedMinor: string; remainingMinor: string | null }[] };
+export function invoiceSourceProgress(model: InvoiceModel, source: InvoiceSource, requirement: Parameters<typeof invoiceRequirement>[0], expectedMinor: number): { requirement: InvoiceRequirement; expectedMinor: number; registeredMinor: number; remainingMinor: number; excessMinor: number; status: 'pending' | 'partial' | 'registered' };

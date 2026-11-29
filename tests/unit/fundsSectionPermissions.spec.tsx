@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { updatePermissionSelection, permissionGroupSelection, type PermissionHierarchy } from '../../src/services/permissions';
+import { fundsSections, fundsSectionMarker, hasFundsPermission, upgradeFundsPermissions } from '../../shared/funds-permissions.mjs';
+import { FundsAccounts } from '../../src/components/FundsAccounts';
+import type { PermissionKey, User } from '../../src/types/domain';
+import { fundsLedgerView, fundsTransfersView } from '../../server/funds-report.mjs';
+import { fundsHistoryView, previewFundsHistory, reconcileFundsHistory } from '../../server/funds-history.mjs';
+import { correctFundsTransfer } from '../../server/funds-ledger.mjs';
+
+const hierarchy: PermissionHierarchy = { clientSubPermissions: [], feeSubPermissions: [], paymentSubPermissions: [], costSubPermissions: [], infoSubPermissions: [], companyExpensePermissions: [], dailyExpenseSubPermissions: [], companyInfoSubPermissions: [] };
+const toggle = (selected: PermissionKey[], key: PermissionKey, enabled: boolean) => updatePermissionSelection(selected, key, enabled, hierarchy);
+const user = { id: 'clerk', role: '会计', status: '正常', permissionGroupId: 'cashier' } as User;
+
+describe('four funds sections', () => {
+  it('selects and clears every section through either ancestor', () => {
+    for (const parent of ['fundsView', 'financial'] as const) {
+      const selected = toggle(['clients'], parent, true);
+      expect(selected).toEqual(expect.arrayContaining(['financial', 'fundsView', fundsSectionMarker, ...fundsSections.filter(section => parent === 'financial' || section.key !== 'fundsHistoryView').map(section => section.key)]));
+      const cleared = toggle(selected, parent, false);
+      expect(cleared).toContain('clients');
+      for (const section of fundsSections) expect(cleared).not.toContain(section.key);
+    }
+  });
+  it('links each section to its ancestors without granting siblings', () => {
+    for (const section of fundsSections) {
+      const selected = toggle([], section.key, true);
+      expect(selected.sort()).toEqual((section.key === 'fundsHistoryView' ? [fundsSectionMarker, section.key] : ['financial', 'fundsView', fundsSectionMarker, section.key]).sort());
+      for (const other of fundsSections) expect(hasFundsPermission(selected, other.key)).toBe(other === section);
+      const cleared = toggle(selected, section.key, false);
+      for (const other of fundsSections) expect(hasFundsPermission(cleared, other.key)).toBe(false);
+    }
+  });
+  it('keeps remaining sections and does not revive legacy grants', () => {
+    const selected = toggle([], 'fundsView', true);
+    const cleared = toggle(selected, 'fundsHistoryView', false);
+    expect(hasFundsPermission(cleared, 'fundsReconcile')).toBe(false);
+    expect(hasFundsPermission(cleared, 'fundsTransfersView')).toBe(true);
+    for (const key of ['fundsReconcile', 'fundsTransfer']) expect(hasFundsPermission(['fundsView', fundsSectionMarker, key], key)).toBe(false);
+  });
+  it('upgrades legacy groups without mutating stored permissions', () => {
+    const legacy: PermissionKey[] = ['fundsView', 'fundsReconcile'];
+    expect(upgradeFundsPermissions(legacy)).toEqual(expect.arrayContaining(fundsSections.map(section => section.key)));
+    expect(legacy).toEqual(['fundsView', 'fundsReconcile']);
+    expect(upgradeFundsPermissions(['fundsView'])).not.toContain('fundsHistoryView');
+    expect(permissionGroupSelection({ id: 'cashier', name: '会计', permissions: legacy }, [], [])).toContain('financial');
+    expect(permissionGroupSelection({ id: 'cashier', name: '会计', permissions: ['fundsHistoryView'] }, [], [])).toEqual(['fundsHistoryView']);
+  });
+  it('renders only the authorized tab and falls back from the history default', () => {
+    for (const section of fundsSections) {
+      const html = renderToStaticMarkup(<FundsAccounts session={user} users={[]} permissions={['fundsView', fundsSectionMarker, section.key]} />);
+      for (const other of fundsSections) expect(html.includes(`id="funds-tab-${other.view}"`)).toBe(other === section);
+      expect(html).toContain('aria-selected="true"');
+    }
+    const html = renderToStaticMarkup(<FundsAccounts session={user} users={[]} permissions={['fundsView', fundsSectionMarker]} />);
+    expect(html).not.toContain('role="tabpanel"');
+  });
+  it('keeps history separate from the funds group and renders it without ancestors', () => {
+    const selected = toggle([], 'fundsHistoryView', true);
+    expect(toggle(selected, 'fundsView', false)).toContain('fundsHistoryView');
+    expect(toggle([], 'fundsView', true)).not.toContain('fundsHistoryView');
+    const html = renderToStaticMarkup(<FundsAccounts session={user} users={[]} permissions={['fundsHistoryView']} />);
+    expect(html).toContain('id="funds-tab-history"');
+    for (const section of fundsSections.filter(item => item.key !== 'fundsHistoryView')) expect(html).not.toContain(`id="funds-tab-${section.view}"`);
+  });
+  it('enforces report isolation server-side even without accounts', () => {
+    for (const section of fundsSections) {
+      const payload = { users: [user], permissionGroups: [{ id: 'cashier', permissions: ['fundsView', fundsSectionMarker, section.key] }] };
+      for (const [key, read] of [
+        ['fundsHistoryView', fundsHistoryView], ['fundsLedgerView', fundsLedgerView], ['fundsTransfersView', fundsTransfersView],
+      ] as const) {
+        if (section.key === key) expect(() => read(payload, user.id)).not.toThrow();
+        else expect(() => read(payload, user.id)).toThrow('权限');
+      }
+      if (section.key !== 'fundsTransfersView') expect(() => correctFundsTransfer(payload, user.id, {})).toThrow('权限');
+    }
+  });
+  it('administrators retain all tabs', () => {
+    const html = renderToStaticMarkup(<FundsAccounts session={{ ...user, role: '管理员' }} users={[]} permissions={[]} />);
+    for (const section of fundsSections) expect(html).toContain(`id="funds-tab-${section.view}"`);
+  });
+  it('shows account creation only for the account management section', () => {
+    for (const section of fundsSections) {
+      const html = renderToStaticMarkup(<FundsAccounts session={user} users={[]} permissions={['fundsView', fundsSectionMarker, section.key]} />);
+      expect(html.includes('新增账户')).toBe(section.key === 'fundsAccountsView');
+    }
+  });
+  it.each([
+    ['customerReceipt', ['payment', 'paymentEdit']],
+    ['customerRefund', ['customerRefunds', 'customerRefundEdit']],
+    ['supplierPayment', ['supplierPurchaseView', 'supplierPaymentCreate']],
+    ['supplierRefund', ['supplierReturnView', 'supplierRefundCreate']],
+    ['costPayment', ['costPaymentStatistics', 'costPaymentEdit']],
+    ['payrollPayment', ['payroll', 'payrollPay']],
+    ['dailyExpensePayment', ['dailyExpenses', 'dailyExpenseEdit']],
+  ])('reviews %s with independent history permission', (sourceType, businessPermissions) => {
+    const sectionPermissions = ['fundsHistoryView'];
+    const payload = {
+      users: [user], permissionGroups: [{ id: 'cashier', permissions: [...sectionPermissions] }],
+      payments: [{ id: 'receipt', amount: 20, paymentDate: '2026-11-26', method: '现金' }],
+      costs: [{ id: 'cost', paymentRecords: [{ id: 'cost-payment', amount: 20, totalAmount: 20, paymentDate: '2026-11-26', method: '现金' }] }],
+      inventory: {
+        documents: [{ id: 'purchase', kind: 'purchase', status: 'confirmed', supplierPaidAmount: 20, supplierPayments: [{ id: 'p', amount: 20, date: '2026-11-26', method: '现金' }] }],
+        refunds: [{ id: 'customer-refund', clientId: 'client', amount: 20, date: '2026-11-26', method: '现金' }, { id: 'supplier-refund', supplierId: 'supplier', amount: 20, date: '2026-11-26', method: '现金' }],
+      },
+      payroll: { records: [{ id: 'salary', status: 'paid', net: 20, paymentDate: '2026-11-26', method: '现金' }] },
+      dailyExpenses: [{ id: 'expense', paymentRecords: [{ id: 'expense-payment', amount: 20, date: '2026-11-26', method: '现金' }] }],
+      funds: { schemaVersion: 1, version: 1, accounts: [], entries: [], audit: [], operations: {}, receiptReviews: { receipt: { status: 'pending', version: 1 } }, costPaymentReviews: { 'cost-payment': { status: 'pending', version: 1 } } },
+    };
+    const item = previewFundsHistory(payload).pending.find(value => value.sourceType === sourceType);
+    expect(item).toBeDefined();
+    const command = { type: 'funds.reconcile', key: item!.key, fingerprint: item!.fingerprint };
+    for (const missing of businessPermissions) {
+      payload.permissionGroups[0].permissions = [...sectionPermissions, ...businessPermissions.filter(key => key !== missing)];
+      expect(fundsHistoryView(payload, user.id).pending.some(value => value.sourceType === sourceType)).toBe(true);
+      expect(() => reconcileFundsHistory(payload, user.id, command)).not.toThrow('业务权限');
+    }
+    payload.permissionGroups[0].permissions = [...sectionPermissions, ...businessPermissions];
+    expect(fundsHistoryView(payload, user.id).pending.some(value => value.sourceType === sourceType)).toBe(true);
+    payload.permissionGroups[0].permissions = ['fundsView', fundsSectionMarker, ...businessPermissions];
+    expect(() => fundsHistoryView(payload, user.id)).toThrow('权限');
+    expect(() => reconcileFundsHistory(payload, user.id, command)).toThrow('权限');
+  });
+});

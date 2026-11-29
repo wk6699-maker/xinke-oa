@@ -10,7 +10,7 @@ export function normalizeClientCompanyName(value: string) {
 export function useClientOperations({
   clients, clientModal, formClient, canCreateClient, canEditClient, canDeleteClient,
   setClients, setSelectedId, setClientModal,
-  deleteOnServer, confirmAction, recordAudit, notify,
+  deleteOnServer, confirmAction, recordAudit, notify, onCreated,
 }: {
   clients: Client[];
   clientModal: Client | "new" | null; formClient: ClientForm;
@@ -21,6 +21,7 @@ export function useClientOperations({
   deleteOnServer: (id: string) => Promise<{ cleanupPending: boolean }>;
   recordAudit: (action: "create" | "update" | "delete", entity: string, summary: string, entityId?: string) => void;
   notify: (message: string) => void;
+  onCreated?: (client: Client) => void;
 }) {
   function saveClient() {
     const company = formClient.company.trim().replace(/\s+/g, " ");
@@ -41,6 +42,7 @@ export function useClientOperations({
       setSelectedId(id);
       recordAudit("create", "客户", `新增客户：${formClient.company}`, id);
       notify("客户已添加");
+      onCreated?.({ id, ...nextClient, createdAt: new Date().toISOString() });
     } else if (clientModal) {
       if (!canEditClient) return notify("当前角色没有修改客户权限");
       setClients((current) => current.map((client) => client.id === clientModal.id ? { ...client, ...nextClient } : client));

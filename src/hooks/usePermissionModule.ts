@@ -1,31 +1,45 @@
+import { hasInventoryPermission } from '../../shared/inventory-permissions.mjs';
+import { hasFundsPermission } from '../../shared/funds-permissions.mjs';
 import { useMemo } from "react";
 import type { PermissionGroup, PermissionKey, Role, User } from "../types/domain";
+import { inventoryPermissions } from '../types/inventory';
 
 export function usePermissionModule(session: User | null, permissionGroups: PermissionGroup[], reimburserManagerScope: "daily" | "cost") {
   const sessionPermissionGroup = session?.permissionGroupId
-    ? permissionGroups.find((group) => group.id === session.permissionGroupId)
-    : undefined;
+    ? permissionGroups.find((group) => String(group.id) === String(session.permissionGroupId))
+      ?? permissionGroups.find((group) => group.name === session.role)
+    : permissionGroups.find((group) => group.name === session?.role);
   const canAccess = (permission: PermissionKey) =>
-    Boolean(session && session.status !== "停用" && (session.role === "管理员" || sessionPermissionGroup?.permissions.includes(permission)));
+    Boolean(session && session.status !== "停用" && (session.role === "管理员" || (sessionPermissionGroup && (permission.startsWith('funds') ? hasFundsPermission(sessionPermissionGroup.permissions, permission) : hasInventoryPermission(sessionPermissionGroup.permissions, permission))) || (permission === 'inventory' && inventoryPermissions.some(item => sessionPermissionGroup?.permissions.includes(item.key)))));
   const editable = (permission: PermissionKey) => session?.role !== "查看者" && canAccess(permission);
+  const sectionAccess = (parent: PermissionKey, children: PermissionKey[]) =>
+    canAccess(parent) || children.some((permission) => canAccess(permission));
+  const costSectionAccess = sectionAccess("cost", ["costTypes", "costReimbursers", "costSuppliers", "costCreate", "costEdit", "costDelete"]);
+  const infoSectionAccess = sectionAccess("info", ["infoCreate", "infoEdit", "infoDelete"]);
   const inventoryAccess = canAccess;
+  const financialSectionAccess = canAccess('fundsHistoryView') || canAccess('fundsView') || canAccess('invoiceLedgerView') || canAccess('financial') || canAccess('customerRefunds') || canAccess('costPaymentStatistics') || canAccess('supplierPurchaseView') || canAccess('supplierReturnView');
   return useMemo(() => ({
     sessionPermissionGroup,
     canAccess,
     canViewInventory: inventoryAccess('inventory'),
+    canViewFinancial: financialSectionAccess,
+    canViewCostPaymentStatistics: canAccess('costPaymentStatistics'),
+    canCreateCostPayment: editable('costPaymentCreate'),
+    canEditCostPayment: editable('costPaymentEdit'),
+    canDeleteCostPayment: editable('costPaymentDelete'),
     canManageClientGroups: editable("clientGroups"),
     canManageClientProvince: editable("clientProvince"),
     canManageClientCity: editable("clientCity"),
     canManageClientDistrict: editable("clientDistrict"),
     canCreateClient: editable("clientCreate"), canEditClient: editable("clientEdit"), canDeleteClient: editable("clientDelete"),
-    canViewDashboard: canAccess("dashboard"), canViewClients: canAccess("clients"), canViewClientProfitAnalysis: canAccess("clientProfitAnalysis") && inventoryAccess('inventoryCost'), canViewRecentClients: canAccess("recentClients"),
+    canViewDashboard: canAccess("dashboard"), canViewClients: canAccess("clients"), canViewClientProfitAnalysis: canAccess("clientProfitAnalysis"), canViewRecentClients: canAccess("recentClients"),
     canViewCompanyExpenses: canAccess("companyExpenses"), canViewDailyExpenses: canAccess("dailyExpenses"), canViewCompanyInfo: canAccess("companyInfo"),
     canCreateCompanyInfo: editable("companyInfoCreate"), canEditCompanyInfo: editable("companyInfoEdit"), canDeleteCompanyInfo: editable("companyInfoDelete"), canViewCompanyInfoPassword: editable("companyInfoViewPassword"),
     canManageDailyExpenseTypes: editable("dailyExpenseTypes"), canManageDailyExpenseReimbursers: editable("dailyExpenseReimbursers"), canCreateDailyExpense: editable("dailyExpenseCreate"), canEditDailyExpense: editable("dailyExpenseEdit"), canDeleteDailyExpense: editable("dailyExpenseDelete"),
-    canViewUsers: canAccess("users"), canViewFee: canAccess("fee"), canViewPayment: canAccess("payment"), canViewInfo: canAccess("info"),
+    canViewUsers: canAccess("users"), canViewFee: canAccess("fee"), canViewPayment: canAccess("payment"), canViewInfo: infoSectionAccess,
     canManageFeeTypes: editable("feeTypes"), canManageEmployees: editable("employees"), canManageCostTypes: editable("costTypes"), canManageCostReimbursers: editable("costReimbursers"), canManageCostSuppliers: editable("costSuppliers"),
     canManageActiveReimbursers: reimburserManagerScope === "cost" ? editable("costReimbursers") : editable("dailyExpenseReimbursers"),
     canCreateFee: editable("feeCreate"), canEditFee: editable("feeEdit"), canEditFeePayment: editable("feePayment"), canDeleteFee: editable("feeDelete"), canCreatePayment: editable("paymentCreate"), canEditPaymentRecord: editable("paymentEdit"), canDeletePayment: editable("paymentDelete"),
-    canViewCost: canAccess("cost") && inventoryAccess('inventoryCost'), canCreateCost: editable("costCreate"), canEditCost: editable("costEdit"), canDeleteCost: editable("costDelete"), canCreateInfo: editable("infoCreate"), canEditInfoRecord: editable("infoEdit"), canDeleteInfo: editable("infoDelete"),
+    canViewCost: costSectionAccess, canCreateCost: editable("costCreate"), canEditCost: editable("costEdit"), canDeleteCost: editable("costDelete"), canCreateInfo: editable("infoCreate"), canEditInfoRecord: editable("infoEdit"), canDeleteInfo: editable("infoDelete"),
   }), [session, sessionPermissionGroup, permissionGroups, reimburserManagerScope]);
 }

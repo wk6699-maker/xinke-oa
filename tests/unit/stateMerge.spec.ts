@@ -13,6 +13,12 @@ function state(overrides: Partial<StoredData> = {}): StoredData {
 }
 
 describe("mergeStoredData", () => {
+  it("preserves confirmed cost payments while merging a concurrent note edit", () => {
+    const base = state({ costs: [{ id: "cost", clientId: "client", docId: "fee", amount: 20, supplier: "供应商", paymentStatus: "unpaid", note: "原备注", createdAt: "2026-10-24" }] });
+    const local = state({ costs: [{ ...base.costs[0], amount: 40, supplier: "其他供应商", note: "本地备注" }] });
+    const remote = state({ costs: [{ ...base.costs[0], paymentStatus: "paid", paymentRecords: [{ id: "payment", costIds: ["cost"], amount: 20, totalAmount: 20, supplier: "供应商", paymentDate: "2026-10-24", createdAt: "2026-10-24", operatorId: "admin", operatorName: "管理员", attachments: [] }] }] });
+    expect(mergeStoredData(base, local, remote).costs).toEqual([{ ...remote.costs[0], note: "本地备注" }]);
+  });
   it("combines independent edits to the same record and preserves remote additions", () => {
     const base = state({ clients: [{ id: "c1", name: "Old", phone: "100", company: "A", email: "", startDate: "", endDate: "", createdAt: "", groupId: "g" }] });
     const local = state({ clients: [{ ...base.clients[0], phone: "200" }] });

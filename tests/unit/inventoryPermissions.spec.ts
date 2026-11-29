@@ -10,6 +10,14 @@ const payload = () => ({
 });
 
 describe('库存权限交叉组合', () => {
+  it('查看者可查看库存，但不能通过命令修改或重放写操作', () => {
+    const state = payload();
+    state.users[0].role = '查看者';
+    state.permissionGroups[0].permissions.push('inventoryProducts');
+    expect(() => inventoryView(state, 'u')).not.toThrow();
+    expect(inventoryView(state, 'u').permissions).not.toContain('inventoryProducts');
+    expect(() => inventoryCommand(state, 'u', { operationId: 'viewer', type: 'product.save', data: { code: 'P', name: 'Test', unit: '台' } })).toThrow('FORBIDDEN');
+  });
   it('分笔小额回款以整数分结算，不生成虚假应退款', () => {
     const state = payload();
     state.permissionGroups[0].permissions.push('inventorySalePrice', 'clients');
