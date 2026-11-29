@@ -15,7 +15,7 @@ $sourceDir = Join-Path $backupDir 'source'
 $manifestPath = Join-Path $backupDir 'source-manifest.txt'
 $diffPath = Join-Path $backupDir 'source-diff.txt'
 
-function Invoke-Pnpm {
+function Invoke-PackageTool {
   param([string[]]$Arguments)
 
   # npm reuses the existing node_modules on Windows and avoids pnpm's
@@ -48,7 +48,7 @@ function Invoke-Pnpm {
 function Get-SourceManifest {
   param([string]$Root)
 
-  $tracked = @('src', 'server', 'shared', 'scripts', 'infra', 'server.mjs', 'package.json', 'package-lock.json', 'pnpm-lock.yaml', 'index.html', 'vite.config.ts', 'tsconfig.json', 'tsconfig.node.json')
+  $tracked = @('src', 'server', 'shared', 'scripts', 'infra', 'server.mjs', 'package.json', 'package-lock.json', 'index.html', 'vite.config.ts', 'tsconfig.json', 'tsconfig.node.json')
   $files = foreach ($item in $tracked) {
     $path = Join-Path $Root $item
     if (-not (Test-Path $path)) { continue }
@@ -76,14 +76,14 @@ function Convert-Manifest {
 
 Set-Location $projectRoot
 Write-Host '1/5 Validate TypeScript...'
-Invoke-Pnpm @('exec', 'tsc', '--noEmit')
+Invoke-PackageTool @('exec', 'tsc', '--noEmit')
 
 Write-Host '2/5 Build production assets...'
-Invoke-Pnpm @('build')
+Invoke-PackageTool @('build')
 
 New-Item -ItemType Directory -Path $sourceDir, $runtimeDir -Force | Out-Null
 Write-Host "3/5 Create local backup: $backupDir"
-$sourceItems = @('src', 'server', 'shared', 'scripts', 'infra', 'server.mjs', 'package.json', 'package-lock.json', 'pnpm-lock.yaml', 'index.html', 'vite.config.ts', 'tsconfig.json', 'tsconfig.node.json')
+$sourceItems = @('src', 'server', 'shared', 'scripts', 'infra', 'server.mjs', 'package.json', 'package-lock.json', 'index.html', 'vite.config.ts', 'tsconfig.json', 'tsconfig.node.json')
 foreach ($item in $sourceItems) {
   $path = Join-Path $projectRoot $item
   if (Test-Path $path) { Copy-Item $path (Join-Path $sourceDir $item) -Recurse -Force }
