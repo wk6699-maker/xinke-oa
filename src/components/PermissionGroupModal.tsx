@@ -82,8 +82,9 @@ export default function PermissionGroupModal({
     { parent: "payment", children: paymentSubPermissions },
     { parent: "cost", children: costSubPermissions },
     { parent: "info", children: infoSubPermissions },
-    { parent: "companyExpenses", children: [...companyExpenseSubPermissions, 'payrollAccess'] },
+    { parent: "companyExpenses", children: [...companyExpenseSubPermissions, 'payrollAccess', 'borrowingView'] },
     { parent: 'payrollAccess', children: payrollPermissions.filter(item => item.key !== 'payrollAccess').map(item => item.key) },
+    { parent: 'borrowingView', children: ['borrowingEdit'] },
     { parent: "companyInfo", children: companyInfoSubPermissions },
     { parent: "dailyExpenses", children: dailyExpenseSubPermissions },
   ];

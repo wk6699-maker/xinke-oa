@@ -175,8 +175,12 @@ export function updatePermissionSelection(
   if (permissionName === "payment") return setGroup("payment", paymentSubPermissions);
   if (permissionName === "cost") return setGroup("cost", costSubPermissions);
   if (permissionName === "info") return setGroup("info", infoSubPermissions);
+  if (permission === 'borrowingView' || permission === 'borrowingEdit') {
+    if (!enabled) return current.filter(key => key !== 'borrowingView' && key !== 'borrowingEdit');
+    return [...new Set<PermissionKey>([...current, 'companyExpenses', 'borrowingView', permission])];
+  }
   if (permission === "companyExpenses") {
-    const all = ['companyExpenses' as PermissionKey, ...companyExpensePermissions, ...dailyExpenseSubPermissions, ...companyInfoSubPermissions, ...payrollKeys];
+    const all: PermissionKey[] = ['companyExpenses', ...companyExpensePermissions, ...dailyExpenseSubPermissions, ...companyInfoSubPermissions, ...payrollKeys, 'borrowingView', 'borrowingEdit'];
     return enabled ? [...new Set<PermissionKey>([...current, ...all])] : current.filter((key) => !all.includes(key) && !payrollKeys.includes(key));
   }
   if (permission === "dailyExpenses") {

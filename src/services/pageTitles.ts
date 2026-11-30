@@ -24,7 +24,9 @@ export function pageEyebrow(active: string): string {
                 ? "COMPANY INFORMATION"
                 : active === "payroll"
                   ? "PAYROLL"
-                  : "ACCESS CONTROL";
+                  : active === "borrowing"
+                    ? "BORROWING"
+                    : "ACCESS CONTROL";
 }
 
 export function pageTitle(active: string, context: PageTitleContext): string {
@@ -73,5 +75,6 @@ export function pageTitle(active: string, context: PageTitleContext): string {
   if (active === "dailyExpenses") return "日常费用管理";
   if (active === "companyInfo") return "公司信息管理";
   if (active === "payroll") return "工资管理";
+  if (active === "borrowing") return "借款还款管理";
   return "权限管理";
 }

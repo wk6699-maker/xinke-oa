@@ -266,6 +266,8 @@ export const allPermissions: { key: PermissionKey; label: string }[] = [
   { key: "infoEdit", label: "修改资料" },
   { key: "infoDelete", label: "删除资料" },
   { key: "companyExpenses", label: "公司台账管理" },
+  { key: "borrowingView", label: "借款还款管理" },
+  { key: "borrowingEdit", label: "新增/修改借款还款与借款人" },
   ...payrollPermissions,
   ...inventoryPermissions.filter(item => item.key === 'inventory' || scopedInventoryPermissions.some(scoped => scoped.key === item.key)),
   { key: "dailyExpenses", label: "日常费用管理" },
@@ -336,6 +338,10 @@ export const companyInfoSubPermissions: PermissionKey[] = [
   "companyInfoDelete",
   "companyInfoViewPassword",
 ];
+export const borrowingPermissions: PermissionKey[] = [
+  "borrowingView",
+  "borrowingEdit",
+];
 export const companyExpensePermissions: PermissionKey[] = [
   "companyExpenses",
   ...companyExpenseSubPermissions,
@@ -371,6 +377,7 @@ export const seedPermissionGroups: PermissionGroup[] = [
       ...costPermissions,
       ...companyExpensePermissions,
       ...dailyExpenseSubPermissions,
+      ...borrowingPermissions,
     ],
   },
   {
@@ -385,6 +392,7 @@ export const seedPermissionGroups: PermissionGroup[] = [
       ...infoPermissions,
       ...companyExpensePermissions,
       ...dailyExpenseSubPermissions,
+      "borrowingView",
     ],
   },
 ];
@@ -429,6 +437,11 @@ export function migratePermissionGroup(group: PermissionGroup): PermissionGroup 
     )
       children.forEach((permission) => permissions.add(permission));
   });
+  // Borrowing management is new; roles that already reconcile funds keep working.
+  if (permissions.has("fundsReconcile") || permissions.has("fundsHistoryView")) {
+    permissions.add("borrowingView");
+    if (permissions.has("fundsReconcile")) permissions.add("borrowingEdit");
+  }
   // Company expenses were previously visible without a dedicated permission.
   // Existing roles with cost access retain that access until an administrator changes it.
   if (
@@ -534,6 +547,7 @@ export function readNavigationState() {
         value.active === "companyExpenses" ||
         value.active === "dailyExpenses" ||
         value.active === "companyInfo" || value.active === 'payroll' ||
+        value.active === "borrowing" ||
         value.active === "users"
           ? value.active
           : "dashboard",
@@ -562,6 +576,7 @@ export function readNavigationState() {
         | "companyExpenses"
         | "dailyExpenses"
         | "companyInfo" | 'payroll'
+        | "borrowing"
         | "users";
       selectedId: string;
       recordTab: "fee" | "payment" | "cost" | "info";

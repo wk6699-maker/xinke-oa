@@ -24,6 +24,7 @@ function publicPayload(payload, userId) {
       return { ...payment, ...(review ? { receiptReview: review } : {}) };
     }),
     deletedClientIds: customerLifecycle?.deletedClientIds || [],
+    borrowingBorrowers: Array.isArray(funds?.borrowers) ? funds.borrowers : [],
     costs: (publicState.costs || []).map(cost => ({ ...cost, ...(cost.paymentRecords ? { paymentRecords: cost.paymentRecords.map(payment => ({ ...payment, ...(costPaymentReviewView(payload, payment.id) ? { paymentReview: costPaymentReviewView(payload, payment.id) } : {}) })) } : {}) })),
     ...(payload.inventory && !['cost', 'clientProfitAnalysis', 'inventoryCost', 'costPaymentStatistics'].some(permission => permits(payload, userId, permission)) ? { costs: [] } : {}),
     users: Array.isArray(payload.users) ? payload.users.map(publicUser) : [],

@@ -23,6 +23,7 @@ import { handleCustomerReceipts } from "./handlers/customer-receipts.mjs";
 import { handleCostPayments } from "./handlers/cost-payments.mjs";
 import { handleStateGet } from "./handlers/state.mjs";
 import { handleStateModulePut, handleStatePut } from "./handlers/state-write.mjs";
+import { handleBorrowingRoutes } from "./handlers/borrowing.mjs";
 
 const STATE_PATH = "/api/state";
 const RESET_PASSWORD_PATTERN = /^\/api\/users\/([^/]+)\/reset-password$/;
@@ -119,6 +120,12 @@ function buildRoutes() {
       ],
       handler: (req, res, pathname, match, deps) =>
         handleFundsRoutes(req, res, pathname, deps),
+    },
+    {
+      method: "*",
+      paths: ["/api/borrowing/borrowers", "/api/borrowing/commands"],
+      handler: (req, res, pathname, match, deps) =>
+        handleBorrowingRoutes(req, res, pathname, deps),
     },
     {
       method: "POST",

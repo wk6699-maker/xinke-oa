@@ -35,7 +35,7 @@ import CustomerPaymentTab from "./components/CustomerPaymentTab";
 import CustomerCostTab from "./components/CustomerCostTab";
 import AppTopBar from "./components/AppTopBar";
 import OverviewPage from "./components/OverviewPage";
-import CompanyExpensePage from "./components/CompanyExpensePage";
+import CompanyExpensePage from "./components/CompanyExpensePage"; import BorrowingPage from "./components/BorrowingPage";
 import PermissionAdminPage from "./components/PermissionAdminPage";
 import EmailSchedulePage from "./components/EmailSchedulePage";
 import { DailyExpensePayment } from './components/DailyExpensePayment';
@@ -206,7 +206,7 @@ function AppContent() {
   const [receiptSplits, setReceiptSplits] = useState([{ accountId: '', amount: '' }]);
   const attachmentUploadGeneration = useRef(0);
   const [active, setActive] = useState<
-    "dashboard" | "clients" | "inventory" | "financial" | "companyExpenses" | "dailyExpenses" | "companyInfo" | "payroll" | "users"
+    "dashboard" | "clients" | "inventory" | "financial" | "companyExpenses" | "dailyExpenses" | "companyInfo" | "payroll" | "borrowing" | "users"
   >(navigation.active);
   const [dashboardSettlementJump, setDashboardSettlementJump] = useState<SettlementJump | null>(null);
   const [dashboardUnknownCostFilter, setDashboardUnknownCostFilter] = useState<{ start: string; end: string; metric?: 'total' | 'paid' | 'unpaid' } | null>(null);
@@ -1474,8 +1474,7 @@ function AppContent() {
               ? canViewDailyExpenses
               : active === "companyInfo"
                 ? canViewCompanyInfo
-                : active === 'payroll' ? canAccess('payroll') || canAccess('payrollOwn')
-              : canViewUsers;
+                : active === 'payroll' ? canAccess('payroll') || canAccess('payrollOwn') : active === "borrowing" ? canAccess('borrowingView') : canViewUsers;
     if (!canStay && (canAccess('fundsView') || canAccess('fundsHistoryView'))) {
       setFinancialView('funds'); setActive('financial'); return;
     }
@@ -1907,7 +1906,7 @@ function AppContent() {
         active={active} session={session} canViewDashboard={canViewDashboard} canViewClients={canViewClients} canViewInventory={canViewInventory} canViewUsers={canViewUsers}
         canViewCompanyExpenses={canViewCompanyExpenses} canViewDailyExpenses={canViewDailyExpenses} canViewCompanyInfo={canViewCompanyInfo}
         canViewPayroll={canAccess('payroll') || canAccess('payrollOwn')}
-        onPayroll={() => { setActive('payroll'); setCompanyExpensesExpanded(true); setMobileNavOpen(false); }}
+        canViewBorrowing={canAccess('borrowingView')} onBorrowing={() => { setActive('borrowing'); setCompanyExpensesExpanded(true); setMobileNavOpen(false); }} onPayroll={() => { setActive('payroll'); setCompanyExpensesExpanded(true); setMobileNavOpen(false); }}
         clientsExpanded={clientsExpanded} companyExpensesExpanded={companyExpensesExpanded} clientGroups={clientGroups}
         hasFilteredClients={filteredClients.length > 0} renderClientGroup={renderClientGroup}
         onDashboard={() => { setActive("dashboard"); setMobileNavOpen(false); }}
@@ -2010,6 +2009,7 @@ function AppContent() {
             formatMoney={money}
           />
         )}
+        {active === "borrowing" && canAccess('borrowingView') && <BorrowingPage canEdit={canAccess('borrowingEdit')} apiFetch={apiFetch} />}
         {active === "companyExpenses" && canViewCompanyExpenses && (
           <CompanyExpensePage
             collapsed={companyExpenseCollapsed}
