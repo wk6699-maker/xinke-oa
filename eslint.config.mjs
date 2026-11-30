@@ -72,11 +72,11 @@ export default tseslint.config(
     },
   },
   {
-    // 显式豁免：App.tsx 仍远超 1200 行，行数只允许下降，基线锁在 scripts/check-size.mjs。
-    // 后续拆分刀见「P0 结构治理」地图。
+    // App.tsx 在第三刀收口（#19）后压到 3000 行，这里设成同一上限的硬约束；
+    // 后续刀继续下调时同步改 scripts/check-size.mjs 的 PER_FILE_LIMITS。
     files: ["src/App.tsx"],
     rules: {
-      "max-lines": "off",
+      "max-lines": ["error", { max: 3000, skipBlankLines: true, skipComments: false }],
     },
   },
 );

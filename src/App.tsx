@@ -96,6 +96,13 @@ import {
   SESSION_IDLE_TIMEOUT_MS,
   NAVIGATION_STORAGE_KEY,
 } from "./services/appBootstrap";
+import { pageEyebrow as pageTitleEyebrow, pageTitle as pageTitleFor } from "./services/pageTitles";
+import { useClientDirectoryFilters } from "./hooks/useClientDirectoryFilters";
+import { useToastNotice } from "./hooks/useToastNotice";
+import { useCompanyInfoSearch } from "./hooks/useCompanyInfoSearch";
+import { sortUsersByAdminFirst } from "./services/userSort";
+import { useEmailDomain } from "./hooks/useEmailDomain";
+import ClientGroupTree from "./components/ClientGroupTree";
 import { applyServerSnapshot } from "./services/appStateSnapshot";
 import type { CollectionValues } from "./services/appStateRegistry";
 import { withoutCompanyInfoPasswords, withPendingCompanyInfoPasswords, withoutUserPasswords, withPendingUserPasswords } from "./services/userCredentials";
@@ -139,7 +146,6 @@ const FundsAccounts = lazy(() => import('./components/FundsAccounts').then(modul
 const InvoiceLedger = lazy(() => import('./components/InvoiceLedger').then(module => ({ default: module.InvoiceLedger })));
 const PayrollPanel = lazy(() => import('./components/PayrollPanel').then(module => ({ default: module.PayrollPanel })));
 const InventoryPanel = lazy(() => import('./components/InventoryPanel').then(module => ({ default: module.InventoryPanel })));
-
 
 export default function App() {
   return <NavigationHistoryProvider><AppContent /></NavigationHistoryProvider>;
@@ -395,8 +401,7 @@ function AppContent() {
   const [pendingCostRecordSelection, setPendingCostRecordSelection] = useState<{ clientId: string; docId: string; costId: string } | null>(null);
   const [pendingCostId, setPendingCostId] = useState<string | null>(null);
   const infoAttachmentInput = useRef<HTMLInputElement>(null);
-  const [toast, setToast] = useState("");
-  const toastTimeout = useRef<number | null>(null);
+  const { toast, notify } = useToastNotice();
   const { canViewCostPaymentStatistics, canCreateCostPayment, canEditCostPayment, canDeleteCostPayment, sessionPermissionGroup, canAccess, canManageClientGroups, canManageClientProvince, canManageClientCity, canManageClientDistrict, canCreateClient, canEditClient, canDeleteClient, canViewDashboard, canViewClients, canViewClientProfitAnalysis, canViewRecentClients, canViewCompanyExpenses, canViewDailyExpenses, canViewCompanyInfo, canCreateCompanyInfo, canEditCompanyInfo, canDeleteCompanyInfo, canViewCompanyInfoPassword, canManageDailyExpenseTypes, canManageDailyExpenseReimbursers, canCreateDailyExpense, canEditDailyExpense, canDeleteDailyExpense, canViewUsers, canViewFee, canViewPayment, canViewInfo, canManageFeeTypes, canManageEmployees, canManageCostTypes, canManageCostReimbursers, canManageCostSuppliers, canManageActiveReimbursers, canCreateFee, canEditFee, canEditFeePayment, canDeleteFee, canCreatePayment, canEditPaymentRecord, canDeletePayment, canViewCost, canCreateCost, canEditCost, canDeleteCost, canCreateInfo, canEditInfoRecord, canDeleteInfo } = usePermissionModule(session, permissionGroups, reimburserManagerScope);
   const recordDomainCallbacks = useRef<RecordDomainCallbacks>({
     notify: () => {},
@@ -819,110 +824,34 @@ function AppContent() {
       Math.min(current, companyExpensePageCount),
     );
   }, [companyExpensePageCount]);
-  const filteredCompanyInfoEntries = useMemo(() => {
-    const keyword = companyInfoSearch.trim().toLowerCase();
-    if (!keyword) return companyInfoEntries;
-    return companyInfoEntries.filter((entry) =>
-      [entry.name, entry.username, entry.password, entry.url, entry.note].some(
-        (value) => String(value || "").toLowerCase().includes(keyword),
-      ),
-    );
-  }, [companyInfoEntries, companyInfoSearch]);
-  const { pageCount: companyInfoPageCount, entries: companyInfoPageEntries } = usePagination(filteredCompanyInfoEntries, companyInfoPage, companyInfoPageSize);
-  useEffect(() => {
-    setCompanyInfoPage((current) => Math.min(current, companyInfoPageCount));
-  }, [companyInfoPageCount]);
-  useEffect(() => {
-    if (pageSnapshot.restoring) return;
-    setCompanyInfoPage(1);
-  }, [companyInfoSearch]);
-  const searchActive = search.trim().length > 0;
-  const searchFilteredClients = clientModule.filtered;
   const {
-    cityFilterClients,
-    districtFilterClients,
-    typeFilterClients,
+    filtered: filteredCompanyInfoEntries,
+    pageCount: companyInfoPageCount,
+    pageEntries: companyInfoPageEntries,
+  } = useCompanyInfoSearch({
+    entries: companyInfoEntries,
+    search: companyInfoSearch,
+    page: companyInfoPage,
+    pageSize: companyInfoPageSize,
+    setPage: setCompanyInfoPage,
+    snapshotRestoring: pageSnapshot.restoring,
+  });
+  const searchActive = search.trim().length > 0;
+  const {
+    filteredClients,
+    sortedClientRows,
     regionProvinceOptions,
     regionCityOptions,
     regionDistrictOptions,
     regionTypeOptions,
-  } = useMemo(() => {
-    const cityClients = searchFilteredClients.filter(
-      (client) => !regionFilters.province || client.province === regionFilters.province,
-    );
-    const districtClients = cityClients.filter(
-      (client) => !regionFilters.city || client.city === regionFilters.city,
-    );
-    const typeClients = districtClients.filter(
-      (client) => !regionFilters.district || client.district === regionFilters.district,
-    );
-    const uniqueValues = (values: Array<string | undefined>) =>
-      sortTextValues([...new Set(values.filter((value): value is string => Boolean(value)))]);
-    const availableTypes = new Set(
-      typeClients.map((client) => client.customerTypeId || client.groupId),
-    );
-    return {
-      cityFilterClients: cityClients,
-      districtFilterClients: districtClients,
-      typeFilterClients: typeClients,
-      regionProvinceOptions: uniqueValues([
-        ...Object.keys(regionCatalog),
-        ...searchFilteredClients.map((client) => client.province),
-      ]),
-      regionCityOptions: uniqueValues([
-        ...Object.keys(regionCatalog[regionFilters.province] || {}),
-        ...cityClients.map((client) => client.city),
-      ]),
-      regionDistrictOptions: uniqueValues([
-        ...(regionCatalog[regionFilters.province]?.[regionFilters.city] || []),
-        ...districtClients.map((client) => client.district),
-      ]),
-      regionTypeOptions: clientGroups
-        .filter((type) => availableTypes.has(type.id))
-        .sort((a, b) => compareTextLength(a.name, b.name)),
-    };
-  }, [searchFilteredClients, regionFilters, regionCatalog, clientGroups]);
-  const managedRegionItems = getManagedRegionItems(regionManager);
-  const filteredClients = typeFilterClients.filter(
-    (client) =>
-      !regionFilters.customerTypeId ||
-      (client.customerTypeId || client.groupId) ===
-        regionFilters.customerTypeId,
-  );
-  const sortedClientRows = [...filteredClients].sort((a, b) => {
-    const typeName = (client: Client) =>
-      clientGroups.find(
-        (group) => group.id === (client.customerTypeId || client.groupId),
-      )?.name || "未设置客户类型";
-    const left = [
-      a.province || "未设置省份",
-      a.city || "未设置地市",
-      a.district || "未设置区县",
-      typeName(a),
-      a.company || a.name,
-    ];
-    const right = [
-      b.province || "未设置省份",
-      b.city || "未设置地市",
-      b.district || "未设置区县",
-      typeName(b),
-      b.company || b.name,
-    ];
-    for (let index = 0; index < left.length; index += 1) {
-      const difference = compareTextLength(left[index], right[index]);
-      if (difference) return difference;
-    }
-    return a.id.localeCompare(b.id);
+  } = useClientDirectoryFilters({
+    clients: clientModule.filtered,
+    regionFilters,
+    regionCatalog,
+    clientGroups,
   });
+  const managedRegionItems = getManagedRegionItems(regionManager);
   const { pageCount: clientPageCount, entries: clientPageEntries } = usePagination(sortedClientRows, clientPage, clientPageSize);
-  const notify = (message: string) => {
-    if (toastTimeout.current !== null) window.clearTimeout(toastTimeout.current);
-    setToast(message);
-    toastTimeout.current = window.setTimeout(() => {
-      setToast("");
-      toastTimeout.current = null;
-    }, 8000);
-  };
   const openCompanyInfoCreate = () => {
     setCompanyInfoForm({ name: "", username: "", password: "", url: "", note: "" });
     setCompanyInfoPasswordConfirm("");
@@ -1174,68 +1103,14 @@ function AppContent() {
     const timer = setTimeout(() => pageHistory?.commit(session?.id || '', currentRoute), 0);
     return () => clearTimeout(timer);
   });
-  const parseRecipients = (value: string) => [
-    ...new Set(
-      value
-        .split(/[;,\s]+/)
-        .map((item) => item.trim().toLowerCase())
-        .filter(Boolean),
-    ),
-  ];
-  const openReminderDraft = async () => {
-    const recipients = parseRecipients(emailRecipientsInput);
-    if (!recipients.length) {
-      notify("请先填写至少一个邮箱地址");
-      return;
-    }
-    if (recipients.some((email) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
-      notify("请输入正确的邮箱地址");
-      return;
-    }
-    try {
-      const response = await apiFetch("/api/email/test", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ recipients }),
-      });
-      const result = (await response.json()) as {
-        error?: string;
-        sent?: boolean;
-      };
-      if (!response.ok || !result.sent) {
-        notify(result.error || "邮件发送失败");
-        return;
-      }
-      setEmailSchedule((current) => ({
-        ...current,
-        recipients,
-        lastTestAt: new Date().toISOString(),
-      }));
-      recordAudit(
-        "send",
-        "收款提醒邮件",
-        `测试发送收款提醒至：${recipients.join(", ")}`,
-      );
-      notify("测试邮件已发送");
-    } catch {
-      notify("邮件服务暂时不可用，请检查服务器SMTP配置");
-    }
-  };
-  const saveEmailSchedule = () => {
-    const recipients = parseRecipients(emailRecipientsInput);
-    if (recipients.some((email) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
-      notify("请输入正确的邮箱地址");
-      return;
-    }
-    setEmailSchedule((current) => ({ ...current, recipients }));
-    setEmailRecipientsInput(recipients.join(", "));
-    recordAudit(
-      "update",
-      "定时邮件设置",
-      `修改定时邮件设置：${emailSchedule.frequency}，${recipients.length} 个收件邮箱`,
-    );
-    notify("定时邮件设置已保存");
-  };
+  const { openReminderDraft, saveEmailSchedule } = useEmailDomain({
+    emailRecipientsInput,
+    setEmailRecipientsInput,
+    emailSchedule,
+    setEmailSchedule,
+    notify,
+    recordAudit,
+  });
   const setPermissionEnabled = (permission: PermissionKey, enabled: boolean) =>
     setPermissionGroupPermissions((current) => {
       return updatePermissionSelection(current, permission, enabled, {
@@ -1893,88 +1768,40 @@ function AppContent() {
       </div>
     );
 
-  function renderClientGroup(group: ClientGroup) {
-    const groupClients = filteredClients.filter(
-      (client) => client.groupId === group.id,
+  const toggleClientGroup = (groupId: string, expanded: boolean, subgroupIds: string[]) => {
+    setExpandedGroups((current) =>
+      expanded ? current.filter((id) => id !== groupId) : [...current, groupId],
     );
-    const subgroups = clientSubgroups.filter(
-      (subgroup) => subgroup.groupId === group.id,
+    if (expanded) {
+      setExpandedSubgroups((current) =>
+        current.filter((id) => !subgroupIds.includes(id)),
+      );
+    }
+  };
+  const toggleClientSubgroup = (subgroupId: string, expanded: boolean) => {
+    setExpandedSubgroups((current) =>
+      expanded ? current.filter((id) => id !== subgroupId) : [...current, subgroupId],
     );
-    const expanded = searchActive || expandedGroups.includes(group.id);
-    const renderClient = (client: Client) => (
-      <button
-        className={
-          "sub-client " +
-          (selected?.id === client.id && active === "clients" ? "active" : "")
-        }
-        key={client.id}
-        onClick={() => {
-          setSelectedId(client.id);
-          setActive("clients");
-          setMobileNavOpen(false);
-        }}
-      >
-        <span>
-          <strong>{client.company}</strong>
-        </span>
-      </button>
-    );
-    return (
-      <div className="client-group" key={group.id}>
-        <button
-          className="group-label"
-          onClick={() => {
-            setExpandedGroups((current) =>
-              expanded
-                ? current.filter((id) => id !== group.id)
-                : [...current, group.id],
-            );
-            if (expanded)
-              setExpandedSubgroups((current) =>
-                current.filter(
-                  (id) => !subgroups.some((subgroup) => subgroup.id === id),
-                ),
-              );
-          }}
-          aria-expanded={expanded}
-        >
-          {group.name}
-          <span>{groupClients.length}</span>
-        </button>
-        {expanded &&
-          (subgroups.length
-            ? subgroups.map((subgroup) => {
-                const subgroupClients = sortClientsByNameLength(
-                  groupClients.filter(
-                    (client) => client.subgroupId === subgroup.id,
-                  ),
-                );
-                const subgroupExpanded =
-                  searchActive || expandedSubgroups.includes(subgroup.id);
-                return (
-                  <div className="sub-client-group" key={subgroup.id}>
-                    <button
-                      className="sub-client-group-label"
-                      onClick={() =>
-                        setExpandedSubgroups((current) =>
-                          subgroupExpanded
-                            ? current.filter((id) => id !== subgroup.id)
-                            : [...current, subgroup.id],
-                        )
-                      }
-                      aria-expanded={subgroupExpanded}
-                    >
-                      {subgroup.name}
-                      <span>{subgroupClients.length}</span>
-                    </button>
-                    {subgroupExpanded && subgroupClients.map(renderClient)}
-                  </div>
-                );
-              })
-            : sortClientsByNameLength(groupClients).map(renderClient))}
-      </div>
-    );
-  }
+  };
+  const renderClientGroup = (group: ClientGroup) => (
+    <ClientGroupTree
+      group={group}
+      clients={filteredClients}
+      subgroups={clientSubgroups}
+      selectedId={selected?.id}
+      active={active}
+      searchActive={searchActive}
+      expandedGroups={expandedGroups}
+      expandedSubgroups={expandedSubgroups}
+      onToggleGroup={toggleClientGroup}
+      onToggleSubgroup={toggleClientSubgroup}
+      onSelectClient={(clientId) => {
+        setSelectedId(clientId);
+        setActive("clients");
+        setMobileNavOpen(false);
+      }}
+    />
+  );
   const regionDirectoryPanel = (
     <CustomerDirectoryPanel
       collapsed={clientDirectoryCollapsed}
@@ -2012,9 +1839,7 @@ function AppContent() {
       onPageSizeChange={setClientPageSize}
     />
   );
-  const sortedUsers = [...users].sort(
-    (a, b) => Number(b.role === "管理员") - Number(a.role === "管理员"),
-  );
+  const sortedUsers = sortUsersByAdminFirst(users);
   function renderCostRows(record: RecordItem) {
     const recordCosts = selectedCostItems.filter(
       (cost) => cost.docId === record.docId,
@@ -2069,28 +1894,6 @@ function AppContent() {
     setRecordTab(cost ? 'cost' : base ? 'fee' : 'payment'); setActive('clients');
   }
 
-  const pageEyebrow = active === "dashboard"
-    ? "OVERVIEW"
-    : active === "clients"
-      ? "CLIENTS"
-      : active === "financial" ? "FINANCE" : active === "inventory" ? "INVENTORY" : active === "companyExpenses"
-        ? "COMPANY EXPENSES"
-        : active === "dailyExpenses"
-          ? "DAILY EXPENSES"
-          : active === "companyInfo"
-            ? "COMPANY INFORMATION"
-          : active === 'payroll' ? 'PAYROLL' : "ACCESS CONTROL";
-  const pageTitle = active === "dashboard"
-    ? "业务总览"
-    : active === "clients"
-      ? (selected ? "客户详情" : "客户管理")
-      : active === "financial" ? (financialView === 'funds' ? '资金账户管理' : financialView === 'invoices' ? '发票台账管理' : financialView === 'approvals' ? '付款审批' : financialView === 'customerRefunds' ? '客户退款管理' : financialView === 'reminders' ? '客户收款提醒' : financialView === 'profit' ? '客户利润分析' : financialView === 'customerPayments' ? '客户零星付款管理' : financialView === 'supplierPurchases' ? '供应商采购结算' : financialView === 'supplierReturns' ? '供应商退款管理' : '供应商往来统计') : active === "inventory" ? (inventoryView === "customerReturns" || inventoryView === "supplierReturns" || inventoryView === "returns" ? "退货管理" : ['stock', 'devices'].includes(inventoryView) ? "库存管理" : inventoryView === "summary" ? "统计概览" : inventoryView === "drafts" ? "待确认草稿" : inventoryTabs.find(([key]) => key === inventoryView)?.[1] ?? "进销存管理") : active === "companyExpenses"
-      ? "公司台账管理"
-      : active === "dailyExpenses"
-        ? "日常费用管理"
-        : active === "companyInfo"
-          ? "公司信息管理"
-          : active === 'payroll' ? '工资管理' : "权限管理";
 
   return (
     <div className={"app-shell " + (mobileNavOpen ? "mobile-nav-open" : "")}>
@@ -2140,7 +1943,7 @@ function AppContent() {
           onBack={() => { if (pageHistory?.canBack) pageHistory.back(); else if (!pageHistory?.blocked()) setSelectedId(''); }}
           onForward={() => pageHistory?.forward()}
           mobileNavOpen={mobileNavOpen} onToggleMobileNav={() => setMobileNavOpen((current) => !current)}
-          eyebrow={pageEyebrow} title={pageTitle}
+          eyebrow={pageTitleEyebrow(active)} title={pageTitleFor(active, { selected: Boolean(selected), financialView, inventoryView, inventoryTabs })}
           inventoryActive={active === 'inventory'} inventoryView={inventoryView}
           session={session}
           accountMenuOpen={accountMenuOpen}

@@ -2,7 +2,7 @@
 /**
  * 文件规模门禁：防止「拆完又长回去」。
  *
- * 判据：单文件超过 MAX_LINES 行即视为屎山前兆。
+ * 判据：单文件超过上限即视为屎山前兆；全局上限 MAX_LINES，个别文件可用 PER_FILE_LIMITS 设更宽但仍是硬上限。
  * - 未豁免且超限 -> error。
  * - 已豁免（EXEMPT）记录当前行数与拆除它的票；豁免只允许持平或下降，
  *   一旦增长立即 error，避免「边拆边长」。
@@ -16,6 +16,12 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const MAX_LINES = 1200;
+
+/**
+ * 按文件的目标上限：比全局上限宽，但同样是硬上限（不是豁免）。
+ * App.tsx 在第三刀收口（#19）后目标为 3000 行，后续刀继续下调。
+ */
+const PER_FILE_LIMITS = new Map([["src/App.tsx", 3000]]);
 const CODE_EXT = new Set([".ts", ".tsx", ".mjs"]);
 
 /**
@@ -23,13 +29,6 @@ const CODE_EXT = new Set([".ts", ".tsx", ".mjs"]);
  * 每项必须写明当前行数与拆除它的票；数值只允许随拆解下降。
  */
 const EXEMPT = new Map([
-  [
-    "src/App.tsx",
-    {
-      lines: 3197,
-      ticket: "#04 App.tsx 第一刀、#14 第二刀（2A/2B/2C）、#15 客户域 hooks（a/b/c）、#17 记录与回款域 hooks、#18 成本/日常费用/类型名册域 hooks、#19 页面/弹窗 JSX 与权限管理域（进行中）；后续刀见 P0 结构治理地图",
-    },
-  ],
   [
     "server.mjs",
     {
@@ -96,9 +95,10 @@ for (const file of [...files].sort()) {
     continue;
   }
 
-  if (lines > MAX_LINES) {
+  const limit = PER_FILE_LIMITS.get(file) ?? MAX_LINES;
+  if (lines > limit) {
     errors.push(
-      `${file}: ${lines} 行，超过单文件上限 ${MAX_LINES} 行。` +
+      `${file}: ${lines} 行，超过单文件上限 ${limit} 行。` +
         `若要保留现状，必须在 scripts/check-size.mjs 的 EXEMPT 中显式登记（含行数与拆除它的票）。`,
     );
   }
@@ -116,5 +116,5 @@ if (errors.length > 0) {
 }
 
 console.log(
-  `check-size: OK（扫描 ${checked} 个文件，豁免 ${exempted} 个，单文件上限 ${MAX_LINES} 行）${relRoot === "." ? "" : ` @ ${relRoot}`}`,
+  `check-size: OK（扫描 ${checked} 个文件，豁免 ${exempted} 个，单文件上限 ${MAX_LINES} 行，App.tsx 目标上限 3000 行）${relRoot === "." ? "" : ` @ ${relRoot}`}`,
 );
