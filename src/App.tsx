@@ -1,6 +1,5 @@
 import { lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { invoiceTypes } from '../shared/invoice-ledger.mjs';
-import { feeRecordOperator } from './services/customerInfoOperator';
 import { NavigationHistoryProvider, navigationRoute, useNavigationHistory, useNavigationSnapshot } from './hooks/useNavigationHistory';
 import { DashboardPagination, Modal, ScrollableRecords } from "./components/Common";
 import { AppSidebar } from "./components/AppSidebar";
@@ -16,11 +15,10 @@ import { scopedInventoryPermissions, upgradeInventoryPermissions } from '../shar
 import { fundsSections } from './types/funds';
 import { supplierFinancialPermissions } from './types/financialPermissions';
 import { PaymentAccountSelect, accountPaymentMethod } from './components/PaymentAccountSelect';
-import { paymentInvoiceSources as findPaymentInvoiceSources } from './services/paymentInvoiceSources';
 import type { FundsAccountsData, FundsSource } from './types/funds';
 import { inventoryPermissions } from './types/inventory';
-import { ClientManagementPage, FeeDetailPage, PermissionManagementPage, ExpensesPage, RecentClientsPanel, RecordPanel, RecordPanelHeader, CustomerDetailHeader, ClientListToolbar, PaymentRecordPanel, RecordSummary, FeeRecordTableHeader, FeeRecordRow, PaymentRecordRow, CostRecordRow } from "./components/ModulePages";
-import { costPaymentSummary, costRemainingAmount, costPaymentStatus } from './services/costPaymentSummary';
+import { ClientManagementPage, FeeDetailPage, PermissionManagementPage, ExpensesPage, RecentClientsPanel, CustomerDetailHeader, ClientListToolbar, CostRecordRow } from "./components/ModulePages";
+import { costRemainingAmount, costPaymentStatus } from './services/costPaymentSummary';
 import { CompanyInfoPanel } from "./components/CompanyInfoPanel";
 import CompanyInfoEditModal from "./components/CompanyInfoEditModal";
 import AuditLogPanel from "./components/AuditLogPanel";
@@ -32,6 +30,11 @@ import PermissionSaveConfirmModal from "./components/PermissionSaveConfirmModal"
 import UserModal from "./components/UserModal";
 import PasswordModal from "./components/PasswordModal";
 import CustomerInfoTab from "./components/CustomerInfoTab";
+import CustomerFeeTab from "./components/CustomerFeeTab";
+import CustomerPaymentTab from "./components/CustomerPaymentTab";
+import CustomerCostTab from "./components/CustomerCostTab";
+import AppTopBar from "./components/AppTopBar";
+import EmailSchedulePage from "./components/EmailSchedulePage";
 import { DailyExpensePayment } from './components/DailyExpensePayment';
 import { payrollPermissions } from './types/payroll';
 import { ProfitAnalysisPanel } from "./components/ProfitAnalysisPanel";
@@ -54,14 +57,14 @@ import { useCostModule } from "./hooks/useCostModule";
 import { useCostOperations } from "./hooks/useCostOperations";
 import { useDailyExpenseOperations } from "./hooks/useDailyExpenseOperations";
 import { useRecordIndexes } from "./hooks/useRecordIndexes";
-import { calculateCostProfit, calculateFeeSettlement } from "./services/feeSettlement";
+import { calculateFeeSettlement } from "./services/feeSettlement";
 import { useCustomerInfoModule } from "./hooks/useCustomerInfoModule";
 import { usePagination } from "./hooks/usePagination";
 import { permissionGroupSelection, updatePermissionSelection } from "./services/permissions";
 import { applyServerSnapshot } from "./services/appStateSnapshot";
 import type { CollectionValues } from "./services/appStateRegistry";
 import { withoutCompanyInfoPasswords, withPendingCompanyInfoPasswords, withoutUserPasswords, withPendingUserPasswords } from "./services/userCredentials";
-import type { Role, RegionCatalog, ClientGroup, ClientSubgroup, Client, RecordItem, PaymentItem, CostItem, CompanyInfoEntry, EmailFrequency, EmailSchedule, EmailServiceStatus, AuditAction, SupplierDetails, PermissionKey, PermissionGroup, User, StoredData } from "./types/domain";
+import type { Role, RegionCatalog, ClientGroup, ClientSubgroup, Client, RecordItem, CostItem, CompanyInfoEntry, EmailSchedule, EmailServiceStatus, AuditAction, SupplierDetails, PermissionKey, PermissionGroup, User, StoredData } from "./types/domain";
 import { defaultCity, defaultProvince } from './services/regionDefaults';
 import { apiFetch } from './services/apiClient';
 import { MAX_ATTACHMENT_SIZE, isSupportedAttachment, normalizeAttachments, uploadAttachment } from './services/attachments';
@@ -80,10 +83,7 @@ import RecordModal from "./components/RecordModal";
 import DailyExpenseModal from "./components/DailyExpenseModal";
 import PaymentModal from "./components/PaymentModal";
 import {
-  ArrowLeft,
-  ArrowRight,
   Banknote,
-  CalendarDays,
   Check,
   ChevronDown,
   CircleDollarSign,
@@ -91,15 +91,11 @@ import {
   ExternalLink,
   FileText,
   Filter,
-  Mail,
-  LogOut,
-  Menu,
   Plus,
   Search,
   Settings,
   ShieldCheck,
   Trash2,
-  X,
   Eye,
   EyeOff,
 } from "lucide-react";
@@ -281,16 +277,6 @@ const seedEmailSchedule: EmailSchedule = {
   monthDay: 1,
   recipients: [],
 };
-const weekDayOptions = [
-  { value: 1, label: "周一" },
-  { value: 2, label: "周二" },
-  { value: 3, label: "周三" },
-  { value: 4, label: "周四" },
-  { value: 5, label: "周五" },
-  { value: 6, label: "周六" },
-  { value: 7, label: "周日" },
-];
-const monthDayOptions = Array.from({ length: 31 }, (_, index) => index + 1);
 const seedUsers: User[] = [
   {
     id: "u1",
@@ -2278,16 +2264,6 @@ function AppContent() {
   }, [active, clientsExpanded]);
 
 
-  useEffect(() => {
-    const title = document.querySelector(".topbar h2");
-    if (active === "clients" && title)
-      title.textContent = selected ? "客户详情" : "客户管理";
-    if (active === "users" && title) title.textContent = "权限管理";
-    if (active === "companyExpenses" && title)
-      title.textContent = "公司台账管理";
-    if (active === "dailyExpenses" && title) title.textContent = "日常费用管理";
-    if (active === "companyInfo" && title) title.textContent = "公司信息管理";
-  }, [active, selected]);
 
   useEffect(() => {
     const permissionClasses = [
@@ -3109,6 +3085,29 @@ function AppContent() {
     setRecordTab(cost ? 'cost' : base ? 'fee' : 'payment'); setActive('clients');
   }
 
+  const pageEyebrow = active === "dashboard"
+    ? "OVERVIEW"
+    : active === "clients"
+      ? "CLIENTS"
+      : active === "financial" ? "FINANCE" : active === "inventory" ? "INVENTORY" : active === "companyExpenses"
+        ? "COMPANY EXPENSES"
+        : active === "dailyExpenses"
+          ? "DAILY EXPENSES"
+          : active === "companyInfo"
+            ? "COMPANY INFORMATION"
+          : active === 'payroll' ? 'PAYROLL' : "ACCESS CONTROL";
+  const pageTitle = active === "dashboard"
+    ? "业务总览"
+    : active === "clients"
+      ? (selected ? "客户详情" : "客户管理")
+      : active === "financial" ? (financialView === 'funds' ? '资金账户管理' : financialView === 'invoices' ? '发票台账管理' : financialView === 'approvals' ? '付款审批' : financialView === 'customerRefunds' ? '客户退款管理' : financialView === 'reminders' ? '客户收款提醒' : financialView === 'profit' ? '客户利润分析' : financialView === 'customerPayments' ? '客户零星付款管理' : financialView === 'supplierPurchases' ? '供应商采购结算' : financialView === 'supplierReturns' ? '供应商退款管理' : '供应商往来统计') : active === "inventory" ? (inventoryView === "customerReturns" || inventoryView === "supplierReturns" || inventoryView === "returns" ? "退货管理" : ['stock', 'devices'].includes(inventoryView) ? "库存管理" : inventoryView === "summary" ? "统计概览" : inventoryView === "drafts" ? "待确认草稿" : inventoryTabs.find(([key]) => key === inventoryView)?.[1] ?? "进销存管理") : active === "companyExpenses"
+      ? "公司台账管理"
+      : active === "dailyExpenses"
+        ? "日常费用管理"
+        : active === "companyInfo"
+          ? "公司信息管理"
+          : active === 'payroll' ? '工资管理' : "权限管理";
+
   return (
     <div className={"app-shell " + (mobileNavOpen ? "mobile-nav-open" : "")}>
       <button
@@ -3151,111 +3150,21 @@ function AppContent() {
         onUsers={() => { setActive("users"); setMobileNavOpen(false); }} onLogout={logout}
       />
       <main className="main">
-        <header className="topbar">
-          <nav className="page-history-controls" aria-label="页面历史">
-            <button type="button" className="icon-btn" title="返回上一页" aria-label="返回上一页" disabled={!pageHistory?.canBack && !(active === 'clients' && selectedId)} onClick={() => {
-              if (pageHistory?.canBack) pageHistory.back();
-              else if (!pageHistory?.blocked()) setSelectedId('');
-            }}><ArrowLeft size={17} /></button>
-            <button type="button" className="icon-btn" title="前进下一页" aria-label="前进下一页" disabled={!pageHistory?.canForward} onClick={() => pageHistory?.forward()}><ArrowRight size={17} /></button>
-          </nav>
-          <button
-            className="mobile-menu icon-btn"
-            type="button"
-            aria-label={mobileNavOpen ? "关闭菜单" : "打开菜单"}
-            aria-controls="main-navigation"
-            aria-expanded={mobileNavOpen}
-            onClick={() => setMobileNavOpen((current) => !current)}
-          >
-            <Menu size={19} />
-          </button>
-          <div className="topbar-title">
-            <p className="eyebrow">
-              {active === "dashboard"
-                ? "OVERVIEW"
-                : active === "clients"
-                  ? "CLIENTS"
-                  : active === "financial" ? "FINANCE" : active === "inventory" ? "INVENTORY" : active === "companyExpenses"
-                    ? "COMPANY EXPENSES"
-                    : active === "dailyExpenses"
-                      ? "DAILY EXPENSES"
-                      : active === "companyInfo"
-                        ? "COMPANY INFORMATION"
-                      : active === 'payroll' ? 'PAYROLL' : "ACCESS CONTROL"}
-            </p>
-            <div className="page-title-with-tools"><h2>
-              {active === "dashboard"
-                ? "业务总览"
-                : active === "clients"
-                  ? "客户管理"
-                  : active === "financial" ? (financialView === 'funds' ? '资金账户管理' : financialView === 'invoices' ? '发票台账管理' : financialView === 'approvals' ? '付款审批' : financialView === 'customerRefunds' ? '客户退款管理' : financialView === 'reminders' ? '客户收款提醒' : financialView === 'profit' ? '客户利润分析' : financialView === 'customerPayments' ? '客户零星付款管理' : financialView === 'supplierPurchases' ? '供应商采购结算' : financialView === 'supplierReturns' ? '供应商退款管理' : '供应商往来统计') : active === "inventory" ? (inventoryView === "customerReturns" || inventoryView === "supplierReturns" || inventoryView === "returns" ? "退货管理" : ['stock', 'devices'].includes(inventoryView) ? "库存管理" : inventoryView === "summary" ? "统计概览" : inventoryView === "drafts" ? "待确认草稿" : inventoryTabs.find(([key]) => key === inventoryView)?.[1] ?? "进销存管理") : active === "companyExpenses"
-                    ? "公司台账管理"
-                    : active === "dailyExpenses"
-                      ? "日常费用管理"
-                      : active === "companyInfo"
-                        ? "公司信息管理"
-                      : active === 'payroll' ? '工资管理' : "权限管理"}
-            </h2>
-            {active === 'inventory' && inventoryView === 'products' && <div id="product-page-tools" />}
-            {active === 'inventory' && inventoryView === 'suppliers' && <div id="supplier-page-tools" />}
-            {active === 'inventory' && inventoryView === 'purchase' && <div id="purchase-page-tools" />}
-            {active === 'inventory' && inventoryView === 'dispatch' && <div id="dispatch-page-tools" />}
-            {active === 'inventory' && inventoryView === 'movements' && <div id="movement-page-tools" />}
-            {active === 'inventory' && inventoryView === 'manage' && <div id="manage-page-tools" />}
-            {active === 'inventory' && inventoryView === 'profitLoss' && <div id="profit-loss-page-tools" />}
-            </div>
-          </div>
-          <div className="top-actions">
-            <span className="today">
-              <CalendarDays size={15} />
-              {new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long", day: "numeric" }).format(new Date())}
-            </span>
-            <div
-              className="account-menu"
-              onMouseEnter={handleAccountMenuEnter}
-              onMouseLeave={handleAccountMenuLeave}
-            >
-              <button
-                className="top-avatar"
-                onClick={toggleAccountMenu}
-                aria-label="账户菜单"
-                aria-expanded={accountMenuOpen}
-              >
-                {session.name.slice(0, 1)}
-              </button>
-              {accountMenuOpen && (
-                <div className="account-menu-popover">
-                  <div className="account-menu-user">
-                    <strong>{session.username || session.name}</strong>
-                    <span>{session.role}</span>
-                  </div>
-                  <div className="account-menu-divider" />
-                  <button
-                    onClick={() => {
-                      setNewPassword("");
-                      setConfirmPassword("");
-                      closeAccountMenu();
-                      setPasswordModal(true);
-                    }}
-                  >
-                    <ShieldCheck size={16} />
-                    修改密码
-                  </button>
-                  <button
-                    className="account-menu-logout"
-                    onClick={() => {
-                      closeAccountMenu();
-                      logout();
-                    }}
-                  >
-                    <LogOut size={16} />
-                    退出登录
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </header>
+        <AppTopBar
+          canBack={Boolean(pageHistory?.canBack)} canForward={Boolean(pageHistory?.canForward)}
+          clientsDetail={active === 'clients' && Boolean(selectedId)}
+          onBack={() => { if (pageHistory?.canBack) pageHistory.back(); else if (!pageHistory?.blocked()) setSelectedId(''); }}
+          onForward={() => pageHistory?.forward()}
+          mobileNavOpen={mobileNavOpen} onToggleMobileNav={() => setMobileNavOpen((current) => !current)}
+          eyebrow={pageEyebrow} title={pageTitle}
+          inventoryActive={active === 'inventory'} inventoryView={inventoryView}
+          session={session}
+          accountMenuOpen={accountMenuOpen}
+          onAccountMenuEnter={handleAccountMenuEnter} onAccountMenuLeave={handleAccountMenuLeave}
+          onToggleAccountMenu={toggleAccountMenu}
+          onOpenPasswordModal={() => { setNewPassword(""); setConfirmPassword(""); closeAccountMenu(); setPasswordModal(true); }}
+          onLogout={() => { closeAccountMenu(); logout(); }}
+        />
         {active === "dashboard" && (
           <>
             <section className="welcome">
@@ -3574,416 +3483,75 @@ function AppContent() {
                   onBack={() => { if (pageHistory?.canBack) pageHistory.back(); else if (!pageHistory?.blocked()) setSelectedId(''); }}
                 />
                 {visibleRecordTab === "fee" ? (
-                  <>
-                    <RecordPanelHeader
-                      active="fee"
-                      canViewCost={canViewCost}
-                      canViewInfo={canViewInfo}
-                      onTabChange={setRecordTab}
-                      description="可多次添加，按开始时间管理"
-                      actions={(
-                        <>
-                        <label className="search-wrap fee-record-search">
-                          <Search size={15} aria-hidden="true" />
-                          <input
-                            value={feeRecordSearch}
-                            onChange={(event) =>
-                              setFeeRecordSearch(event.target.value)
-                            }
-                            placeholder="搜索业务经理或费用类型"
-                            aria-label="搜索业务经理或费用类型"
-                          />
-                        </label>
-                        <button
-                          className="secondary-btn small"
-                          onClick={() => {
-                            setEditingEmployee(null);
-                            setEmployeeName("");
-                            setEmployeeModalOpen(true);
-                          }}
-                          disabled={!canManageEmployees}
-                        >
-                          <Settings size={15} />
-                          业务经理管理
-                        </button>
-                        <button
-                          className="secondary-btn small"
-                          onClick={() => {
-                            setEditingFeeType(null);
-                            setFeeTypeName("");
-                            setFeeTypeModalOpen(true);
-                          }}
-                          disabled={!canManageFeeTypes}
-                        >
-                          <Settings size={15} />
-                          费用类型
-                        </button>
-                        <button
-                          className="primary-btn small"
-                          onClick={() => openRecord("new")}
-                          disabled={!canCreateFee}
-                        >
-                          <Plus size={16} />
-                          增加费用
-                        </button>
-                        </>
-                      )}
-                    />
-                    <RecordSummary
-                      total={money(filteredDetailFeeRecords.reduce((sum, row) => sum + row.fee, 0))}
-                      paid={money(filteredDetailFeeRecords.reduce((sum, row) => sum + paidFor(row) + refundedFor(row), 0))}
-                      refunded={money(filteredDetailFeeRecords.reduce((sum, row) => sum + refundedFor(row), 0))}
-                      unpaid={money(filteredDetailFeeRecords.reduce((sum, row) => sum + Math.max(0, row.fee - paidFor(row)), 0))}
-                      refundable={money(filteredDetailFeeRecords.reduce((sum, row) => sum + Math.max(0, paidFor(row) - row.fee), 0))}
-                    />
-                    <ScrollableRecords>
-                      <FeeRecordTableHeader />
-                      {detailFeePageEntries.map((r) => (
-                          <div key={r.id}>
-                        <FeeRecordRow
-                          key={r.id}
-                          onViewInvoices={canAccess('invoiceLedgerView') ? () => setBusinessInvoiceSource({ sourceType: 'fee', sourceId: r.id, documentId: r.docId }) : undefined}
-                          record={{ ...r, operatorName: feeRecordOperator(r, auditLogs, users) }}
-                          onViewSource={r.sourceId && canViewInventory ? () => { setInventoryView('dispatch'); setInventorySourceId(r.sourceId); setActive('inventory'); } : undefined}
-                          paid={paidFor(r)}
-                          refunded={refundedFor(r)}
-                          onViewReturn={canViewInventory ? (id) => { setInventoryView('customerReturns'); setInventorySourceId(id); setActive('inventory'); } : undefined}
-                          formatMoney={money}
-                          canEdit={canEditFee && !r.sourceId}
-                          canAddPayment={canEditFeePayment}
-                          canDelete={canDeleteFee && !r.sourceId}
-                          onEdit={(record) => openRecord(record as RecordItem)}
-                          onAddPayment={(record) => openPaymentModal(record.docId)}
-                          onDelete={(record) => removeRecord(record.id)}
-                          onNotify={notify}
-                        />
-                        </div>
-                      ))}
-                       {!filteredDetailFeeRecords.length && (
-                         <div className="empty">
-                           {feeRecordSearch.trim()
-                             ? "没有匹配的费用明细"
-                             : "暂无费用明细"}
-                         </div>
-                       )}
-                    </ScrollableRecords>
-                    {filteredDetailFeeRecords.length > 0 &&
-                      <DashboardPagination
-                        total={filteredDetailFeeRecords.length}
-                        page={detailFeePage}
-                        pageSize={detailFeePageSize}
-                        pageCount={detailFeePageCount}
-                        onPageChange={setDetailFeePage}
-                        onPageSizeChange={setDetailFeePageSize}
-                      />}
-                  </>
+                  <CustomerFeeTab
+                    canViewCost={canViewCost} canViewInfo={canViewInfo} onTabChange={setRecordTab}
+                    search={feeRecordSearch} onSearchChange={setFeeRecordSearch}
+                    canManageEmployees={canManageEmployees}
+                    onOpenEmployeeManager={() => { setEditingEmployee(null); setEmployeeName(""); setEmployeeModalOpen(true); }}
+                    canManageFeeTypes={canManageFeeTypes}
+                    onOpenFeeTypeManager={() => { setEditingFeeType(null); setFeeTypeName(""); setFeeTypeModalOpen(true); }}
+                    canCreateFee={canCreateFee} onOpenRecord={() => openRecord("new")}
+                    rows={filteredDetailFeeRecords} pageEntries={detailFeePageEntries}
+                    paidFor={paidFor} refundedFor={refundedFor}
+                    canViewInvoiceLedger={canAccess('invoiceLedgerView')}
+                    onViewInvoices={(r) => setBusinessInvoiceSource({ sourceType: 'fee', sourceId: r.id, documentId: r.docId })}
+                    canViewInventory={canViewInventory}
+                    onViewSource={(r) => { setInventoryView('dispatch'); setInventorySourceId(r.sourceId); setActive('inventory'); }}
+                    onViewReturn={(id) => { setInventoryView('customerReturns'); setInventorySourceId(id); setActive('inventory'); }}
+                    canEditFee={canEditFee} canAddPayment={canEditFeePayment} canDeleteFee={canDeleteFee}
+                    onEditRecord={(r) => openRecord(r)} onAddPayment={(r) => openPaymentModal(r.docId)} onDeleteRecord={(r) => removeRecord(r.id)}
+                    onNotify={notify} auditLogs={auditLogs} users={users}
+                    page={detailFeePage} pageSize={detailFeePageSize} pageCount={detailFeePageCount}
+                    onPageChange={setDetailFeePage} onPageSizeChange={setDetailFeePageSize}
+                  />
                 ) : visibleRecordTab === "payment" ? (
-                  <PaymentRecordPanel
-                    canViewCost={canViewCost}
-                    canViewInfo={canViewInfo}
-                    onTabChange={setRecordTab}
-                    description="查看当前客户的回款单据与明细"
-                    actions={(
-                      <>
-                        {paymentSaveUnconfirmed.current && (
-                          <button className="primary-btn small" onClick={() => openPaymentModal()}>
-                            处理未确认回款
-                          </button>
-                        )}
-                        <button
-                          className="primary-btn small"
-                          onClick={() => openPaymentModal()}
-                          disabled={
-                            !canCreatePayment ||
-                            !selectedRecords.some((r) => r.fee > paidFor(r))
-                          }
-                        >
-                          <Plus size={16} />
-                          添加回款
-                        </button>
-                      </>
-                    )}
-                  >
-                    <section
-                      className={
-                        "arrears-section " +
-                        (arrearsCollapsed ? "is-collapsed" : "")
-                      }
-                    >
-                      <button
-                        type="button"
-                        className="arrears-section-head"
-                        onClick={() =>
-                          setArrearsCollapsed((current) => !current)
-                        }
-                        aria-expanded={!arrearsCollapsed}
-                      >
-                        <span>
-                          <strong>欠款单据</strong>
-                          <small>查看当前客户未结清的回款单据</small>
-                        </span>
-                        <ChevronDown size={17} />
-                      </button>
-                      {!arrearsCollapsed && (
-                        <ScrollableRecords>
-                          <div className="record-grid record-grid-head">
-                            <span>欠款单据ID</span>
-                            <span>费用类型</span>
-                            <span>应收金额</span>
-                            <span>已收金额</span>
-                            <span>剩余欠款</span>
-                            <span>预计支付时间</span>
-                          </div>
-                          {selectedRecords
-                            .filter((r) => r.fee > paidFor(r))
-                            .map((r) => (
-                              <div className="record-grid" key={r.id}>
-                                <strong>{r.docId}</strong>
-                                <span>{r.feeType}</span>
-                                <strong>{money(r.fee)}</strong>
-                                <strong className="green">
-                                  {money(paidFor(r))}
-                                </strong>
-                                <strong className="red">
-                                  {money(r.fee - paidFor(r))}
-                                </strong>
-                                <span>{r.paymentDate || "待定"}</span>
-                              </div>
-                            ))}
-                          {!selectedRecords.some((r) => r.fee > paidFor(r)) && (
-                            <div className="empty">暂无欠款单据</div>
-                          )}
-                        </ScrollableRecords>
-                      )}
-                    </section>
-                    <div className="record-head">
-                      <div>
-                        <h3>回款明细</h3>
-                        <span>记录客户回款单据与明细</span>
-                      </div>
-                    </div>
-                    <ScrollableRecords>
-                      <div className="record-grid payment-detail-grid record-grid-head">
-                        <span>单据ID</span>
-                        <span>收款时间</span>
-                        <span>收款方式</span>
-                        <span>收款金额</span>
-                        <span>备注信息</span>
-                        <span>附件</span>
-                        <span>操作员</span>
-                        <span>操作</span>
-                      </div>
-                      {detailPaymentPageEntries.map((p) => (
-                        <div key={p.id} className={fundsSourceFocus?.id === p.id ? 'funds-source-highlight' : undefined}>
-                        <PaymentRecordRow
-                          key={p.id}
-                          record={p}
-                          formatMoney={money}
-                          canEdit={canEditPaymentRecord && !p.sourceId && p.receiptReview?.status !== 'verified'}
-                          canDelete={canDeletePayment && !p.sourceId && !p.receiptReview}
-                          onEdit={(record) => openPaymentEdit(record as PaymentItem)}
-                          onDelete={(record) => removePayment(record.id)}
-                          invoiceDetailsDisabled={(() => {
-                            const sources = findPaymentInvoiceSources(records, p);
-                            return !sources.some(source => source.inventoryInvoiceRequired ?? source.invoiceRequirement?.status === 'required');
-                          })()}
-                          onViewInvoices={canAccess('invoiceLedgerView') ? () => {
-                            const sources = findPaymentInvoiceSources(records, p);
-                            if (sources.length === 1) setBusinessInvoiceSource({ sourceType: 'fee', sourceId: sources[0].id, documentId: sources[0].docId });
-                            else setPaymentInvoiceSources(sources);
-                          } : undefined}
-                        />
-                        </div>
-                      ))}
-                      {!selectedPayments.length && (
-                        <div className="empty">暂无回款明细</div>
-                      )}
-                    </ScrollableRecords>
-                    {selectedPayments.length > 0 &&
-                      <DashboardPagination
-                        total={selectedPayments.length}
-                        page={detailPaymentPage}
-                        pageSize={detailPaymentPageSize}
-                        pageCount={detailPaymentPageCount}
-                        onPageChange={setDetailPaymentPage}
-                        onPageSizeChange={setDetailPaymentPageSize}
-                      />}
-                  </PaymentRecordPanel>
+                  <CustomerPaymentTab
+                    canViewCost={canViewCost} canViewInfo={canViewInfo} onTabChange={setRecordTab}
+                    hasUnconfirmedPayment={paymentSaveUnconfirmed.current}
+                    canCreatePayment={canCreatePayment}
+                    onOpenPaymentModal={() => openPaymentModal()}
+                    arrearsCollapsed={arrearsCollapsed}
+                    onToggleArrears={() => setArrearsCollapsed((current) => !current)}
+                    arrearsRecords={selectedRecords} allRecords={records} paidFor={paidFor}
+                    paymentEntries={detailPaymentPageEntries} totalPayments={selectedPayments.length}
+                    canViewInvoiceLedger={canAccess('invoiceLedgerView')}
+                    onOpenSingleInvoice={(source) => setBusinessInvoiceSource({ sourceType: 'fee', sourceId: source.id, documentId: source.docId })}
+                    onOpenInvoiceSources={setPaymentInvoiceSources}
+                    fundsSourceFocusId={fundsSourceFocus?.id}
+                    canEditPaymentRecord={canEditPaymentRecord} canDeletePayment={canDeletePayment}
+                    onEditPayment={(record) => openPaymentEdit(record)} onDeletePayment={(record) => removePayment(record.id)}
+                    page={detailPaymentPage} pageSize={detailPaymentPageSize} pageCount={detailPaymentPageCount}
+                    onPageChange={setDetailPaymentPage} onPageSizeChange={setDetailPaymentPageSize}
+                  />
                 ) : visibleRecordTab === "cost" ? (
-                  <RecordPanel
-                    className="cost-page"
-                    active="cost"
-                    canViewCost={canViewCost}
-                    canViewInfo={canViewInfo}
-                    onTabChange={setRecordTab}
-                    description="关联费用单据，记录成本并自动计算利润"
-                    actions={(
-                      <>
-                        <button
-                          className="secondary-btn small"
-                          onClick={() => {
-                            setEditingReimburser(null);
-                            setReimburserName("");
-                            setReimburserManagerScope("cost");
-                            setReimburserManagerOpen(true);
-                          }}
-                          disabled={!canManageCostReimbursers}
-                        >
-                          <Settings size={15} />
-                          报销人
-                        </button>
-                        <button
-                          className="secondary-btn small"
-                          onClick={() => {
-                            setEditingSupplier(null);
-                            setSupplierName("");
-                            setSupplierModalOpen(true);
-                          }}
-                          disabled={!canManageCostSuppliers}
-                        >
-                          <Settings size={15} />
-                          供应商管理
-                        </button>
-                        <button
-                          className="secondary-btn small"
-                          onClick={() => {
-                            setEditingCostType(null);
-                            setCostTypeName("");
-                            setCostTypeModalOpen(true);
-                          }}
-                          disabled={!canManageCostTypes}
-                        >
-                          <Settings size={15} />
-                          费用类型
-                        </button>
-                        <button
-                          className="primary-btn small"
-                          onClick={() =>
-                            openCostModal("new", selectedCostRecords[0]?.docId)
-                          }
-                          disabled={
-                            !canCreateCost || !selectedCostRecords.length
-                          }
-                        >
-                          <Plus size={16} />
-                          添加成本
-                        </button>
-                      </>
-                    )}
-                  >
-                    <div className="cost-record-selector">
-                      <div className="cost-record-selector-head">
-                        <div>
-                          <strong>关联费用</strong>
-                          <span>
-                            默认关联当前客户全部费用，可按单据筛选成本和利润
-                          </span>
-                        </div>
-                        <select
-                          className="cost-record-select"
-                          value={costRecordSelection}
-                          onChange={(event) => {
-                            setCostRecordSelection(event.target.value);
-                            setProfitDetailScope(scope => event.target.value && scope ? { ...scope, costId: undefined } : null);
-                            setPendingCostId(null);
-                          }}
-                          disabled={!selectedRecords.length}
-                        >
-                          <option value="">全部费用</option>
-                          {selectedRecords.map((record) => (
-                            <option key={record.docId} value={record.docId}>
-                              {record.docId} · {record.feeType || "费用明细"} ·{" "}
-                              {money(record.fee)}
-                            </option>
-                          ))}
-                        </select>
-                        {detailDocId && <button type="button" className="text-btn profit-filter-reset" onClick={() => {
-                          setProfitDetailScope(null);
-                          setCostRecordSelection("");
-                          setPendingCostId(null);
-                          setPendingCostRecordSelection(null);
-                          setDetailCostPage(1);
-                        }}>清除筛选</button>}
-                      </div>
-                      {!selectedRecords.length && (
-                        <div className="empty">暂无可关联费用单据</div>
-                      )}
-                    </div>
-                    <div className="record-summary cost-payment-summary">
-                      <div>
-                        <span>关联费用</span>
-                        <strong>
-                          {money(
-                            selectedCostRecords.reduce(
-                              (sum, record) => sum + record.fee,
-                              0,
-                            ),
-                          )}
-                        </strong>
-                      </div>
-                      <div>
-                        <span>总成本</span>
-                        <strong className="red">
-                          {money(
-                            selectedCostItems.reduce(
-                              (sum, cost) => sum + cost.amount,
-                              0,
-                            ),
-                          )}
-                        </strong>
-                      </div>
-                      <div>
-                        <span>总利润</span>
-                        <strong className="green">
-                          {money(
-                            calculateCostProfit(selectedCostRecords.reduce(
-                              (sum, record) => sum + record.fee,
-                              0,
-                            ),
-                              selectedCostItems.reduce(
-                                (sum, cost) => sum + cost.amount,
-                                0,
-                              )),
-                          )}
-                        </strong>
-                      </div>
-                      <div>
-                        <span>未付款</span>
-                        <strong className="red">
-                          {money(costPaymentSummary(selectedCostItems).unpaid)}
-                        </strong>
-                      </div>
-                    </div>
-                    <ScrollableRecords className="records-table cost-records-table">
-                      <div className="record-grid cost-grid record-grid-head">
-                        <span>费用单据ID</span>
-                        <span>费用类型</span>
-                        <span>报销人</span>
-                        <span>关联费用</span>
-                        <span>成本费用</span>
-                        <span>累计利润</span>
-                        <span>供应商发票要求</span>
-                        <span>备注</span>
-                        <span>附件</span>
-                        <span>操作员</span>
-                        <span>添加时间</span>
-                        <span>操作</span>
-                      </div>
-                      {detailCostPageEntries}
-                      {!selectedCostRecords.length && (
-                        <div className="empty">请至少选择一张费用单据</div>
-                      )}
-                    </ScrollableRecords>
-                    {selectedCostRows.length > 0 &&
-                      <DashboardPagination
-                        total={selectedCostRows.length}
-                        page={detailCostPage}
-                        pageSize={detailCostPageSize}
-                        pageCount={detailCostPageCount}
-                        onPageChange={setDetailCostPage}
-                        onPageSizeChange={setDetailCostPageSize}
-                      />}
-                  </RecordPanel>
+                  <CustomerCostTab
+                    canViewCost={canViewCost} canViewInfo={canViewInfo} onTabChange={setRecordTab}
+                    canManageCostReimbursers={canManageCostReimbursers}
+                    onOpenReimburserManager={() => { setEditingReimburser(null); setReimburserName(""); setReimburserManagerScope("cost"); setReimburserManagerOpen(true); }}
+                    canManageCostSuppliers={canManageCostSuppliers}
+                    onOpenSupplierManager={() => { setEditingSupplier(null); setSupplierName(""); setSupplierModalOpen(true); }}
+                    canManageCostTypes={canManageCostTypes}
+                    onOpenCostTypeManager={() => { setEditingCostType(null); setCostTypeName(""); setCostTypeModalOpen(true); }}
+                    canCreateCost={canCreateCost} onCreateCost={() => openCostModal("new", selectedCostRecords[0]?.docId)}
+                    records={selectedRecords} costItems={selectedCostItems}
+                    costRecordSelection={costRecordSelection}
+                    onCostRecordSelectionChange={(value) => {
+                      setCostRecordSelection(value);
+                      setProfitDetailScope(scope => value && scope ? { ...scope, costId: undefined } : null);
+                      setPendingCostId(null);
+                    }}
+                    detailDocId={detailDocId}
+                    onClearCostFilter={() => {
+                      setProfitDetailScope(null);
+                      setCostRecordSelection("");
+                      setPendingCostId(null);
+                      setPendingCostRecordSelection(null);
+                      setDetailCostPage(1);
+                    }}
+                    pageEntries={detailCostPageEntries} rows={selectedCostRows}
+                    page={detailCostPage} pageSize={detailCostPageSize} pageCount={detailCostPageCount}
+                    onPageChange={setDetailCostPage} onPageSizeChange={setDetailCostPageSize}
+                  />
                 ) : visibleRecordTab === "info" ? (
                   <CustomerInfoTab
                     canViewCost={canViewCost}
@@ -4167,159 +3735,18 @@ function AppContent() {
           </PermissionManagementPage>
         )}
         {active === "users" && (
-          <section
-            className={
-              "email-schedule panel " +
-              (emailScheduleCollapsed ? "is-collapsed" : "")
-            }
-          >
-            <div className="panel-head">
-              <button
-                className="panel-collapse-head"
-                onClick={() => setEmailScheduleCollapsed((current) => !current)}
-                aria-expanded={!emailScheduleCollapsed}
-              >
-                <div>
-                  <h3>定时邮件发送</h3>
-                  <span>将预计支付时间 10 天内或已逾期的待收款提醒发送到指定邮箱</span>
-                </div>
-                <ChevronDown size={17} />
-              </button>
-              <Mail size={18} />
-            </div>
-            <div className="email-schedule-form">
-              <label className="password-change-option">
-                <span>启用定时发送</span>
-                <input
-                  type="checkbox"
-                  checked={emailSchedule.enabled}
-                  onChange={(event) =>
-                    setEmailSchedule((current) => ({
-                      ...current,
-                      enabled: event.target.checked,
-                    }))
-                  }
-                  disabled={session.role !== "管理员"}
-                />
-                <i />
-              </label>
-              <label>
-                发送频率
-                <select
-                  value={emailSchedule.frequency}
-                  onChange={(event) =>
-                    setEmailSchedule((current) => ({
-                      ...current,
-                      frequency: event.target.value as EmailFrequency,
-                    }))
-                  }
-                  disabled={session.role !== "管理员"}
-                >
-                  <option value="daily">每天</option>
-                  <option value="weekly">每周</option>
-                  <option value="monthly">每月</option>
-                </select>
-              </label>
-              {emailSchedule.frequency === "weekly" && (
-                <label>
-                  每周发送日
-                  <select
-                    value={emailSchedule.weekDay ?? 1}
-                    onChange={(event) =>
-                      setEmailSchedule((current) => ({
-                        ...current,
-                        weekDay: Number(event.target.value),
-                      }))
-                    }
-                    disabled={session.role !== "管理员"}
-                  >
-                    {weekDayOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {emailSchedule.frequency === "monthly" && (
-                <label>
-                  每月发送日
-                  <select
-                    value={emailSchedule.monthDay ?? 1}
-                    onChange={(event) =>
-                      setEmailSchedule((current) => ({
-                        ...current,
-                        monthDay: Number(event.target.value),
-                      }))
-                    }
-                    disabled={session.role !== "管理员"}
-                  >
-                    {monthDayOptions.map((day) => (
-                      <option key={day} value={day}>
-                        {day}号
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <label>
-                发送时间
-                <input
-                  type="time"
-                  value={emailSchedule.sendTime}
-                  onChange={(event) =>
-                    setEmailSchedule((current) => ({
-                      ...current,
-                      sendTime: event.target.value,
-                    }))
-                  }
-                  disabled={session.role !== "管理员"}
-                />
-              </label>
-              <label className="full">
-                收件邮箱
-                <input
-                  value={emailRecipientsInput}
-                  onChange={(event) =>
-                    setEmailRecipientsInput(event.target.value)
-                  }
-                  disabled={session.role !== "管理员"}
-                  placeholder="多个邮箱用逗号、分号或空格分隔"
-                />
-              </label>
-            </div>
-            <div className="email-schedule-actions">
-              <button
-                className="secondary-btn"
-                onClick={saveEmailSchedule}
-                disabled={session.role !== "管理员"}
-              >
-                <Check size={15} />
-                保存设置
-              </button>
-              <button
-                className="primary-btn"
-                onClick={openReminderDraft}
-                disabled={session.role !== "管理员"}
-              >
-                <Mail size={15} />
-                测试发送
-              </button>
-            </div>
-            <div className="permission-note">
-              <Mail size={18} />
-              <div>
-                <strong>
-                  {emailSchedule.enabled ? "定时发送已启用" : "定时发送未启用"}
-                </strong>
-                <span>
-                  {emailServiceStatus.configured
-                    ? `服务器SMTP已配置${emailServiceStatus.from ? `（发件人：${emailServiceStatus.from}）` : ""}。测试邮件立即发送，定时任务由后台服务执行，网页关闭后仍然有效。`
-                    : "服务器SMTP尚未配置。请在正式服务器环境变量中补充企业邮箱SMTP信息后，再使用测试发送和定时发送。"}
-                </span>
-              </div>
-            </div>
-          </section>
+          <EmailSchedulePage
+            collapsed={emailScheduleCollapsed}
+            onToggle={() => setEmailScheduleCollapsed((current) => !current)}
+            schedule={emailSchedule}
+            onScheduleChange={setEmailSchedule}
+            recipientsInput={emailRecipientsInput}
+            onRecipientsChange={setEmailRecipientsInput}
+            serviceStatus={emailServiceStatus}
+            canManage={session.role === "管理员"}
+            onSave={saveEmailSchedule}
+            onTestSend={openReminderDraft}
+          />
         )}
         {active === "users" && (
           <AuditLogPanel
