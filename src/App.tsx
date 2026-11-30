@@ -24,6 +24,9 @@ import { inventoryPermissions } from './types/inventory';
 import { ClientsPage, ClientManagementPage, FeeDetailPage, PermissionManagementPage, ExpensesPage, RecordTabs, RecentClientsPanel, RecordPanel, RecordPanelHeader, CustomerDetailHeader, ClientListToolbar, PaymentRecordPanel, RecordSummary, FeeRecordTableHeader, FeeRecordRow, PaymentRecordRow, CostRecordRow, CustomerInfoRow } from "./components/ModulePages";
 import { costPaymentSummary, costRemainingAmount, costPaymentStatus } from './services/costPaymentSummary';
 import { CompanyInfoPanel } from "./components/CompanyInfoPanel";
+import CompanyInfoEditModal from "./components/CompanyInfoEditModal";
+import AuditLogPanel from "./components/AuditLogPanel";
+import FinancialRemindersPanel from "./components/FinancialRemindersPanel";
 import { DailyExpensePayment } from './components/DailyExpensePayment';
 import { DailyExpenseTable } from './components/DailyExpenseTable';
 import RecordFilter from './components/RecordFilter';
@@ -3624,29 +3627,16 @@ function AppContent() {
             onDelete={removeCompanyInfo}
           />
         )}
-        {companyInfoModalOpen && (
-          <Modal title={editingCompanyInfoId ? "编辑信息记录" : "添加信息记录"} onClose={closeCompanyInfoModal}>
-            <div className="form-grid">
-              {(["name", "username", "password"] as const).map((field) => (
-                <label key={field}>
-                  {field === "name" ? "名称" : field === "username" ? "用户名" : "密码"}
-                  <input type="text" autoComplete="off" value={companyInfoForm[field]} onChange={(event) => updateCompanyInfoField(field, event.target.value)} />
-                </label>
-              ))}
-              <label>确认密码<input type="text" autoComplete="off" value={companyInfoPasswordConfirm} onChange={(event) => setCompanyInfoPasswordConfirm(event.target.value)} /></label>
-              {(["url", "note"] as const).map((field) => (
-                <label className="company-info-form-full" key={field}>
-                  {field === "url" ? "网址" : "备注"}
-                  <input type="text" autoComplete="off" value={companyInfoForm[field]} onChange={(event) => updateCompanyInfoField(field, event.target.value)} />
-                </label>
-              ))}
-            </div>
-            <div className="modal-actions">
-              <button className="secondary-btn" onClick={closeCompanyInfoModal}>取消</button>
-              <button className="primary-btn" onClick={saveCompanyInfo}>保存信息</button>
-            </div>
-          </Modal>
-        )}
+        <CompanyInfoEditModal
+          open={companyInfoModalOpen}
+          editingId={editingCompanyInfoId}
+          form={companyInfoForm}
+          passwordConfirm={companyInfoPasswordConfirm}
+          setPasswordConfirm={setCompanyInfoPasswordConfirm}
+          onUpdateField={updateCompanyInfoField}
+          onClose={closeCompanyInfoModal}
+          onSave={saveCompanyInfo}
+        />
         {active === "dailyExpenses" && canViewDailyExpenses && (
           <section className="daily-expenses-page">
             <div className="panel-head daily-expenses-head">
@@ -3754,63 +3744,20 @@ function AppContent() {
             setActive('clients');
           }
         }} onAddClient={canCreateClient ? (name, onCreated, onClose) => { openClient("new"); setFormClient(current => ({ ...current, company: name })); inventoryClientCreated.current = onCreated; inventoryClientClosed.current = onClose; } : undefined} /></DeferredModule>}
-        {active === "financial" && financialView === 'reminders' && canAccess('financialCustomerReminders') && <section className="financial-reminders">
-              <div
-                className={
-                  "panel dashboard-panel " +
-                  (remindersCollapsed ? "is-collapsed" : "")
-                }
-              >
-                <div className="panel-head">
-                  <button
-                    className="panel-collapse-head"
-                    onClick={() => setRemindersCollapsed((current) => !current)}
-                    aria-expanded={!remindersCollapsed}
-                  >
-                    <div>
-                      <h3>客户收款提醒</h3>
-                      <span>
-                        所有客户待收款 · 共{" "}
-                        {reminderRecords.length} 条
-                      </span>
-                    </div>
-                    <ChevronDown size={17} />
-                  </button>
-                  <Banknote size={18} />
-                </div>
-                <div className="dashboard-panel-body">
-                  <div className="dashboard-reminder-grid">
-                    {remindersPageEntries.map((r) => {
-                      const c = clients.find((x) => x.id === r.clientId);
-                      return (
-                        <div className="dashboard-reminder-card" key={r.id}>
-                          <div>
-                            <strong>{c?.company ?? "未知客户"}</strong>
-                            <small>
-                              {c?.name || "未设置客户"} ·{" "}
-                              {r.feeType || "费用记录"}
-                            </small>
-                            <small>预计支付 {r.paymentDate || "待定"}</small>
-                          </div>
-                          <b>{money(r.fee - paidFor(r))}</b>
-                        </div>
-                      );
-                    })}
-                    {!reminderRecords.length && (
-                      <div className="empty">暂无收款提醒</div>
-                    )}
-                  </div>
-                  <DashboardPagination
-                    total={reminderRecords.length}
-                    page={remindersPage}
-                    pageSize={remindersPageSize}
-                    pageCount={remindersPageCount}
-                    onPageChange={setRemindersPage}
-                    onPageSizeChange={setRemindersPageSize}
-                  />
-                </div>
-              </div>
-        </section>}
+        {active === "financial" && financialView === 'reminders' && canAccess('financialCustomerReminders') && <FinancialRemindersPanel
+          collapsed={remindersCollapsed}
+          onToggle={() => setRemindersCollapsed((current) => !current)}
+          records={reminderRecords}
+          entries={remindersPageEntries}
+          clients={clients}
+          paidFor={paidFor}
+          formatMoney={money}
+          page={remindersPage}
+          pageSize={remindersPageSize}
+          pageCount={remindersPageCount}
+          onPageChange={setRemindersPage}
+          onPageSizeChange={setRemindersPageSize}
+        />}
         {(active === "inventory" || active === "financial" && ['suppliers', 'supplierPurchases', 'supplierReturns'].includes(financialView) && canAccess('inventoryCost') && canAccess(financialView === 'supplierPurchases' ? 'supplierPurchaseView' : financialView === 'supplierReturns' ? 'supplierReturnView' : 'financialSupplierAccounting')) && canViewInventory && <DeferredModule name="进销存管理"><InventoryPanel incomingSettlementJump={dashboardSettlementJump} onSettlementJumpConsumed={() => setDashboardSettlementJump(null)} onCustomerRefund={canAccess('customerRefunds') ? id => { setInventorySourceId(id); setFinancialView('customerRefunds'); setActive('financial'); } : undefined} employees={employees} view={active === 'financial' ? financialView === 'supplierPurchases' ? 'financialPurchase' : financialView === 'supplierReturns' ? 'financialReturns' : 'financial' : inventoryView} onFinancialSettlement={kind => setFinancialView(kind === 'purchase' ? 'supplierPurchases' : 'supplierReturns')} onViewChange={view => { setInventoryView(view); setActive('inventory'); }} sourceId={inventorySourceId} sourceAsList={inventorySourceAsList} onChanged={() => { void serverSync.pollNow(); }} onAddClient={canCreateClient ? (name, onCreated, onClose) => { openClient("new"); setFormClient(current => ({ ...current, company: name })); inventoryClientCreated.current = onCreated; inventoryClientClosed.current = onClose; } : undefined} onClient={(clientId, docId) => { setSelectedId(clientId); setProfitDetailScope(docId ? { clientId, docId } : null); setActive('clients'); }} /></DeferredModule>}
         {active === 'financial' && financialView === 'customerRefunds' && canAccess('customerRefunds') && <CustomerRefundManagement sourceId={inventorySourceId} onChanged={() => { void serverSync.pollNow(); }} />}
             {active === "financial" && financialView === 'customerPayments' && canViewCostPaymentStatistics && <div className="clients-profit-analysis">
@@ -4689,94 +4636,16 @@ function AppContent() {
           </section>
         )}
         {active === "users" && (
-          <section
-            className={
-              "audit-log panel " + (auditLogCollapsed ? "is-collapsed" : "")
-            }
-          >
-            <div className="panel-head">
-              <button
-                className="panel-collapse-head"
-                onClick={() => setAuditLogCollapsed((current) => !current)}
-                aria-expanded={!auditLogCollapsed}
-              >
-                <div>
-                  <h3>系统操作日志</h3>
-                  <span>记录用户新增、修改、删除及安全操作</span>
-                </div>
-                <ChevronDown size={17} />
-              </button>
-              <div className="toolbar-actions">
-                <div className="audit-search-field">
-                  <Search size={18} />
-                  <input
-                    value={auditSearch}
-                    onChange={(event) => {
-                      setAuditSearch(event.target.value);
-                      setAuditPage(1);
-                    }}
-                    placeholder="输入时间、操作人、动作或类型关键字"
-                    aria-label="搜索系统操作日志"
-                  />
-                  {auditSearch && (
-                    <button
-                      type="button"
-                      className="audit-search-clear"
-                      onClick={() => {
-                        setAuditSearch("");
-                        setAuditPage(1);
-                      }}
-                      aria-label="清除日志搜索"
-                      title="清除日志搜索"
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-                <ShieldCheck size={18} />
-              </div>
-            </div>
-            <ScrollableRecords className="audit-table">
-              <div className="audit-grid audit-head">
-                <span>时间</span>
-                <span>操作人</span>
-                <span>动作</span>
-                <span>数据类型</span>
-                <span>详细说明</span>
-              </div>
-              {auditPageEntries.map((log) => (
-                <div className="audit-grid" key={log.id}>
-                  <time dateTime={log.createdAt}>
-                    {new Date(log.createdAt).toLocaleString("zh-CN", {
-                      hour12: false,
-                    })}
-                  </time>
-                  <span>{log.username}</span>
-                  <span className={`audit-action audit-${log.action}`}>
-                    {
-                      (
-                        {
-                          create: "新增",
-                          update: "修改",
-                          delete: "删除",
-                          security: "安全操作",
-                          send: "发送",
-                        } as Record<AuditAction, string>
-                      )[log.action]
-                    }
-                  </span>
-                  <span>{log.entity}</span>
-                  <span className="audit-summary">{log.summary}</span>
-                </div>
-              ))}
-              {!auditSearchEntries.length && (
-                <div className="empty">
-                  {auditSearch.trim() ? "未找到匹配的系统操作日志" : "暂无系统操作日志"}
-                </div>
-              )}
-            </ScrollableRecords>
-            {auditSearchEntries.length > 0 && auditPagination}
-          </section>
+          <AuditLogPanel
+            collapsed={auditLogCollapsed}
+            onToggle={() => setAuditLogCollapsed((current) => !current)}
+            search={auditSearch}
+            setSearch={setAuditSearch}
+            setPage={setAuditPage}
+            entries={auditPageEntries}
+            hasEntries={auditSearchEntries.length}
+            pagination={auditPagination}
+          />
         )}
       </main>
       {toast && (
