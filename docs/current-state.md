@@ -6,26 +6,26 @@
 
 ## 基线数字
 
-采集日期：2026-11-30（#19 批 5 后五项门禁与 232 验收，命令见下表）。
+采集日期：2026-11-30（#19 批 6a/6b 后本机门禁，命令见下表；232 验收见「232 验收」一节）。
 
 | 项目 | 数值 | 命令 |
 | --- | --- | --- |
-| `src/App.tsx` | 4039 行 | `npm run check:size` |
+| `src/App.tsx` | 3197 行 | `npm run check:size` |
 | `server.mjs` | 1350 行 | 同上（豁免基线，只许持平或下降） |
-| ESLint | 0 error / 115 warning | `npm run lint` |
+| ESLint | 0 error / 141 warning | `npm run lint` |
 | `tsc --noEmit` | 0 error | `npm run gate` |
-| 单元测试 | 162 文件 / 892 项全通过（本机 83.11s；232 同批 892 项通过） | `npm run test:unit` |
-| 规模检查 | OK（扫描 236 个文件，豁免 2 个，上限 1200 行） | `npm run check:size` |
-| import 边界 | OK（扫描 225 个文件，src 根仅 App/main） | `npm run check:boundaries` |
+| 单元测试 | 162 文件 / 892 项全通过（本机 39.93s；232 同批 892 项通过） | `npm run test:unit` |
+| 规模检查 | OK（扫描 238 个文件，豁免 2 个，上限 1200 行） | `npm run check:size` |
+| import 边界 | OK（扫描 227 个文件，src 根仅 App/main） | `npm run check:boundaries` |
 | 构建 | 通过（1806 modules，2026-11-29 前次采集） | `npm run build` |
 
-已知 warning：115 条，其中 `App.tsx` 约 46 条（`no-unused-vars` 遗留变量与 `exhaustive-deps`），属第三刀要清理的范围；`lint` 以 0 error 为通过门槛。
+已知 warning：141 条（`exhaustive-deps` 与 `no-unused-vars` 为主，多来自把域逻辑搬进 hooks 后依赖数组变长），属第三刀收尾要清理的范围；`lint` 以 0 error 为通过门槛。
 
 ## 结构事实
 
 - `src/` 根只允许 `App.tsx`（装配层）与 `main.tsx`（入口）；其余文件必须归入 `types/`、`services/`、`hooks/`、`components/`。src 根 10 个领域文件已迁入 `src/services/`，杂项 mock 文件 `src/data.ts` 已删除。
 - 分层方向：`shared(0) < types(1) < services(2) < hooks(3) < components(4) < App/main(5)`，低层不得依赖高层；`server.mjs` 与 `server/` 不得依赖 `src/`。
-- `src/App.tsx` 现为 4039 行的单体组件。第一刀外提 5 个零闭包块（`src/services/apiClient.ts`、`src/services/attachments.ts`、`src/services/formatters.ts`、`src/components/AttachmentPanel.tsx`、`src/components/RegionManagerModal.tsx`）；第二刀已落地 2A/2B/2C：`src/services/appStateRegistry.ts`（`APP_COLLECTIONS` 21 集合 + 快照与密码脱敏）、`src/services/appStateSnapshot.ts`（`getDataSnapshot`/`applyServerData` 收口）、`src/hooks/useAppState.ts`（21 个集合 state 合并为单一 hook），集合 state 不再有第二份源头；2D 客户域已落地：`src/hooks/useClientDomain.ts` 接管客户目录、分组/子组、地区目录、客户资料草稿与附件，`src/services/regionDefaults.ts` 收口默认地区，附件收集统一到 `src/services/attachments.ts` 的 `collectPendingAttachments`；第三刀 `src/hooks/useRecordDomain.ts` 接管记录与回款两域的 state/refs/附件与保存、冲销函数（含未确认回款恢复）；第三刀续 `src/hooks/useCostDomain.ts`、`src/hooks/useDailyExpenseDomain.ts`、`src/hooks/useTypeRegistryDomain.ts` 接管成本记录、日常费用与类型名册三域（#18），App 只保留解构装配；`accountPaymentMethod` 下沉到 `src/services/paymentMethods.ts`，解除 hooks 对 components 的依赖；第三刀收口（#19）已外提 28 个页面与弹窗组件（概览页 `OverviewPage.tsx`、公司台账页 `CompanyExpensePage.tsx`、权限管理页 `PermissionAdminPage.tsx`、客户目录页 `CustomerDirectoryPanel.tsx`、日常费用页 `DailyExpensesPage.tsx`、定时邮件页 `EmailSchedulePage.tsx`、顶栏 `AppTopBar.tsx`、客户详情四个 tab、11 个纯 props 弹窗等），App 由 8966 → 4039。方案见 [app-decomposition-research.md](app-decomposition-research.md)。
+- `src/App.tsx` 现为 4039 行的单体组件。第一刀外提 5 个零闭包块（`src/services/apiClient.ts`、`src/services/attachments.ts`、`src/services/formatters.ts`、`src/components/AttachmentPanel.tsx`、`src/components/RegionManagerModal.tsx`）；第二刀已落地 2A/2B/2C：`src/services/appStateRegistry.ts`（`APP_COLLECTIONS` 21 集合 + 快照与密码脱敏）、`src/services/appStateSnapshot.ts`（`getDataSnapshot`/`applyServerData` 收口）、`src/hooks/useAppState.ts`（21 个集合 state 合并为单一 hook），集合 state 不再有第二份源头；2D 客户域已落地：`src/hooks/useClientDomain.ts` 接管客户目录、分组/子组、地区目录、客户资料草稿与附件，`src/services/regionDefaults.ts` 收口默认地区，附件收集统一到 `src/services/attachments.ts` 的 `collectPendingAttachments`；第三刀 `src/hooks/useRecordDomain.ts` 接管记录与回款两域的 state/refs/附件与保存、冲销函数（含未确认回款恢复）；第三刀续 `src/hooks/useCostDomain.ts`、`src/hooks/useDailyExpenseDomain.ts`、`src/hooks/useTypeRegistryDomain.ts` 接管成本记录、日常费用与类型名册三域（#18），App 只保留解构装配；`accountPaymentMethod` 下沉到 `src/services/paymentMethods.ts`，解除 hooks 对 components 的依赖；第三刀收口（#19）已外提 28 个页面与弹窗组件（概览页 `OverviewPage.tsx`、公司台账页 `CompanyExpensePage.tsx`、权限管理页 `PermissionAdminPage.tsx`、客户目录页 `CustomerDirectoryPanel.tsx`、日常费用页 `DailyExpensesPage.tsx`、定时邮件页 `EmailSchedulePage.tsx`、顶栏 `AppTopBar.tsx`、客户详情四个 tab、11 个纯 props 弹窗等），App 由 8966 → 4039；批 6a 把权限管理域下沉到 `src/hooks/usePermissionAdminDomain.ts`（App 4039 → 3769）；批 6b 把模块级启动数据与本地存储读取整体抽到 `src/services/appBootstrap.ts`（种子数据、地区目录、`readStored`/`readSession`/`readNavigationState`/`readInitialCollections`、存储键常量与权限常量，App 3769 → 3197）。方案见 [app-decomposition-research.md](app-decomposition-research.md)。
 - `server.mjs` 已从 1931 行降到 1350 行，请求分派保留 pathname+method 的 if/else 链，分支体逐步外提为 `server/handlers/*.mjs`；`readState`/`writeState`/`getPool`/`initDatabase` 与业务命令路由仍在内，方案见 [server-layering-research.md](server-layering-research.md)。
 - 单体包管理器：npm（`packageManager: npm@11.17.0`）。`pnpm-lock.yaml` 与 `pnpm-workspace.yaml` 已删除，部署脚本只上传 `package.json` + `package-lock.json`。
 
