@@ -30,7 +30,17 @@ import { sessions, pendingUploads, sessionCookie, currentSession } from './serve
 import { publicUser, publicPayload, permissionSet, requireAnyPermission, requireArrayChangePermission, sameValue } from './server/access.mjs';
 import { uploadFilePath, attachmentPermission } from './server/uploads.mjs';
 import { serveStatic } from './server/static.mjs';
-import { handleLogout, handleMe } from './server/handlers/auth.mjs';
+import { handleLogout, handleMe, handleLogin, handleChangePassword, handleResetPassword } from './server/handlers/auth.mjs';
+import { handleEmailStatus, handleEmailTest } from './server/handlers/email.mjs';
+import { handleCompanyInfoPassword } from './server/handlers/company-info.mjs';
+import { handleDeleteClient } from './server/handlers/clients.mjs';
+import { handleInventoryRoutes } from './server/handlers/inventory-routes.mjs';
+import { handleFundsRoutes } from './server/handlers/funds-routes.mjs';
+import { handleCustomerReceipts } from './server/handlers/customer-receipts.mjs';
+import { handleCostPayments } from './server/handlers/cost-payments.mjs';
+import { createRouter } from './server/router.mjs';
+import { handlePayroll } from './server/handlers/payroll.mjs';
+import { handleCustomerInvoiceSuppliers } from './server/handlers/catalog.mjs';
 import { handleStateGet } from './server/handlers/state.mjs';
 import { handleUploadRead, handleUploadCreate, handleUploadDelete } from './server/handlers/uploads.mjs';
 
@@ -652,655 +662,57 @@ async function runScheduledEmail() {
   }
 }
 
-const server = createServer(async (req, res) => {
-  if (req.method === "OPTIONS") {
-    res.writeHead(204, {
-      "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
-      "access-control-allow-headers": "content-type, if-match, authorization",
-    });
-    res.end();
-    return;
-  }
-  const pathname = requestPath(req);
-  if (pathname === "/api/auth/login" && req.method === "POST") {
-    readJsonBody(req)
-      .then(async (body) => {
-        try {
-          const state = await readState();
-          const identifier = String(body.identifier || "")
-            .trim()
-            .toLowerCase()
-            .replace(/\s+/g, "");
-          const password = String(body.password || "");
-          const user = (state.payload?.users || []).find((item) =>
-            [item.username, item.email, item.phone].some(
-              (value) =>
-                String(value || "")
-                  .trim()
-                  .toLowerCase()
-                  .replace(/\s+/g, "") === identifier,
-            ),
-          );
-          const credential = user?.passwordHash || user?.password || "";
-          if (
-            !user ||
-            user.status === "停用" ||
-            !verifyPassword(password, credential)
-          ) {
-            send(res, 401, { error: "Invalid credentials" });
-            return;
-          }
-          if (!user.passwordHash) {
-            const payload = {
-              ...state.payload,
-              users: state.payload.users.map((item) =>
-                item.id === user.id
-                  ? {
-                      ...item,
-                      passwordHash: passwordHash(password),
-                      password: undefined,
-                    }
-                  : item,
-              ),
-            };
-            const saved = await writeState(state.version, payload);
-            if (saved)
-              Object.assign(
-                user,
-                saved.payload.users.find((item) => item.id === user.id),
-              );
-          }
-          const token = randomUUID();
-          sessions.set(token, { userId: user.id, lastActivity: Date.now() });
-          sendWithHeaders(
-            res,
-            200,
-            { user: publicUser(user) },
-            { "set-cookie": sessionCookie(token) },
-          );
-        } catch (error) {
-          console.error("Login failed:", error?.message || error);
-          send(res, 500, { error: "Login unavailable" });
-        }
-      })
-      .catch(() => send(res, 400, { error: "Invalid login payload" }));
-    return;
-  }
-  if (pathname === "/api/auth/logout" && req.method === "POST") {
-    handleLogout(req, res);
-    return;
-  }
-  if (pathname === "/api/auth/me" && req.method === "GET") {
-    handleMe(req, res, { readState });
-    return;
-  }
-  if (pathname === "/api/auth/password" && req.method === "POST") {
-    const session = currentSession(req, res);
-    if (!session) {
-      sendUnauthorized(res);
-      return;
-    }
-    readJsonBody(req)
-      .then(async (body) => {
-        try {
-          const password = String(body.password || "");
-          if (!validPassword(password)) {
-            send(res, 400, { error: "INVALID_PASSWORD" });
-            return;
-          }
-          const state = await readState();
-          const { user } = permissionSet(state.payload, session.userId);
-          if (!user) {
-            sendUnauthorized(res);
-            return;
-          }
-          const payload = {
-            ...state.payload,
-            users: state.payload.users.map((item) =>
-              item.id === user.id
-                ? {
-                    ...item,
-                    passwordHash: passwordHash(password),
-                    password: undefined,
-                    mustChangePassword: false,
-                  }
-                : item,
-            ),
-          };
-          const saved = await writeState(state.version, payload);
-          if (!saved) {
-            send(res, 409, { error: "State conflict" });
-            return;
-          }
-          send(res, 200, {
-            user: publicUser(
-              saved.payload.users.find((item) => item.id === user.id),
-            ),
-          });
-        } catch (error) {
-          send(res, error?.message === "FORBIDDEN" ? 403 : 400, {
-            error: "Password update failed",
-          });
-        }
-      })
-      .catch(() => send(res, 400, { error: "Invalid password payload" }));
-    return;
-  }
-  const resetPasswordMatch = pathname.match(
-    /^\/api\/users\/([^/]+)\/reset-password$/,
-  );
-  if (resetPasswordMatch && req.method === "POST") {
-    const session = currentSession(req, res);
-    if (!session) {
-      sendUnauthorized(res);
-      return;
-    }
-    readJsonBody(req)
-      .then(async (body) => {
-        try {
-          const password = String(body.password || "");
-          if (!validPassword(password)) {
-            send(res, 400, { error: "INVALID_PASSWORD" });
-            return;
-          }
-          const state = await readState();
-          requireAnyPermission(state.payload, session.userId, ["users"]);
-          const userId = decodeURIComponent(resetPasswordMatch[1]);
-          if (!state.payload.users.some((item) => item.id === userId)) {
-            send(res, 404, { error: "User not found" });
-            return;
-          }
-          const payload = {
-            ...state.payload,
-            users: state.payload.users.map((item) =>
-              item.id === userId
-                ? {
-                    ...item,
-                    passwordHash: passwordHash(password),
-                    password: undefined,
-                    mustChangePassword: true,
-                  }
-                : item,
-            ),
-          };
-          const saved = await writeState(state.version, payload);
-          if (!saved) {
-            send(res, 409, { error: "State conflict" });
-            return;
-          }
-          send(res, 200, {
-            user: publicUser(
-              saved.payload.users.find((item) => item.id === userId),
-            ),
-          });
-        } catch (error) {
-          send(res, error?.message === "FORBIDDEN" ? 403 : 400, {
-            error: "Password reset failed",
-          });
-        }
-      })
-      .catch(() => send(res, 400, { error: "Invalid password payload" }));
-    return;
-  }
-  if (pathname.startsWith("/uploads/")) {
-    handleUploadRead(req, res, pathname, { readState });
-    return;
-  }
-  if (pathname === "/api/uploads" && req.method === "POST") {
-    handleUploadCreate(req, res);
-    return;
-  }
-  if (pathname.startsWith("/api/uploads/") && req.method === "DELETE") {
-    handleUploadDelete(req, res, pathname, { readState });
-    return;
-  }
-  if (pathname === "/api/email/status" && req.method === "GET") {
-    const session = currentSession(req, res);
-    if (!session) {
-      sendUnauthorized(res);
-      return;
-    }
-    send(res, 200, {
-      configured: Boolean(
-        smtpConfig.host &&
-          smtpConfig.user &&
-          smtpConfig.password &&
-          smtpConfig.from,
-      ),
-      provider:
-        smtpConfig.host === "smtp.qiye.aliyun.com"
-          ? "aliyun-enterprise"
-          : "custom",
-      from: smtpConfig.from || null,
-    });
-    return;
-  }
-  if (pathname === "/api/email/test" && req.method === "POST") {
-    const session = currentSession(req, res);
-    if (!session) {
-      sendUnauthorized(res);
-      return;
-    }
-    const clientAddress = req.socket.remoteAddress || "unknown";
-    const nowMs = Date.now();
-    const recentAttempts = (emailTestAttempts.get(clientAddress) || []).filter(
-      (timestamp) => nowMs - timestamp < 10 * 60 * 1000,
-    );
-    if (recentAttempts.length >= 5) {
-      send(res, 429, { error: "测试发送次数过多，请10分钟后再试" });
-      return;
-    }
-    recentAttempts.push(nowMs);
-    emailTestAttempts.set(clientAddress, recentAttempts);
-    readJsonBody(req)
-      .then(async (body) => {
-        try {
-          const state = await readState();
-          requireAnyPermission(state.payload, session.userId, ["users"]);
-          const recipients = normalizeRecipients(body.recipients);
-          const result = await sendReminderEmail(
-            state.payload || {},
-            recipients,
-            new Date(),
-            "test",
-          );
-          if (state.payload) {
-            const nextPayload = {
-              ...state.payload,
-              emailSchedule: {
-                ...state.payload.emailSchedule,
-                recipients,
-                lastTestAt: new Date().toISOString(),
-                lastError: undefined,
-              },
-            };
-            await writeState(state.version, nextPayload);
-          }
-          send(res, 200, { sent: true, recipients, ...result });
-        } catch (error) {
-          const code = error?.message;
-          const status =
-            code === "SMTP_NOT_CONFIGURED"
-              ? 503
-              : code === "INVALID_RECIPIENTS"
-                ? 400
-                : code === "FORBIDDEN"
-                  ? 403
-                  : 502;
-          const messages = {
-            SMTP_NOT_CONFIGURED:
-              "SMTP尚未配置，请联系管理员补充企业邮箱SMTP信息",
-            INVALID_RECIPIENTS: "收件邮箱格式不正确",
-          };
-          send(res, status, { error: messages[code] || "邮件发送失败" });
-        }
-      })
-      .catch((error) =>
-        send(res, error?.message === "PAYLOAD_TOO_LARGE" ? 413 : 400, {
-          error:
-            error?.message === "PAYLOAD_TOO_LARGE"
-              ? "Request too large"
-              : "Invalid JSON",
-        }),
-      );
-    return;
-  }
-  const companyInfoPasswordMatch = pathname.match(/^\/api\/company-info\/([^/]+)\/password$/);
-  if (companyInfoPasswordMatch && req.method === "GET") {
-    const session = currentSession(req, res);
-    if (!session) { sendUnauthorized(res); return; }
-    try {
-      const state = await readState();
-      requireAnyPermission(state.payload, session.userId, ["companyInfoViewPassword"]);
-      const entry = (state.payload?.companyInfoEntries || []).find((item) => String(item.id) === decodeURIComponent(companyInfoPasswordMatch[1]));
-      if (!entry) { send(res, 404, { error: "Company information not found" }); return; }
-      const auditLogs = [{ id: `log-${Date.now()}-${randomUUID().slice(0, 6)}`, userId: session.userId, username: session.username || session.name, action: "security", entity: "公司信息密码", entityId: entry.id, summary: `查看公司信息密码：${entry.name}`, createdAt: new Date().toISOString() }, ...(state.payload.auditLogs || [])].slice(0, 1000);
-      const saved = await writeState(state.version, { ...state.payload, auditLogs });
-      if (!saved) { send(res, 409, { error: "State conflict" }); return; }
-      send(res, 200, { password: decryptCompanyInfoPassword(entry.password) });
-    } catch (error) { send(res, error?.message === "FORBIDDEN" ? 403 : 400, { error: error?.message === "FORBIDDEN" ? "Forbidden" : "Unable to reveal password" }); }
-    return;
-  }
-  const customerDeleteMatch = pathname.match(/^\/api\/clients\/([^/]+)\/delete$/);
-  if (customerDeleteMatch) {
-    const session = currentSession(req, res);
-    if (!session) { sendUnauthorized(res); return; }
-    if (req.method !== "POST") { send(res, 405, { error: "Method not allowed" }); return; }
-    try {
-      const command = await readJsonBody(req, STATE_MAX_BYTES);
-      const state = await readState();
-      const executed = deleteCustomer(state, session.userId, decodeURIComponent(customerDeleteMatch[1]), command, requireAnyPermission);
-      const saved = executed.replay ? state : await writeState(state.version, executed.payload);
-      if (!saved) { send(res, 409, { error: "数据已更新，请刷新后重试" }); return; }
-      await cleanCustomerFiles();
-      const latest = await readState();
-      send(res, 200, { ...latest, payload: publicPayload(latest.payload, session.userId), replay: Boolean(executed.replay), result: { ...executed.result, cleanupPending: customerCleanupPending(latest.payload, command.operationId) } });
-    } catch (error) {
-      if (error.message === "INVALID_JSON" || error instanceof URIError) { send(res, 400, { error: "删除请求无效" }); return; }
-      if (error.message === "PAYLOAD_TOO_LARGE") { send(res, 413, { error: "删除请求过大" }); return; }
-      send(res, error.message === "FORBIDDEN" ? 403 : error.status || 503, { error: error.message === "FORBIDDEN" ? "没有删除客户及关联记录的权限" : error.status ? error.message : "客户删除保存失败，请重试" });
-    }
-    return;
-  }
-  if (pathname === '/api/payroll' || pathname === '/api/payroll/commands') {
-    const session = currentSession(req, res);
-    if (!session) { sendUnauthorized(res); return; }
-    try {
-      if (pathname === '/api/payroll' && req.method === 'GET') {
-        const state = await readState();
-        send(res, 200, payrollView(state.payload, session.userId));
-      } else if (pathname === '/api/payroll/commands' && req.method === 'POST') {
-        const command = await readJsonBody(req, STATE_MAX_BYTES);
-        let saved = false;
-        for (let attempt = 0; attempt < 20; attempt++) {
-          const state = await readState();
-          const executed = payrollFundsCommand(state.payload, session.userId, command);
-          if (await writeState(state.version, executed.payload)) {
-            send(res, 200, { result: executed.result, ...(executed.replay ? { replay: true } : {}) }); saved = true; break;
-          }
-        }
-        if (!saved) send(res, 409, { error: '数据繁忙，请重试' });
-      } else send(res, 405, { error: 'Method not allowed' });
-    } catch (error) {
-      send(res, error.status || 400, { error: error.message === 'FORBIDDEN' ? '没有工资操作权限' : error.message });
-    }
-    return;
-  }
-  if (pathname === '/api/customer-invoice-suppliers') {
-    const session = currentSession(req, res);
-    if (!session) { sendUnauthorized(res); return; }
-    if (req.method !== 'GET') { send(res, 405, { error: 'Method not allowed' }); return; }
-    try {
-      const state = await readState();
-      requireAnyPermission(state.payload, session.userId, ['clients']);
-      requireAnyPermission(state.payload, session.userId, ['cost']);
-      send(res, 200, (state.payload.supplierEntities || []).map(item => ({ id: item.id, name: item.name, archived: Boolean(item.archived) })));
-    } catch (error) {
-      send(res, error.message === 'FORBIDDEN' ? 403 : 400, { error: error.message });
-    }
-    return;
-  }
-  if (pathname === "/api/inventory" || pathname === "/api/inventory/commands" || pathname === '/api/customer-refunds' || pathname === '/api/finance-approvals' || pathname === '/api/daily-expense-payment') {
-    const session = currentSession(req, res);
-    if (!session) { sendUnauthorized(res); return; }
-    try {
-      if (pathname === '/api/daily-expense-payment' && req.method === 'GET') {
-        const state = await readState();
-        send(res, 200, dailyExpensePaymentView(state.payload, session.userId, new URL(req.url, 'http://localhost').searchParams.get('id'), permits));
-      } else if (pathname === '/api/finance-approvals' && req.method === 'GET') {
-        const state = await readState();
-        send(res, 200, financeApprovalView(state.payload, session.userId, permits));
-      } else if (pathname === '/api/customer-refunds' && req.method === 'GET') {
-        const state = await readState();
-        send(res, 200, customerRefundView(state.payload, session.userId));
-      } else if (pathname === "/api/inventory" && req.method === "GET") {
-        const state = await readState();
-        send(res, 200, inventoryView(state.payload, session.userId));
-      } else if (pathname.endsWith("/commands") && req.method === "POST") {
-        const command = await readJsonBody(req, STATE_MAX_BYTES);
-        let saved = false;
-        for (let attempt = 0; attempt < 20; attempt++) {
-          const state = await readState();
-          const executed = inventoryFundsCommand(state.payload, session.userId, command);
-          const paymentAttachments = ['invoice.allocate', 'invoice.updateAllocated'].includes(command.type) ? executed.result.invoice.attachments || [] : command.type === 'invoice.add' ? executed.result.attachments || [] : executed.result.history && executed.result.type
-            ? (command.type === 'approval.pay' ? executed.result.payment?.attachments : executed.result.data?.attachments) || []
-            : ['supplierPayment.add', 'supplierPayment.attach'].includes(command.type)
-              ? executed.result.supplierPayments?.find(payment => payment.id === (command.type === 'supplierPayment.add' ? command.operationId : command.data.paymentId))?.attachments || [] : ['supplierRefund.save', 'refund.save', 'refund.edit', 'dailyExpense.pay', 'dailyExpense.save'].includes(command.type) ? executed.result.attachments || [] : [];
-          if (paymentAttachments.length && !executed.replay) {
-            for (const attachment of paymentAttachments) {
-              const pending = pendingUploads.get(attachment.id);
-              if (!existsSync(uploadFilePath(attachment.id)) || !((pending?.userId === session.userId && pending.expiresAt > Date.now()) || attachmentPermission(state.payload, session.userId, attachment.id))) throw new Error('附件不存在或无权使用，请重新上传');
-            }
-          }
-          if (executed.replay || await writeState(state.version, executed.payload)) {
-            for (const attachment of paymentAttachments) pendingUploads.delete(attachment.id);
-            send(res, 200, { result: redactInventory(executed.result, executed.payload, session.userId), replay: Boolean(executed.replay), approvalRequested: executed.result.type && ['supplierPayment.add', 'refund.save', 'dailyExpense.pay'].includes(command.type) && Boolean(executed.payload.inventory?.financeWorkflow?.enabled) });
-            saved = true;
-            break;
-          }
-        }
-        if (!saved) send(res, 409, { error: "数据繁忙，请重试" });
-      } else send(res, 405, { error: "Method not allowed" });
-    } catch (error) {
-      send(res, error.message === "FORBIDDEN" ? 403 : 400, { error: error.message });
-    }
-    return;
-  }
-  if (pathname === '/api/funds/accounts' || pathname === '/api/funds/history' || pathname === '/api/funds/ledger' || pathname === '/api/funds/transfers' || pathname === '/api/funds/commands') {
-    const session = currentSession(req, res);
-    if (!session) { sendUnauthorized(res); return; }
-    try {
-      if (pathname === '/api/funds/transfers' && req.method === 'GET') {
-        const state = await readState();
-        send(res, 200, fundsTransfersView(state.payload, session.userId));
-      } else if (pathname === '/api/funds/ledger' && req.method === 'GET') {
-        const state = await readState();
-        const query = Object.fromEntries(new URL(req.url, 'http://localhost').searchParams);
-        send(res, 200, fundsLedgerView(state.payload, session.userId, query, query.export === 'true' ? 'export' : 'view'));
-      } else if (pathname === '/api/funds/history' && req.method === 'GET') {
-        const state = await readState();
-        send(res, 200, fundsHistoryView(state.payload, session.userId));
-      } else if (pathname === '/api/funds/accounts' && req.method === 'GET') {
-        const state = await readState();
-        send(res, 200, fundsAccountsView(state.payload, session.userId));
-      } else if (pathname === '/api/funds/commands' && req.method === 'POST') {
-        const command = await readJsonBody(req, STATE_MAX_BYTES);
-        for (let attempt = 0; attempt < 20; attempt++) {
-          const state = await readState();
-          const executed = typeof command?.type === 'string' && command.type.startsWith('correction.')
-            ? supplierPaymentCorrection(state.payload, session.userId, command)
-            : command?.type === 'funds.reconcile'
-            ? reconcileFundsHistory(state.payload, session.userId, command)
-            : command?.type === 'funds.reconcile.revoke'
-            ? revokeFundsReconciliation(state.payload, session.userId, command)
-            : command?.type === 'funds.receipt.reject'
-            ? rejectCustomerReceipt(state.payload, session.userId, command)
-            : command?.type === 'funds.receipt.delete'
-            ? deleteRejectedCustomerReceipt(state.payload, session.userId, command)
-            : command?.type === 'funds.cost.reject'
-            ? rejectCostPayment(state.payload, session.userId, command)
-            : command?.type === 'funds.payment.reject'
-            ? rejectSubmittedPayment(state.payload, session.userId, command)
-            : command?.type === 'funds.payment.delete'
-            ? deleteRejectedPayment(state.payload, session.userId, command)
-            : command?.type === 'funds.event.reallocate'
-            ? reallocateFundsEvent(state.payload, session.userId, command)
-            : command?.type === 'funds.transfer.correct'
-            ? correctFundsTransfer(state.payload, session.userId, command)
-            : command?.type === 'funds.transfer'
-            ? transferFunds(state.payload, session.userId, command)
-            : saveFundsAccount(state.payload, session.userId, command);
-          if (!executed.replay && command.type === 'funds.reconcile') {
-            for (const attachment of command.verificationAttachments || []) {
-              const pending = pendingUploads.get(attachment.id);
-              if (!existsSync(uploadFilePath(attachment.id)) || !((pending?.userId === session.userId && pending.expiresAt > Date.now()) || attachmentPermission(state.payload, session.userId, attachment.id))) throw new Error('核实附件不存在或无权使用，请重新上传');
-            }
-          }
-          if (executed.replay || await writeState(state.version, executed.payload, command.type === 'correction.execute' ? executed.result.eventId : null)) {
-            for (const attachment of command.verificationAttachments || []) pendingUploads.delete(attachment.id);
-            send(res, 200, { result: executed.result, replay: executed.replay });
-            return;
-          }
-        }
-        send(res, 409, { error: '数据正在更新，请重试' });
-      } else send(res, 405, { error: 'Method not allowed' });
-    } catch (error) { send(res, error.status || 400, { error: error.message }); }
-    return;
-  }
-  if (pathname === '/api/customer-receipts' && req.method === 'POST') {
-    const session = currentSession(req, res);
-    if (!session) { sendUnauthorized(res); return; }
-    try {
-      const command = await readJsonBody(req, STATE_MAX_BYTES);
-      for (let attempt = 0; attempt < 20; attempt++) {
-        const state = await readState();
-        const alreadyPosted = state.payload.funds?.events?.some(event => event.sourceType === 'customerReceipt' && event.sourceId === `payment:${command?.payment?.id}`);
-        const executed = alreadyPosted && !receiptReviewView(state.payload, command?.payment?.id)
-          ? receiveCustomerPaymentWithFunds(state.payload, session.userId, command, requireAnyPermission)
-          : submitCustomerReceiptForReview(state.payload, session.userId, command, requireAnyPermission);
-        if (!executed.replay) {
-          for (const attachment of command.payment.attachments) {
-            const pending = pendingUploads.get(attachment.id);
-            if (!existsSync(uploadFilePath(attachment.id)) || !((pending?.userId === session.userId && pending.expiresAt > Date.now()) || attachmentPermission(state.payload, session.userId, attachment.id))) throw new Error('附件不存在或无权使用，请重新上传');
-          }
-        }
-        if (executed.replay || await writeState(state.version, executed.payload)) {
-          for (const attachment of command.payment.attachments) pendingUploads.delete(attachment.id);
-          send(res, 200, { version: state.version + (executed.replay ? 0 : 1), payload: publicPayload(executed.payload, session.userId), payment: executed.payment, replay: Boolean(executed.replay) });
-          return;
-        }
-      }
-      send(res, 409, { error: '数据正在更新，请重试' });
-    } catch (error) { send(res, error.message === 'FORBIDDEN' ? 403 : error.status || 400, { error: error.message === 'FORBIDDEN' ? '没有登记回款权限' : error.message }); }
-    return;
-  }
-  if (pathname === "/api/cost-payments" && req.method === "POST") {
-    const session = currentSession(req, res);
-    if (!session) { sendUnauthorized(res); return; }
-    try {
-      const command = await readJsonBody(req, STATE_MAX_BYTES);
-      for (let attempt = 0; attempt < 20; attempt++) {
-        const state = await readState();
-        const executed = command.cost
-          ? savePaidCostForReview(state.payload, session.userId, command, requireAnyPermission, normalizeIncomingPayload)
-          : submitCostPaymentForReview(state.payload, session.userId, command, requireAnyPermission);
-        if (!executed.replay) {
-          for (const attachment of command.attachments || []) {
-            const pending = pendingUploads.get(attachment.id);
-            if (!existsSync(uploadFilePath(attachment.id)) || !((pending?.userId === session.userId && pending.expiresAt > Date.now()) || attachmentPermission(state.payload, session.userId, attachment.id))) throw new Error('附件不存在或无权使用，请重新上传');
-          }
-        }
-        if (executed.replay || await writeState(state.version, executed.payload)) {
-          for (const attachment of command.attachments || []) pendingUploads.delete(attachment.id);
-          send(res, 200, { version: state.version + (executed.replay ? 0 : 1), payload: publicPayload(executed.payload, session.userId), costs: executed.costs, replay: Boolean(executed.replay) });
-          return;
-        }
-      }
-      send(res, 409, { error: '数据正在更新，请重试' });
-    } catch (error) { send(res, error.message === 'FORBIDDEN' ? 403 : error.status || 400, { error: error.message === 'FORBIDDEN' ? '没有对应的成本付款操作权限' : error.message }); }
-    return;
-  }
-  if (pathname === "/api/state" && req.method === "GET") {
-    handleStateGet(req, res, { readState });
-    return;
-  }
-  const moduleMatch = pathname.match(/^\/api\/state\/([A-Za-z][A-Za-z0-9_]*)$/);
-  if (moduleMatch && req.method === "PUT") {
-    const session = currentSession(req, res);
-    if (!session) { sendUnauthorized(res); return; }
-    const moduleKey = moduleMatch[1];
-    const allowedModules = new Set(["clients", "records", "payments", "costs", "dailyExpenses", "companyInfoEntries", "customerInfos", "permissionGroups", "users"]);
-    if (!allowedModules.has(moduleKey)) { send(res, 404, { error: "Unsupported module" }); return; }
-    readJsonBody(req, STATE_MAX_BYTES).then(async (body) => {
-      try {
-        const expectedVersion = Number(String(req.headers["if-match"] || "").replace(/^"|"$/g, ""));
-        if (!Number.isInteger(expectedVersion) || !Array.isArray(body.items)) { send(res, 400, { error: "Invalid module payload" }); return; }
-        const current = await readState();
-        if (current.version !== expectedVersion) { send(res, 409, { error: "State conflict", ...current, payload: publicPayload(current.payload, session.userId) }); return; }
-        const nextPayload = { ...current.payload, [moduleKey]: body.items };
-        const normalized = normalizeIncomingPayload(current.payload, nextPayload, session.userId);
-        const saved = await writeState(expectedVersion, normalized);
-        if (!saved) { send(res, 409, { error: "State conflict" }); return; }
-        send(res, 200, { version: saved.version, updatedAt: saved.updatedAt, module: moduleKey, items: publicPayload(saved.payload, session.userId)[moduleKey] });
-      } catch (error) { send(res, error?.message === "FORBIDDEN" ? 403 : error.status || 400, { error: error?.message || "Invalid module payload" }); }
-    }).catch(() => send(res, 400, { error: "Invalid JSON" }));
-    return;
-  }
-  if (pathname === "/api/state" && req.method !== "PUT") {
-    send(res, 405, { error: "Method not allowed" });
-    return;
-  }
-  if (pathname !== "/api/state") {
-    serveStatic(req, res);
-    return;
-  }
-  const session = currentSession(req, res);
-  if (!session) {
-    sendUnauthorized(res);
-    return;
-  }
-  readJsonBody(req, STATE_MAX_BYTES)
-    .then((body) => {
-      (async () => {
-        try {
-          // Accept both the application's numeric header and the quoted ETag form
-          // produced by standards-compliant HTTP clients.
-          const expectedVersion = Number(
-            String(req.headers["if-match"] || "")
-              .trim()
-              .replace(/^"|"$/g, ""),
-          );
-          if (
-            !Number.isInteger(expectedVersion) ||
-            !body.payload ||
-            typeof body.payload !== "object"
-          ) {
-            send(res, 400, { error: "Invalid state payload" });
-            return;
-          }
-          const current = await readState();
-          if (current.version !== expectedVersion) {
-            send(res, 409, {
-              error: "State conflict",
-              version: current.version,
-              payload: publicPayload(current.payload, session.userId),
-              updatedAt: current.updatedAt,
-            });
-            return;
-          }
-          const payload = normalizeIncomingPayload(
-            current.payload,
-            body.payload,
-            session.userId,
-          );
-          const saved = await writeState(expectedVersion, payload);
-          if (!saved) {
-            const latest = await readState();
-            send(res, 409, {
-              error: "State conflict",
-              ...latest,
-              payload: publicPayload(latest.payload, session.userId),
-            });
-            return;
-          }
-          send(res, 200, { ...saved, payload: publicPayload(saved.payload, session.userId) });
-        } catch (error) {
-          console.error("MySQL write failed:", error.message);
-          const databaseError =
-            typeof error?.code === "string" && error.code.startsWith("ER_");
-          const forbidden = error?.message === "FORBIDDEN";
-          const invalidUser = [
-            "INVALID_NEW_USER_PASSWORD",
-            "INVALID_USERS",
-            "INVALID_STATE",
-            "DOCUMENT_ID_IMMUTABLE",
-            "DUPLICATE_CLIENT_COMPANY",
-          ].includes(error?.message);
-          send(
-            res,
-            databaseError ? 503 : forbidden ? 403 : error.status || 400,
-            {
-              error: databaseError
-                ? "Database unavailable"
-                : forbidden
-                  ? "Forbidden"
-                  : invalidUser || error.status
-                    ? error.message
-                    : "Invalid JSON",
-            },
-          );
-        }
-      })();
-    })
-    .catch((error) =>
-      send(res, error?.message === "PAYLOAD_TOO_LARGE" ? 413 : 400, {
-        error:
-          error?.message === "PAYLOAD_TOO_LARGE"
-            ? "Request too large"
-            : "Invalid JSON",
-      }),
-    );
+const router = createRouter({
+  readState,
+  writeState,
+  normalizeIncomingPayload,
+  deleteCustomer,
+  cleanCustomerFiles,
+  customerCleanupPending,
+  verifyPassword,
+  passwordHash,
+  validPassword,
+  normalizeRecipients,
+  sendReminderEmail,
+  emailTestAttempts,
+  decryptCompanyInfoPassword,
+  payrollView,
+  payrollFundsCommand,
+  inventoryView,
+  dailyExpensePaymentView,
+  financeApprovalView,
+  customerRefundView,
+  inventoryFundsCommand,
+  redactInventory,
+  permits,
+  fundsTransfersView,
+  fundsLedgerView,
+  fundsHistoryView,
+  fundsAccountsView,
+  supplierPaymentCorrection,
+  reconcileFundsHistory,
+  revokeFundsReconciliation,
+  rejectCustomerReceipt,
+  deleteRejectedCustomerReceipt,
+  rejectCostPayment,
+  rejectSubmittedPayment,
+  deleteRejectedPayment,
+  reallocateFundsEvent,
+  correctFundsTransfer,
+  transferFunds,
+  saveFundsAccount,
+  receiveCustomerPaymentWithFunds,
+  submitCustomerReceiptForReview,
+  receiptReviewView,
+  requireAnyPermission,
+  publicPayload,
+  savePaidCostForReview,
+  submitCostPaymentForReview,
+  pendingUploads,
+  uploadFilePath,
 });
+
+const server = createServer((req, res) => router(req, res));
 
 async function shutdown(signal) {
   console.log(`${signal} received, closing ${storageMode} storage`);

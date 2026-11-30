@@ -29,13 +29,7 @@ const CODE_EXT = new Set([".ts", ".tsx", ".mjs"]);
  * 每项必须写明当前行数与拆除它的票；数值只允许随拆解下降。
  */
 const EXEMPT = new Map([
-  [
-    "server.mjs",
-    {
-      lines: 1350,
-      ticket: "#09 server.mjs 第一刀：路由装配与 handler 外提",
-    },
-  ],
+  // server.mjs 已在 #20（server.mjs 第二刀）降到 763 行，低于全局上限，不再需要豁免。
 ]);
 
 const SCAN_ROOTS = ["src", "server", "shared", "scripts"];
