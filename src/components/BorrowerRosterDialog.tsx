@@ -62,8 +62,10 @@ export default function BorrowerRosterDialog({
     setBusy(true);
     setError("");
     try {
+      const fresh = await fetchBorrowers(apiFetch);
+      setList(fresh);
       const saved = await saveBorrowerCommand(apiFetch, {
-        version: list.version,
+        version: fresh.version,
         id: draft.id,
         borrowerVersion: draft.version,
         name: draft.name,
@@ -85,16 +87,18 @@ export default function BorrowerRosterDialog({
     setBusy(true);
     setError("");
     try {
+      const fresh = await fetchBorrowers(apiFetch);
+      setList(fresh);
       const removed = await removeBorrowerCommand(apiFetch, {
-        version: list.version,
+        version: fresh.version,
         borrowerId: borrower.id,
         borrowerVersion: borrower.version,
       });
       setList({
         version: removed.version,
         borrowers: removed.action === "deleted"
-          ? list.borrowers.filter((item) => item.id !== borrower.id)
-          : replaceBorrower(list.borrowers, removed.borrower),
+          ? fresh.borrowers.filter((item) => item.id !== borrower.id)
+          : replaceBorrower(fresh.borrowers, removed.borrower),
       });
     } catch (reason: unknown) {
       setError(reason instanceof Error ? reason.message : "借款人员移除失败");

@@ -139,7 +139,12 @@ export function previewFundsHistory(payload, { includePosted = false, omitRecord
       amountMinor: Number.isSafeInteger(record.amountMinor) ? record.amountMinor : null,
       occurredOn: record.occurredOn,
       method: null,
-    }, record);
+    }, {
+      id: record.id, type: record.type, borrowerId: record.borrowerId,
+      amountMinor: record.amountMinor, occurredOn: record.occurredOn, accountId: record.accountId,
+      recordNumber: record.recordNumber || null, externalDocNumber: record.externalDocNumber || '',
+      note: record.note || '', attachments: (record.attachments || []).map(item => item && item.id),
+    });
   }
   const identities = new Map();
   for (const item of pending) {

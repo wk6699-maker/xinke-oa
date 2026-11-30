@@ -117,8 +117,10 @@ export default function BorrowingPage({ canEdit, canExport, apiFetch }: { canEdi
     setSaving(true);
     setError("");
     try {
+      const fresh = await fetchBorrowingRecords(apiFetch);
+      setList(fresh);
       await saveRecordCommand(apiFetch, {
-        version: list?.version ?? 0,
+        version: fresh.version,
         data: {
           type: form.type,
           borrowerId: form.borrowerId,

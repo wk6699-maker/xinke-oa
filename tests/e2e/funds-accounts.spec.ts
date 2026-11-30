@@ -1144,3 +1144,95 @@ test('funds tabs show independent inline pages across desktop and mobile', async
     }
   }
 });
+
+test('borrowing chain: roster, lend, reconcile, revoke and export csv', async ({ page }, testInfo) => {
+  test.setTimeout(180000);
+  await page.goto('http://127.0.0.1:5223');
+  await page.getByLabel(/用户名|账号/).fill('admin');
+  await page.locator('input[autocomplete="current-password"]').fill(api.password);
+  await page.getByRole('button', { name: '进入工作台' }).click();
+  const sidebar = page.locator('.app-sidebar');
+  await expect(sidebar).toBeVisible();
+  const proofBytes = Buffer.from('89504e470d0a1a0a', 'hex');
+  const uploadProof = (selector: string) => page.locator(selector).setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: proofBytes });
+  const openFinancial = async () => {
+    const financialNav = sidebar.getByRole('button', { name: '财务管理', exact: true });
+    if ((await financialNav.getAttribute('aria-expanded')) !== 'true') await financialNav.click();
+    await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
+  };
+  const openBorrowing = async () => {
+    const companyNav = sidebar.getByRole('button', { name: '公司台账管理', exact: true });
+    if ((await companyNav.getAttribute('aria-expanded')) !== 'true') await companyNav.click();
+    await sidebar.getByRole('button', { name: '借款还款管理', exact: true }).click();
+  };
+
+  await openFinancial();
+  await page.getByRole('tab', { name: '账户管理', exact: true }).click();
+  await page.getByRole('button', { name: '新增账户', exact: true }).click();
+  const accountModal = page.locator('.funds-account-modal');
+  await accountModal.getByLabel('账户名称', { exact: true }).fill('借款测试账户');
+  await accountModal.getByLabel('账户类别', { exact: true }).selectOption('cash');
+  await accountModal.getByLabel('开户人或保管人', { exact: true }).fill('测试保管人');
+  await accountModal.getByLabel('期初余额（元）', { exact: true }).fill('2000');
+  await accountModal.getByRole('button', { name: '保存账户', exact: true }).click();
+  await expect(accountModal).toHaveCount(0);
+
+  await openBorrowing();
+  const borrowing = page.getByRole('region', { name: '借款还款管理', exact: true });
+  await expect(borrowing).toBeVisible();
+  await borrowing.getByRole('button', { name: '借款人员', exact: true }).click();
+  const roster = page.locator('.borrower-roster-modal');
+  await roster.getByLabel('姓名', { exact: true }).fill('E2E借款人');
+  await roster.getByLabel('卡号末四位', { exact: true }).fill('8899');
+  await roster.getByLabel('开户行', { exact: true }).fill('测试银行');
+  await roster.locator('form').getByRole('button', { name: /新增借款/ }).click();
+  await expect(roster.getByRole('cell', { name: 'E2E借款人', exact: true })).toBeVisible();
+  await roster.getByRole('button', { name: '关闭', exact: true }).click();
+
+  await borrowing.getByRole('button', { name: '登记借款', exact: true }).click();
+  const borrowModal = page.locator('.modal').filter({ hasText: '登记借款' });
+  await borrowModal.locator('select').nth(1).selectOption({ label: 'E2E借款人' });
+  await borrowModal.locator('input[type="number"]').fill('1000');
+  await borrowModal.locator('select').nth(2).selectOption({ label: '借款测试账户' });
+  await uploadProof('input[aria-label="借款凭证"]');
+  await expect(borrowModal.locator('.borrowing-attachments a')).toBeVisible();
+  await borrowModal.getByRole('button', { name: '保存', exact: true }).click();
+  const ledgerRow = borrowing.getByRole('row').filter({ hasText: 'E2E借款人' });
+  await expect(ledgerRow).toBeVisible();
+  await expect(ledgerRow).toContainText('待核实');
+  await expect(borrowing.getByLabel('借出未收回金额')).toHaveText('0.00 元');
+
+  await openFinancial();
+  const history = page.getByRole('region', { name: '资金核实', exact: true });
+  const pendingRow = history.getByRole('row').filter({ hasText: '借款·借出' });
+  await expect(pendingRow).toBeVisible();
+  await pendingRow.getByRole('button', { name: '核实归属' }).click();
+  const reconcileModal = page.locator('.funds-history-modal');
+  await reconcileModal.getByLabel('核实收付方式').selectOption({ label: '借款测试账户' });
+  await reconcileModal.getByPlaceholder('请填写核实依据；驳回时填写原因').fill('E2E 核实依据');
+  await uploadProof('.funds-history-modal input[aria-label="上传核实凭证"]');
+  await reconcileModal.getByRole('button', { name: '确认核实', exact: true }).click();
+  await expect(pendingRow.getByRole('button', { name: '撤销核实' })).toBeVisible();
+
+  await openBorrowing();
+  await expect(borrowing.getByLabel('借出未收回金额')).toHaveText('1000.00 元');
+  await expect(ledgerRow).toContainText('已核实');
+
+  await openFinancial();
+  await history.getByRole('row').filter({ hasText: '借款·借出' }).getByRole('button', { name: '撤销核实', exact: true }).click();
+  const revokeModal = page.locator('.modal').filter({ hasText: '撤销核实' });
+  await revokeModal.getByRole('button', { name: '确认撤销', exact: true }).click();
+  await expect(history.getByRole('row').filter({ hasText: '借款·借出' }).getByRole('button', { name: '核实归属' })).toBeVisible();
+
+  await openBorrowing();
+  const downloadPromise = page.waitForEvent('download');
+  await borrowing.getByRole('button', { name: '导出', exact: true }).click();
+  const download = await downloadPromise;
+  const stream = await download.createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
+  const csv = Buffer.concat(chunks).toString('utf8');
+  expect(csv).toContain('"单据号","类型","借款人"');
+  expect(csv).toContain('"E2E借款人"');
+  await page.screenshot({ path: testInfo.outputPath('borrowing-chain.png'), fullPage: true });
+});

@@ -30,9 +30,9 @@ export type BorrowingRecordsList = {
   borrowers: Borrower[];
   accounts: BorrowingAccount[];
   today: string;
-  version?: number;
+  version: number;
 };
-export type BorrowingOptions = { borrowers: Borrower[]; accounts: BorrowingAccount[]; today: string; version?: number };
+export type BorrowingOptions = { borrowers: Borrower[]; accounts: BorrowingAccount[]; today: string; version: number };
 export type SaveBorrowingRecordInput = {
   version: number;
   id?: string;
@@ -134,6 +134,7 @@ export async function fetchBorrowingRecords(apiFetch: ApiFetch): Promise<Borrowi
     borrowers: Array.isArray(data?.borrowers) ? data.borrowers : [],
     accounts: Array.isArray(data?.accounts) ? data.accounts : [],
     today: typeof data?.today === "string" ? data.today : "",
+    version: typeof data?.version === "number" ? data.version : 0,
   };
 }
 
@@ -143,6 +144,7 @@ export async function fetchBorrowingOptions(apiFetch: ApiFetch): Promise<Borrowi
     borrowers: Array.isArray(data?.borrowers) ? data.borrowers : [],
     accounts: Array.isArray(data?.accounts) ? data.accounts : [],
     today: typeof data?.today === "string" ? data.today : "",
+    version: typeof data?.version === "number" ? data.version : 0,
   };
 }
 
