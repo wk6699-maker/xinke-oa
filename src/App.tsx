@@ -34,6 +34,9 @@ import CustomerFeeTab from "./components/CustomerFeeTab";
 import CustomerPaymentTab from "./components/CustomerPaymentTab";
 import CustomerCostTab from "./components/CustomerCostTab";
 import AppTopBar from "./components/AppTopBar";
+import OverviewPage from "./components/OverviewPage";
+import CompanyExpensePage from "./components/CompanyExpensePage";
+import PermissionAdminPage from "./components/PermissionAdminPage";
 import EmailSchedulePage from "./components/EmailSchedulePage";
 import { DailyExpensePayment } from './components/DailyExpensePayment';
 import { payrollPermissions } from './types/payroll';
@@ -2854,183 +2857,6 @@ function AppContent() {
   const sortedUsers = [...users].sort(
     (a, b) => Number(b.role === "管理员") - Number(a.role === "管理员"),
   );
-  const renderCompanyExpenseAnalysisPanel = () => (
-    <section
-      className={
-        "panel dashboard-panel company-expense-analysis-panel " +
-        (companyExpenseCollapsed ? "is-collapsed" : "")
-      }
-    >
-      <div className="panel-head company-expense-analysis-head">
-        <button
-          className="panel-collapse-head"
-          onClick={() => setCompanyExpenseCollapsed((current) => !current)}
-          aria-expanded={!companyExpenseCollapsed}
-        >
-          <div>
-            <h3>费用统计</h3>
-            <span>
-              按时间、费用类型和报销人汇总日常费用 · 共{" "}
-              {companyExpenseRows.length} 条
-            </span>
-          </div>
-          <ChevronDown size={17} />
-        </button>
-        <label className="daily-expense-search company-expense-search" aria-label="搜索费用统计">
-          <Search size={15} />
-          <input
-            value={companyExpenseSearch}
-            onChange={(event) => setCompanyExpenseSearch(event.target.value)}
-            placeholder="搜索单据、类型、报销人"
-          />
-        </label>
-        <Banknote size={18} aria-hidden="true" />
-      </div>
-      <div className="profit-analysis-body company-expense-analysis-body">
-        <div
-          className="profit-filter-bar company-expense-filter-bar"
-          aria-label="费用统计筛选条件"
-        >
-          <label>
-            开始时间
-            <input
-              type="date"
-              value={companyExpenseFilters.startDate}
-              onChange={(event) =>
-                setCompanyExpenseFilters((current) => ({
-                  ...current,
-                  startDate: event.target.value,
-                }))
-              }
-            />
-          </label>
-          <label>
-            结束时间
-            <input
-              type="date"
-              min={companyExpenseFilters.startDate || undefined}
-              value={companyExpenseFilters.endDate}
-              onChange={(event) =>
-                setCompanyExpenseFilters((current) => ({
-                  ...current,
-                  endDate: event.target.value,
-                }))
-              }
-            />
-          </label>
-          <label>
-            费用类型
-            <select
-              value={companyExpenseFilters.expenseType}
-              onChange={(event) =>
-                setCompanyExpenseFilters((current) => ({
-                  ...current,
-                  expenseType: event.target.value,
-                }))
-              }
-            >
-              <option value="">全部费用类型</option>
-              {dailyExpenseTypes.map((type) => (
-                <option key={type} value={type}>
-                  {type}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            报销人
-            <select
-              value={companyExpenseFilters.reimburser}
-              onChange={(event) =>
-                setCompanyExpenseFilters((current) => ({
-                  ...current,
-                  reimburser: event.target.value,
-                }))
-              }
-            >
-              <option value="">全部报销人</option>
-              {reimbursers.map((reimburser) => (
-                <option key={reimburser} value={reimburser}>
-                  {reimburser}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            className="text-btn profit-filter-reset"
-            onClick={() =>
-              setCompanyExpenseFilters({
-                startDate: "",
-                endDate: "",
-                expenseType: "",
-                reimburser: "",
-              })
-            }
-            disabled={!Object.values(companyExpenseFilters).some(Boolean)}
-          >
-            清除筛选
-          </button>
-        </div>
-        <div className="profit-summary-grid company-expense-summary-grid">
-          <div>
-            <span>统计费用</span>
-            <strong className="red">{money(companyExpenseTotal)}</strong>
-          </div>
-          <div>
-            <span>费用笔数</span>
-            <strong>{companyExpenseRows.length}</strong>
-          </div>
-        </div>
-        <div className="profit-analysis-table company-expense-analysis-table">
-          <div className="profit-analysis-row profit-analysis-head">
-            <button
-              className="table-sort-button"
-              type="button"
-              onClick={() =>
-                setCompanyExpenseDateDescending((current) => !current)
-              }
-              title={companyExpenseDateDescending ? "切换为正序" : "切换为倒序"}
-            >
-              时间 {companyExpenseDateDescending ? "↓" : "↑"}
-            </button>
-            <span>费用类型</span>
-            <span>报销人</span>
-            <span>费用单据</span>
-            <span>成本费用</span>
-            <span>备注</span>
-          </div>
-          {companyExpensePageEntries.map((expense) => (
-            <div
-              className="profit-analysis-row company-expense-analysis-row"
-              key={expense.id}
-            >
-              <span data-label="时间">{expense.recordDate}</span>
-              <span data-label="费用类型">{expense.expenseType}</span>
-              <span data-label="报销人">{expense.reimburser}</span>
-              <strong data-label="费用单据">{expense.docId}</strong>
-              <strong className="red" data-label="成本费用">
-                {money(expense.amount)}
-              </strong>
-              <span data-label="备注">{expense.note || "无备注"}</span>
-            </div>
-          ))}
-          {!companyExpenseRows.length && (
-            <div className="empty">暂无符合筛选条件的费用记录</div>
-          )}
-        </div>
-        {companyExpenseRows.length > 0 && (
-          <DashboardPagination
-            total={companyExpenseRows.length}
-            page={companyExpensePage}
-            pageSize={companyExpensePageSize}
-            pageCount={companyExpensePageCount}
-            onPageChange={setCompanyExpensePage}
-            onPageSizeChange={setCompanyExpensePageSize}
-          />
-        )}
-      </div>
-    </section>
-  );
   function renderCostRows(record: RecordItem) {
     const recordCosts = selectedCostItems.filter(
       (cost) => cost.docId === record.docId,
@@ -3166,87 +2992,85 @@ function AppContent() {
           onLogout={() => { closeAccountMenu(); logout(); }}
         />
         {active === "dashboard" && (
-          <>
-            <section className="welcome">
-              <div>
-                <p className="eyebrow">
-                  GOOD MORNING, {session.name.toUpperCase()}
-                </p>
-                <div className="dashboard-title-row"><h1>今天也把账目理清楚。</h1>
-                  <div className="dashboard-filter-actions">
-                    <div className="dashboard-filter-wrap" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDashboardFilterOpen(false); }}><button type="button" className="secondary-btn small dashboard-filter-btn" aria-expanded={dashboardFilterOpen} onClick={() => setDashboardFilterOpen(open => !open)}><Filter size={14} />筛选</button>{dashboardFilterOpen && <div className="dashboard-filter-dropdown"><strong>筛选统计时间</strong><div className="form-grid"><label>开始时间<input type="date" value={dashboardDateRange.start} onChange={(event) => updateDashboardStart(event.target.value)} /></label><label>结束时间<input type="date" min={dashboardDateRange.start || undefined} value={dashboardDateRange.end} onChange={(event) => updateDashboardEnd(event.target.value)} /></label></div><div className="modal-actions"><button type="button" className="primary-btn" onClick={() => setDashboardFilterOpen(false)}>确定</button></div></div>}</div>
-                    {(dashboardDateRange.start || dashboardDateRange.end) && <button type="button" className="text-btn profit-filter-reset" onClick={() => { setDashboardDateRange({ start: '', end: '' }); setDashboardFilterOpen(false); }}>清除筛选</button>}
-                  </div>
-                </div>
-                <p>客户服务周期和回款状态都在这里。</p>
-              </div>
-              <div className="welcome-rate">
-                <div className="welcome-rate-summary"><span>回款率</span><strong>
-                  {totals.total
-                    ? Math.round((totals.paid / totals.total) * 100)
-                    : 0}
-                  %
-                </strong></div>
-                <div className="welcome-rate-bar">
-                  <span
-                    style={{
-                      width: `${totals.total ? (totals.paid / totals.total) * 100 : 0}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            </section>
-            <h3 className="dashboard-income-heading">经营收支统计</h3>
-            <DashboardOperatingSummary revenue={totals.total} received={totals.paid}
-              dailyExpenses={dashboardDailyExpenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0)}
-              costs={dashboardCosts.reduce((sum, cost) => sum + Number(cost.amount || 0), 0)}
-              canViewCosts={canViewCost || canViewClientProfitAnalysis} canViewPayroll={canAccess('payroll')} userId={session.id}
-              start={dashboardDateRange.start} end={dashboardDateRange.end} formatMoney={money} />
-            <DashboardFinanceSummary costs={dashboardCosts} start={dashboardDateRange.start} end={dashboardDateRange.end}
-              onSupplierAmount={canAccess('supplierPurchaseView') ? metric => {
+          <OverviewPage
+            sessionName={session.name}
+            totals={totals}
+            filterOpen={dashboardFilterOpen}
+            dateRange={dashboardDateRange}
+            onFilterOpenChange={setDashboardFilterOpen}
+            onStartChange={updateDashboardStart}
+            onEndChange={updateDashboardEnd}
+            onClearFilter={() => { setDashboardDateRange({ start: '', end: '' }); setDashboardFilterOpen(false); }}
+            dailyExpenses={dashboardDailyExpenses}
+            costs={dashboardCosts}
+            canViewCosts={canViewCost || canViewClientProfitAnalysis}
+            canViewPayroll={canAccess('payroll')}
+            userId={session.id}
+            canViewSupplier={canViewInventory && canAccess('inventoryCost') && (canAccess('supplierPurchaseView') || canAccess('financialSupplierAccounting'))}
+            canViewStock={canViewInventory && canAccess('inventoryCost') && canAccess('inventoryStockView')}
+            canViewPayments={canViewCostPaymentStatistics}
+            financeActions={{
+              onSupplierAmount: canAccess('supplierPurchaseView') ? metric => {
                 setDashboardSettlementJump({ kind: 'purchase', supplierId: '', unknown: false, amountFilter: metric === 'total' ? undefined : metric, start: dashboardDateRange.start, end: dashboardDateRange.end });
                 setFinancialView('supplierPurchases'); setActive('financial');
-              } : undefined}
-              onCostAmount={canViewCostPaymentStatistics ? metric => {
+              } : undefined,
+              onCostAmount: canViewCostPaymentStatistics ? metric => {
                 setDashboardUnknownCostFilter({ start: dashboardDateRange.start, end: dashboardDateRange.end, metric });
                 setFinancialView('customerPayments'); setActive('financial');
-              } : undefined}
-              onStockValue={() => { setInventoryView('stock'); setActive('inventory'); }}
-              onSupplierOffsets={canAccess('supplierPurchaseView') ? () => {
+              } : undefined,
+              onStockValue: () => { setInventoryView('stock'); setActive('inventory'); },
+              onSupplierOffsets: canAccess('supplierPurchaseView') ? () => {
                 setDashboardSettlementJump({ kind: 'purchase', supplierId: '', unknown: false, offsetOnly: true, start: dashboardDateRange.start, end: dashboardDateRange.end });
                 setFinancialView('supplierPurchases'); setActive('financial');
-              } : undefined}
-              onUnknownCostPayments={canViewCostPaymentStatistics ? () => {
+              } : undefined,
+              onUnknownCostPayments: canViewCostPaymentStatistics ? () => {
                 setDashboardUnknownCostFilter({ start: dashboardDateRange.start, end: dashboardDateRange.end });
                 setFinancialView('customerPayments'); setActive('financial');
-              } : undefined}
-              onUnknownPayments={canAccess('supplierPurchaseView') ? () => {
+              } : undefined,
+              onUnknownPayments: canAccess('supplierPurchaseView') ? () => {
                 setDashboardSettlementJump({ kind: 'purchase', supplierId: '', unknown: true, start: dashboardDateRange.start, end: dashboardDateRange.end });
                 setFinancialView('supplierPurchases'); setActive('financial');
-              } : undefined}
-              canViewSupplier={canViewInventory && canAccess('inventoryCost') && (canAccess('supplierPurchaseView') || canAccess('financialSupplierAccounting'))}
-              canViewStock={canViewInventory && canAccess('inventoryCost') && canAccess('inventoryStockView')}
-              canViewPayments={canViewCostPaymentStatistics} formatMoney={money} />
-            <section className="dashboard-grid">
-              <RecentClientsPanel
-                entries={recentClientsPageEntries}
-                totalClients={clients.length}
-                collapsed={recentClientsCollapsed}
-                page={recentClientsPage}
-                pageSize={recentClientsPageSize}
-                pageCount={recentClientsPageCount}
-                onToggle={() => setRecentClientsCollapsed((current) => !current)}
-                onSelect={(id) => { setSelectedId(id); setActive("clients"); }}
-                onViewAll={() => setActive("clients")}
-                onPageChange={setRecentClientsPage}
-                onPageSizeChange={setRecentClientsPageSize}
-                formatCreatedAt={formatClientCreatedAt}
-              />
-            </section>
-          </>
+              } : undefined,
+            }}
+            recentClients={{
+              entries: recentClientsPageEntries,
+              totalClients: clients.length,
+              collapsed: recentClientsCollapsed,
+              page: recentClientsPage,
+              pageSize: recentClientsPageSize,
+              pageCount: recentClientsPageCount,
+              onToggle: () => setRecentClientsCollapsed((current) => !current),
+              onSelect: (id) => { setSelectedId(id); setActive("clients"); },
+              onViewAll: () => setActive("clients"),
+              onPageChange: setRecentClientsPage,
+              onPageSizeChange: setRecentClientsPageSize,
+              formatCreatedAt: formatClientCreatedAt,
+            }}
+            formatMoney={money}
+          />
         )}
         {active === "companyExpenses" && canViewCompanyExpenses && (
-          <ExpensesPage>{renderCompanyExpenseAnalysisPanel()}</ExpensesPage>
+          <CompanyExpensePage
+            collapsed={companyExpenseCollapsed}
+            onToggleCollapse={() => setCompanyExpenseCollapsed((current) => !current)}
+            search={companyExpenseSearch}
+            onSearchChange={setCompanyExpenseSearch}
+            rows={companyExpenseRows}
+            filters={companyExpenseFilters}
+            onFiltersChange={setCompanyExpenseFilters}
+            expenseTypes={dailyExpenseTypes}
+            reimbursers={reimbursers}
+            total={companyExpenseTotal}
+            dateDescending={companyExpenseDateDescending}
+            onToggleDateSort={() => setCompanyExpenseDateDescending((current) => !current)}
+            pageEntries={companyExpensePageEntries}
+            page={companyExpensePage}
+            pageSize={companyExpensePageSize}
+            pageCount={companyExpensePageCount}
+            onPageChange={setCompanyExpensePage}
+            onPageSizeChange={setCompanyExpensePageSize}
+            formatMoney={money}
+          />
         )}
         {active === 'payroll' && (canAccess('payroll') || canAccess('payrollOwn')) && <DeferredModule name="工资管理"><PayrollPanel key={`${session.id}:${payrollPermissions.map(permission => canAccess(permission.key) ? '1' : '0').join('')}`} sourceId={fundsSourceFocus?.type === 'payrollPayment' ? fundsSourceFocus.id : undefined} onClearSource={() => setFundsSourceFocus(null)} apiFetch={apiFetch} canAccess={canAccess} userId={session.id} readOnly={session.role === '查看者'} onChanged={() => { void serverSync.pollNow(); }} /></DeferredModule>}
         {active === "companyInfo" && canViewCompanyInfo && (
@@ -3603,136 +3427,40 @@ function AppContent() {
           </ClientManagementPage>
         )}
         {active === "users" && (
-          <PermissionManagementPage
+          <PermissionAdminPage
             className={
               "users-page panel " +
               (usersSectionCollapsed ? "is-collapsed" : "")
             }
-          >
-            <div className="panel-head">
-              <button
-                className="panel-collapse-head"
-                onClick={() => setUsersSectionCollapsed((current) => !current)}
-                aria-expanded={!usersSectionCollapsed}
-              >
-                <div>
-                  <h3>团队成员</h3>
-                  <span>管理登录权限与角色范围</span>
-                </div>
-                <ChevronDown size={17} />
-              </button>
-              <div className="toolbar-actions">
-                <button
-                  className="secondary-btn"
-                  onClick={() => {
-                    setEditingPermissionGroupId(null);
-                    setPermissionGroupName("");
-                    setPermissionGroupPermissions(
-                      allPermissions.map((item) => item.key),
-                    );
-                    setPermissionGroupModal(true);
-                  }}
-                  disabled={session.role !== "管理员"}
-                >
-                  <Settings size={16} />
-                  角色权限
-                </button>
-                <button
-                  className="primary-btn"
-                  onClick={() => {
-                    setFormUser({
-                      name: "",
-                      username: "",
-                      email: "",
-                      phone: "",
-                      password: "",
-                      role: "财务",
-                    });
-                    setUserModal("new");
-                  }}
-                  disabled={session.role !== "管理员"}
-                >
-                  <Plus size={17} />
-                  添加成员
-                </button>
-              </div>
-            </div>
-            <div className="permission-note">
-              <ShieldCheck size={18} />
-              <div>
-                <strong>角色权限说明</strong>
-                <span>
-                  角色直接关联后台板块和客户详情标签权限。新成员首次登录需设置密码，管理员可重置其他成员密码。
-                </span>
-              </div>
-            </div>
-            <ScrollableRecords className="users-table">
-              <div className="user-grid user-head user-grid-with-group">
-                <span>姓名</span>
-                <span>用户名</span>
-                <span>邮箱</span>
-                <span>手机号</span>
-                <span>角色</span>
-                <span>状态</span>
-                <span>操作</span>
-              </div>
-              {sortedUsers.map((u) => (
-                <div className="user-grid user-grid-with-group" key={u.id}>
-                  <div className="user-cell">
-                    <div className="client-avatar">{u.name.slice(0, 1)}</div>
-                    <strong>{u.name}</strong>
-                  </div>
-                  <span>{u.username || "未设置"}</span>
-                  <span>{u.email}</span>
-                  <span>{u.phone || "未设置"}</span>
-                  <span className="role-badge">{u.role}</span>
-                  <span className="status-badge">{u.status}</span>
-                  <div className="record-actions">
-                    <button
-                      className="icon-btn"
-                      onClick={() => openUserEdit(u)}
-                      disabled={session.role !== "管理员"}
-                      aria-label={`编辑${u.name}`}
-                      title="编辑成员"
-                    >
-                      <Edit3 size={15} />
-                    </button>
-                    <button
-                      className="icon-btn"
-                      onClick={() => resetUserPassword(u)}
-                      disabled={
-                        u.id === session.id || session.role !== "管理员"
-                      }
-                      aria-label={`重置${u.name}密码`}
-                      title="重置密码"
-                    >
-                      <ShieldCheck size={15} />
-                    </button>
-                    <button
-                      className="text-btn"
-                      disabled={
-                        u.id === session.id || session.role !== "管理员"
-                      }
-                      onClick={() => toggleUserStatus(u)}
-                    >
-                      {u.status === "正常" ? "停用" : "启用"}
-                    </button>
-                    <button
-                      className="icon-btn danger"
-                      disabled={
-                        u.id === session.id || session.role !== "管理员"
-                      }
-                      onClick={() => removeUser(u)}
-                      aria-label={`删除${u.name}`}
-                      title="删除成员"
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </ScrollableRecords>
-          </PermissionManagementPage>
+            collapsed={usersSectionCollapsed}
+            onToggleCollapsed={() => setUsersSectionCollapsed((current) => !current)}
+            canManage={session.role === "管理员"}
+            sessionId={session.id}
+            users={sortedUsers}
+            onOpenRolePermissions={() => {
+              setEditingPermissionGroupId(null);
+              setPermissionGroupName("");
+              setPermissionGroupPermissions(
+                allPermissions.map((item) => item.key),
+              );
+              setPermissionGroupModal(true);
+            }}
+            onCreateUser={() => {
+              setFormUser({
+                name: "",
+                username: "",
+                email: "",
+                phone: "",
+                password: "",
+                role: "财务",
+              });
+              setUserModal("new");
+            }}
+            onEditUser={openUserEdit}
+            onResetPassword={resetUserPassword}
+            onToggleStatus={toggleUserStatus}
+            onRemoveUser={removeUser}
+          />
         )}
         {active === "users" && (
           <EmailSchedulePage

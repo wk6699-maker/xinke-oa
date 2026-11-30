@@ -6,26 +6,26 @@
 
 ## 基线数字
 
-采集日期：2026-11-30（#19 批 4 后五项门禁与 232 验收，命令见下表）。
+采集日期：2026-11-30（#19 批 5 后五项门禁与 232 验收，命令见下表）。
 
 | 项目 | 数值 | 命令 |
 | --- | --- | --- |
-| `src/App.tsx` | 4311 行 | `npm run check:size` |
+| `src/App.tsx` | 4039 行 | `npm run check:size` |
 | `server.mjs` | 1350 行 | 同上（豁免基线，只许持平或下降） |
-| ESLint | 0 error / 103 warning | `npm run lint` |
+| ESLint | 0 error / 115 warning | `npm run lint` |
 | `tsc --noEmit` | 0 error | `npm run gate` |
-| 单元测试 | 162 文件 / 892 项全通过（本机 34.37s，232 51.37s） | `npm run test:unit` |
-| 规模检查 | OK（扫描 233 个文件，豁免 2 个，上限 1200 行） | `npm run check:size` |
-| import 边界 | OK（扫描 222 个文件，src 根仅 App/main） | `npm run check:boundaries` |
+| 单元测试 | 162 文件 / 892 项全通过（本机 83.11s；232 同批 892 项通过） | `npm run test:unit` |
+| 规模检查 | OK（扫描 236 个文件，豁免 2 个，上限 1200 行） | `npm run check:size` |
+| import 边界 | OK（扫描 225 个文件，src 根仅 App/main） | `npm run check:boundaries` |
 | 构建 | 通过（1806 modules，2026-11-29 前次采集） | `npm run build` |
 
-已知 warning：103 条，其中 `App.tsx` 46 条（`no-unused-vars` 遗留变量与 `exhaustive-deps`），属第三刀要清理的范围；`lint` 以 0 error 为通过门槛。
+已知 warning：115 条，其中 `App.tsx` 约 46 条（`no-unused-vars` 遗留变量与 `exhaustive-deps`），属第三刀要清理的范围；`lint` 以 0 error 为通过门槛。
 
 ## 结构事实
 
 - `src/` 根只允许 `App.tsx`（装配层）与 `main.tsx`（入口）；其余文件必须归入 `types/`、`services/`、`hooks/`、`components/`。src 根 10 个领域文件已迁入 `src/services/`，杂项 mock 文件 `src/data.ts` 已删除。
 - 分层方向：`shared(0) < types(1) < services(2) < hooks(3) < components(4) < App/main(5)`，低层不得依赖高层；`server.mjs` 与 `server/` 不得依赖 `src/`。
-- `src/App.tsx` 现为 4311 行的单体组件。第一刀外提 5 个零闭包块（`src/services/apiClient.ts`、`src/services/attachments.ts`、`src/services/formatters.ts`、`src/components/AttachmentPanel.tsx`、`src/components/RegionManagerModal.tsx`）；第二刀已落地 2A/2B/2C：`src/services/appStateRegistry.ts`（`APP_COLLECTIONS` 21 集合 + 快照与密码脱敏）、`src/services/appStateSnapshot.ts`（`getDataSnapshot`/`applyServerData` 收口）、`src/hooks/useAppState.ts`（21 个集合 state 合并为单一 hook），集合 state 不再有第二份源头；2D 客户域已落地：`src/hooks/useClientDomain.ts` 接管客户目录、分组/子组、地区目录、客户资料草稿与附件，`src/services/regionDefaults.ts` 收口默认地区，附件收集统一到 `src/services/attachments.ts` 的 `collectPendingAttachments`；第三刀 `src/hooks/useRecordDomain.ts` 接管记录与回款两域的 state/refs/附件与保存、冲销函数（含未确认回款恢复）；第三刀续 `src/hooks/useCostDomain.ts`、`src/hooks/useDailyExpenseDomain.ts`、`src/hooks/useTypeRegistryDomain.ts` 接管成本记录、日常费用与类型名册三域（#18），App 只保留解构装配；`accountPaymentMethod` 下沉到 `src/services/paymentMethods.ts`，解除 hooks 对 components 的依赖。方案见 [app-decomposition-research.md](app-decomposition-research.md)。
+- `src/App.tsx` 现为 4039 行的单体组件。第一刀外提 5 个零闭包块（`src/services/apiClient.ts`、`src/services/attachments.ts`、`src/services/formatters.ts`、`src/components/AttachmentPanel.tsx`、`src/components/RegionManagerModal.tsx`）；第二刀已落地 2A/2B/2C：`src/services/appStateRegistry.ts`（`APP_COLLECTIONS` 21 集合 + 快照与密码脱敏）、`src/services/appStateSnapshot.ts`（`getDataSnapshot`/`applyServerData` 收口）、`src/hooks/useAppState.ts`（21 个集合 state 合并为单一 hook），集合 state 不再有第二份源头；2D 客户域已落地：`src/hooks/useClientDomain.ts` 接管客户目录、分组/子组、地区目录、客户资料草稿与附件，`src/services/regionDefaults.ts` 收口默认地区，附件收集统一到 `src/services/attachments.ts` 的 `collectPendingAttachments`；第三刀 `src/hooks/useRecordDomain.ts` 接管记录与回款两域的 state/refs/附件与保存、冲销函数（含未确认回款恢复）；第三刀续 `src/hooks/useCostDomain.ts`、`src/hooks/useDailyExpenseDomain.ts`、`src/hooks/useTypeRegistryDomain.ts` 接管成本记录、日常费用与类型名册三域（#18），App 只保留解构装配；`accountPaymentMethod` 下沉到 `src/services/paymentMethods.ts`，解除 hooks 对 components 的依赖；第三刀收口（#19）已外提 28 个页面与弹窗组件（概览页 `OverviewPage.tsx`、公司台账页 `CompanyExpensePage.tsx`、权限管理页 `PermissionAdminPage.tsx`、客户目录页 `CustomerDirectoryPanel.tsx`、日常费用页 `DailyExpensesPage.tsx`、定时邮件页 `EmailSchedulePage.tsx`、顶栏 `AppTopBar.tsx`、客户详情四个 tab、11 个纯 props 弹窗等），App 由 8966 → 4039。方案见 [app-decomposition-research.md](app-decomposition-research.md)。
 - `server.mjs` 已从 1931 行降到 1350 行，请求分派保留 pathname+method 的 if/else 链，分支体逐步外提为 `server/handlers/*.mjs`；`readState`/`writeState`/`getPool`/`initDatabase` 与业务命令路由仍在内，方案见 [server-layering-research.md](server-layering-research.md)。
 - 单体包管理器：npm（`packageManager: npm@11.17.0`）。`pnpm-lock.yaml` 与 `pnpm-workspace.yaml` 已删除，部署脚本只上传 `package.json` + `package-lock.json`。
 
@@ -60,10 +60,10 @@ PowerShell 直接跑 `npm`/`npx` 会被执行策略拦截；用 `cmd /c npm ...`
 
 ## 已知未完成
 
-- `App.tsx` 后续刀：`records`/`payments` 已由 `useRecordDomain` 接管（#17），`costs`/`dailyExpenses` 与类型名册已由 `useCostDomain`/`useDailyExpenseDomain`/`useTypeRegistryDomain` 接管（#18）；当前 4311 行（剩余 JSX 约 1,160 行：`<main>` 页面壳 612 行 + 根级弹窗装配 548 行；其中可作为页面块搬出的约 500 行，其余 660 行是已搬组件的调用装配与页面壳，再往下只能靠页面级 hooks 下沉，见下），剩余闭包为页面级派生、页面状态与 JSX 渲染，JSX 分区测绘见 `docs/app-jsx-map.md`（#19）；#19 批 1 已外提 11 个纯 props 弹窗（`src/components/` 下 XxxManagerModal/ClientFormModal/RecordModal/DailyExpenseModal/PaymentModal，App 6539→5572），批 2 已外提审计日志面板（`AuditLogPanel.tsx`）、客户收款提醒面板（`FinancialRemindersPanel.tsx`）与公司信息编辑弹窗（`CompanyInfoEditModal.tsx`，App 5572→5441），批 3 已外提客户目录页（`CustomerDirectoryPanel.tsx`）、日常费用页（`DailyExpensesPage.tsx`）、客户详情运维资料 tab（`CustomerInfoTab.tsx`）与权限四弹窗（`PermissionGroupModal.tsx`/`PermissionSaveConfirmModal.tsx`/`UserModal.tsx`/`PasswordModal.tsx`，App 5441→4884，利润分析页因净省不足 30 行跳过），批 4 已外提顶栏（`AppTopBar.tsx`，`document.querySelector(".topbar h2")` 标题覆写改为显式 props 传标题；库存工具槽仍由 props 透传）、客户详情 fee/payment/cost 三个 tab（`CustomerFeeTab.tsx`/`CustomerPaymentTab.tsx`/`CustomerCostTab.tsx`）与定时邮件页（`EmailSchedulePage.tsx`，App 4884→4311；`AppTopBar` 的标题覆写改为 props 后，App 内 20 处外提残留的未用 import 一并清理，ESLint warning 123→103；资金页 profit 分支回传 props 后净省仅 4 行、funds 外壳 1 行与外提相抵、零星付款/公司信息列表/发票台账分支 props 过重，均按票面门槛跳过）；目标 3000 行以内；见研究笔记第 6 节与票 `#15`、地图。
+- `App.tsx` 后续刀：`records`/`payments` 已由 `useRecordDomain` 接管（#17），`costs`/`dailyExpenses` 与类型名册已由 `useCostDomain`/`useDailyExpenseDomain`/`useTypeRegistryDomain` 接管（#18）；当前 4039 行（剩余 JSX 约 1,160 行：`<main>` 页面壳 + 根级弹窗装配；可作为页面块搬出的约 500 行已在批 5 基本清空，其余约 660 行是已搬组件的调用装配与页面壳，再往下只能靠页面级 hooks 下沉，见下），剩余闭包为页面级派生、页面状态与 JSX 渲染，JSX 分区测绘见 `docs/app-jsx-map.md`（#19）；#19 批 1 已外提 11 个纯 props 弹窗（`src/components/` 下 XxxManagerModal/ClientFormModal/RecordModal/DailyExpenseModal/PaymentModal，App 6539→5572），批 2 已外提审计日志面板（`AuditLogPanel.tsx`）、客户收款提醒面板（`FinancialRemindersPanel.tsx`）与公司信息编辑弹窗（`CompanyInfoEditModal.tsx`，App 5572→5441），批 3 已外提客户目录页（`CustomerDirectoryPanel.tsx`）、日常费用页（`DailyExpensesPage.tsx`）、客户详情运维资料 tab（`CustomerInfoTab.tsx`）与权限四弹窗（`PermissionGroupModal.tsx`/`PermissionSaveConfirmModal.tsx`/`UserModal.tsx`/`PasswordModal.tsx`，App 5441→4884，利润分析页因净省不足 30 行跳过），批 4 已外提顶栏（`AppTopBar.tsx`，`document.querySelector(".topbar h2")` 标题覆写改为显式 props 传标题；库存工具槽仍由 props 透传）、客户详情 fee/payment/cost 三个 tab（`CustomerFeeTab.tsx`/`CustomerPaymentTab.tsx`/`CustomerCostTab.tsx`）与定时邮件页（`EmailSchedulePage.tsx`，App 4884→4311；`AppTopBar` 的标题覆写改为 props 后，App 内 20 处外提残留的未用 import 一并清理，ESLint warning 123→103；资金页 profit 分支回传 props 后净省仅 4 行、funds 外壳 1 行与外提相抵、零星付款/公司信息列表/发票台账分支 props 过重，均按票面门槛跳过），批 5 已外提概览页（`OverviewPage.tsx`）、公司台账页（`CompanyExpensePage.tsx`）与权限管理页（`PermissionAdminPage.tsx`，App 4311→4039；页面块已基本搬完，剩余可搬 JSX 很少，缺口转由页面级 hooks 下沉承担）；目标 3000 行以内；见研究笔记第 6 节与票 `#15`、地图。
 - `server.mjs` 后续刀：dispatch 主体与业务命令路由（`server-layering-research.md` 的 B3+）、`readState`/`writeState`/`getPool`/`initDatabase`（B8）。
 - `lint` 有既有 warning 待清零（`App.tsx` 的 `no-unused-vars`、`exhaustive-deps` 等）。
-- E2E 未进 `gate`；是否纳入仍待决策（`#05` 裁决为“发布前必跑、不进 gate”）。232 上三条客户域 E2E 当前为 8 passed / 2 skipped（`customer-payment-editor` 的凭证断言已按 `#16` 路线 A 修正为“先传附件再保存”，双端通过，提交 `2152c99`；`#17` 后再次双端 8 passed / 2 skipped；`#19` 批 4 后本机与 232 双端复跑仍为 8 passed / 2 skipped、单测双端 162/892，232 单测 51.37s、E2E 30.7s）。
+- E2E 未进 `gate`；是否纳入仍待决策（`#05` 裁决为“发布前必跑、不进 gate”）。232 上三条客户域 E2E 当前为 8 passed / 2 skipped（`customer-payment-editor` 的凭证断言已按 `#16` 路线 A 修正为“先传附件再保存”，双端通过，提交 `2152c99`；`#17` 后再次双端 8 passed / 2 skipped；`#19` 批 5 后本机与 232 双端复跑仍为 8 passed / 2 skipped（232 E2E 30.6s、单测 892 项通过）。
 - 领域行为问题不属本轮结构治理，明确不在范围内：权限逐模块读取过滤、客户删除命令语义、预计/实际收款日期命名、欠款/可退口径、供应商退货来源、单据关联唯一性（清单见 [domain-model-analysis.md](domain-model-analysis.md) 第 3 节）。
 
 ## 文档入口
