@@ -72,4 +72,6 @@ it('shows an empty state with the viewer hint when nothing matches', () => {
   expect(html).toContain('暂无借款记录');
   expect(html).toContain('只有查看权限');
   expect(html).not.toContain('<button type="button" class="btn btn-primary"');
+  expect(html).not.toContain('借款人员');
+  expect(html).not.toContain('登记借款');
 });

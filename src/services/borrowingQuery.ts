@@ -8,7 +8,7 @@ export type BorrowingFilters = {
   keyword: string;
 };
 
-export type BorrowingSortKey = "occurredOn" | "recordNumber" | "amountMinor";
+export type BorrowingSortKey = "occurredOn" | "recordNumber" | "type" | "borrowerName" | "amountMinor" | "status";
 export type SortDirection = "asc" | "desc";
 
 export const emptyBorrowingFilters: BorrowingFilters = { start: "", end: "", status: "all", keyword: "" };
@@ -32,7 +32,7 @@ export function filterBorrowingRecords(
     if (filters.end && record.occurredOn > filters.end) return false;
     if (filters.status !== "all" && record.status !== filters.status) return false;
     if (!keyword) return true;
-    const borrower = borrowers.find(item => item.id === record.borrowerId)?.name || "";
+    const borrower = record.borrowerName || borrowers.find(item => item.id === record.borrowerId)?.name || "";
     const account = accounts.find(item => item.id === record.accountId)?.name || "";
     return [record.recordNumber, borrower, account, record.note, record.externalDocNumber]
       .some(value => String(value || "").toLowerCase().includes(keyword));
@@ -47,6 +47,7 @@ export function sortBorrowingRecords(
   const sign = direction === "asc" ? 1 : -1;
   return [...records].sort((left, right) => {
     if (key === "amountMinor") return (left.amountMinor - right.amountMinor) * sign;
+    if (key === "borrowerName") return String(left.borrowerName || left.borrowerId || "").localeCompare(String(right.borrowerName || right.borrowerId || "")) * sign;
     return String(left[key] || "").localeCompare(String(right[key] || "")) * sign;
   });
 }

@@ -170,14 +170,8 @@ export default function BorrowingPage({ canEdit, canExport, apiFetch }: { canEdi
   };
 
   return (
-    <section className="page borrowing-page" aria-label="借款还款管理">
-      <header className="page-header">
-        <div>
-          <h1>借款还款管理</h1>
-          <p className="page-subtitle">记录公司借出、借入与还款；核实后计入资金余额。</p>
-        </div>
-      </header>
-      {error && <p role="alert" className="page-error">{error}</p>}
+    <section className="inventory-page borrowing-page" aria-label="借款还款管理">
+      {error && <p role="alert" className="inline-alert borrowing-alert">{error}</p>}
       <div className="panel">
         <BorrowingLedger
           records={current}
@@ -218,7 +212,7 @@ export default function BorrowingPage({ canEdit, canExport, apiFetch }: { canEdi
       />
       {formOpen && (
         <Modal title="登记借款" onClose={() => { if (!saving) setFormOpen(false); }}>
-          <div className="borrowing-form">
+          <div className="form-grid borrowing-form">
             <label>
               类型
               <select value={form.type} onChange={event => setForm(currentForm => ({ ...currentForm, type: event.target.value as BorrowingRecordType }))}>
@@ -251,16 +245,16 @@ export default function BorrowingPage({ canEdit, canExport, apiFetch }: { canEdi
               外部借条号
               <input value={form.externalDocNumber} maxLength={100} onChange={event => setForm(currentForm => ({ ...currentForm, externalDocNumber: event.target.value }))} />
             </label>
-            <label className="borrowing-form-wide">
+            <label className="form-grid-wide">
               备注
               <textarea value={form.note} maxLength={500} onChange={event => setForm(currentForm => ({ ...currentForm, note: event.target.value }))} />
             </label>
-            <label className="borrowing-form-wide">
+            <label className="form-grid-wide">
               凭证（至少一份）
               <input type="file" multiple aria-label="借款凭证" disabled={uploading || saving} onChange={event => { void addFiles(event.target.files); event.target.value = ""; }} />
             </label>
             {form.attachments.length > 0 && (
-              <ul className="borrowing-attachments">
+              <ul className="borrowing-attachments form-grid-wide">
                 {form.attachments.map(file => (
                   <li key={file.id}>
                     <a href={file.url} target="_blank" rel="noreferrer">{file.name || file.id}</a>
@@ -269,11 +263,11 @@ export default function BorrowingPage({ canEdit, canExport, apiFetch }: { canEdi
                 ))}
               </ul>
             )}
-            {uploading && <p role="status">正在上传附件…</p>}
-            {error && <p role="alert" className="form-error">{error}</p>}
-            <div className="form-actions">
-              <button type="button" className="btn" disabled={saving || uploading} onClick={() => setFormOpen(false)}>取消</button>
-              <button type="button" className="btn btn-primary" disabled={saving || uploading} onClick={() => { void save(); }}>
+            {uploading && <p role="status" className="form-grid-wide">正在上传附件…</p>}
+            {error && <p role="alert" className="inline-alert form-grid-wide">{error}</p>}
+            <div className="modal-actions form-grid-wide">
+              <button type="button" className="secondary-btn" disabled={saving || uploading} onClick={() => setFormOpen(false)}>取消</button>
+              <button type="button" className="primary-btn" disabled={saving || uploading} onClick={() => { void save(); }}>
                 {saving ? "正在保存…" : "保存"}
               </button>
             </div>

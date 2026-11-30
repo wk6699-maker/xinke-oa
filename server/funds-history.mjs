@@ -173,7 +173,7 @@ const historyPermissions = {
   costPayment: ['costPaymentStatistics', 'costPaymentEdit'],
   payrollPayment: ['payroll', 'payrollPay'],
   dailyExpensePayment: ['dailyExpenses', 'dailyExpenseEdit'],
-  borrowing: ['borrowingView', 'borrowingEdit'],
+  borrowing: ['borrowingView', 'fundsReconcile'],
 };
 
 function historyActor(payload, userId) {
@@ -185,7 +185,10 @@ function historyActor(payload, userId) {
 }
 
 function canReview(payload, user, sourceType) {
-  return Object.hasOwn(historyPermissions, sourceType);
+  if (!Object.hasOwn(historyPermissions, sourceType)) return false;
+  // 借款核实的可见性与操作权限都要求资金核实权限，而不是借款编辑权（#08 复用资金核实权限）。
+  if (sourceType === 'borrowing') return Boolean(user) && historyPermissions.borrowing.every(permission => permits(payload, user.id, permission));
+  return true;
 }
 
 function submittedPayment(payload, item) {
@@ -239,7 +242,8 @@ export function fundsHistoryView(payload, userId) {
         : item.sourceType === 'dailyExpensePayment' ? (payload.dailyExpenses || []).flatMap(expense => (expense.paymentRecords || []).filter(payment => item.sourceId === `expense:${expense.id}:${payment.id}`).map(payment => payment.accountId)).filter(Boolean)
         : item.sourceType === 'borrowing' ? (payload.funds?.borrowingRecords || []).filter(record => item.sourceId === `borrowing:${record.id}`).map(record => record.accountId).filter(Boolean)
         : purchasePayment.flatMap(payment => payment.fundsSubmission?.splits?.map(split => split.accountId) || [payment.accountId]).filter(Boolean);
-    return { ...item, ...(source ? { source } : {}), accountIds, counterpartyName: source?.counterpartyName || '', note: source?.note || '' };
+    const attachments = item.sourceType === 'borrowing' ? structuredClone((payload.funds?.borrowingRecords || []).find(record => item.sourceId === `borrowing:${record.id}`)?.attachments || []) : [];
+    return { ...item, ...(source ? { source } : {}), accountIds, counterpartyName: source?.counterpartyName || '', note: source?.note || '', ...(attachments.length ? { attachments } : {}) };
   }
   const posted = fundsAccountState(payload).events || [];
   const verified = previewFundsHistory(payload, { includePosted: true }).pending
@@ -388,6 +392,7 @@ export function reconcileFundsHistory(payload, userId, command) {
       record.reviewVersion = (record.reviewVersion || 0) + 1;
       record.verifiedBy = userId;
       record.verifiedAt = new Date().toISOString();
+      record.verificationAttachments = structuredClone(command.verificationAttachments || []);
       event.verificationAttachments = structuredClone(command.verificationAttachments);
     }
     if (['supplierPayment', 'customerRefund', 'supplierRefund'].includes(item.sourceType) && command.verificationAttachments?.length) event.verificationAttachments = structuredClone(command.verificationAttachments);

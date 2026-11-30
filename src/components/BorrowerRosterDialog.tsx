@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Modal } from "./Common";
+import { DataTable, EmptyState } from "./ui";
+import type { DataTableColumn } from "./ui";
 import {
   fetchBorrowers,
   removeBorrowerCommand,
@@ -23,6 +25,14 @@ type BorrowerDraft = {
 
 const EMPTY_DRAFT: BorrowerDraft = { name: "", cardLast4: "", bank: "", status: "启用" };
 
+const ROSTER_COLUMNS: DataTableColumn[] = [
+  { key: "name", label: "姓名" },
+  { key: "cardLast4", label: "卡号末四位" },
+  { key: "bank", label: "开户行" },
+  { key: "status", label: "状态" },
+  { key: "actions", label: "操作" },
+];
+
 export default function BorrowerRosterDialog({
   open,
   apiFetch,
@@ -36,6 +46,7 @@ export default function BorrowerRosterDialog({
 }) {
   const [list, setList] = useState<BorrowerList>({ borrowers: [], version: 0 });
   const [draft, setDraft] = useState<BorrowerDraft>(EMPTY_DRAFT);
+  const [keyword, setKeyword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -107,66 +118,79 @@ export default function BorrowerRosterDialog({
     }
   };
 
+  const needle = keyword.trim().toLowerCase();
+  const visibleBorrowers = needle
+    ? list.borrowers.filter((borrower) => [borrower.name, borrower.cardLast4, borrower.bank].some((value) => String(value || "").toLowerCase().includes(needle)))
+    : list.borrowers;
+
   if (!open) return null;
+
+  const renderCell = (borrower: Borrower, key: string) => {
+    switch (key) {
+      case "name": return borrower.name;
+      case "cardLast4": return borrower.cardLast4 || "—";
+      case "bank": return borrower.bank || "—";
+      case "status": return borrower.status;
+      case "actions":
+        return canEdit
+          ? (
+              <div className="toolbar-actions">
+                <button
+                  type="button"
+                  className="text-btn"
+                  onClick={() => setDraft({ id: borrower.id, version: borrower.version, name: borrower.name, cardLast4: borrower.cardLast4, bank: borrower.bank, status: borrower.status })}
+                >
+                  编辑
+                </button>
+                <button
+                  type="button"
+                  className="text-btn danger"
+                  disabled={busy}
+                  onClick={() => void remove(borrower)}
+                >
+                  <Trash2 size={14} /> 移除
+                </button>
+              </div>
+            )
+          : "—";
+      default: return null;
+    }
+  };
 
   return (
     <Modal title="借款人员名册" className="borrower-roster-modal" onClose={onClose}>
       <div className="borrower-roster">
-        {error && <p className="form-error" role="alert">{error}</p>}
-        <div className="borrower-table-wrap">
-          <table className="data-table" aria-label="借款人员名册">
-            <thead>
-              <tr>
-                <th>姓名</th>
-                <th>卡号末四位</th>
-                <th>开户行</th>
-                <th>状态</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.borrowers.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="empty-cell">暂无借款人员</td>
-                </tr>
-              ) : (
-                list.borrowers.map((borrower) => (
-                  <tr key={borrower.id}>
-                    <td>{borrower.name}</td>
-                    <td>{borrower.cardLast4 || "—"}</td>
-                    <td>{borrower.bank || "—"}</td>
-                    <td>{borrower.status}</td>
-                    <td>
-                      {canEdit && (
-                        <div className="row-actions">
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            onClick={() => setDraft({ id: borrower.id, version: borrower.version, name: borrower.name, cardLast4: borrower.cardLast4, bank: borrower.bank, status: borrower.status })}
-                          >
-                            编辑
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            disabled={busy}
-                            onClick={() => void remove(borrower)}
-                          >
-                            <Trash2 size={14} /> 移除
-                          </button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+        {error && <p className="inline-alert" role="alert">{error}</p>}
+        <label className="borrower-roster-search">
+          搜索借款人
+          <input
+            type="search"
+            aria-label="搜索借款人"
+            placeholder="姓名、卡号末四位或开户行"
+            value={keyword}
+            onChange={(event) => setKeyword(event.target.value)}
+          />
+        </label>
+        {visibleBorrowers.length === 0 ? (
+          <EmptyState
+            title={list.borrowers.length === 0 ? "暂无借款人员" : "没有匹配的借款人"}
+            ariaLabel="借款人员名册"
+            description={list.borrowers.length === 0 ? "新增第一位借款人员后即可登记借款。" : "换个姓名、卡号末四位或开户行再试。"}
+          />
+        ) : (
+          <DataTable
+            ariaLabel="借款人员名册"
+            gridClassName="borrower-roster-table"
+            columns={ROSTER_COLUMNS}
+            rows={visibleBorrowers}
+            rowKey={(borrower) => borrower.id}
+            renderCell={renderCell}
+          />
+        )}
 
         {canEdit && (
           <form
-            className="borrower-form"
+            className="form-grid borrower-form"
             onSubmit={(event) => {
               event.preventDefault();
               void submit();
@@ -211,11 +235,11 @@ export default function BorrowerRosterDialog({
                 <option value="停用">停用</option>
               </select>
             </label>
-            <div className="form-actions">
-              <button type="button" className="btn btn-ghost" onClick={resetDraft} disabled={busy}>
+            <div className="modal-actions form-grid-wide">
+              <button type="button" className="secondary-btn" onClick={resetDraft} disabled={busy}>
                 清空
               </button>
-              <button type="submit" className="btn btn-primary" disabled={busy || !draft.name.trim()}>
+              <button type="submit" className="primary-btn" disabled={busy || !draft.name.trim()}>
                 {draft.id ? "保存修改" : <><Plus size={14} /> 新增借款人</>}
               </button>
             </div>

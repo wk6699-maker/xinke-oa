@@ -164,6 +164,9 @@ function recordData(data, payload) {
   return {
     type: data.type,
     borrowerId: borrower.id,
+    borrowerName: borrower.name,
+    borrowerCardLast4: borrower.cardLast4 || '',
+    borrowerBank: borrower.bank || '',
     amountMinor: data.amountMinor,
     accountId: account.id,
     occurredOn,

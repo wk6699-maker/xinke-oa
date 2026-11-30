@@ -10,7 +10,7 @@ import type { Attachment, ReceiptReview } from '../types/domain';
 import { fundsDecimalToMinor, fundsMinorToDecimal } from '../services/fundsMoney';
 import { displaySourceNumber, sourceTypeLabel, historyAccountLabel, fundsIssueLabels as issues } from '../services/fundsHistoryPresentation';
 
-type Evidence = { counterpartyName?: string; note?: string; source?: FundsSource; accountIds?: string[]; status?: 'pending' | 'verified'; eventId?: string; eventVersion?: number; canDeleteRejected?: boolean; receiptReview?: ReceiptReview; key: string; sourceType: string; sourceId: string; documentNumber?: string; recordNumber?: string | null; fingerprint: string; amountMinor: number | null; occurredOn: string | null; method: string | null; issues: string[] };
+type Evidence = { counterpartyName?: string; note?: string; source?: FundsSource; accountIds?: string[]; status?: 'pending' | 'verified'; eventId?: string; eventVersion?: number; canDeleteRejected?: boolean; receiptReview?: ReceiptReview; key: string; sourceType: string; sourceId: string; documentNumber?: string; recordNumber?: string | null; fingerprint: string; amountMinor: number | null; occurredOn: string | null; method: string | null; issues: string[]; attachments?: Attachment[] };
 type Preview = { version: number; pending: Evidence[]; verified?: Evidence[]; excluded: unknown[] };
 
 type Command = { type: 'funds.reconcile' | 'funds.reconcile.revoke' | 'funds.receipt.reject' | 'funds.cost.reject' | 'funds.payment.reject' | 'funds.receipt.delete' | 'funds.payment.delete'; eventId?: string; eventVersion?: number; paymentId?: string; sourceType?: string; sourceId?: string; reviewVersion?: number; verificationAttachments?: Attachment[]; operationId: string; version: number; sourceVersion: number; key: string; fingerprint: string; reason: string; supplement?: { occurredOn?: string; method?: string }; splits: { accountId: string; amountMinor: number }[] };
@@ -277,6 +277,13 @@ if (!commandTypes.includes(saved?.type) || typeof saved.operationId !== 'string'
       {needsProof && <div className="funds-full record-attachments" aria-label="核实凭证">
         <div className="record-attachments-head"><strong>核实凭证（必填）</strong><button type="button" className="secondary-btn" disabled={uploading || busy || Boolean(pending)} onClick={() => proofInput.current?.click()}><Upload size={15} />{uploading ? '上传中…' : '添加附件'}</button></div>
         <input ref={proofInput} aria-label="上传核实凭证" type="file" hidden multiple disabled={uploading || busy || Boolean(pending)} onChange={event => { void uploadProof(event.target.files); event.target.value = ''; }} />
+        {selected.attachments?.length ? (
+          <div className="attachment-list" aria-label="记录已上传凭证">
+            <span className="attachment-empty">记录已上传：</span>
+            {selected.attachments.map(file => <div className="attachment-item" key={file.id}><a href={file.url} target="_blank" rel="noreferrer">{file.name}</a></div>)}
+            <button type="button" className="text-btn" disabled={busy} onClick={() => setProof(current => [...current, ...(selected.attachments || []).filter(file => !current.some(item => item.id === file.id))])}>使用记录凭证</button>
+          </div>
+        ) : null}
         <div className="attachment-list">{proof.map(file => <div className="attachment-item" key={file.id}><a href={file.url} target="_blank" rel="noreferrer">{file.name}</a></div>)}</div>
         {!proof.length && <span className="attachment-empty">{uploading ? '上传中…' : '暂无附件'}</span>}
       </div>}

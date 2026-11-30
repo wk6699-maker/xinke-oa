@@ -91,4 +91,15 @@ describe('borrowing ledger query', () => {
     expect(rows[1][0]).toBe('JK-20261120-00001');
     expect(borrowingCsvFilename(new Date(2026, 10, 29))).toBe('借款还款记录-20261129.csv');
   });
+
+  it('sorts by borrower snapshot name and status', () => {
+    const records = [
+      record({ id: 'r1', borrowerId: 'b1', borrowerName: 'A客户', status: 'verified' }),
+      record({ id: 'r2', borrowerId: 'b2', borrowerName: 'C客户', status: 'pending' }),
+      record({ id: 'r3', borrowerId: 'b1', borrowerName: 'B客户', status: 'rejected' }),
+    ];
+    expect(sortBorrowingRecords(records, 'borrowerName', 'asc').map(item => item.borrowerName)).toEqual(['A客户', 'B客户', 'C客户']);
+    expect(sortBorrowingRecords(records, 'status', 'asc').map(item => item.status)).toEqual(['pending', 'rejected', 'verified']);
+    expect(sortBorrowingRecords(records, 'borrowerName', 'desc')[0].id).toBe('r2');
+  });
 });

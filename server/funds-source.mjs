@@ -38,7 +38,7 @@ export function fundsSourceIndex(payload, userId, { forHistory = false } = {}) {
       || payment.supplier?.trim();
     const client = (payload.clients || []).find(item => item.id === record.clientId);
     const borrower = type === 'borrowing' ? (payload.funds?.borrowers || []).find(item => item.id === record.borrowerId) : null;
-    const name = type === 'borrowing' ? borrower?.name?.trim()
+    const name = type === 'borrowing' ? record.borrowerName?.trim() || borrower?.name?.trim()
       : type === 'costPayment' ? payment.supplier?.trim() || record.supplier?.trim()
       : type === 'supplierPayment' || type === 'supplierRefund' ? supplier
       : type === 'customerReceipt' || type === 'customerRefund' ? client?.company?.trim()

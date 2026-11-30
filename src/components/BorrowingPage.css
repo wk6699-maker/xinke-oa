@@ -1,164 +1,46 @@
-/* 借款还款管理页（#02 记录表单 + #03 列表/统计） */
-.borrowing-page .page-error {
-  margin: 0 0 12px;
-  padding: 8px 12px;
-  color: #b91c1c;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  border-radius: 4px;
+/* 借款还款管理页专属布局；配色、按钮、表格、分页等公共样式统一走 tokens.css / styles.css / ui-ux-overrides.css。 */
+.borrowing-page {
+  margin-top: 4px;
 }
 
-.ledger-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  padding: 10px 12px;
-  border-bottom: 1px solid #e2e8f0;
+.borrowing-alert {
+  margin: 0 22px 12px;
 }
 
-.ledger-toolbar label {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 13px;
-  color: #475569;
+.borrowing-summary {
+  grid-template-columns: repeat(2, minmax(0, 220px));
 }
 
-.ledger-toolbar input,
-.ledger-toolbar select {
-  min-height: 30px;
-  padding: 2px 8px;
-  border: 1px solid #cbd5e1;
-  border-radius: 4px;
-  font-size: 13px;
+.borrowing-pending-note {
+  margin: 8px 22px 0;
+  font-size: var(--ui-font-meta);
+  color: var(--ui-warning);
 }
 
-.ledger-keyword {
-  flex: 1 1 220px;
+/* 10 列：单据号/类型/借款人/金额/账户/日期/状态/外部单据号/备注/操作。表头与数据行各自是独立网格，需同步列宽。 */
+.borrowing-records-table .record-grid-head,
+.borrowing-records-table .record-grid {
+  grid-template-columns: 1.25fr 0.55fr 0.9fr 0.8fr 0.95fr 0.8fr 0.7fr 0.95fr 1.1fr 78px;
+  min-width: 900px;
 }
 
-.ledger-keyword input {
-  flex: 1;
-}
-
-.ledger-spacer {
-  flex: 1;
-}
-
-.ledger-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 24px;
-  padding: 12px;
-  background: #f8fafc;
-  border-bottom: 1px solid #e2e8f0;
-}
-
-.ledger-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.ledger-stat span {
-  font-size: 12px;
-  color: #64748b;
-}
-
-.ledger-stat strong {
-  font-size: 18px;
-  color: #0f172a;
-}
-
-.ledger-note {
-  margin: 0;
-  font-size: 12px;
-  color: #b45309;
-}
-
-.ledger-empty {
-  padding: 32px 16px;
-  text-align: center;
-}
-
-.ledger-table-wrap {
-  overflow-x: auto;
-}
-
-.ledger-table-wrap .th-sort {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: none;
-  border: 0;
-  padding: 0;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-}
-
-.ledger-pagination {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px 12px;
-  padding: 10px 12px;
-  border-top: 1px solid #e2e8f0;
-  font-size: 13px;
-  color: #475569;
-}
-
-.ledger-pagination label {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.ledger-pagination select {
-  min-height: 30px;
-  padding: 2px 6px;
-  border: 1px solid #cbd5e1;
-  border-radius: 4px;
-}
-
-.borrowing-form {
+/* 借款人员名册弹窗的搜索框与 5 列表格：姓名/卡号末四位/开户行/状态/操作。 */
+.borrower-roster-search {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 18px;
+  gap: 6px;
+  margin: 0 0 12px;
+  max-width: 280px;
+  font-size: var(--ui-font-label);
+  color: var(--ui-ink-soft);
 }
 
-.borrowing-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 13px;
-  color: #475569;
-}
-
-.borrowing-form-wide {
-  grid-column: 1 / -1;
-}
-
-.borrowing-form input,
-.borrowing-form select,
-.borrowing-form textarea {
-  min-height: 34px;
-  padding: 4px 8px;
-  border: 1px solid #cbd5e1;
-  border-radius: 4px;
-  font-size: 14px;
-}
-
-.borrowing-form textarea {
-  min-height: 64px;
-  resize: vertical;
+.borrower-roster-table .record-grid-head,
+.borrower-roster-table .record-grid {
+  grid-template-columns: 1.2fr 1fr 1.4fr 0.7fr 120px;
+  min-width: 620px;
 }
 
 .borrowing-attachments {
-  grid-column: 1 / -1;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -171,33 +53,22 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
-}
-
-.borrowing-form .form-error {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 8px 12px;
-  color: #b91c1c;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  border-radius: 4px;
-}
-
-.borrowing-form .form-actions {
-  grid-column: 1 / -1;
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+  font-size: var(--ui-font-meta);
 }
 
 @media (max-width: 640px) {
-  .borrowing-form {
-    grid-template-columns: minmax(0, 1fr);
+  .borrowing-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
 
-  .ledger-toolbar label,
-  .ledger-keyword {
-    flex: 1 1 100%;
-  }
+.borrower-roster-search {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 10px;
+  font-size: var(--ui-font-meta);
+}
+
+.borrower-roster-search input {
+  width: 100%;
 }

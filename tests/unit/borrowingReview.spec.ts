@@ -110,3 +110,29 @@ it('rejects a borrowing record and blocks reconciliation until resubmitted', () 
   expect(rejectedItem).toBeTruthy();
   expect(() => reconcileFundsHistory(next, 'editor', { type: 'funds.reconcile', key, fingerprint: rejectedItem.fingerprint, version: next.funds.version, sourceVersion: 1, supplement: { method: '银行转账' }, splits: [{ accountId: 'a1', amountMinor: 380000 }], verificationAttachments: [{ id: 'v1', name: '凭证', url: '/uploads/v1' }], reason: '借款凭证' })).toThrow('借款记录已驳回');
 });
+
+it('requires the funds reconcile permission instead of the borrowing edit permission', () => {
+  const payload = fixture();
+  payload.users.push({ id: 'lender', role: '仓管', status: '正常', permissionGroupId: 'lender' });
+  payload.permissionGroups.push({ id: 'lender', permissions: ['borrowingView', 'borrowingEdit'] });
+  expect(() => fundsHistoryView(payload, 'lender')).toThrow(/无历史资金核实权限/);
+  expect(() => reconcileFundsHistory(payload, 'lender', {
+    type: 'funds.reconcile', key, fingerprint: fundsHistoryView(payload, 'editor').pending[0].fingerprint, version: payload.funds.version, sourceVersion: 1,
+    splits: [{ accountId: 'a1', amountMinor: 380000 }], supplement: { method: '银行转账' },
+    verificationAttachments: [{ id: 'v1', name: '凭证', url: '/uploads/v1' }], reason: '借款凭证',
+  })).toThrow(/无历史资金核实权限/);
+});
+
+it('exposes the borrowing attachments for proof reuse and stores them on verification', () => {
+  const payload = fixture();
+  const item = fundsHistoryView(payload, 'editor').pending[0];
+  expect(item.attachments).toEqual([{ id: 'att1', name: '借条', url: '/uploads/att1' }]);
+  const result = reconcileFundsHistory(payload, 'editor', {
+    type: 'funds.reconcile', operationId: 'reuse-1', key, fingerprint: item.fingerprint, version: payload.funds.version, sourceVersion: 1,
+    splits: [{ accountId: 'a1', amountMinor: 380000 }], supplement: { method: '银行转账' },
+    verificationAttachments: item.attachments, reason: '复用记录凭证',
+  });
+  const next = Object.assign(payload, result.payload);
+  expect(next.funds.borrowingRecords[0]).toMatchObject({ status: 'verified' });
+  expect(next.funds.borrowingRecords[0].verificationAttachments).toEqual([{ id: 'att1', name: '借条', url: '/uploads/att1' }]);
+});

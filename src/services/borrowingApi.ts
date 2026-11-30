@@ -15,6 +15,9 @@ export type BorrowingRecord = {
   recordNumber: string;
   type: BorrowingRecordType;
   borrowerId: string;
+  borrowerName?: string;
+  borrowerCardLast4?: string;
+  borrowerBank?: string;
   amountMinor: number;
   accountId: string;
   occurredOn: string;
