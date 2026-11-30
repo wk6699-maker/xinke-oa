@@ -57,13 +57,24 @@ import { permissionGroupSelection, updatePermissionSelection } from "./services/
 import { applyServerSnapshot } from "./services/appStateSnapshot";
 import type { CollectionValues } from "./services/appStateRegistry";
 import { withoutCompanyInfoPasswords, withPendingCompanyInfoPasswords, withoutUserPasswords, withPendingUserPasswords } from "./services/userCredentials";
-import type { Role, RegionLevel, RegionCatalog, ClientGroup, ClientSubgroup, Client, Attachment, PendingAttachment, RecordItem, PaymentItem, CostItem, CompanyInfoEntry, DailyExpense, CustomerInfo, EmailFrequency, EmailSchedule, EmailServiceStatus, AuditAction, SupplierDetails, PermissionKey, PermissionGroup, User, StoredData } from "./types/domain";
+import type { Role, RegionLevel, RegionCatalog, ClientGroup, ClientSubgroup, Client, RecordItem, PaymentItem, CostItem, CompanyInfoEntry, CustomerInfo, EmailFrequency, EmailSchedule, EmailServiceStatus, AuditAction, SupplierDetails, PermissionKey, PermissionGroup, User, StoredData } from "./types/domain";
 import { defaultCity, defaultDistrict, defaultProvince } from './services/regionDefaults';
 import { apiFetch } from './services/apiClient';
 import { MAX_ATTACHMENT_SIZE, isSupportedAttachment, normalizeAttachments, uploadAttachment } from './services/attachments';
 import { compareTextLength, formatClientCreatedAt, isPasswordValid, makeDailyExpenseDocId, makeDocId, money, sortClientsByNameLength, sortTextValues, toLocalDateTimeInputValue } from './services/formatters';
 import { AttachmentPanel } from "./components/AttachmentPanel";
 import { RegionManagerModal } from "./components/RegionManagerModal";
+import DailyExpenseTypeManagerModal from "./components/DailyExpenseTypeManagerModal";
+import ReimburserManagerModal from "./components/ReimburserManagerModal";
+import ClientTypeManagerModal from "./components/ClientTypeManagerModal";
+import FeeTypeManagerModal from "./components/FeeTypeManagerModal";
+import EmployeeManagerModal from "./components/EmployeeManagerModal";
+import CostTypeManagerModal from "./components/CostTypeManagerModal";
+import SupplierManagerModal from "./components/SupplierManagerModal";
+import ClientFormModal from "./components/ClientFormModal";
+import RecordModal from "./components/RecordModal";
+import DailyExpenseModal from "./components/DailyExpenseModal";
+import PaymentModal from "./components/PaymentModal";
 import {
   ArrowDown,
   ArrowLeft,
@@ -4774,1204 +4785,226 @@ function AppContent() {
           {toast}
         </div>
       )}
-      {clientModal && (
-        <Modal
-          title={clientModal === "new" ? "添加客户" : "编辑客户"}
-          onClose={() => { setClientModal(null); inventoryClientClosed.current?.(); inventoryClientClosed.current = null; inventoryClientCreated.current = null; }}
-        >
-          <div className="form-grid">
-            <label>
-              公司名称
-              <input
-                value={formClient.company}
-                onChange={(e) => {
-                  const value = e.currentTarget.value;
-                  setFormClient((current) => ({ ...current, company: value }));
-                }}
-                placeholder="请输入公司名称"
-              />
-            </label>
-            <label>
-              客户姓名
-              <input
-                value={formClient.name}
-                onChange={(e) => {
-                  const value = e.currentTarget.value;
-                  setFormClient((current) => ({ ...current, name: value }));
-                }}
-                placeholder="例如：张伟"
-              />
-            </label>
-            <label>
-              联系电话
-              <input
-                value={formClient.phone}
-                onChange={(e) => {
-                  const value = e.currentTarget.value;
-                  setFormClient((current) => ({ ...current, phone: value }));
-                }}
-              />
-            </label>
-            <label>
-              微信号码
-              <input
-                type="text"
-                value={formClient.email}
-                onChange={(e) => {
-                  const value = e.currentTarget.value;
-                  setFormClient((current) => ({ ...current, email: value }));
-                }}
-              />
-            </label>
-            <label>
-              省份/直辖市
-              <select
-                value={formClient.province}
-                onChange={(e) => {
-                  const province = e.currentTarget.value;
-                  const city =
-                    Object.keys(regionCatalog[province] || {})[0] || "";
-                  const district =
-                    (regionCatalog[province]?.[city] || [])[0] || "";
-                  setFormClient((current) => ({
-                    ...current,
-                    province,
-                    city,
-                    district,
-                  }));
-                }}
-              >
-                <option value="">请选择省份/直辖市</option>
-                {[
-                  ...new Set([
-                    ...Object.keys(regionCatalog),
-                    ...(clients
-                      .map((client) => client.province)
-                      .filter(Boolean) as string[]),
-                  ]),
-                ].map((province) => (
-                  <option key={province} value={province}>
-                    {province}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              地市
-              <select
-                value={formClient.city}
-                onChange={(e) => {
-                  const city = e.currentTarget.value;
-                  const district =
-                    (regionCatalog[formClient.province]?.[city] ||
-                      (clients
-                        .filter(
-                          (client) =>
-                            client.province === formClient.province &&
-                            client.city === city,
-                        )
-                        .map((client) => client.district)
-                        .filter(Boolean) as string[]))[0] || "";
-                  setFormClient((current) => ({ ...current, city, district }));
-                }}
-              >
-                <option value="">请选择地市</option>
-                {[
-                  ...new Set([
-                    ...Object.keys(regionCatalog[formClient.province] || {}),
-                    ...(clients
-                      .filter(
-                        (client) => client.province === formClient.province,
-                      )
-                      .map((client) => client.city)
-                      .filter(Boolean) as string[]),
-                  ]),
-                ].map((city) => (
-                  <option key={city} value={city}>
-                    {city}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              区/县
-              <select
-                value={formClient.district}
-                onChange={(e) => {
-                  const value = e.currentTarget.value;
-                  setFormClient((current) => ({ ...current, district: value }));
-                }}
-              >
-                <option value="">请选择区/县</option>
-                {[
-                  ...new Set([
-                    ...(regionCatalog[formClient.province]?.[formClient.city] ||
-                      []),
-                    ...(clients
-                      .filter(
-                        (client) =>
-                          client.province === formClient.province &&
-                          client.city === formClient.city,
-                      )
-                      .map((client) => client.district)
-                      .filter(Boolean) as string[]),
-                  ]),
-                ].map((district) => (
-                  <option key={district} value={district}>
-                    {district}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              客户类型
-              <select
-                value={formClient.customerTypeId}
-                onChange={(e) => {
-                  const value = e.currentTarget.value;
-                  setFormClient((current) => ({
-                    ...current,
-                    customerTypeId: value,
-                    groupId: value,
-                  }));
-                }}
-              >
-                <option value="">请选择客户类型</option>
-                {clientGroups.map((group) => (
-                  <option key={group.id} value={group.id}>
-                    {group.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div className="modal-actions">
-            <button
-              className="secondary-btn"
-              onClick={() => { setClientModal(null); inventoryClientClosed.current?.(); inventoryClientClosed.current = null; inventoryClientCreated.current = null; }}
-            >
-              取消
-            </button>
-            <button className="primary-btn" onClick={saveClient}>
-              <Check size={16} />
-              保存客户
-            </button>
-          </div>
-        </Modal>
-      )}
-      {groupModalOpen && (
-        <Modal
-          title="客户类型管理"
-          className="client-type-manager-modal"
-          onClose={() => {
-            setGroupModalOpen(false);
-            setEditingGroupId(null);
-            setGroupName("");
-          }}
-        >
-          <div className="group-manager">
-            <span className="group-list-label">客户类型</span>
-            {[...clientGroups].sort((a, b) => compareTextLength(a.name, b.name)).map((group) => (
-              <div className="group-row" key={group.id}>
-                <strong>{group.name}</strong>
-                <div className="group-row-actions">
-                  <button
-                    className="icon-btn"
-                    onClick={() => {
-                      setEditingGroupId(group.id);
-                      setGroupName(group.name);
-                    }}
-                    disabled={!canManageClientGroups}
-                    aria-label={`编辑${group.name}`}
-                    title="编辑客户类型"
-                  >
-                    <Edit3 size={15} />
-                  </button>
-                  <button
-                    className="icon-btn danger"
-                    onClick={() => removeGroup(group.id)}
-                    disabled={!canManageClientGroups}
-                    aria-label={`删除${group.name}`}
-                    title="删除客户类型"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="group-add-form">
-            <input
-              value={groupName}
-              onChange={(e) => setGroupName(e.target.value)}
-              disabled={!canManageClientGroups}
-              placeholder={
-                editingGroupId ? "修改客户类型名称" : "新增客户类型名称"
-              }
-            />
-            <button
-              className="secondary-btn"
-              onClick={editingGroupId ? saveGroupEdit : addGroup}
-              disabled={!canManageClientGroups}
-            >
-              {editingGroupId ? <Check size={15} /> : <Plus size={15} />}
-              {editingGroupId ? "保存修改" : "添加类型"}
-            </button>
-          </div>
-          <div className="modal-actions">
-            <button
-              className="primary-btn"
-              onClick={() => {
-                setGroupModalOpen(false);
-                setEditingGroupId(null);
-                setGroupName("");
-                notify("客户类型已保存");
-              }}
-            >
-              <Check size={16} />
-              完成
-            </button>
-          </div>
-        </Modal>
-      )}
-      {feeTypeModalOpen && (
-        <Modal title="费用类型管理" onClose={() => setFeeTypeModalOpen(false)}>
-          <div className="group-manager compact-item-manager">
-            <span className="group-list-label">费用类型（按字符长度自动排序）</span>
-            {feeTypes.map((type) => (
-              <div className="group-row compact-item-card" key={type}>
-                <strong title={type}>{type}</strong>
-                <div className="group-row-actions">
-                  <button
-                    className="icon-btn"
-                    onClick={() => {
-                      setEditingFeeType(type);
-                      setFeeTypeName(type);
-                    }}
-                    disabled={!canManageFeeTypes}
-                    aria-label={`编辑${type}`}
-                    title="编辑费用类型"
-                  >
-                    <Edit3 size={15} />
-                  </button>
-                  <button
-                    className="icon-btn danger"
-                    onClick={() => removeFeeType(type)}
-                    disabled={!canManageFeeTypes}
-                    aria-label={`删除${type}`}
-                    title="删除费用类型"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="group-add-form">
-            <input
-              value={feeTypeName}
-              onChange={(e) => setFeeTypeName(e.target.value)}
-              disabled={!canManageFeeTypes}
-              placeholder={editingFeeType ? "修改费用类型" : "新增费用类型"}
-            />
-            <button
-              className="secondary-btn"
-              onClick={editingFeeType ? saveFeeTypeEdit : addFeeType}
-              disabled={!canManageFeeTypes}
-            >
-              {editingFeeType ? <Check size={15} /> : <Plus size={15} />}
-              {editingFeeType ? "保存修改" : "添加类型"}
-            </button>
-          </div>
-          <div className="modal-actions">
-            <button
-              className="primary-btn"
-              onClick={() => {
-                setFeeTypeModalOpen(false);
-                setEditingFeeType(null);
-                setFeeTypeName("");
-              }}
-            >
-              <Check size={16} />
-              完成
-            </button>
-          </div>
-        </Modal>
-      )}
-      {employeeModalOpen && (
-        <Modal title="业务经理管理" onClose={() => setEmployeeModalOpen(false)}>
-          <div className="group-manager employee-manager">
-            <span className="group-list-label">业务经理（按姓名长度排序）</span>
-            {sortTextValues(employees).map((employee) => (
-              <div className="group-row employee-manager-row" key={employee}>
-                <strong title={employee}>{employee}</strong>
-                <div className="group-row-actions">
-                  <button
-                    className="icon-btn"
-                    onClick={() => {
-                      setEditingEmployee(employee);
-                      setEmployeeName(employee);
-                    }}
-                    disabled={!canManageEmployees}
-                    aria-label={`编辑${employee}`}
-                    title="编辑业务经理"
-                  >
-                    <Edit3 size={15} />
-                  </button>
-                  <button
-                    className="icon-btn danger"
-                    onClick={() => removeEmployee(employee)}
-                    disabled={!canManageEmployees}
-                    aria-label={`删除${employee}`}
-                    title="删除业务经理"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="group-add-form">
-            <input
-              value={employeeName}
-              onChange={(e) => setEmployeeName(e.target.value)}
-              disabled={!canManageEmployees}
-              placeholder={
-                editingEmployee ? "修改业务经理姓名" : "新增业务经理姓名"
-              }
-            />
-            <button
-              className="secondary-btn"
-              onClick={editingEmployee ? saveEmployeeEdit : addEmployee}
-              disabled={!canManageEmployees}
-            >
-              {editingEmployee ? <Check size={15} /> : <Plus size={15} />}
-              {editingEmployee ? "保存修改" : "添加业务经理"}
-            </button>
-          </div>
-          <div className="modal-actions">
-            <button
-              className="primary-btn"
-              onClick={() => {
-                setEmployeeModalOpen(false);
-                setEditingEmployee(null);
-                setEmployeeName("");
-              }}
-            >
-              <Check size={16} />
-              完成
-            </button>
-          </div>
-        </Modal>
-      )}
-      {supplierModalOpen && (
-        <Modal
-          title="供应商管理"
-          onClose={() => {
-            setSupplierModalOpen(false);
-            setEditingSupplier(null);
-            setSupplierName("");
-            setSupplierContact("");
-            setSupplierPhone("");
-          }}
-          className="supplier-manager-modal"
-        >
-          <label className="supplier-manager-search">
-            搜索供应商
-            <input type="search" placeholder="供应商名称 / 联系人 / 电话" value={supplierManagerSearch} onChange={event => { setSupplierManagerSearch(event.target.value); setSupplierManagerPage(1); }} />
-          </label>
-          <div className="supplier-manager-list">
-            <div className="supplier-manager-head">
-              <span>供应商（按名称长度排序）</span>
-              <span>联系人</span>
-              <span>联系电话</span>
-              <span>操作</span>
-            </div>
-            {supplierManagerEntries.map((supplier) => {
-              const details = supplierDetails[supplier] || {
-                contact: "",
-                phone: "",
-              };
-              return (
-                <div className="supplier-manager-row" key={supplier}>
-                  <strong title={supplier}>{supplier}</strong>
-                  <span>{details.contact || "未设置"}</span>
-                  <span>{details.phone || "未设置"}</span>
-                  <div className="group-row-actions">
-                    <button
-                      className="icon-btn"
-                      onClick={() => {
-                        setEditingSupplier(supplier);
-                        setSupplierName(supplier);
-                      }}
-                      disabled={!canManageCostSuppliers}
-                      aria-label={`编辑${supplier}`}
-                      title="编辑供应商"
-                    >
-                      <Edit3 size={15} />
-                    </button>
-                    <button
-                      className="icon-btn danger"
-                      onClick={() => removeSupplier(supplier)}
-                      disabled={!canManageCostSuppliers}
-                      aria-label={`删除${supplier}`}
-                      title="删除供应商"
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          {supplierManagerMatches.length === 0 && <p className="empty-state">{suppliers.length === 0 ? '暂无供应商' : '没有匹配的供应商'}</p>}
-          <DashboardPagination total={supplierManagerMatches.length} page={supplierManagerCurrentPage} pageSize={supplierManagerPageSize} pageCount={supplierManagerPageCount} onPageChange={setSupplierManagerPage} onPageSizeChange={setSupplierManagerPageSize} />
-          <div className="supplier-add-form">
-            <label>
-              供应商名称
-              <input
-                value={supplierName}
-                onChange={(e) => setSupplierName(e.target.value)}
-                disabled={!canManageCostSuppliers}
-                placeholder={
-                  editingSupplier ? "修改供应商名称" : "新增供应商名称"
-                }
-              />
-            </label>
-            <label>
-              联系人
-              <input
-                value={supplierContact}
-                onChange={(e) => setSupplierContact(e.target.value)}
-                disabled={!canManageCostSuppliers}
-                placeholder="请输入联系人"
-              />
-            </label>
-            <label>
-              联系电话
-              <input
-                value={supplierPhone}
-                onChange={(e) => setSupplierPhone(e.target.value)}
-                disabled={!canManageCostSuppliers}
-                placeholder="请输入联系电话"
-              />
-            </label>
-            <button
-              className="secondary-btn"
-              onClick={editingSupplier ? saveSupplierEdit : addSupplier}
-              disabled={!canManageCostSuppliers}
-            >
-              {editingSupplier ? <Check size={15} /> : <Plus size={15} />}
-              {editingSupplier ? "保存修改" : "添加供应商"}
-            </button>
-          </div>
-          <div className="modal-actions">
-            <button
-              className="primary-btn"
-              onClick={() => {
-                setSupplierModalOpen(false);
-                setEditingSupplier(null);
-                setSupplierName("");
-                setSupplierContact("");
-                setSupplierPhone("");
-              }}
-            >
-              <Check size={16} />
-              完成
-            </button>
-          </div>
-        </Modal>
-      )}
-      {costTypeModalOpen && (
-        <Modal
-          title="成本明细费用类型管理"
-          onClose={() => setCostTypeModalOpen(false)}
-        >
-          <div className="group-manager compact-item-manager">
-            <span className="group-list-label">成本类型</span>
-            {costTypes.map((type) => (
-              <div className="group-row compact-item-card" key={type}>
-                <strong title={type}>{type}</strong>
-                <div className="group-row-actions">
-                  <button
-                    className="icon-btn"
-                    onClick={() => {
-                      setEditingCostType(type);
-                      setCostTypeName(type);
-                    }}
-                    disabled={!canManageCostTypes}
-                    aria-label={`编辑${type}`}
-                    title="编辑成本类型"
-                  >
-                    <Edit3 size={15} />
-                  </button>
-                  <button
-                    className="icon-btn danger"
-                    onClick={() => removeCostType(type)}
-                    disabled={!canManageCostTypes}
-                    aria-label={`删除${type}`}
-                    title="删除成本类型"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="group-add-form">
-            <input
-              value={costTypeName}
-              onChange={(e) => setCostTypeName(e.target.value)}
-              disabled={!canManageCostTypes}
-              placeholder={editingCostType ? "修改成本类型" : "新增成本类型"}
-            />
-            <button
-              className="secondary-btn"
-              onClick={editingCostType ? saveCostTypeEdit : addCostType}
-              disabled={!canManageCostTypes}
-            >
-              {editingCostType ? <Check size={15} /> : <Plus size={15} />}
-              {editingCostType ? "保存修改" : "添加类型"}
-            </button>
-          </div>
-          <div className="modal-actions">
-            <button
-              className="primary-btn"
-              onClick={() => {
-                setCostTypeModalOpen(false);
-                setEditingCostType(null);
-                setCostTypeName("");
-              }}
-            >
-              <Check size={16} />
-              完成
-            </button>
-          </div>
-        </Modal>
-      )}
-      {recordModal && (
-        <Modal
-          title={
-            recordModal === "new"
-              ? `添加费用明细 · ${selected?.company ?? ""}`
-              : `编辑费用明细 · ${selected?.company ?? ""}`
-          }
-          onClose={closeRecordModal}
-          className="record-modal"
-        >
-          <div className="form-grid record-form-grid">
-            {recordModal !== "new" && (
-              <label>
-                单据ID
-                <input value={recordModal.docId} readOnly />
-              </label>
-            )}
-            {recordModal === "new" && (
-              <label>
-                单据ID
-                <input
-                  value={makeDocId(formRecord.recordDate, records)}
-                  readOnly
-                />
-              </label>
-            )}
-            <label>
-              费用类型
-              <select
-                required
-                value={formRecord.feeType}
-                onChange={(e) =>
-                  setFormRecord({ ...formRecord, feeType: e.target.value })
-                }
-              >
-                <option value="" disabled>
-                  请选择费用类型
-                </option>
-                {feeTypes.map((type) => (
-                  <option key={type}>{type}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              开始时间
-              <input
-                ref={recordDateInput}
-                type="date"
-                value={formRecord.recordDate}
-                onChange={(e) => {
-                  const value = e.currentTarget.value;
-                  setFormRecord((current) => ({
-                    ...current,
-                    recordDate: value,
-                  }));
-                }}
-                onInput={(e) => {
-                  const value = e.currentTarget.value;
-                  setFormRecord((current) => ({
-                    ...current,
-                    recordDate: value,
-                  }));
-                }}
-              />
-            </label>
-            <label>
-              结束时间
-              <input
-                type="date"
-                min={formRecord.recordDate || undefined}
-                value={formRecord.end}
-                onChange={(e) => {
-                  const value = e.currentTarget.value;
-                  setFormRecord((current) => ({ ...current, end: value }));
-                }}
-              />
-            </label>
-            <label>
-              业务经理
-              <select
-                required
-                value={formRecord.employee}
-                onChange={(e) =>
-                  setFormRecord({ ...formRecord, employee: e.target.value })
-                }
-              >
-                <option value="" disabled>
-                  请选择业务经理
-                </option>
-                {employees.map((employee) => (
-                  <option key={employee} value={employee}>
-                    {employee}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              费用金额（元）
-              <input
-                type="number"
-                min="0"
-                value={formRecord.fee}
-                onChange={(e) =>
-                  setFormRecord({ ...formRecord, fee: e.target.value })
-                }
-              />
-            </label>
-            <label>
-              预计支付时间
-              <input
-                ref={recordPaymentDateInput}
-                type="date"
-                value={formRecord.paymentDate}
-                onChange={(e) => {
-                  const value = e.currentTarget.value;
-                  setFormRecord((current) => ({
-                    ...current,
-                    paymentDate: value,
-                  }));
-                }}
-                onInput={(e) => {
-                  const value = e.currentTarget.value;
-                  setFormRecord((current) => ({
-                    ...current,
-                    paymentDate: value,
-                  }));
-                }}
-              />
-            </label>
-            <label>
-              项目名称
-              <input
-                value={formRecord.projectName}
-                onChange={(e) =>
-                  setFormRecord({ ...formRecord, projectName: e.target.value })
-                }
-                placeholder="可选填写项目名称"
-              />
-            </label>
-            <label>
-              客户发票要求
-              <select
-                value={formRecord.invoiceStatus}
-                onChange={(event) => setFormRecord({ ...formRecord, invoiceStatus: event.target.value })}
-                disabled={!!(recordModal && recordModal !== "new" && recordModal.sourceId)}
-              >
-                {formRecord.invoiceStatus === 'unknown' && <option value="unknown" disabled>请选择</option>}
-                {formRecord.invoiceStatus === 'required' && <option value="required" disabled>需要发票（请选择票种）</option>}
-                {Object.entries(invoiceTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                <option value="notRequired">不需要发票</option>
-              </select>
-            </label>
-            <label className="full">
-              备注
-              <textarea
-                rows={3}
-                value={formRecord.note}
-                onChange={(e) =>
-                  setFormRecord({ ...formRecord, note: e.target.value })
-                }
-                placeholder="填写服务内容或收款备注"
-              />
-            </label>
-            <AttachmentPanel
-              note="选中后立即上传"
-              inputRef={recordAttachmentInput}
-              savedAttachments={savedAttachments}
-              pendingAttachments={pendingAttachments}
-              onChange={handleRecordAttachments}
-              onRemoveSaved={removeSavedAttachment}
-              onRemovePending={removePendingAttachment}
-            />
-          </div>
-          <div className="calc-box">
-            <strong>
-              未支付{" "}
-              {money(
-                Math.max(
-                  0,
-                  Number(formRecord.fee || 0) - Number(formRecord.paid || 0),
-                ),
-              )}
-            </strong>
-          </div>
-          <div className="modal-actions">
-            <button
-              className="secondary-btn"
-              onClick={closeRecordModal}
-              disabled={recordSaving}
-            >
-              取消
-            </button>
-            <button
-              className="primary-btn"
-              onClick={saveRecord}
-              disabled={
-                recordSaving ||
-                pendingAttachments.length > 0 ||
-                (recordModal === "new" ? !canCreateFee : !canEditFee)
-              }
-            >
-              <Check size={16} />
-              {recordSaving ? "正在保存" : "保存费用明细"}
-            </button>
-          </div>
-        </Modal>
-      )}
-      {dailyExpenseTypeManagerOpen && (
-        <Modal
-          title="费用类型管理"
-          onClose={closeDailyExpenseTypeManager}
-          className="daily-expense-manager-modal"
-        >
-          <div className="group-manager">
-            {sortTextValues(dailyExpenseTypes).map((item) => (
-              <div className="group-row" key={item}>
-                <strong>{item}</strong>
-                <div className="group-row-actions">
-                  <button
-                    className="icon-btn"
-                    onClick={() => {
-                      setEditingDailyExpenseType(item);
-                      setDailyExpenseTypeName(item);
-                    }}
-                    aria-label={`编辑${item}`}
-                    title="编辑费用类型"
-                  >
-                    <Edit3 size={15} />
-                  </button>
-                  <button
-                    className="icon-btn danger"
-                    onClick={() => removeDailyExpenseListValue("type", item)}
-                    aria-label={`删除${item}`}
-                    title="删除费用类型"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="group-add-form">
-            <input
-              value={dailyExpenseTypeName}
-              onChange={(event) => setDailyExpenseTypeName(event.target.value)}
-              placeholder={
-                editingDailyExpenseType ? "修改费用类型" : "新增费用类型"
-              }
-            />
-            <button
-              className="secondary-btn"
-              onClick={() => saveDailyExpenseListValue("type")}
-            >
-              {editingDailyExpenseType ? (
-                <Check size={15} />
-              ) : (
-                <Plus size={15} />
-              )}
-              {editingDailyExpenseType ? "保存修改" : "添加类型"}
-            </button>
-          </div>
-          <div className="modal-actions">
-            <button
-              className="primary-btn"
-              onClick={closeDailyExpenseTypeManager}
-            >
-              <Check size={16} />
-              完成
-            </button>
-          </div>
-        </Modal>
-      )}
-      {reimburserManagerOpen && (
-        <Modal
-          title="报销人管理"
-          onClose={closeReimburserManager}
-          className="daily-expense-manager-modal"
-        >
-          <div className="group-manager">
-            {sortTextValues(reimbursers).map((item) => (
-              <div className="group-row" key={item}>
-                <strong>{item}</strong>
-                <div className="group-row-actions">
-                  <button
-                    className="icon-btn"
-                    onClick={() => {
-                      setEditingReimburser(item);
-                      setReimburserName(item);
-                    }}
-                    disabled={!canManageActiveReimbursers}
-                    aria-label={`编辑${item}`}
-                    title="编辑报销人"
-                  >
-                    <Edit3 size={15} />
-                  </button>
-                  <button
-                    className="icon-btn danger"
-                    onClick={() =>
-                      removeDailyExpenseListValue("reimburser", item)
-                    }
-                    disabled={!canManageActiveReimbursers}
-                    aria-label={`删除${item}`}
-                    title="删除报销人"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="group-add-form">
-            <input
-              value={reimburserName}
-              onChange={(event) => setReimburserName(event.target.value)}
-              disabled={!canManageActiveReimbursers}
-              placeholder={editingReimburser ? "修改报销人" : "新增报销人"}
-            />
-            <button
-              className="secondary-btn"
-              onClick={() => saveDailyExpenseListValue("reimburser")}
-              disabled={!canManageActiveReimbursers}
-            >
-              {editingReimburser ? <Check size={15} /> : <Plus size={15} />}
-              {editingReimburser ? "保存修改" : "添加报销人"}
-            </button>
-          </div>
-          <div className="modal-actions">
-            <button className="primary-btn" onClick={closeReimburserManager}>
-              <Check size={16} />
-              完成
-            </button>
-          </div>
-        </Modal>
-      )}
-      {dailyExpenseModal && (
-        <Modal
-          title={dailyExpenseModal === "new" ? "添加日常费用" : "编辑日常费用"}
-          onClose={closeDailyExpenseModal}
-        >
-          {dailyExpenseModal !== 'new' && dailyExpenseModal.paymentRecords?.[0]?.status === 'rejected' && <p className="funds-rejected-status">驳回原因：{dailyExpenseModal.paymentRecords[0].rejectionReason}</p>}
-          <div className="form-grid daily-expense-form">
-            <label>
-              费用单据ID
-              <input
-                value={
-                  dailyExpenseModal === "new"
-                    ? formDailyExpense.docId
-                    : dailyExpenseModal.docId
-                }
-                readOnly
-              />
-            </label>
-            <label>
-              时间选择
-              <input
-                type="date"
-                value={formDailyExpense.recordDate}
-                onChange={(event) =>
-                  setFormDailyExpense((current) => ({
-                    ...current,
-                    recordDate: event.target.value,
-                  }))
-                }
-              />
-            </label>
-            <label>
-              费用类型
-              <select
-                required
-                value={formDailyExpense.expenseType}
-                onChange={(event) =>
-                  setFormDailyExpense((current) => ({
-                    ...current,
-                    expenseType: event.target.value,
-                  }))
-                }
-              >
-                <option value="">请选择费用类型</option>
-                {dailyExpenseTypes.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              报销人
-              <select
-                required
-                value={formDailyExpense.reimburser}
-                onChange={(event) =>
-                  setFormDailyExpense((current) => ({
-                    ...current,
-                    reimburser: event.target.value,
-                  }))
-                }
-              >
-                <option value="">请选择报销人</option>
-                {reimbursers.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              成本费用（元）
-              <input
-                type="number"
-                min="0"
-                value={formDailyExpense.amount}
-                onChange={(event) =>
-                  setFormDailyExpense((current) => ({
-                    ...current,
-                    amount: event.target.value,
-                  }))
-                }
-              />
-            </label>
-            <label>付款账户
-              <PaymentAccountSelect label="日常费用付款账户" accountId={formDailyExpense.accountId} value={formDailyExpense.method} onChange={(method, accountId) => setFormDailyExpense(current => ({ ...current, method, accountId }))} />
-            </label>
-            <label className="full">
-              备注
-              <textarea
-                rows={3}
-                value={formDailyExpense.note}
-                onChange={(event) =>
-                  setFormDailyExpense((current) => ({
-                    ...current,
-                    note: event.target.value,
-                  }))
-                }
-                placeholder="填写报销事由或费用说明"
-              />
-            </label>
-            <AttachmentPanel
-              note="费用凭证必填，选中后立即上传"
-              inputRef={dailyExpenseAttachmentInput}
-              savedAttachments={savedDailyExpenseAttachments}
-              pendingAttachments={pendingDailyExpenseAttachments}
-              onChange={handleDailyExpenseAttachments}
-              onRemoveSaved={removeSavedDailyExpenseAttachment}
-              onRemovePending={removePendingDailyExpenseAttachment}
-            />
-          </div>
-          <div className="modal-actions">
-            <button
-              className="secondary-btn"
-              onClick={closeDailyExpenseModal}
-              disabled={dailyExpenseSaving}
-            >
-              取消
-            </button>
-            <button
-              className="primary-btn"
-              onClick={saveDailyExpense}
-              disabled={
-                dailyExpenseSaving || pendingDailyExpenseAttachments.length > 0
-              }
-            >
-              <Check size={16} />
-              {dailyExpenseSaving ? "正在保存" : "保存日常费用"}
-            </button>
-          </div>
-        </Modal>
-      )}
-      {paymentModal && (
-        <Modal
-          title={`${paymentSaveUnconfirmed.current ? "处理未确认回款" : editingPaymentId ? "修改回款" : "添加回款"} · ${selected?.company ?? ""}`}
-          onClose={closePaymentModal}
-          className="payment-editor"
-        >
-          {paymentError && <p role="alert" className="form-error">{paymentError}</p>}
-          {legacyPaymentPending.current && paymentError && (
-            <div className="form-actions">
-              <button type="button" className="button secondary" disabled={paymentSaving} onClick={() => void keepServerSavedPayment()}>
-                使用已入账数据
-              </button>
-            </div>
-          )}
-          <fieldset className="form-grid payment-editor-fields" disabled={paymentSaving || receiptRecoveryPending}>
-            <label className="full">
-              欠款单据ID
-              <select
-                value={formPayment.docId}
-                onChange={(e) =>
-                  setFormPayment({ ...formPayment, docId: e.target.value })
-                }
-              >
-                {selectedRecords
-                  .filter(
-                    (r) => r.fee > paidFor(r) || r.docId === formPayment.docId,
-                  )
-                  .map((r) => (
-                    <option key={r.docId} value={r.docId}>
-                      {r.docId} · {r.feeType || "未设置费用类型"} · 应收{" "}
-                      {money(r.fee)} · 欠款{" "}
-                      {money(
-                        Math.max(
-                          0,
-                          r.fee -
-                            paidFor(r) +
-                            (editingPaymentId && r.docId === payments.find((p) => p.id === editingPaymentId)?.docId
-                              ? (payments.find((p) => p.id === editingPaymentId)
-                                  ?.amount ?? 0)
-                              : 0) -
-                            (r.docId === formPayment.docId && Number.isFinite(Number(formPayment.amount))
-                              ? Math.max(0, Number(formPayment.amount))
-                              : 0),
-                        ),
-                      )}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <label>
-              收款时间
-              <input
-                type="date"
-                value={formPayment.paymentDate}
-                onChange={(e) =>
-                  setFormPayment({
-                    ...formPayment,
-                    paymentDate: e.target.value,
-                  })
-                }
-              />
-            </label>
-            <label>
-              收款方式
-              {legacyPaymentPending.current ? <>
-                <PaymentAccountSelect preserveSavedMethod={!!editingPaymentId && formPayment.method !== "来往顶账"} label="收款方式" accounts={receiptAccounts} value={formPayment.method} disabled={!!legacyPaymentPending.current} onChange={method => setFormPayment({ ...formPayment, method })} />
-              </> : <select
-                required
-                value={formPayment.method === '来往顶账' ? '来往顶账' : receiptSplits[0]?.accountId || ''}
-                onChange={(e) => {
-                  const account = receiptAccounts?.accounts.find(item => item.id === e.target.value);
-                  setReceiptSplits([{ accountId: account?.id || '', amount: '' }]);
-                  setFormPayment({ ...formPayment, method: account ? ({ bank: '银行转账', cash: '现金', wechat: '微信支付', alipay: '支付宝' }[account.kind]) : e.target.value === '来往顶账' ? '来往顶账' : '' });
-                }}
-              >
-                <option value="">请选择账户</option>
-                {<>
-                    {receiptAccounts?.accounts.filter(account => account.enabled && account.effectiveRights?.includes('post')).map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
-                    {(!editingPaymentId || payments.find(payment => payment.id === editingPaymentId)?.method === '来往顶账') && <option value="来往顶账">来往顶账</option>}
-                  </>}
-              </select>}
-              {!editingPaymentId && receiptAccountError && <span role="alert">{receiptAccountError}</span>}
-            </label>
-            <label>
-              收款金额（元）
-              <input
-                type="number"
-                min="0"
-                value={formPayment.amount}
-                onChange={(e) =>
-                  setFormPayment({ ...formPayment, amount: e.target.value })
-                }
-              />
-            </label>
-            <label>
-              剩余尾款支付时间
-              <input
-                type="date"
-                value={formPayment.expectedPaymentDate}
-                onChange={(e) =>
-                  setFormPayment((current) => ({
-                    ...current,
-                    expectedPaymentDate: e.target.value,
-                  }))
-                }
-              />
-            </label>
-            <label className="full">
-              备注信息
-              <textarea
-                rows={3}
-                value={formPayment.note}
-                onChange={(e) =>
-                  setFormPayment({ ...formPayment, note: e.target.value })
-                }
-                placeholder="填写本次收款备注"
-              />
-            </label>
-            <AttachmentPanel
-              note="回款凭证选填，选中后立即上传"
-              inputRef={paymentAttachmentInput}
-              savedAttachments={savedPaymentAttachments}
-              pendingAttachments={pendingPaymentAttachments}
-              onChange={handlePaymentAttachments}
-              onRemoveSaved={removeSavedPaymentAttachment}
-              onRemovePending={removePendingPaymentAttachment}
-            />
-          </fieldset>
-          <div className="modal-actions">
-            {payments.find(item => item.id === editingPaymentId)?.receiptReview?.status === 'rejected' && <p className="payment-rejection-reason">驳回原因：{payments.find(item => item.id === editingPaymentId)?.receiptReview?.rejectionReason}</p>}
-            <button
-              className="secondary-btn"
-              onClick={closePaymentModal}
-              disabled={paymentSaving}
-            >
-              取消
-            </button>
-            <button
-              className="primary-btn"
-              onClick={() => void savePayment()}
-              disabled={
-                paymentSaving ||
-                pendingPaymentAttachments.length > 0 ||
-                (editingPaymentId ? !canEditPaymentRecord : !canCreatePayment)
-              }
-            >
-              <Check size={16} />
-              {paymentSaving
-                ? "正在保存"
-                : editingPaymentId
-                  ? "保存回款"
-                  : "添加回款"}
-            </button>
-          </div>
-        </Modal>
-      )}
+      <ClientFormModal
+        clientModal={clientModal}
+        setClientModal={setClientModal}
+        formClient={formClient}
+        setFormClient={setFormClient}
+        regionCatalog={regionCatalog}
+        clients={clients}
+        clientGroups={clientGroups}
+        inventoryClientClosed={inventoryClientClosed}
+        inventoryClientCreated={inventoryClientCreated}
+        onSave={saveClient}
+      />
+      <ClientTypeManagerModal
+        open={groupModalOpen}
+        groups={clientGroups}
+        canManage={canManageClientGroups}
+        editingId={editingGroupId}
+        name={groupName}
+        setEditingId={setEditingGroupId}
+        setName={setGroupName}
+        onRemove={removeGroup}
+        onSaveEdit={saveGroupEdit}
+        onAdd={addGroup}
+        onClose={() => {
+          setGroupModalOpen(false);
+          setEditingGroupId(null);
+          setGroupName("");
+        }}
+        onComplete={() => {
+          setGroupModalOpen(false);
+          setEditingGroupId(null);
+          setGroupName("");
+          notify("客户类型已保存");
+        }}
+      />
+      <FeeTypeManagerModal
+        open={feeTypeModalOpen}
+        items={feeTypes}
+        canManage={canManageFeeTypes}
+        editingValue={editingFeeType}
+        editingName={feeTypeName}
+        setEditingValue={setEditingFeeType}
+        setEditingName={setFeeTypeName}
+        onRemove={removeFeeType}
+        onSaveEdit={saveFeeTypeEdit}
+        onAdd={addFeeType}
+        onClose={() => setFeeTypeModalOpen(false)}
+        onComplete={() => {
+          setFeeTypeModalOpen(false);
+          setEditingFeeType(null);
+          setFeeTypeName("");
+        }}
+      />
+      <EmployeeManagerModal
+        open={employeeModalOpen}
+        items={employees}
+        canManage={canManageEmployees}
+        editingValue={editingEmployee}
+        editingName={employeeName}
+        setEditingValue={setEditingEmployee}
+        setEditingName={setEmployeeName}
+        onRemove={removeEmployee}
+        onSaveEdit={saveEmployeeEdit}
+        onAdd={addEmployee}
+        onClose={() => setEmployeeModalOpen(false)}
+        onComplete={() => {
+          setEmployeeModalOpen(false);
+          setEditingEmployee(null);
+          setEmployeeName("");
+        }}
+      />
+      <SupplierManagerModal
+        open={supplierModalOpen}
+        suppliers={suppliers}
+        details={supplierDetails}
+        canManage={canManageCostSuppliers}
+        search={supplierManagerSearch}
+        setSearch={setSupplierManagerSearch}
+        pageSize={supplierManagerPageSize}
+        entries={supplierManagerEntries}
+        matches={supplierManagerMatches}
+        currentPage={supplierManagerCurrentPage}
+        pageCount={supplierManagerPageCount}
+        setPage={setSupplierManagerPage}
+        setPageSize={setSupplierManagerPageSize}
+        editingSupplier={editingSupplier}
+        setEditingSupplier={setEditingSupplier}
+        name={supplierName}
+        setName={setSupplierName}
+        contact={supplierContact}
+        setContact={setSupplierContact}
+        phone={supplierPhone}
+        setPhone={setSupplierPhone}
+        onRemove={removeSupplier}
+        onSaveEdit={saveSupplierEdit}
+        onAdd={addSupplier}
+        onClose={() => {
+          setSupplierModalOpen(false);
+          setEditingSupplier(null);
+          setSupplierName("");
+          setSupplierContact("");
+          setSupplierPhone("");
+        }}
+        onComplete={() => {
+          setSupplierModalOpen(false);
+          setEditingSupplier(null);
+          setSupplierName("");
+          setSupplierContact("");
+          setSupplierPhone("");
+        }}
+      />
+      <CostTypeManagerModal
+        open={costTypeModalOpen}
+        items={costTypes}
+        canManage={canManageCostTypes}
+        editingValue={editingCostType}
+        editingName={costTypeName}
+        setEditingValue={setEditingCostType}
+        setEditingName={setCostTypeName}
+        onRemove={removeCostType}
+        onSaveEdit={saveCostTypeEdit}
+        onAdd={addCostType}
+        onClose={() => setCostTypeModalOpen(false)}
+        onComplete={() => {
+          setCostTypeModalOpen(false);
+          setEditingCostType(null);
+          setCostTypeName("");
+        }}
+      />
+      <RecordModal
+        recordModal={recordModal}
+        selected={selected}
+        formRecord={formRecord}
+        setFormRecord={setFormRecord}
+        records={records}
+        feeTypes={feeTypes}
+        employees={employees}
+        recordDateInput={recordDateInput}
+        recordPaymentDateInput={recordPaymentDateInput}
+        recordAttachmentInput={recordAttachmentInput}
+        savedAttachments={savedAttachments}
+        pendingAttachments={pendingAttachments}
+        onAttachmentsChange={handleRecordAttachments}
+        onRemoveSavedAttachment={removeSavedAttachment}
+        onRemovePendingAttachment={removePendingAttachment}
+        recordSaving={recordSaving}
+        canCreateFee={canCreateFee}
+        canEditFee={canEditFee}
+        onClose={closeRecordModal}
+        onSave={saveRecord}
+      />
+      <DailyExpenseTypeManagerModal
+        open={dailyExpenseTypeManagerOpen}
+        items={dailyExpenseTypes}
+        editingValue={editingDailyExpenseType}
+        editingName={dailyExpenseTypeName}
+        setEditingValue={setEditingDailyExpenseType}
+        setEditingName={setDailyExpenseTypeName}
+        removeValue={removeDailyExpenseListValue}
+        saveValue={saveDailyExpenseListValue}
+        onClose={closeDailyExpenseTypeManager}
+      />
+      <ReimburserManagerModal
+        open={reimburserManagerOpen}
+        items={reimbursers}
+        canManage={canManageActiveReimbursers}
+        editingValue={editingReimburser}
+        editingName={reimburserName}
+        setEditingValue={setEditingReimburser}
+        setEditingName={setReimburserName}
+        removeValue={removeDailyExpenseListValue}
+        saveValue={saveDailyExpenseListValue}
+        onClose={closeReimburserManager}
+      />
+      <DailyExpenseModal
+        dailyExpenseModal={dailyExpenseModal}
+        formDailyExpense={formDailyExpense}
+        setFormDailyExpense={setFormDailyExpense}
+        dailyExpenseTypes={dailyExpenseTypes}
+        reimbursers={reimbursers}
+        dailyExpenseAttachmentInput={dailyExpenseAttachmentInput}
+        savedDailyExpenseAttachments={savedDailyExpenseAttachments}
+        pendingDailyExpenseAttachments={pendingDailyExpenseAttachments}
+        onAttachmentsChange={handleDailyExpenseAttachments}
+        onRemoveSavedAttachment={removeSavedDailyExpenseAttachment}
+        onRemovePendingAttachment={removePendingDailyExpenseAttachment}
+        dailyExpenseSaving={dailyExpenseSaving}
+        onClose={closeDailyExpenseModal}
+        onSave={saveDailyExpense}
+      />
+      <PaymentModal
+        paymentModal={paymentModal}
+        paymentSaveUnconfirmed={paymentSaveUnconfirmed}
+        legacyPaymentPending={legacyPaymentPending}
+        selected={selected}
+        editingPaymentId={editingPaymentId}
+        formPayment={formPayment}
+        setFormPayment={setFormPayment}
+        selectedRecords={selectedRecords}
+        paidFor={paidFor}
+        payments={payments}
+        receiptAccounts={receiptAccounts}
+        receiptSplits={receiptSplits}
+        setReceiptSplits={setReceiptSplits}
+        receiptAccountError={receiptAccountError}
+        paymentError={paymentError}
+        paymentSaving={paymentSaving}
+        receiptRecoveryPending={receiptRecoveryPending}
+        canEditPaymentRecord={canEditPaymentRecord}
+        canCreatePayment={canCreatePayment}
+        paymentAttachmentInput={paymentAttachmentInput}
+        savedPaymentAttachments={savedPaymentAttachments}
+        pendingPaymentAttachments={pendingPaymentAttachments}
+        onAttachmentsChange={handlePaymentAttachments}
+        onRemoveSavedAttachment={removeSavedPaymentAttachment}
+        onRemovePendingAttachment={removePendingPaymentAttachment}
+        onKeepServerSavedPayment={keepServerSavedPayment}
+        onClose={closePaymentModal}
+        onSave={savePayment}
+      />
       {businessInvoiceSource && canAccess('invoiceLedgerView') && <BusinessInvoiceDetails key={JSON.stringify(businessInvoiceSource)} source={businessInvoiceSource} onClose={() => setBusinessInvoiceSource(null)} />}
       {paymentInvoiceSources && canAccess('invoiceLedgerView') && <Modal title="选择回款关联费用" onClose={() => setPaymentInvoiceSources(null)}>
         <div className="invoice-form">
