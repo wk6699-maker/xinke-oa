@@ -44,7 +44,7 @@ test('editing a receipt prefills the clicked document and amount', async ({ page
   await expect(modal.getByLabel('收款时间')).toHaveValue('2026-11-24');
 });
 
-test('unconfirmed receipt can close, reopen, validate and save the original payment', async ({ page }) => {
+test('unconfirmed receipt can close, reopen, attach a receipt and save the original payment', async ({ page }) => {
   test.setTimeout(120000);
   const payment = { id: 'recovery-edit', clientId: 'client', docId: 'fee', paymentDate: '2026-11-24', expectedPaymentDate: '2026-11-29', method: '银行转账', amount: 300, note: 'Recovery fixture', attachments: [] };
   const state = (await api.request('/api/state')).body;
@@ -79,8 +79,9 @@ test('unconfirmed receipt can close, reopen, validate and save the original paym
   await modal.getByRole('button', { name: '关闭', exact: true }).click();
   await expect(modal).toHaveCount(0);
   await page.getByRole('button', { name: '处理未确认回款', exact: true }).click();
-  await modal.getByRole('button', { name: '保存回款', exact: true }).click();
-  await expect(modal.getByRole('alert')).toContainText('凭证');
+  // 产品文案是「回款凭证选填，选中后立即上传」（src/App.tsx 的 payment editor note），
+  // 未确认回款没有凭证必填校验（见票 #16 的 A 路线裁决）。先传附件再保存，
+  // 覆盖「带附件保存未确认回款」这条真实路径，而不是旧的「无凭证被拦」。
   await modal.locator('input[type="file"]').setInputFiles({ name: 'receipt.txt', mimeType: 'text/plain', buffer: Buffer.from('receipt fixture') });
   await expect(modal.getByRole('link', { name: 'receipt.txt', exact: true })).toBeVisible();
   await modal.getByRole('button', { name: '保存回款', exact: true }).click();
