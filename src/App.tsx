@@ -40,14 +40,15 @@ import { usePermissionModule } from "./hooks/usePermissionModule";
 import { useClientModule } from "./hooks/useClientModule";
 import { useClientDomain, type ClientDomainCallbacks } from "./hooks/useClientDomain";
 import { useRecordDomain, type RecordDomainCallbacks } from "./hooks/useRecordDomain";
+import { useCostDomain, type CostDomainCallbacks } from "./hooks/useCostDomain";
+import { useDailyExpenseDomain, type DailyExpenseDomainCallbacks } from "./hooks/useDailyExpenseDomain";
+import { useTypeRegistryDomain, type TypeRegistryDomainCallbacks } from "./hooks/useTypeRegistryDomain";
 import { useFeeModule } from "./hooks/useFeeModule";
 import { useFeeOperations } from "./hooks/useFeeOperations";
 import { usePaymentModule } from "./hooks/usePaymentModule";
 import { usePaymentOperations } from "./hooks/usePaymentOperations";
 import { useCostModule } from "./hooks/useCostModule";
 import { useCostOperations } from "./hooks/useCostOperations";
-import { useDailyExpenseModule } from "./hooks/useDailyExpenseModule";
-import { dailyExpenseCsv } from './services/dailyExpenseExport';
 import { useDailyExpenseOperations } from "./hooks/useDailyExpenseOperations";
 import { useRecordIndexes } from "./hooks/useRecordIndexes";
 import { calculateCostProfit, calculateFeeSettlement } from "./services/feeSettlement";
@@ -766,17 +767,12 @@ function AppContent() {
     useState<EmailServiceStatus>({ configured: false, from: null });
   const pendingUserPasswords = useRef(new Map<string, string>());
   const [credentialRevision, setCredentialRevision] = useState(0);
-  const costAttachmentInput = useRef<HTMLInputElement | null>(null);
-  const dailyExpenseAttachmentInput = useRef<HTMLInputElement | null>(null);
   const [receiptRecoveryPending, setReceiptRecoveryPending] = useState(false);
   const [receiptAccounts, setReceiptAccounts] = useState<FundsAccountsData | null>(null);
   const [costAccountId, setCostAccountId] = useState('');
-  const costSaveRequest = useRef<import('./types/costPayment').CostPaymentCommand | null>(null);
   const [receiptAccountError, setReceiptAccountError] = useState('');
   const [receiptAccountRevision, setReceiptAccountRevision] = useState(0);
   const [receiptSplits, setReceiptSplits] = useState([{ accountId: '', amount: '' }]);
-  const costNewUploadIds = useRef<Set<string>>(new Set());
-  const dailyExpenseNewUploadIds = useRef<Set<string>>(new Set());
   const attachmentUploadGeneration = useRef(0);
   const [active, setActive] = useState<
     "dashboard" | "clients" | "inventory" | "financial" | "companyExpenses" | "dailyExpenses" | "companyInfo" | "payroll" | "users"
@@ -812,13 +808,42 @@ function AppContent() {
   }, [selectedId, active, profitDetailScope]);
   const [search, setSearch] = useState("");
   const [feeRecordSearch, setFeeRecordSearch] = useState("");
-  const [feeTypeModalOpen, setFeeTypeModalOpen] = useState(false);
-  const [employeeModalOpen, setEmployeeModalOpen] = useState(false);
-  const [costTypeModalOpen, setCostTypeModalOpen] = useState(false);
-  const [supplierModalOpen, setSupplierModalOpen] = useState(false);
-  const [supplierManagerSearch, setSupplierManagerSearch] = useState('');
-  const [supplierManagerPage, setSupplierManagerPage] = useState(1);
-  const [supplierManagerPageSize, setSupplierManagerPageSize] = useState(10);
+  const registryDomainCallbacks = useRef<TypeRegistryDomainCallbacks>({
+    notify: () => {},
+    recordAudit: () => {},
+    getCanManageFeeTypes: () => false,
+    getCanManageEmployees: () => false,
+    getCanManageCostTypes: () => false,
+    getCanManageCostSuppliers: () => false,
+    getCanManageDailyExpenseTypes: () => false,
+    getCanManageActiveReimbursers: () => false,
+  });
+  const {
+    feeTypeModalOpen, setFeeTypeModalOpen, employeeModalOpen, setEmployeeModalOpen,
+    costTypeModalOpen, setCostTypeModalOpen, supplierModalOpen, setSupplierModalOpen,
+    supplierManagerSearch, setSupplierManagerSearch, supplierManagerPage, setSupplierManagerPage,
+    supplierManagerPageSize, setSupplierManagerPageSize, feeTypeName, setFeeTypeName,
+    editingFeeType, setEditingFeeType, employeeName, setEmployeeName,
+    editingEmployee, setEditingEmployee, costTypeName, setCostTypeName,
+    editingCostType, setEditingCostType, supplierName, setSupplierName,
+    supplierContact, setSupplierContact, supplierPhone, setSupplierPhone,
+    editingSupplier, setEditingSupplier, dailyExpenseTypeName, setDailyExpenseTypeName,
+    editingDailyExpenseType, setEditingDailyExpenseType, dailyExpenseTypeManagerOpen, setDailyExpenseTypeManagerOpen,
+    reimburserName, setReimburserName, editingReimburser, setEditingReimburser,
+    reimburserManagerOpen, setReimburserManagerOpen, reimburserManagerScope, setReimburserManagerScope,
+    closeDailyExpenseTypeManager, closeReimburserManager, addFeeType, saveFeeTypeEdit,
+    removeFeeType, addEmployee, saveEmployeeEdit, removeEmployee,
+    addCostType, saveCostTypeEdit, removeCostType, addSupplier,
+    saveSupplierEdit, removeSupplier, saveDailyExpenseListValue, removeDailyExpenseListValue,
+    supplierManagerMatches, supplierManagerPageCount, supplierManagerCurrentPage, supplierManagerEntries,
+    openDailyExpenseTypeManager, openDailyExpenseReimburserManager,
+  } = useTypeRegistryDomain({
+    feeTypes, employees, costTypes, suppliers, supplierDetails,
+    dailyExpenseTypes, reimbursers, records, costs, dailyExpenses,
+    setFeeTypes, setEmployees, setCostTypes, setSuppliers, setSupplierDetails,
+    setDailyExpenseTypes, setReimbursers, setRecords, setCosts,
+    callbacks: registryDomainCallbacks,
+  });
   const [userModal, setUserModal] = useState<"new" | User | null>(null);
   const [passwordModal, setPasswordModal] = useState(false);
   const [mustChangeOnFirstLogin, setMustChangeOnFirstLogin] = useState(true);
@@ -870,23 +895,33 @@ function AppContent() {
   const [detailInfoPageSize, setDetailInfoPageSize] = useState(10);
   const [detailInfoPage, setDetailInfoPage] = useState(1);
   const [arrearsCollapsed, setArrearsCollapsed] = useState(true);
-  const [feeTypeName, setFeeTypeName] = useState("");
-  const [editingFeeType, setEditingFeeType] = useState<string | null>(null);
-  const [employeeName, setEmployeeName] = useState("");
-  const [editingEmployee, setEditingEmployee] = useState<string | null>(null);
-  const [costTypeName, setCostTypeName] = useState("");
-  const [editingCostType, setEditingCostType] = useState<string | null>(null);
-  const [supplierName, setSupplierName] = useState("");
-  const [supplierContact, setSupplierContact] = useState("");
-  const [supplierPhone, setSupplierPhone] = useState("");
-  const [editingSupplier, setEditingSupplier] = useState<string | null>(null);
-  const [costModal, setCostModal] = useState<CostItem | "new" | null>(null);
-  const [directCostPaymentId, setDirectCostPaymentId] = useState<string | null>(null);
-  const rejectedCostPayment = costModal && costModal !== 'new'
-    ? costModal.paymentRecords?.find(payment => payment.paymentReview?.status === 'rejected') : undefined;
-  const [businessInvoiceSource, setBusinessInvoiceSource] = useState<BusinessInvoiceSource | null>(null);
-  const [paymentInvoiceSources, setPaymentInvoiceSources] = useState<RecordItem[] | null>(null);
-  const [invoiceSuppliers, setInvoiceSuppliers] = useState<{ id: string; name: string; archived: boolean }[]>([]);
+  const costDomainCallbacks = useRef<CostDomainCallbacks>({
+    notify: () => {},
+    recordAudit: () => {},
+    getSelected: () => undefined,
+    getSelectedRecords: () => [],
+    getSelectedCostRecords: () => [],
+    getSelectedCostItems: () => [],
+    getServerSync: () => ({ payCosts: async () => {} }),
+    getCostOperations: () => ({ addCost: () => {}, updateCost: () => {}, removeCost: () => {} }),
+    getCanEditCostPayment: () => false,
+    getCanDeleteCost: () => false,
+    getAttachmentHelpers: () => ({ collectPendingAttachments: () => [], uploadSelectedAttachments: () => {} }),
+  });
+  const {
+    costAttachmentInput, costSaveRequest, costModal, setCostModal,
+    directCostPaymentId, setDirectCostPaymentId, rejectedCostPayment, businessInvoiceSource,
+    setBusinessInvoiceSource, paymentInvoiceSources, setPaymentInvoiceSources, setInvoiceSuppliers,
+    formCost, setFormCost, pendingCostAttachments, savedCostAttachments,
+    setSavedCostAttachments, costSaving, openCostModal, closeCostModal,
+    handleCostAttachments, removePendingCostAttachment, removeSavedCostAttachment, saveCost,
+    removeCost, costAmountForRecord,
+  } = useCostDomain({
+    costs, suppliers, reimbursers, costTypes, session,
+    costAccountId, setCostAccountId, receiptAccounts, receiptAccountError,
+    setReceiptAccountRevision, setSelectedId, attachmentUploadGeneration,
+    callbacks: costDomainCallbacks,
+  });
   useEffect(() => {
     if (!costModal) return;
     let active = true;
@@ -900,64 +935,32 @@ function AppContent() {
       .catch(() => { if (active) notify('无法加载收票供应商，请关闭后重试'); });
     return () => { active = false; };
   }, [costModal]);
-  const [formCost, setFormCost] = useState({
-    invoiceStatus: "unknown" as string,
-    invoiceSupplierId: "",
-    docId: "",
-    supplier: "",
-    reimburser: "",
-    costType: "",
-    amount: "",
-    paymentStatus: "unpaid" as "paid" | "unpaid" | "",
-    note: "",
-    createdAt: "",
+  const dailyExpenseDomainCallbacks = useRef<DailyExpenseDomainCallbacks>({
+    notify: () => {},
+    recordAudit: () => {},
+    getCanCreateDailyExpense: () => false,
+    getCanEditDailyExpense: () => false,
+    getCanDeleteDailyExpense: () => false,
+    getDailyExpenseOperations: () => ({ addExpense: () => {}, updateExpense: () => {}, removeExpense: () => {} }),
+    getServerSync: () => ({ pollNow: async () => {} }),
+    getAttachmentHelpers: () => ({ collectPendingAttachments: () => [], uploadSelectedAttachments: () => {} }),
+    getCanViewDailyExpenses: () => false,
+    isPageRestoring: () => false,
+    getFundsSourceFocus: () => null,
   });
-  const [pendingCostAttachments, setPendingCostAttachments] = useState<
-    PendingAttachment[]
-  >([]);
-  const [savedCostAttachments, setSavedCostAttachments] = useState<
-    Attachment[]
-  >([]);
-  const [costAttachmentsToDelete, setCostAttachmentsToDelete] = useState<
-    Attachment[]
-  >([]);
-  const [costSaving, setCostSaving] = useState(false);
-  const [dailyExpenseModal, setDailyExpenseModal] = useState<
-    DailyExpense | "new" | null
-  >(null);
-  const [formDailyExpense, setFormDailyExpense] = useState({
-    docId: "",
-    recordDate: toLocalDateTimeInputValue().slice(0, 10),
-    expenseType: "",
-    reimburser: "",
-    amount: "",
-    note: "",
-    accountId: "",
-    method: "",
+  const {
+    dailyExpenseAttachmentInput, dailyExpenseModal, formDailyExpense, setFormDailyExpense,
+    pendingDailyExpenseAttachments, savedDailyExpenseAttachments, dailyExpenseSaving, dailyExpensePayment,
+    setDailyExpensePayment, openDailyExpenseModal, closeDailyExpenseModal, handleDailyExpenseAttachments,
+    dailyExpensePageSize, setDailyExpensePageSize, dailyExpensePage, setDailyExpensePage,
+    dailyExpenseSearch, setDailyExpenseSearch, dailyExpenseFilters, setDailyExpenseFilters,
+    dailyExpenseFilterOpen, setDailyExpenseFilterOpen, dailyExpenseDateDescending, setDailyExpenseDateDescending,
+    dailyExpenseRows, exportDailyExpenses, dailyExpensePageCount, dailyExpensePageEntries, toggleDailyExpenseDateSort,
+    removePendingDailyExpenseAttachment, removeSavedDailyExpenseAttachment, saveDailyExpense, removeDailyExpense,
+  } = useDailyExpenseDomain({
+    dailyExpenses, dailyExpenseTypes, reimbursers, attachmentUploadGeneration,
+    callbacks: dailyExpenseDomainCallbacks,
   });
-  const dailyExpenseRequest = useRef<{ signature: string; operationId: string } | null>(null);
-  const [pendingDailyExpenseAttachments, setPendingDailyExpenseAttachments] =
-    useState<PendingAttachment[]>([]);
-  const [savedDailyExpenseAttachments, setSavedDailyExpenseAttachments] =
-    useState<Attachment[]>([]);
-  const [dailyExpenseAttachmentsToDelete, setDailyExpenseAttachmentsToDelete] =
-    useState<Attachment[]>([]);
-  const [dailyExpenseSaving, setDailyExpenseSaving] = useState(false);
-  const [dailyExpensePayment, setDailyExpensePayment] = useState<DailyExpense | null>(null);
-  const [dailyExpenseTypeName, setDailyExpenseTypeName] = useState("");
-  const [editingDailyExpenseType, setEditingDailyExpenseType] = useState<
-    string | null
-  >(null);
-  const [dailyExpenseTypeManagerOpen, setDailyExpenseTypeManagerOpen] =
-    useState(false);
-  const [reimburserName, setReimburserName] = useState("");
-  const [editingReimburser, setEditingReimburser] = useState<string | null>(
-    null,
-  );
-  const [reimburserManagerOpen, setReimburserManagerOpen] = useState(false);
-  const [reimburserManagerScope, setReimburserManagerScope] = useState<
-    "daily" | "cost"
-  >("daily");
   const [companyExpenseFilters, setCompanyExpenseFilters] = useState({
     startDate: "",
     endDate: "",
@@ -975,15 +978,8 @@ function AppContent() {
   const [companyExpensesExpanded, setCompanyExpensesExpanded] = useState(false);
   const [companyExpensePageSize, setCompanyExpensePageSize] = useState(10);
   const [companyExpensePage, setCompanyExpensePage] = useState(1);
-  const [dailyExpensePageSize, setDailyExpensePageSize] = useState(10);
-  const [dailyExpensePage, setDailyExpensePage] = useState(1);
   const [companyInfoPageSize, setCompanyInfoPageSize] = useState(10);
   const [companyInfoPage, setCompanyInfoPage] = useState(1);
-  const [dailyExpenseSearch, setDailyExpenseSearch] = useState("");
-  const [dailyExpenseFilters, setDailyExpenseFilters] = useState({ startDate: '', endDate: '', expenseType: '', reimburser: '' });
-  const [dailyExpenseFilterOpen, setDailyExpenseFilterOpen] = useState(false);
-  const [dailyExpenseDateDescending, setDailyExpenseDateDescending] =
-    useState(true);
   const [costRecordSelection, setCostRecordSelection] = useState("");
   const [pendingCostRecordSelection, setPendingCostRecordSelection] = useState<{ clientId: string; docId: string; costId: string } | null>(null);
   const [pendingCostId, setPendingCostId] = useState<string | null>(null);
@@ -1186,25 +1182,6 @@ function AppContent() {
   const selectedCostRecords = costModule.selectedRecords;
   const selectedCostItems = costModule.selectedCosts;
   const costRecordKey = selectedRecords.map((record) => record.docId).join("|");
-  const supplierManagerMatches = useMemo(() => {
-    const query = supplierManagerSearch.trim().toLocaleLowerCase();
-    return sortTextValues(suppliers.filter(name =>
-      [name, supplierDetails[name]?.contact, supplierDetails[name]?.phone]
-        .some(value => String(value || '').toLocaleLowerCase().includes(query)),
-    ));
-  }, [suppliers, supplierDetails, supplierManagerSearch]);
-  const supplierManagerPageCount = Math.max(1, Math.ceil(supplierManagerMatches.length / supplierManagerPageSize));
-  const supplierManagerCurrentPage = Math.min(supplierManagerPage, supplierManagerPageCount);
-  const { entries: supplierManagerEntries } = usePagination(supplierManagerMatches, supplierManagerCurrentPage, supplierManagerPageSize);
-  useEffect(() => {
-    setSupplierManagerPage(supplierManagerCurrentPage);
-  }, [supplierManagerCurrentPage]);
-  useEffect(() => {
-    if (supplierModalOpen) {
-      setSupplierManagerSearch('');
-      setSupplierManagerPage(1);
-    }
-  }, [supplierModalOpen]);
   const selectedCustomerInfos = useCustomerInfoModule(customerInfos, selected?.id);
   const selectedPayments = usePaymentModule(detailPayments, selected?.id).entries;
   const selectedCostRows = useMemo(
@@ -1227,11 +1204,6 @@ function AppContent() {
     setPendingCostId(pendingCostRecordSelection.costId);
     setPendingCostRecordSelection(null);
   }, [pendingCostRecordSelection, selected?.id, selectedRecords]);
-  function costAmountForRecord(docId: string) {
-    return selectedCostItems
-      .filter((cost) => cost.docId === docId)
-      .reduce((sum, cost) => sum + cost.amount, 0);
-  }
   const paidFor = (record: RecordItem) => calculateFeeSettlement(record, paymentsByDocId.get(record.docId) || []).received;
   const refundedFor = (record: RecordItem) => (paymentsByDocId.get(record.docId) || []).filter(item => item.clientId === record.clientId && item.amount < 0).reduce((sum, item) => sum - item.amount, 0);
   const dashboardRecords = useMemo(
@@ -1451,17 +1423,6 @@ function AppContent() {
       Math.min(current, companyExpensePageCount),
     );
   }, [companyExpensePageCount]);
-  const dailyExpenseRows = useDailyExpenseModule(dailyExpenses, dailyExpenseSearch, dailyExpenseDateDescending, dailyExpenseFilters).entries.filter(item => fundsSourceFocus?.type !== 'dailyExpensePayment' || item.id === fundsSourceFocus.id);
-  function exportDailyExpenses() {
-    if (!canViewDailyExpenses || !dailyExpenseRows.length) return;
-    const url = URL.createObjectURL(new Blob([dailyExpenseCsv(dailyExpenseRows)], { type: 'text/csv;charset=utf-8' }));
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = '日常费用.csv';
-    anchor.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-  const { pageCount: dailyExpensePageCount, entries: dailyExpensePageEntries } = usePagination(dailyExpenseRows, dailyExpensePage, dailyExpensePageSize);
   const filteredCompanyInfoEntries = useMemo(() => {
     const keyword = companyInfoSearch.trim().toLowerCase();
     if (!keyword) return companyInfoEntries;
@@ -1479,13 +1440,6 @@ function AppContent() {
     if (pageSnapshot.restoring) return;
     setCompanyInfoPage(1);
   }, [companyInfoSearch]);
-  useEffect(() => {
-    setDailyExpensePage((current) => Math.min(current, dailyExpensePageCount));
-  }, [dailyExpensePageCount]);
-  useEffect(() => {
-    if (pageSnapshot.restoring) return;
-    setDailyExpensePage(1);
-  }, [dailyExpenseSearch, dailyExpenseDateDescending, dailyExpenseFilters]);
   const searchActive = search.trim().length > 0;
   const searchFilteredClients = clientModule.filtered;
   const {
@@ -1618,17 +1572,6 @@ function AppContent() {
     setEditingCompanyInfoId(null);
     setCompanyInfoPasswordConfirm("");
   };
-  const openDailyExpenseTypeManager = () => {
-    closeReimburserManager();
-    setDailyExpenseTypeManagerOpen(true);
-  };
-  const openDailyExpenseReimburserManager = () => {
-    closeDailyExpenseTypeManager();
-    setReimburserManagerScope("daily");
-    setReimburserManagerOpen(true);
-  };
-  const toggleDailyExpenseDateSort = () =>
-    setDailyExpenseDateDescending((current) => !current);
   const recordAudit = (
     action: AuditAction,
     entity: string,
@@ -1726,6 +1669,48 @@ function AppContent() {
       getSelected: () => selected,
       getSession: () => session,
       getCustomerInfos: () => customerInfos,
+    };
+  });
+  useEffect(() => {
+    costDomainCallbacks.current = {
+      notify,
+      recordAudit,
+      getSelected: () => selected,
+      getSelectedRecords: () => selectedRecords,
+      getSelectedCostRecords: () => selectedCostRecords,
+      getSelectedCostItems: () => selectedCostItems,
+      getServerSync: () => serverSync,
+      getCostOperations: () => costOperations,
+      getCanEditCostPayment: () => canEditCostPayment,
+      getCanDeleteCost: () => canDeleteCost,
+      getAttachmentHelpers: () => ({ collectPendingAttachments, uploadSelectedAttachments }),
+    };
+  });
+  useEffect(() => {
+    dailyExpenseDomainCallbacks.current = {
+      notify,
+      recordAudit,
+      getCanCreateDailyExpense: () => canCreateDailyExpense,
+      getCanEditDailyExpense: () => canEditDailyExpense,
+      getCanDeleteDailyExpense: () => canDeleteDailyExpense,
+      getDailyExpenseOperations: () => dailyExpenseOperations,
+      getServerSync: () => serverSync,
+      getAttachmentHelpers: () => ({ collectPendingAttachments, uploadSelectedAttachments }),
+      getCanViewDailyExpenses: () => canViewDailyExpenses,
+      isPageRestoring: () => pageSnapshot.restoring,
+      getFundsSourceFocus: () => fundsSourceFocus,
+    };
+  });
+  useEffect(() => {
+    registryDomainCallbacks.current = {
+      notify,
+      recordAudit,
+      getCanManageFeeTypes: () => canManageFeeTypes,
+      getCanManageEmployees: () => canManageEmployees,
+      getCanManageCostTypes: () => canManageCostTypes,
+      getCanManageCostSuppliers: () => canManageCostSuppliers,
+      getCanManageDailyExpenseTypes: () => canManageDailyExpenseTypes,
+      getCanManageActiveReimbursers: () => canManageActiveReimbursers,
     };
   });
   const serverHydrated = serverSync.hydrated;
@@ -2286,14 +2271,6 @@ function AppContent() {
     previousClientsExpanded.current = clientsExpanded;
   }, [active, clientsExpanded]);
 
-  useEffect(() => {
-    if (!supplierModalOpen) return;
-    const details = editingSupplier
-      ? supplierDetails[editingSupplier]
-      : undefined;
-    setSupplierContact(details?.contact || "");
-    setSupplierPhone(details?.phone || "");
-  }, [supplierModalOpen, editingSupplier, supplierDetails]);
 
   useEffect(() => {
     const title = document.querySelector(".topbar h2");
@@ -2501,849 +2478,6 @@ function AppContent() {
       </div>
     );
 
-  function openCostModal(cost: CostItem | "new", docId?: string) {
-    if (costSaveRequest.current) { notify('成本保存结果尚未确认，请重试原请求'); return; }
-    const rejectedPayment = cost !== 'new' ? cost.paymentRecords?.find(payment => payment.paymentReview?.status === 'rejected') : undefined;
-    setCostAccountId(rejectedPayment?.paymentReview?.accountId || '');
-    attachmentUploadGeneration.current += 1;
-    costNewUploadIds.current.clear();
-    if (cost === "new") {
-      setFormCost({
-        invoiceStatus: "unknown",
-        invoiceSupplierId: "",
-        docId:
-          docId ??
-          selectedCostRecords[0]?.docId ??
-          selectedRecords[0]?.docId ??
-          "",
-        supplier: suppliers[0] ?? "",
-        reimburser: reimbursers[0] ?? "",
-        costType: costTypes[0] ?? "",
-        amount: "",
-        paymentStatus: "unpaid",
-        note: "",
-        createdAt: toLocalDateTimeInputValue().slice(0, 10),
-      });
-      setSavedCostAttachments([]);
-    } else {
-      const record = selectedRecords.find((item) => item.docId === cost.docId);
-      setFormCost({
-        invoiceStatus: cost.invoiceRequirement?.status === 'required' ? cost.invoiceRequirement.invoiceType || 'required' : cost.invoiceRequirement?.status || "unknown",
-        invoiceSupplierId: cost.invoiceSupplierId || "",
-        docId: cost.docId,
-        supplier: cost.supplier || suppliers[0] || "",
-        reimburser: cost.reimburser || reimbursers[0] || "",
-        costType: cost.costType || cost.feeTypes?.[0] || costTypes[0] || "",
-        amount: String(cost.amount),
-        paymentStatus: rejectedPayment ? 'paid' : cost.paymentStatus || "",
-        note: cost.note,
-        createdAt: toLocalDateTimeInputValue(cost.createdAt).slice(0, 10),
-      });
-      setSavedCostAttachments(
-        Array.isArray(cost.attachments) ? cost.attachments : [],
-      );
-    }
-    setPendingCostAttachments([]);
-    setCostAttachmentsToDelete([]);
-    setCostModal(cost);
-  }
-  function closeCostModal() {
-    if (costSaving) return;
-    if (costSaveRequest.current) { notify('成本保存结果尚未确认，请重试原请求'); return; }
-    attachmentUploadGeneration.current += 1;
-    pendingCostAttachments.forEach((attachment) =>
-      URL.revokeObjectURL(attachment.previewUrl),
-    );
-    void Promise.all(
-      [...costNewUploadIds.current].map((id) =>
-        apiFetch(`/api/uploads/${encodeURIComponent(id)}`, {
-          method: "DELETE",
-        }).catch(() => null),
-      ),
-    );
-    costNewUploadIds.current.clear();
-    setPendingCostAttachments([]);
-    setSavedCostAttachments([]);
-    setCostAttachmentsToDelete([]);
-    setCostModal(null);
-  }
-  function handleCostAttachments(event: React.ChangeEvent<HTMLInputElement>) {
-    const attachments = collectPendingAttachments(event, [
-      ...savedCostAttachments,
-      ...pendingCostAttachments,
-    ]);
-    if (attachments.length) {
-      setPendingCostAttachments((current) => [...current, ...attachments]);
-      uploadSelectedAttachments(
-        attachments,
-        setPendingCostAttachments,
-        setSavedCostAttachments,
-        costNewUploadIds,
-      );
-    }
-  }
-  function removePendingCostAttachment(id: string) {
-    setPendingCostAttachments((current) => {
-      const removed = current.find((attachment) => attachment.id === id);
-      if (removed) URL.revokeObjectURL(removed.previewUrl);
-      if (removed?.uploadedId)
-        void apiFetch(
-          `/api/uploads/${encodeURIComponent(removed.uploadedId)}`,
-          { method: "DELETE" },
-        ).catch(() => null);
-      return current.filter((attachment) => attachment.id !== id);
-    });
-  }
-  function removeSavedCostAttachment(attachment: Attachment) {
-    setSavedCostAttachments((current) =>
-      current.filter((item) => item.id !== attachment.id),
-    );
-    setCostAttachmentsToDelete((current) =>
-      current.some((item) => item.id === attachment.id)
-        ? current
-        : [...current, attachment],
-    );
-  }
-  async function saveCost() {
-    if (costSaveRequest.current) {
-      setCostSaving(true);
-      try {
-        await serverSync.payCosts(costSaveRequest.current);
-        sessionStorage.removeItem(`yunqiao-paid-cost:${session?.id}`);
-        costSaveRequest.current = null;
-        costNewUploadIds.current.clear();
-        closeCostModal();
-      } catch (error) {
-        if ([400, 403, 409].includes((error as { status?: number }).status || 0)) {
-          sessionStorage.removeItem(`yunqiao-paid-cost:${session?.id}`);
-          costSaveRequest.current = null;
-          setReceiptAccountRevision(value => value + 1);
-        }
-        notify(error instanceof Error ? error.message : '保存结果未确认，请重试原请求');
-      } finally { setCostSaving(false); }
-      return;
-    }
-    const amount = Number(formCost.amount) || 0;
-    const record = selectedRecords.find(
-      (item) => item.docId === formCost.docId,
-    );
-    if (
-      !selected ||
-      !record ||
-      !formCost.supplier ||
-      !formCost.reimburser ||
-      !formCost.costType ||
-      amount <= 0 ||
-      !formCost.note.trim()
-    ) {
-      notify("请选择费用单据、供应商、报销人、费用类型并完整填写成本和备注");
-      return;
-    }
-    if (pendingCostAttachments.length) {
-      notify("请等待附件上传完成");
-      return;
-    }
-    const invoiceSupplierId = costInvoiceSupplierId(formCost.supplier, invoiceSuppliers, costModal && costModal !== 'new' ? costModal : undefined);
-    if (invoiceRequirement(formCost.invoiceStatus).status === 'required' && !invoiceSupplierId
-      && !(costModal && costModal !== 'new' && costModal.sourceId)) {
-      notify('当前供应商未匹配到唯一有效的供应商档案，请先完善供应商资料');
-      return;
-    }
-    if (formCost.paymentStatus !== "unpaid" && !savedCostAttachments.length && !(costModal && costModal !== "new" && costModal.paymentRecords?.some(record => record.attachments.length))) {
-      notify("请先添加至少一个附件作为成本凭证");
-      return;
-    }
-    setCostSaving(true);
-    try {
-      const attachments = [...savedCostAttachments];
-      const createdAt = new Date(formCost.createdAt);
-      const details = {
-        docId: record.docId,
-        clientId: selected.id,
-        supplier: formCost.supplier,
-        ...(!(costModal && costModal !== "new" && costModal.sourceId)
-          && (formCost.invoiceStatus !== "unknown" || costModal && costModal !== "new" && costModal.invoiceRequirement)
-          ? { invoiceSupplierId, invoiceRequirement: invoiceRequirement(formCost.invoiceStatus) } : {}),
-        reimburser: formCost.reimburser,
-        costType: formCost.costType,
-        paymentStatus: formCost.paymentStatus || undefined,
-        amount,
-        note: formCost.note.trim(),
-        createdAt: Number.isNaN(createdAt.getTime())
-          ? new Date().toISOString()
-          : createdAt.toISOString(),
-        attachments,
-      };
-      if (rejectedCostPayment || formCost.paymentStatus === 'paid' && (costModal === 'new' || costModal && !costModal.paymentRecords?.length && !costModal.sourceId)) {
-        if (rejectedCostPayment && !canEditCostPayment) throw new Error('当前角色没有修改成本付款权限');
-        const account = receiptAccounts?.accounts.find(item => item.id === costAccountId && item.enabled && item.effectiveRights?.includes('post'));
-        if (!account || !receiptAccounts) throw new Error(receiptAccountError || '请选择付款账户');
-        const cost = { ...(costModal !== 'new' && costModal ? costModal : {}), id: costModal !== 'new' && costModal ? costModal.id : crypto.randomUUID(), ...details };
-        const paymentAmount = rejectedCostPayment?.totalAmount ?? amount;
-        const command = { operationId: crypto.randomUUID(), costIds: rejectedCostPayment?.costIds || [cost.id], amount: paymentAmount, paymentDate: rejectedCostPayment?.paymentDate || formCost.createdAt.slice(0, 10), attachments, cost, ...(costModal !== 'new' && costModal ? { expectedCost: costModal } : {}), ...(rejectedCostPayment ? { paymentId: rejectedCostPayment.id, reviewVersion: rejectedCostPayment.paymentReview?.version } : {}), funds: { version: receiptAccounts.version, method: accountPaymentMethod(account), splits: [{ accountId: account.id, amountMinor: Math.round(paymentAmount * 100) }] } };
-        sessionStorage.setItem(`yunqiao-paid-cost:${session?.id}`, JSON.stringify(command));
-        costSaveRequest.current = command;
-        await serverSync.payCosts(command);
-        sessionStorage.removeItem(`yunqiao-paid-cost:${session?.id}`);
-        costSaveRequest.current = null;
-      } else if (costModal === "new") {
-        const id = "co" + Date.now();
-        costOperations.addCost({ id, ...details });
-        recordAudit(
-          "create",
-          "成本明细",
-          `新增成本：${selected.company}，单据ID ${record.docId}，${money(amount)}`,
-          id,
-        );
-        notify("成本已添加");
-      } else if (costModal) {
-        costOperations.updateCost(costModal.id, details);
-        recordAudit(
-          "update",
-          "成本明细",
-          `修改成本：${selected.company}，单据ID ${record.docId}，${money(amount)}`,
-          costModal.id,
-        );
-        notify("成本明细已更新");
-      }
-      await Promise.all(
-        costAttachmentsToDelete.map((attachment) =>
-          apiFetch(`/api/uploads/${encodeURIComponent(attachment.id)}`, {
-            method: "DELETE",
-          }).catch(() => null),
-        ),
-      );
-      costNewUploadIds.current.clear();
-      closeCostModal();
-    } catch (error) {
-      if ([400, 403, 409].includes((error as { status?: number }).status || 0)) {
-        sessionStorage.removeItem(`yunqiao-paid-cost:${session?.id}`);
-        costSaveRequest.current = null;
-        setReceiptAccountRevision(value => value + 1);
-      }
-      notify(error instanceof Error ? error.message : '成本保存失败，请重试');
-    } finally {
-      setCostSaving(false);
-    }
-  }
-  async function removeCost(id: string) {
-    if (!canDeleteCost) {
-      notify("当前角色没有删除成本费用权限");
-      return;
-    }
-    if (!confirm("确定删除这条成本明细吗？")) return;
-    const cost = costs.find((item) => item.id === id);
-    costOperations.removeCost(id);
-    const deletionResults = await Promise.all(
-      (cost?.attachments || []).map((attachment) =>
-        apiFetch(`/api/uploads/${encodeURIComponent(attachment.id)}`, {
-          method: "DELETE",
-        }).catch(() => null),
-      ),
-    );
-    recordAudit(
-      "delete",
-      "成本明细",
-      `删除成本：${selected?.company ?? ""}，单据ID ${cost?.docId ?? id}`,
-      id,
-    );
-    notify(
-      deletionResults.some(
-        (response) => response && !response.ok && response.status !== 404,
-      )
-        ? "成本明细已删除，但部分附件删除失败"
-        : "成本明细已删除",
-    );
-  }
-  function openDailyExpenseModal(expense: DailyExpense | "new") {
-    dailyExpenseRequest.current = null;
-    attachmentUploadGeneration.current += 1;
-    dailyExpenseNewUploadIds.current.clear();
-    if (expense === "new" ? !canCreateDailyExpense : !canEditDailyExpense) {
-      notify(
-        expense === "new"
-          ? "当前角色没有添加日常费用权限"
-          : "当前角色没有修改日常费用权限",
-      );
-      return;
-    }
-    if (expense === "new") {
-      setFormDailyExpense({
-        docId: makeDailyExpenseDocId("", dailyExpenses),
-        recordDate: toLocalDateTimeInputValue().slice(0, 10),
-        expenseType: dailyExpenseTypes[0] || "",
-        reimburser: reimbursers[0] || "",
-        amount: "",
-        note: "",
-        accountId: "",
-        method: "",
-      });
-      setSavedDailyExpenseAttachments([]);
-    } else {
-      setFormDailyExpense({
-        docId: expense.docId,
-        recordDate: expense.recordDate,
-        expenseType: expense.expenseType,
-        reimburser: expense.reimburser,
-        amount: String(expense.amount),
-        note: expense.note,
-        accountId: expense.accountId || "",
-        method: expense.method || "",
-      });
-      setSavedDailyExpenseAttachments(
-        Array.isArray(expense.attachments) ? expense.attachments : [],
-      );
-    }
-    setPendingDailyExpenseAttachments([]);
-    setDailyExpenseAttachmentsToDelete([]);
-    setDailyExpenseModal(expense);
-  }
-  function closeDailyExpenseModal() {
-    attachmentUploadGeneration.current += 1;
-    pendingDailyExpenseAttachments.forEach((attachment) =>
-      URL.revokeObjectURL(attachment.previewUrl),
-    );
-    void Promise.all(
-      [...dailyExpenseNewUploadIds.current].map((id) =>
-        apiFetch(`/api/uploads/${encodeURIComponent(id)}`, {
-          method: "DELETE",
-        }).catch(() => null),
-      ),
-    );
-    dailyExpenseNewUploadIds.current.clear();
-    setPendingDailyExpenseAttachments([]);
-    setSavedDailyExpenseAttachments([]);
-    setDailyExpenseAttachmentsToDelete([]);
-    setDailyExpenseModal(null);
-  }
-  function handleDailyExpenseAttachments(
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) {
-    const attachments = collectPendingAttachments(event, [
-      ...savedDailyExpenseAttachments,
-      ...pendingDailyExpenseAttachments,
-    ]);
-    if (attachments.length) {
-      setPendingDailyExpenseAttachments((current) => [
-        ...current,
-        ...attachments,
-      ]);
-      uploadSelectedAttachments(
-        attachments,
-        setPendingDailyExpenseAttachments,
-        setSavedDailyExpenseAttachments,
-        dailyExpenseNewUploadIds,
-      );
-    }
-  }
-  function removePendingDailyExpenseAttachment(id: string) {
-    setPendingDailyExpenseAttachments((current) => {
-      const removed = current.find((item) => item.id === id);
-      if (removed) URL.revokeObjectURL(removed.previewUrl);
-      if (removed?.uploadedId)
-        void apiFetch(
-          `/api/uploads/${encodeURIComponent(removed.uploadedId)}`,
-          { method: "DELETE" },
-        ).catch(() => null);
-      return current.filter((item) => item.id !== id);
-    });
-  }
-  function removeSavedDailyExpenseAttachment(attachment: Attachment) {
-    setSavedDailyExpenseAttachments((current) =>
-      current.filter((item) => item.id !== attachment.id),
-    );
-    setDailyExpenseAttachmentsToDelete((current) =>
-      current.some((item) => item.id === attachment.id)
-        ? current
-        : [...current, attachment],
-    );
-  }
-  async function saveDailyExpense() {
-    if (
-      dailyExpenseModal === "new"
-        ? !canCreateDailyExpense
-        : !canEditDailyExpense
-    ) {
-      notify(
-        dailyExpenseModal === "new"
-          ? "当前角色没有添加日常费用权限"
-          : "当前角色没有修改日常费用权限",
-      );
-      return;
-    }
-    const amount = Number(formDailyExpense.amount) || 0;
-    if (!formDailyExpense.recordDate) {
-      notify("请选择费用日期");
-      return;
-    }
-    if (!formDailyExpense.expenseType) {
-      notify("请选择费用类型");
-      return;
-    }
-    if (!formDailyExpense.reimburser) {
-      notify("请选择报销人");
-      return;
-    }
-    if (amount <= 0) {
-      notify("请输入大于 0 的费用金额");
-      return;
-    }
-    if (!formDailyExpense.accountId) {
-      notify("请选择付款账户");
-      return;
-    }
-    if (pendingDailyExpenseAttachments.length) {
-      notify("请等待附件上传完成");
-      return;
-    }
-    if (!savedDailyExpenseAttachments.length) {
-      notify("请先添加至少一个附件作为费用凭证");
-      return;
-    }
-    setDailyExpenseSaving(true);
-    try {
-      const attachments = [...savedDailyExpenseAttachments];
-      const details = {
-        recordDate: formDailyExpense.recordDate,
-        expenseType: formDailyExpense.expenseType,
-        reimburser: formDailyExpense.reimburser,
-        amount: formDailyExpense.amount,
-        note: formDailyExpense.note.trim(),
-        attachments,
-        accountId: formDailyExpense.accountId,
-        method: formDailyExpense.method,
-      };
-      const data = { ...details, ...(dailyExpenseModal && dailyExpenseModal !== 'new' ? { id: dailyExpenseModal.id, revision: dailyExpenseRevision(dailyExpenseModal) } : {}) };
-      const signature = JSON.stringify(data);
-      if (dailyExpenseRequest.current?.signature !== signature) dailyExpenseRequest.current = { signature, operationId: crypto.randomUUID() };
-      const response = await apiFetch('/api/inventory/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'dailyExpense.save', operationId: dailyExpenseRequest.current.operationId, data }) });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error === 'FORBIDDEN' ? '没有日常费用登记或付款权限' : result.error || '保存日常费用失败');
-      await serverSync.pollNow();
-      notify("日常费用已保存，已提交资金核实待核实");
-      await Promise.all(
-        dailyExpenseAttachmentsToDelete.map((attachment) =>
-          apiFetch(`/api/uploads/${encodeURIComponent(attachment.id)}`, {
-            method: "DELETE",
-          }).catch(() => null),
-        ),
-      );
-      dailyExpenseNewUploadIds.current.clear();
-      closeDailyExpenseModal();
-    } catch (cause) {
-      notify(cause instanceof Error ? cause.message : "保存日常费用失败");
-    } finally {
-      setDailyExpenseSaving(false);
-    }
-  }
-  async function removeDailyExpense(id: string) {
-    if (!canDeleteDailyExpense) {
-      notify("当前角色没有删除日常费用权限");
-      return;
-    }
-    if (!confirm("确定删除这条日常费用吗？")) return;
-    const expense = dailyExpenses.find((item) => item.id === id);
-    dailyExpenseOperations.removeExpense(id);
-    const deletionResults = await Promise.all(
-      (expense?.attachments || []).map((attachment) =>
-        apiFetch(`/api/uploads/${encodeURIComponent(attachment.id)}`, {
-          method: "DELETE",
-        }).catch(() => null),
-      ),
-    );
-    recordAudit(
-      "delete",
-      "日常费用",
-      `删除日常费用：${expense?.docId ?? id}`,
-      id,
-    );
-    notify(
-      deletionResults.some(
-        (response) => response && !response.ok && response.status !== 404,
-      )
-        ? "日常费用已删除，但部分附件删除失败"
-        : "日常费用已删除",
-    );
-  }
-  function saveDailyExpenseListValue(kind: "type" | "reimburser") {
-    if (
-      kind === "type"
-        ? !canManageDailyExpenseTypes
-        : !canManageActiveReimbursers
-    ) {
-      notify(
-        kind === "type"
-          ? "当前角色没有费用类型管理权限"
-          : "当前角色没有报销人管理权限",
-      );
-      return;
-    }
-    const isType = kind === "type";
-    const value = (isType ? dailyExpenseTypeName : reimburserName).trim();
-    const items = isType ? dailyExpenseTypes : reimbursers;
-    const editing = isType ? editingDailyExpenseType : editingReimburser;
-    if (!value || items.some((item) => item === value && item !== editing)) {
-      notify("请输入不重复的名称");
-      return;
-    }
-    if (editing) {
-      const setter = isType ? setDailyExpenseTypes : setReimbursers;
-      setter((current) =>
-        sortTextValues(
-          current.map((item) => (item === editing ? value : item)),
-        ),
-      );
-      recordAudit(
-        "update",
-        isType ? "日常费用类型" : "报销人",
-        `修改${isType ? "费用类型" : "报销人"}：${editing} -> ${value}`,
-        editing,
-      );
-    } else {
-      const setter = isType ? setDailyExpenseTypes : setReimbursers;
-      setter((current) => sortTextValues([...current, value]));
-      recordAudit(
-        "create",
-        isType ? "日常费用类型" : "报销人",
-        `新增${isType ? "费用类型" : "报销人"}：${value}`,
-        value,
-      );
-    }
-    if (isType) {
-      setDailyExpenseTypeName("");
-      setEditingDailyExpenseType(null);
-    } else {
-      setReimburserName("");
-      setEditingReimburser(null);
-    }
-  }
-  function removeDailyExpenseListValue(
-    kind: "type" | "reimburser",
-    value: string,
-  ) {
-    if (
-      kind === "type"
-        ? !canManageDailyExpenseTypes
-        : !canManageActiveReimbursers
-    ) {
-      notify(
-        kind === "type"
-          ? "当前角色没有费用类型管理权限"
-          : "当前角色没有报销人管理权限",
-      );
-      return;
-    }
-    const isType = kind === "type";
-    const used = dailyExpenses.some(
-      (item) => (isType ? item.expenseType : item.reimburser) === value,
-    );
-    if (used) {
-      notify("该分类已有日常费用记录，不能删除");
-      return;
-    }
-    if (!confirm(`确定删除“${value}”吗？`)) return;
-    (isType ? setDailyExpenseTypes : setReimbursers)((current) =>
-      current.filter((item) => item !== value),
-    );
-    recordAudit(
-      "delete",
-      isType ? "日常费用类型" : "报销人",
-      `删除${isType ? "费用类型" : "报销人"}：${value}`,
-      value,
-    );
-  }
-  function closeDailyExpenseTypeManager() {
-    setDailyExpenseTypeManagerOpen(false);
-    setEditingDailyExpenseType(null);
-    setDailyExpenseTypeName("");
-  }
-  function closeReimburserManager() {
-    setReimburserManagerOpen(false);
-    setEditingReimburser(null);
-    setReimburserName("");
-  }
-  function addFeeType() {
-    if (!canManageFeeTypes) {
-      notify("当前角色没有费用类型管理权限");
-      return;
-    }
-    const name = feeTypeName.trim();
-    if (!name || feeTypes.includes(name)) return;
-    const id = `fee-type-${Date.now()}`;
-    setFeeTypes((current) =>
-      current.includes(name) ? current : sortTextValues([...current, name]),
-    );
-    setFeeTypeName("");
-    recordAudit("create", "费用类型", `新增费用类型：${name}`, id);
-    notify("费用类型已添加");
-  }
-  function saveFeeTypeEdit() {
-    if (!canManageFeeTypes) {
-      notify("当前角色没有费用类型管理权限");
-      return;
-    }
-    const name = feeTypeName.trim();
-    if (
-      !editingFeeType ||
-      !name ||
-      (feeTypes.includes(name) && name !== editingFeeType)
-    )
-      return;
-    setFeeTypes((current) =>
-      sortTextValues(
-        current.map((type) => (type === editingFeeType ? name : type)),
-      ),
-    );
-    setRecords((current) =>
-      current.map((record) =>
-        record.feeType === editingFeeType
-          ? { ...record, feeType: name }
-          : record,
-      ),
-    );
-    recordAudit(
-      "update",
-      "费用类型",
-      `修改费用类型：${editingFeeType} -> ${name}`,
-      editingFeeType,
-    );
-    setFeeTypeName("");
-    setEditingFeeType(null);
-    notify("费用类型已更新");
-  }
-  function removeFeeType(type: string) {
-    if (!canManageFeeTypes) {
-      notify("当前角色没有费用类型管理权限");
-      return;
-    }
-    if (records.some((record) => record.feeType === type)) {
-      notify("该费用类型已有记录，不能删除");
-      return;
-    }
-    if (!confirm("确定删除该费用类型吗？")) return;
-    setFeeTypes((current) => current.filter((item) => item !== type));
-    if (editingFeeType === type) {
-      setEditingFeeType(null);
-      setFeeTypeName("");
-    }
-    recordAudit("delete", "费用类型", `删除费用类型：${type}`, type);
-    notify("费用类型已删除");
-  }
-  function addEmployee() {
-    if (!canManageEmployees) {
-      notify("当前角色没有员工管理权限");
-      return;
-    }
-    const name = employeeName.trim();
-    if (!name || employees.includes(name)) return;
-    const id = `employee-${Date.now()}`;
-    setEmployees((current) => sortTextValues([...current, name]));
-    setEmployeeName("");
-    recordAudit("create", "员工", `新增员工：${name}`, id);
-    notify("员工已添加");
-  }
-  function saveEmployeeEdit() {
-    if (!canManageEmployees) {
-      notify("当前角色没有员工管理权限");
-      return;
-    }
-    const name = employeeName.trim();
-    if (
-      !editingEmployee ||
-      !name ||
-      (employees.includes(name) && name !== editingEmployee)
-    )
-      return;
-    setEmployees((current) =>
-      sortTextValues(
-        current.map((employee) =>
-          employee === editingEmployee ? name : employee,
-        ),
-      ),
-    );
-    setRecords((current) =>
-      current.map((record) =>
-        record.employee === editingEmployee
-          ? { ...record, employee: name }
-          : record,
-      ),
-    );
-    recordAudit(
-      "update",
-      "员工",
-      `修改员工：${editingEmployee} -> ${name}`,
-      editingEmployee,
-    );
-    setEmployeeName("");
-    setEditingEmployee(null);
-    notify("员工已更新");
-  }
-  function removeEmployee(employee: string) {
-    if (!canManageEmployees) {
-      notify("当前角色没有员工管理权限");
-      return;
-    }
-    if (records.some((record) => record.employee === employee)) {
-      notify("该员工已有费用明细，不能删除");
-      return;
-    }
-    if (!confirm("确定删除该员工吗？")) return;
-    setEmployees((current) => current.filter((item) => item !== employee));
-    if (editingEmployee === employee) {
-      setEditingEmployee(null);
-      setEmployeeName("");
-    }
-    recordAudit("delete", "员工", `删除员工：${employee}`, employee);
-    notify("员工已删除");
-  }
-  function addCostType() {
-    if (!canManageCostTypes) {
-      notify("当前角色没有成本明细费用类型管理权限");
-      return;
-    }
-    const name = costTypeName.trim();
-    if (!name || costTypes.includes(name)) return;
-    const id = `cost-type-${Date.now()}`;
-    setCostTypes((current) => [...current, name]);
-    setCostTypeName("");
-    recordAudit("create", "成本明细费用类型", `新增费用类型：${name}`, id);
-    notify("成本明细费用类型已添加");
-  }
-  function saveCostTypeEdit() {
-    if (!canManageCostTypes) {
-      notify("当前角色没有成本明细费用类型管理权限");
-      return;
-    }
-    const name = costTypeName.trim();
-    if (
-      !editingCostType ||
-      !name ||
-      (costTypes.includes(name) && name !== editingCostType)
-    )
-      return;
-    setCostTypes((current) =>
-      current.map((type) => (type === editingCostType ? name : type)),
-    );
-    setCosts((current) =>
-      current.map((cost) =>
-        cost.costType === editingCostType ? { ...cost, costType: name } : cost,
-      ),
-    );
-    recordAudit(
-      "update",
-      "利润分析表费用类型",
-      `修改费用类型：${editingCostType} -> ${name}`,
-      editingCostType,
-    );
-    setCostTypeName("");
-    setEditingCostType(null);
-    notify("成本明细费用类型已更新");
-  }
-  function removeCostType(type: string) {
-    if (!canManageCostTypes) {
-      notify("当前角色没有成本明细费用类型管理权限");
-      return;
-    }
-    if (costs.some((cost) => cost.costType === type)) {
-      notify("该费用类型已有利润分析记录，不能删除");
-      return;
-    }
-    if (!confirm("确定删除该成本明细费用类型吗？")) return;
-    setCostTypes((current) => current.filter((item) => item !== type));
-    if (editingCostType === type) {
-      setEditingCostType(null);
-      setCostTypeName("");
-    }
-    recordAudit("delete", "成本明细费用类型", `删除费用类型：${type}`, type);
-    notify("成本明细费用类型已删除");
-  }
-  function addSupplier() {
-    if (!canManageCostSuppliers) {
-      notify("当前角色没有供应商管理权限");
-      return;
-    }
-    const name = supplierName.trim();
-    if (!name || suppliers.includes(name)) return;
-    const id = `supplier-${Date.now()}`;
-    setSuppliers((current) => sortTextValues([...current, name]));
-    setSupplierDetails((current) => ({
-      ...current,
-      [name]: { contact: supplierContact.trim(), phone: supplierPhone.trim() },
-    }));
-    setSupplierName("");
-    setSupplierContact("");
-    setSupplierPhone("");
-    recordAudit("create", "供应商", `新增供应商：${name}`, id);
-    notify("供应商已添加");
-  }
-  function saveSupplierEdit() {
-    if (!canManageCostSuppliers) {
-      notify("当前角色没有供应商管理权限");
-      return;
-    }
-    const name = supplierName.trim();
-    if (
-      !editingSupplier ||
-      !name ||
-      (suppliers.includes(name) && name !== editingSupplier)
-    )
-      return;
-    setSuppliers((current) =>
-      sortTextValues(
-        current.map((item) => (item === editingSupplier ? name : item)),
-      ),
-    );
-    setCosts((current) =>
-      current.map((cost) =>
-        !cost.sourceId && cost.supplier === editingSupplier ? { ...cost, supplier: name } : cost,
-      ),
-    );
-    setSupplierDetails((current) => {
-      const next = { ...current };
-      delete next[editingSupplier];
-      next[name] = {
-        contact: supplierContact.trim(),
-        phone: supplierPhone.trim(),
-      };
-      return next;
-    });
-    recordAudit(
-      "update",
-      "供应商",
-      `修改供应商：${editingSupplier} -> ${name}`,
-      editingSupplier,
-    );
-    setSupplierName("");
-    setSupplierContact("");
-    setSupplierPhone("");
-    setEditingSupplier(null);
-    notify("供应商已更新");
-  }
-  function removeSupplier(name: string) {
-    if (!canManageCostSuppliers) {
-      notify("当前角色没有供应商管理权限");
-      return;
-    }
-    if (costs.some((cost) => cost.supplier === name)) {
-      notify("该供应商已有成本明细，不能删除");
-      return;
-    }
-    if (!confirm(`确定删除供应商“${name}”吗？`)) return;
-    setSuppliers((current) => current.filter((item) => item !== name));
-    setSupplierDetails((current) => {
-      const next = { ...current };
-      delete next[name];
-      return next;
-    });
-    if (editingSupplier === name) {
-      setEditingSupplier(null);
-      setSupplierName("");
-      setSupplierContact("");
-      setSupplierPhone("");
-    }
-    recordAudit("delete", "供应商", `删除供应商：${name}`, name);
-    notify("供应商已删除");
-  }
   function addPermissionGroup() {
     const name = permissionGroupName.trim();
     if (!name || permissionGroups.some((group) => group.name === name)) {

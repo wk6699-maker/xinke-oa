@@ -26,8 +26,8 @@ const EXEMPT = new Map([
   [
     "src/App.tsx",
     {
-      lines: 7443,
-      ticket: "#04 App.tsx 第一刀、#14 第二刀（2A/2B/2C）、#15 客户域 hooks（a/b/c）、#17 记录与回款域 hooks；后续刀见 P0 结构治理地图",
+      lines: 6577,
+      ticket: "#04 App.tsx 第一刀、#14 第二刀（2A/2B/2C）、#15 客户域 hooks（a/b/c）、#17 记录与回款域 hooks、#18 成本/日常费用/类型名册域 hooks；后续刀见 P0 结构治理地图",
     },
   ],
   [

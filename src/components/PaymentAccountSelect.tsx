@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import type { FundsAccount, FundsAccountsData, FundsRight } from '../types/funds';
+import type { FundsAccountsData, FundsRight } from '../types/funds';
+import { accountPaymentMethod } from '../services/paymentMethods';
 
-export function accountPaymentMethod(account: Pick<FundsAccount, 'kind'>): string {
-  return { bank: '银行转账', cash: '现金', wechat: '微信支付', alipay: '支付宝' }[account.kind];
-}
+export { accountPaymentMethod };
 
 export function PaymentAccountSelect({ value, onChange, accounts: supplied, accountId, disabled, label = '付款方式', right = 'post', allowOffset = false, preserveSavedMethod = false }: {
   value: string; onChange: (method: string, accountId: string) => void;
