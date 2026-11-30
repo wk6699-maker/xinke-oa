@@ -61,6 +61,12 @@ function base(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function tomorrow() {
+  const date = new Date();
+  date.setDate(date.getDate() + 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
 it('saves all four directions as pending records and numbers them JK/HS by type', () => {
   const stored = fixture();
   const now = new Date('2026-11-30T02:00:00Z');
@@ -80,7 +86,7 @@ it('rejects invalid amounts, dates, accounts, borrowers and missing attachments'
   const payload = fixture();
   expect(() => save(payload, base({ amountMinor: 0 }))).toThrow('金额须为正数');
   expect(() => save(payload, base({ amountMinor: 12.5 }))).toThrow('金额须为正数');
-  expect(() => save(payload, base({ occurredOn: '2026-12-01' }))).toThrow('不能晚于今天');
+  expect(() => save(payload, base({ occurredOn: tomorrow() }))).toThrow('不能晚于今天');
   expect(() => save(payload, base({ occurredOn: '2025-12-31', accountId: 'a1' }))).toThrow('不能早于资金账户期初日期');
   expect(() => save(payload, base({ accountId: 'a2' }))).toThrow('已停用');
   expect(() => save(payload, base({ borrowerId: 'b2' }))).toThrow('借款人已停用');
