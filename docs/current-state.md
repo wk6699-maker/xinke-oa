@@ -10,9 +10,9 @@
 
 | 项目 | 数值 | 命令 |
 | --- | --- | --- |
-| `src/App.tsx` | 6577 行 | `npm run check:size` |
+| `src/App.tsx` | 6539 行 | `npm run check:size` |
 | `server.mjs` | 1350 行 | 同上（豁免基线，只许持平或下降） |
-| ESLint | 0 error / 111 warning | `npm run lint` |
+| ESLint | 0 error / 122 warning | `npm run lint` |
 | `tsc --noEmit` | 0 error | `npm run gate` |
 | 单元测试 | 162 文件 / 892 项全通过（本机 140.33s，232 53.54s） | `npm run test:unit` |
 | 规模检查 | OK（扫描 215 个文件，豁免 2 个，上限 1200 行） | `npm run check:size` |
@@ -25,7 +25,7 @@
 
 - `src/` 根只允许 `App.tsx`（装配层）与 `main.tsx`（入口）；其余文件必须归入 `types/`、`services/`、`hooks/`、`components/`。src 根 10 个领域文件已迁入 `src/services/`，杂项 mock 文件 `src/data.ts` 已删除。
 - 分层方向：`shared(0) < types(1) < services(2) < hooks(3) < components(4) < App/main(5)`，低层不得依赖高层；`server.mjs` 与 `server/` 不得依赖 `src/`。
-- `src/App.tsx` 现为 6577 行的单体组件。第一刀外提 5 个零闭包块（`src/services/apiClient.ts`、`src/services/attachments.ts`、`src/services/formatters.ts`、`src/components/AttachmentPanel.tsx`、`src/components/RegionManagerModal.tsx`）；第二刀已落地 2A/2B/2C：`src/services/appStateRegistry.ts`（`APP_COLLECTIONS` 21 集合 + 快照与密码脱敏）、`src/services/appStateSnapshot.ts`（`getDataSnapshot`/`applyServerData` 收口）、`src/hooks/useAppState.ts`（21 个集合 state 合并为单一 hook），集合 state 不再有第二份源头；2D 客户域已落地：`src/hooks/useClientDomain.ts` 接管客户目录、分组/子组、地区目录、客户资料草稿与附件，`src/services/regionDefaults.ts` 收口默认地区，附件收集统一到 `src/services/attachments.ts` 的 `collectPendingAttachments`；第三刀 `src/hooks/useRecordDomain.ts` 接管记录与回款两域的 state/refs/附件与保存、冲销函数（含未确认回款恢复）；第三刀续 `src/hooks/useCostDomain.ts`、`src/hooks/useDailyExpenseDomain.ts`、`src/hooks/useTypeRegistryDomain.ts` 接管成本记录、日常费用与类型名册三域（#18），App 只保留解构装配；`accountPaymentMethod` 下沉到 `src/services/paymentMethods.ts`，解除 hooks 对 components 的依赖。方案见 [app-decomposition-research.md](app-decomposition-research.md)。
+- `src/App.tsx` 现为 6539 行的单体组件。第一刀外提 5 个零闭包块（`src/services/apiClient.ts`、`src/services/attachments.ts`、`src/services/formatters.ts`、`src/components/AttachmentPanel.tsx`、`src/components/RegionManagerModal.tsx`）；第二刀已落地 2A/2B/2C：`src/services/appStateRegistry.ts`（`APP_COLLECTIONS` 21 集合 + 快照与密码脱敏）、`src/services/appStateSnapshot.ts`（`getDataSnapshot`/`applyServerData` 收口）、`src/hooks/useAppState.ts`（21 个集合 state 合并为单一 hook），集合 state 不再有第二份源头；2D 客户域已落地：`src/hooks/useClientDomain.ts` 接管客户目录、分组/子组、地区目录、客户资料草稿与附件，`src/services/regionDefaults.ts` 收口默认地区，附件收集统一到 `src/services/attachments.ts` 的 `collectPendingAttachments`；第三刀 `src/hooks/useRecordDomain.ts` 接管记录与回款两域的 state/refs/附件与保存、冲销函数（含未确认回款恢复）；第三刀续 `src/hooks/useCostDomain.ts`、`src/hooks/useDailyExpenseDomain.ts`、`src/hooks/useTypeRegistryDomain.ts` 接管成本记录、日常费用与类型名册三域（#18），App 只保留解构装配；`accountPaymentMethod` 下沉到 `src/services/paymentMethods.ts`，解除 hooks 对 components 的依赖。方案见 [app-decomposition-research.md](app-decomposition-research.md)。
 - `server.mjs` 已从 1931 行降到 1350 行，请求分派保留 pathname+method 的 if/else 链，分支体逐步外提为 `server/handlers/*.mjs`；`readState`/`writeState`/`getPool`/`initDatabase` 与业务命令路由仍在内，方案见 [server-layering-research.md](server-layering-research.md)。
 - 单体包管理器：npm（`packageManager: npm@11.17.0`）。`pnpm-lock.yaml` 与 `pnpm-workspace.yaml` 已删除，部署脚本只上传 `package.json` + `package-lock.json`。
 
@@ -60,7 +60,7 @@ PowerShell 直接跑 `npm`/`npx` 会被执行策略拦截；用 `cmd /c npm ...`
 
 ## 已知未完成
 
-- `App.tsx` 后续刀：`records`/`payments` 已由 `useRecordDomain` 接管（#17），`costs`/`dailyExpenses` 与类型名册已由 `useCostDomain`/`useDailyExpenseDomain`/`useTypeRegistryDomain` 接管（#18）；当前 6577 行，剩余闭包为页面级派生、页面状态与 JSX 渲染，JSX 分区测绘见 `docs/app-jsx-map.md`（#19）；目标 3000 行以内；见研究笔记第 6 节与票 `#15`、地图。
+- `App.tsx` 后续刀：`records`/`payments` 已由 `useRecordDomain` 接管（#17），`costs`/`dailyExpenses` 与类型名册已由 `useCostDomain`/`useDailyExpenseDomain`/`useTypeRegistryDomain` 接管（#18）；当前 6539 行，剩余闭包为页面级派生、页面状态与 JSX 渲染，JSX 分区测绘见 `docs/app-jsx-map.md`（#19）；目标 3000 行以内；见研究笔记第 6 节与票 `#15`、地图。
 - `server.mjs` 后续刀：dispatch 主体与业务命令路由（`server-layering-research.md` 的 B3+）、`readState`/`writeState`/`getPool`/`initDatabase`（B8）。
 - `lint` 有既有 warning 待清零（`App.tsx` 的 `no-unused-vars`、`exhaustive-deps` 等）。
 - E2E 未进 `gate`；是否纳入仍待决策（`#05` 裁决为“发布前必跑、不进 gate”）。232 上三条客户域 E2E 当前为 8 passed / 2 skipped（`customer-payment-editor` 的凭证断言已按 `#16` 路线 A 修正为“先传附件再保存”，双端通过，提交 `2152c99`；`#17` 后再次双端 8 passed / 2 skipped）。

@@ -29,7 +29,6 @@ import { DailyExpenseTable } from './components/DailyExpenseTable';
 import RecordFilter from './components/RecordFilter';
 import { dailyExpenseRevision } from '../shared/daily-expense-model.mjs';
 import { payrollPermissions } from './types/payroll';
-import { ClientDirectory } from "./components/ClientDirectory";
 import { ProfitAnalysisPanel } from "./components/ProfitAnalysisPanel";
 import { UnpaidCostsPanel } from "./components/UnpaidCostsPanel";
 import { CostRecordGroup } from "./components/ModulePages";
@@ -58,7 +57,7 @@ import { permissionGroupSelection, updatePermissionSelection } from "./services/
 import { applyServerSnapshot } from "./services/appStateSnapshot";
 import type { CollectionValues } from "./services/appStateRegistry";
 import { withoutCompanyInfoPasswords, withPendingCompanyInfoPasswords, withoutUserPasswords, withPendingUserPasswords } from "./services/userCredentials";
-import type { Role, RegionLevel, RegionCatalog, ClientGroup, ClientSubgroup, Client, Attachment, PendingAttachment, RecordItem, PaymentItem, CostItem, CompanyInfoEntry, DailyExpense, CustomerInfo, EmailFrequency, EmailSchedule, EmailServiceStatus, AuditAction, AuditLog, SupplierDetails, PermissionKey, PermissionGroup, User, StoredData } from "./types/domain";
+import type { Role, RegionLevel, RegionCatalog, ClientGroup, ClientSubgroup, Client, Attachment, PendingAttachment, RecordItem, PaymentItem, CostItem, CompanyInfoEntry, DailyExpense, CustomerInfo, EmailFrequency, EmailSchedule, EmailServiceStatus, AuditAction, SupplierDetails, PermissionKey, PermissionGroup, User, StoredData } from "./types/domain";
 import { defaultCity, defaultDistrict, defaultProvince } from './services/regionDefaults';
 import { apiFetch } from './services/apiClient';
 import { MAX_ATTACHMENT_SIZE, isSupportedAttachment, normalizeAttachments, uploadAttachment } from './services/attachments';
@@ -3089,19 +3088,6 @@ function AppContent() {
       </div>
     );
   }
-  function renderRegionDirectory() {
-    return (
-      <ClientDirectory
-        clients={filteredClients}
-        clientTypes={new Map(clientGroups.map((group) => [group.id, group.name]))}
-        canEdit={canEditClient}
-        canDelete={canDeleteClient && !serverSync.deletingCustomer}
-        onSelect={(clientId) => { setSelectedId(clientId); setActive("clients"); }}
-        onEdit={openClient}
-        onDelete={removeClient}
-      />
-    );
-  }
   const permissionHierarchy: {
     parent: PermissionKey;
     children: PermissionKey[];
@@ -3131,30 +3117,6 @@ function AppContent() {
   const sortedUsers = [...users].sort(
     (a, b) => Number(b.role === "管理员") - Number(a.role === "管理员"),
   );
-  const renderAuditRows = (entries: AuditLog[]) =>
-    entries.map((log) => (
-      <div className="audit-grid" key={log.id}>
-        <time dateTime={log.createdAt}>
-          {new Date(log.createdAt).toLocaleString("zh-CN", { hour12: false })}
-        </time>
-        <span>{log.username}</span>
-        <span className={`audit-action audit-${log.action}`}>
-          {
-            (
-              {
-                create: "新增",
-                update: "修改",
-                delete: "删除",
-                security: "安全操作",
-                send: "发送",
-              } as Record<AuditAction, string>
-            )[log.action]
-          }
-        </span>
-        <span>{log.entity}</span>
-        <span className="audit-summary">{log.summary}</span>
-      </div>
-    ));
   const renderCompanyExpenseAnalysisPanel = () => (
     <section
       className={
