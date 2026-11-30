@@ -21,6 +21,7 @@ const COLUMNS: { key: BorrowingSortKey | null; label: string }[] = [
   { key: null, label: "核实状态" },
   { key: null, label: "外部单据号" },
   { key: null, label: "备注" },
+  { key: null, label: "操作" },
 ];
 
 const money = (minor: number) => (minor / 100).toFixed(2);
@@ -38,6 +39,7 @@ export default function BorrowingLedger({
   direction,
   summary,
   canEdit,
+  canExport,
   loading,
   onFilters,
   onPageSize,
@@ -46,6 +48,7 @@ export default function BorrowingLedger({
   onExport,
   onRegister,
   onOpenRoster,
+  onDelete,
 }: {
   records: readonly BorrowingRecord[];
   totalCount: number;
@@ -59,6 +62,7 @@ export default function BorrowingLedger({
   direction: SortDirection;
   summary: BorrowingSummary;
   canEdit: boolean;
+  canExport: boolean;
   loading?: boolean;
   onFilters: (next: BorrowingFilters) => void;
   onPageSize: (size: (typeof BORROWING_PAGE_SIZES)[number]) => void;
@@ -67,6 +71,7 @@ export default function BorrowingLedger({
   onExport: () => void;
   onRegister: () => void;
   onOpenRoster: () => void;
+  onDelete: (record: BorrowingRecord) => void;
 }) {
   const borrowerName = (id: string) => borrowers.find(item => item.id === id)?.name || "-";
   const accountName = (id: string) => accounts.find(item => item.id === id)?.name || "-";
@@ -104,7 +109,7 @@ export default function BorrowingLedger({
           />
         </label>
         <button type="button" className="btn btn-ghost" onClick={() => onFilters({ start: "", end: "", status: "all", keyword: "" })}>重置</button>
-        <button type="button" className="btn btn-ghost" onClick={onExport} disabled={!totalCount}>
+        <button type="button" className="btn btn-ghost" onClick={onExport} disabled={!totalCount || !canExport}>
           <Download size={14} /> 导出
         </button>
         <span className="ledger-spacer" />
@@ -166,6 +171,13 @@ export default function BorrowingLedger({
                     <td>{BORROWING_STATUS_LABELS[record.status] || record.status}</td>
                     <td>{record.externalDocNumber || "-"}</td>
                     <td>{record.note || "-"}</td>
+                    <td>
+                      {canEdit && record.status === "rejected" ? (
+                        <button type="button" className="text-btn danger" aria-label={`删除借款记录 ${record.recordNumber || record.id}`} onClick={() => onDelete(record)}>
+                          删除
+                        </button>
+                      ) : "-"}
+                    </td>
                   </tr>
                 ))}
               </tbody>

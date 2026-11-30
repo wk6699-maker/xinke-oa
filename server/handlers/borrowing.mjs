@@ -3,7 +3,7 @@ import { currentSession } from '../session.mjs';
 import { STATE_MAX_BYTES } from '../config.mjs';
 
 function handleBorrowingRoutes(req, res, pathname, deps) {
-  const { readState, writeState, borrowersView, borrowingRecordsView, borrowingOptionsView, saveBorrower, removeBorrower, saveBorrowingRecord } = deps;
+  const { readState, writeState, borrowersView, borrowingRecordsView, borrowingOptionsView, saveBorrower, removeBorrower, saveBorrowingRecord, removeBorrowingRecord } = deps;
   const session = currentSession(req, res);
   if (!session) {
     sendUnauthorized(res);
@@ -36,7 +36,9 @@ function handleBorrowingRoutes(req, res, pathname, deps) {
               ? removeBorrower(state.payload, session.userId, command)
               : command?.type === 'borrowing.record.save'
                 ? saveBorrowingRecord(state.payload, session.userId, command)
-                : null;
+                : command?.type === 'borrowing.record.delete'
+                  ? removeBorrowingRecord(state.payload, session.userId, command)
+                  : null;
           if (!executed) {
             send(res, 400, { error: '借款命令不正确' });
             return;

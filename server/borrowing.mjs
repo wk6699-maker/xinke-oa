@@ -239,3 +239,31 @@ export function saveBorrowingRecord(payload, userId, command) {
   next.version = current.version + 1;
   return { payload: { ...payload, funds: next }, result: { version: next.version, record: structuredClone(record) }, replay: false };
 }
+
+export function removeBorrowingRecord(payload, userId, command) {
+  requireAnyPermission(payload, userId, ['borrowingEdit']);
+  if (!command || command.type !== 'borrowing.record.delete') throw new Error('借款记录命令不正确');
+  if (typeof command.operationId !== 'string' || !command.operationId.trim() || command.operationId.length > 200) throw new Error('操作编号不正确');
+  const current = baseFunds(payload);
+  const { records } = borrowingCollections(current);
+  const hash = fingerprint({ userId, command });
+  const operations = current.borrowingOperations && typeof current.borrowingOperations === 'object' ? current.borrowingOperations : {};
+  const previous = Object.hasOwn(operations, command.operationId) ? operations[command.operationId] : null;
+  if (previous) {
+    if (previous.fingerprint !== hash) throw new Error('操作编号已用于不同请求');
+    return { payload, result: structuredClone(previous.result), replay: true };
+  }
+  if (command.version !== current.version || current.version === Number.MAX_SAFE_INTEGER) throw new Error('资金数据版本已变化，请刷新后重试');
+  const before = records.find(item => item.id === command.recordId);
+  if (!before) throw new Error('借款记录不存在');
+  if (command.recordVersion !== before.version) throw new Error('借款记录版本已变化，请刷新后重试');
+  if (before.status !== 'rejected') throw new Error('只有已驳回的借款记录可以删除，已核实的记录请先撤销核实');
+  const now = new Date().toISOString();
+  const next = structuredClone(current);
+  next.borrowingRecords = next.borrowingRecords.filter(item => item.id !== before.id);
+  next.borrowingOperations = { ...operations, [command.operationId]: { fingerprint: hash, result: { version: next.version + 1, recordId: before.id } } };
+  next.audit = Array.isArray(next.audit) ? next.audit : [];
+  next.audit.push({ id: randomUUID(), kind: 'borrowing.record.delete', actorId: userId, at: now, before: structuredClone(before), after: null });
+  next.version = current.version + 1;
+  return { payload: { ...payload, funds: next }, result: { version: next.version, recordId: before.id }, replay: false };
+}

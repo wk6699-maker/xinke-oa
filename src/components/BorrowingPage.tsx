@@ -7,8 +7,10 @@ import { downloadCsv } from "../services/csvExport";
 import { uploadAttachment } from "../services/attachments";
 import {
   fetchBorrowingRecords,
+  removeRecordCommand,
   saveRecordCommand,
   type BorrowingAttachment,
+  type BorrowingRecord,
   type BorrowingRecordType,
   type BorrowingRecordsList,
 } from "../services/borrowingApi";
@@ -44,7 +46,7 @@ const emptyForm = () => ({
   attachments: [] as BorrowingAttachment[],
 });
 
-export default function BorrowingPage({ canEdit, apiFetch }: { canEdit: boolean; apiFetch: ApiFetch }) {
+export default function BorrowingPage({ canEdit, canExport, apiFetch }: { canEdit: boolean; canExport: boolean; apiFetch: ApiFetch }) {
   const [rosterOpen, setRosterOpen] = useState(false);
   const [list, setList] = useState<BorrowingRecordsList | null>(null);
   const [loading, setLoading] = useState(true);
@@ -137,6 +139,17 @@ export default function BorrowingPage({ canEdit, apiFetch }: { canEdit: boolean;
     }
   };
 
+  const remove = async (record: BorrowingRecord) => {
+    if (!window.confirm(`确定删除已驳回的借款记录 ${record.recordNumber || record.id} 吗？`)) return;
+    setError("");
+    try {
+      await removeRecordCommand(apiFetch, { version: list?.version ?? 0, recordId: record.id, recordVersion: record.version });
+      await load();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "删除借款记录失败");
+    }
+  };
+
   const addFiles = async (files: FileList | null) => {
     if (!files?.length) return;
     setUploading(true);
@@ -177,6 +190,7 @@ export default function BorrowingPage({ canEdit, apiFetch }: { canEdit: boolean;
           direction={direction}
           summary={summary}
           canEdit={canEdit}
+          canExport={canExport}
           loading={loading}
           onFilters={updateFilters}
           onPageSize={size => {
@@ -188,6 +202,7 @@ export default function BorrowingPage({ canEdit, apiFetch }: { canEdit: boolean;
           onExport={() => downloadCsv(borrowingCsvRows(sorted, list?.borrowers || [], list?.accounts || []), borrowingCsvFilename())}
           onRegister={openForm}
           onOpenRoster={() => setRosterOpen(true)}
+          onDelete={remove}
         />
       </div>
       <BorrowerRosterDialog

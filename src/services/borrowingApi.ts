@@ -159,3 +159,16 @@ export function saveRecordCommand(apiFetch: ApiFetch, input: SaveBorrowingRecord
     data,
   });
 }
+
+export type RemoveBorrowingRecordInput = { version: number; recordId: string; recordVersion: number };
+export type RemoveBorrowingRecordResult = { version: number; recordId: string };
+
+export function removeRecordCommand(apiFetch: ApiFetch, input: RemoveBorrowingRecordInput): Promise<RemoveBorrowingRecordResult> {
+  return command<RemoveBorrowingRecordResult>(apiFetch, {
+    type: "borrowing.record.delete",
+    operationId: borrowingOperationId(),
+    version: input.version,
+    recordId: input.recordId,
+    recordVersion: input.recordVersion,
+  });
+}

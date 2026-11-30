@@ -2009,7 +2009,7 @@ function AppContent() {
             formatMoney={money}
           />
         )}
-        {active === "borrowing" && canAccess('borrowingView') && <BorrowingPage canEdit={canAccess('borrowingEdit')} apiFetch={apiFetch} />}
+        {active === "borrowing" && canAccess('borrowingView') && <BorrowingPage canEdit={canAccess('borrowingEdit')} canExport={canAccess('fundsExport')} apiFetch={apiFetch} />}
         {active === "companyExpenses" && canViewCompanyExpenses && (
           <CompanyExpensePage
             collapsed={companyExpenseCollapsed}
