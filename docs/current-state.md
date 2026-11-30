@@ -6,21 +6,21 @@
 
 ## 基线数字
 
-采集日期：2026-11-30（#20 server.mjs 第二刀后本机门禁，命令见下表；232 验收见「232 验收」一节）。
+采集日期：2026-11-30（借款还款管理 `#01`–`#07` 收口后本机门禁，命令见下表；232 验收见「已知未完成」末条）。
 
 | 项目 | 数值 | 命令 |
 | --- | --- | --- |
 | `src/App.tsx` | 3000 行（`PER_FILE_LIMITS` 硬上限 3000） | `npm run check:size` |
 | `server.mjs` | 762 行（#20 后路由表与业务 handler 全部外提，已低于 1200 行上限，不再豁免） | 同上 |
-| ESLint | 0 error / 140 warning | `npm run lint` |
+| ESLint | 0 error / 141 warning | `npm run lint` |
 | `tsc --noEmit` | 0 error | `npm run gate` |
-| 单元测试 | 162 文件 / 892 项全通过（本机 `--maxWorkers=2` 388.86s；4 worker 下偶发 1–3 项并发失败，2 worker 稳定全绿） | `npm run test:unit` |
-| 规模检查 | OK（扫描 256 个文件，豁免 0 个，全局上限 1200 行、App.tsx 目标上限 3000 行） | `npm run check:size` |
-| import 边界 | OK（扫描 245 个文件，src 根仅 App/main） | `npm run check:boundaries` |
-| 构建 | 通过（1806 modules，1m31s，主 chunk 404.32KB） | `npm run build` |
+| 单元测试 | 169 文件 / 918 项全通过（本机 `--maxWorkers=2` 96.45s；4 worker 下偶发 1–3 项并发失败，2 worker 稳定全绿） | `npm run test:unit` |
+| 规模检查 | OK（扫描 263 个文件，豁免 0 个，全局上限 1200 行、App.tsx 目标上限 3000 行） | `npm run check:size` |
+| import 边界 | OK（扫描 252 个文件，src 根仅 App/main） | `npm run check:boundaries` |
+| 构建 | 通过（1858 modules，1m35s，主 chunk 423.49KB / gzip 119.22KB） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |
 
-已知 warning：140 条（`exhaustive-deps` 与 `no-unused-vars` 为主，多来自把域逻辑搬进 hooks 后依赖数组变长），属第三刀收尾要清理的范围；`lint` 以 0 error 为通过门槛。
+已知 warning：141 条（`exhaustive-deps` 与 `no-unused-vars` 为主，多来自把域逻辑搬进 hooks 后依赖数组变长），属后续收尾要清理的范围；`lint` 以 0 error 为通过门槛。
 
 ## 结构事实
 
@@ -28,6 +28,7 @@
 - 分层方向：`shared(0) < types(1) < services(2) < hooks(3) < components(4) < App/main(5)`，低层不得依赖高层；`server.mjs` 与 `server/` 不得依赖 `src/`。
 - `src/App.tsx` 现为 **3000 行**（起点 8966；第一刀外提 5 个零闭包块（`src/services/apiClient.ts`、`src/services/attachments.ts`、`src/services/formatters.ts`、`src/components/AttachmentPanel.tsx`、`src/components/RegionManagerModal.tsx`）；第二刀已落地 2A/2B/2C：`src/services/appStateRegistry.ts`（`APP_COLLECTIONS` 21 集合 + 快照与密码脱敏）、`src/services/appStateSnapshot.ts`（`getDataSnapshot`/`applyServerData` 收口）、`src/hooks/useAppState.ts`（21 个集合 state 合并为单一 hook），集合 state 不再有第二份源头；2D 客户域已落地：`src/hooks/useClientDomain.ts` 接管客户目录、分组/子组、地区目录、客户资料草稿与附件，`src/services/regionDefaults.ts` 收口默认地区，附件收集统一到 `src/services/attachments.ts` 的 `collectPendingAttachments`；第三刀 `src/hooks/useRecordDomain.ts` 接管记录与回款两域的 state/refs/附件与保存、冲销函数（含未确认回款恢复）；第三刀续 `src/hooks/useCostDomain.ts`、`src/hooks/useDailyExpenseDomain.ts`、`src/hooks/useTypeRegistryDomain.ts` 接管成本记录、日常费用与类型名册三域（#18），App 只保留解构装配；`accountPaymentMethod` 下沉到 `src/services/paymentMethods.ts`，解除 hooks 对 components 的依赖；第三刀收口（#19）已外提 28 个页面与弹窗组件（概览页 `OverviewPage.tsx`、公司台账页 `CompanyExpensePage.tsx`、权限管理页 `PermissionAdminPage.tsx`、客户目录页 `CustomerDirectoryPanel.tsx`、日常费用页 `DailyExpensesPage.tsx`、定时邮件页 `EmailSchedulePage.tsx`、顶栏 `AppTopBar.tsx`、客户详情四个 tab、11 个纯 props 弹窗等），App 由 8966 → 4039；批 6a 把权限管理域下沉到 `src/hooks/usePermissionAdminDomain.ts`（App 4039 → 3769）；批 6b 把模块级启动数据与本地存储读取整体抽到 `src/services/appBootstrap.ts`（种子数据、地区目录、`readStored`/`readSession`/`readNavigationState`/`readInitialCollections`、存储键常量与权限常量，App 3769 → 3197）；批 6c 继续把客户目录过滤/排序（`useClientDirectoryFilters`）、页面标题映射（`src/services/pageTitles.ts`）、定时邮件域（`useEmailDomain`）、公司信息搜索分页（`useCompanyInfoSearch`）、toast（`useToastNotice`）、用户排序（`src/services/userSort.ts`）与侧栏客户分组树（`src/components/ClientGroupTree.tsx`）外提，App 压缩到 **3000 行**；`check-size.mjs` 不再豁免 App，改为 `PER_FILE_LIMITS` 的 3000 行硬上限，ESLint 的 `max-lines` 覆盖同步改为 3000 行。方案见 [app-decomposition-research.md](app-decomposition-research.md)。
 - `server.mjs` 现为 **762 行**：`createServer` 入口只保留 OPTIONS 预检与路由表装配（`server/router.mjs` 表驱动分派），业务 handler 全部在 `server/handlers/*.mjs`（auth、email、company-info、clients、payroll、catalog、inventory-routes、funds-routes、customer-receipts、cost-payments、state、state-write、uploads），横切层在 `server/{config,http,session,access,static,uploads}.mjs`；`readState`/`writeState`/`getPool`/`initDatabase` 仍留在 `server.mjs`（B8）。方案见 [server-layering-research.md](server-layering-research.md)。
+- 借款还款管理（`#01`–`#07`，提交 `35da260`/`b9ad126`/`f27226a`/`20f17cc`/`011e7b9`）：资金域新增 `funds.borrowers`（借款人名册，姓名 + 卡号末四位唯一）与 `funds.borrowingRecords`（借出/收回/借入/归还，状态 `pending`/`verified`/`rejected`）；服务端命令在 `server/borrowing.mjs`（名册与记录保存、驳回后续保存回待核实、编号 `JK`/`HS-YYYYMMDD-00001` 由 `server/record-numbering.mjs` 生成）、HTTP 入口在 `server/handlers/borrowing.mjs` 并经 `server/router.mjs` 登记 `/api/borrowing/borrowers`、`/api/borrowing/records`、`/api/borrowing/options`、`/api/borrowing/commands`；资金核实来源新增 `borrowing`（`server/funds-source.mjs` 标签「借款·借出/收回/借入/归还」、`server/funds-history.mjs` 预览/核实/驳回/撤销全链路，撤销会回退记录状态；证据指纹改用稳定字段白名单）；前端在 `src/components/BorrowingPage.tsx`（页面 + 登记表单 + 名册弹窗 + 筛选/搜索/分页/导出）、`src/components/BorrowingLedger.tsx`、`src/services/borrowingQuery.ts`、`src/services/borrowingApi.ts`；权限 `borrowingView`/`borrowingEdit`（种子权限组与历史用户回补）；导航白名单含 `borrowing`；E2E 全链路扩在 `tests/e2e/funds-accounts.spec.ts`。
 - 单体包管理器：npm（`packageManager: npm@11.17.0`）。`pnpm-lock.yaml` 与 `pnpm-workspace.yaml` 已删除，部署脚本只上传 `package.json` + `package-lock.json`。
 
 ## 命令
@@ -37,7 +38,7 @@
 | `npm run dev` | 启动开发入口（`dev.mjs`） |
 | `npm run dev:vite` | 只起 Vite |
 | `npm run api` | 只起 API（`server.mjs`） |
-| `npm run test:unit` | 单元测试（162 文件 / 892 项） |
+| `npm run test:unit` | 单元测试（169 文件 / 918 项） |
 | `npm run test:e2e` / `npm run gate:e2e` | Playwright E2E；发布前必跑，**不**属于 `gate` |
 | `npm run lint` | ESLint（0 error 为通过） |
 | `npm run check:size` | 文件规模检查（1200 行上限、豁免只降不升） |
@@ -64,7 +65,7 @@ PowerShell 直接跑 `npm`/`npx` 会被执行策略拦截；用 `cmd /c npm ...`
 - `App.tsx` 后续刀：`records`/`payments` 已由 `useRecordDomain` 接管（#17），`costs`/`dailyExpenses` 与类型名册已由 `useCostDomain`/`useDailyExpenseDomain`/`useTypeRegistryDomain` 接管（#18）；当前已压到 **3000 行**（`check-size` 的 `PER_FILE_LIMITS` 硬上限即 3000）：批 6c 把页面标题映射（`src/services/pageTitles.ts`）、客户目录过滤/排序（`useClientDirectoryFilters`）、侧栏客户分组树（`ClientGroupTree`）、定时邮件域（`useEmailDomain`）、公司信息搜索分页（`useCompanyInfoSearch`）、toast（`useToastNotice`）、用户排序（`src/services/userSort.ts`）外提；剩余为 `<main>` 页面壳、根级弹窗装配与启动/同步编排（`useServerSync`、`appBootstrap`），剩余闭包为页面级派生、页面状态与 JSX 渲染，JSX 分区测绘见 `docs/app-jsx-map.md`（#19）；#19 批 1 已外提 11 个纯 props 弹窗（`src/components/` 下 XxxManagerModal/ClientFormModal/RecordModal/DailyExpenseModal/PaymentModal，App 6539→5572），批 2 已外提审计日志面板（`AuditLogPanel.tsx`）、客户收款提醒面板（`FinancialRemindersPanel.tsx`）与公司信息编辑弹窗（`CompanyInfoEditModal.tsx`，App 5572→5441），批 3 已外提客户目录页（`CustomerDirectoryPanel.tsx`）、日常费用页（`DailyExpensesPage.tsx`）、客户详情运维资料 tab（`CustomerInfoTab.tsx`）与权限四弹窗（`PermissionGroupModal.tsx`/`PermissionSaveConfirmModal.tsx`/`UserModal.tsx`/`PasswordModal.tsx`，App 5441→4884，利润分析页因净省不足 30 行跳过），批 4 已外提顶栏（`AppTopBar.tsx`，`document.querySelector(".topbar h2")` 标题覆写改为显式 props 传标题；库存工具槽仍由 props 透传）、客户详情 fee/payment/cost 三个 tab（`CustomerFeeTab.tsx`/`CustomerPaymentTab.tsx`/`CustomerCostTab.tsx`）与定时邮件页（`EmailSchedulePage.tsx`，App 4884→4311；`AppTopBar` 的标题覆写改为 props 后，App 内 20 处外提残留的未用 import 一并清理，ESLint warning 123→103；资金页 profit 分支回传 props 后净省仅 4 行、funds 外壳 1 行与外提相抵、零星付款/公司信息列表/发票台账分支 props 过重，均按票面门槛跳过），批 5 已外提概览页（`OverviewPage.tsx`）、公司台账页（`CompanyExpensePage.tsx`）与权限管理页（`PermissionAdminPage.tsx`，App 4311→4039；页面块已基本搬完，剩余可搬 JSX 很少，缺口转由页面级 hooks 下沉承担）；目标 3000 行以内；见研究笔记第 6 节与票 `#15`、地图。
 - `server.mjs` 后续刀：`readState`/`writeState`/`getPool`/`initDatabase`（`server-layering-research.md` 的 B8）仍留在 `server.mjs`；路由分派已是 `server/router.mjs` 表驱动，新增接口只需在表里加一行 + 一个 handler。
 - `lint` 有既有 warning 待清零（`App.tsx` 的 `no-unused-vars`、`exhaustive-deps` 等）。
-- E2E 未进 `gate`；是否纳入仍待决策（`#05` 裁决为“发布前必跑、不进 gate”）。232 上三条客户域 E2E 当前为 8 passed / 2 skipped（`customer-payment-editor` 的凭证断言已按 `#16` 路线 A 修正为“先传附件再保存”，双端通过，提交 `2152c99`；`#17` 后再次双端 8 passed / 2 skipped；`#19` 批 5 后本机与 232 双端复跑仍为 8 passed / 2 skipped（232 E2E 29.1s、单测 892 项 49.71s；批 6c 后双端复跑仍为 8 passed / 2 skipped、892 项全绿）。
+- E2E 未进 `gate`；是否纳入仍待决策（`#05` 裁决为“发布前必跑、不进 gate”）。232 上三条客户域 E2E 当前为 8 passed / 2 skipped（`customer-payment-editor` 的凭证断言已按 `#16` 路线 A 修正为“先传附件再保存”，双端通过，提交 `2152c99`；`#17` 后再次双端 8 passed / 2 skipped；`#19` 批 5 后本机与 232 双端复跑仍为 8 passed / 2 skipped（232 E2E 29.1s、单测 892 项 49.71s；批 6c 后双端复跑仍为 8 passed / 2 skipped、892 项全绿；借款还款管理新增 `borrowing chain` 全链路 E2E（建人 → 借出 → 核实 → 撤销 → 导出），本机与 232 均 1 passed（232 22.4s；借款相关单测 4 文件 24 项在 232 全透）。
 - 领域行为问题不属本轮结构治理，明确不在范围内：权限逐模块读取过滤、客户删除命令语义、预计/实际收款日期命名、欠款/可退口径、供应商退货来源、单据关联唯一性（清单见 [domain-model-analysis.md](domain-model-analysis.md) 第 3 节）。
 
 ## 文档入口
