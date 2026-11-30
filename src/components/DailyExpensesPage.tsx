@@ -1,0 +1,160 @@
+import { Download, Plus, Search, Settings } from "lucide-react";
+import RecordFilter from "./RecordFilter";
+import { DailyExpenseTable } from "./DailyExpenseTable";
+import { DashboardPagination } from "./Common";
+import { sortTextValues } from "../services/formatters";
+import type { DailyExpense } from "../types/domain";
+
+export type DailyExpenseFilterState = {
+  startDate: string;
+  endDate: string;
+  expenseType: string;
+  reimburser: string;
+};
+
+export default function DailyExpensesPage({
+  filterOpen,
+  onFilterOpenChange,
+  filters,
+  onFiltersChange,
+  search,
+  onSearchChange,
+  expenseTypes,
+  allExpenses,
+  reimbursers,
+  exportEnabled,
+  onExport,
+  fundsSourceFiltered,
+  onClearFundsSource,
+  canManageExpenseTypes,
+  onOpenExpenseTypeManager,
+  canManageReimbursers,
+  onOpenReimburserManager,
+  canCreate,
+  onCreate,
+  pageEntries,
+  canPay,
+  canEdit,
+  canDelete,
+  dateDescending,
+  onToggleDateSort,
+  onPay,
+  onEdit,
+  onDelete,
+  totalRows,
+  page,
+  pageSize,
+  pageCount,
+  onPageChange,
+  onPageSizeChange,
+}: {
+  filterOpen: boolean;
+  onFilterOpenChange: (open: boolean) => void;
+  filters: DailyExpenseFilterState;
+  onFiltersChange: (next: DailyExpenseFilterState) => void;
+  search: string;
+  onSearchChange: (value: string) => void;
+  expenseTypes: string[];
+  allExpenses: DailyExpense[];
+  reimbursers: string[];
+  exportEnabled: boolean;
+  onExport: () => void;
+  fundsSourceFiltered: boolean;
+  onClearFundsSource: () => void;
+  canManageExpenseTypes: boolean;
+  onOpenExpenseTypeManager: () => void;
+  canManageReimbursers: boolean;
+  onOpenReimburserManager: () => void;
+  canCreate: boolean;
+  onCreate: () => void;
+  pageEntries: DailyExpense[];
+  canPay: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  dateDescending: boolean;
+  onToggleDateSort: () => void;
+  onPay: (expense: DailyExpense) => void;
+  onEdit: (expense: DailyExpense) => void;
+  onDelete: (id: string) => void;
+  totalRows: number;
+  page: number;
+  pageSize: number;
+  pageCount: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
+}) {
+  return (
+    <section className="daily-expenses-page">
+      <div className="panel-head daily-expenses-head">
+        <div className="daily-expenses-title">
+          <h3>日常费用管理</h3>
+          <RecordFilter title="日常费用筛选" open={filterOpen} centered active={Boolean(filters.startDate || filters.endDate)} onOpenChange={onFilterOpenChange}>
+            <label>开始日期<input type="date" value={filters.startDate} max={filters.endDate || undefined} onChange={event => onFiltersChange({ ...filters, startDate: event.target.value })} /></label>
+            <label>结束日期<input type="date" value={filters.endDate} min={filters.startDate || undefined} onChange={event => onFiltersChange({ ...filters, endDate: event.target.value })} /></label>
+          </RecordFilter>
+          <label className="daily-expense-search" aria-label="搜索日常费用">
+            <Search size={15} />
+            <input
+              value={search}
+              onChange={(event) => onSearchChange(event.target.value)}
+              placeholder="搜索单据、类型、报销人"
+            />
+          </label>
+          <select className="daily-expense-filter-select" aria-label="筛选费用类型" value={filters.expenseType} onChange={event => onFiltersChange({ ...filters, expenseType: event.target.value })}><option value="">全部费用类型</option>{sortTextValues([...new Set([...expenseTypes, ...allExpenses.map(item => item.expenseType)].filter(Boolean))]).map(value => <option key={value} value={value}>{value}</option>)}</select>
+          <select className="daily-expense-filter-select" aria-label="筛选报销人" value={filters.reimburser} onChange={event => onFiltersChange({ ...filters, reimburser: event.target.value })}><option value="">全部报销人</option>{sortTextValues([...new Set([...reimbursers, ...allExpenses.map(item => item.reimburser)].filter(Boolean))]).map(value => <option key={value} value={value}>{value}</option>)}</select>
+          <button type="button" className="secondary-btn small" disabled={!exportEnabled} onClick={onExport}><Download size={15} />导出</button>
+          {(search || Object.values(filters).some(Boolean)) && <button type="button" className="text-btn" onClick={() => { onSearchChange(''); onFiltersChange({ startDate: '', endDate: '', expenseType: '', reimburser: '' }); }}>清除筛选</button>}
+          {fundsSourceFiltered && <button type="button" className="text-btn" onClick={onClearFundsSource}>清除来源筛选</button>}
+          <span>记录公司日常报销支出与费用凭证</span>
+        </div>
+        <div className="toolbar-actions">
+          <button
+            className="secondary-btn small"
+            onClick={onOpenExpenseTypeManager}
+            disabled={!canManageExpenseTypes}
+          >
+            <Settings size={15} />
+            费用类型
+          </button>
+          <button
+            className="secondary-btn small"
+            onClick={onOpenReimburserManager}
+            disabled={!canManageReimbursers}
+          >
+            <Settings size={15} />
+            报销人
+          </button>
+          <button
+            className="primary-btn small"
+            onClick={onCreate}
+            disabled={!canCreate}
+          >
+            <Plus size={16} />
+            添加日常费用
+          </button>
+        </div>
+      </div>
+      <DailyExpenseTable
+        expenses={pageEntries}
+        permissions={{ pay: canPay, edit: canEdit, delete: canDelete }}
+        dateDescending={dateDescending}
+        onToggleDateSort={onToggleDateSort}
+        onPay={onPay}
+        onEdit={onEdit}
+        onDelete={onDelete}
+      />
+      {totalRows > 0 && (
+        <div className="daily-expense-pagination">
+          <DashboardPagination
+            total={totalRows}
+            page={page}
+            pageSize={pageSize}
+            pageCount={pageCount}
+            onPageChange={onPageChange}
+            onPageSizeChange={onPageSizeChange}
+          />
+        </div>
+      )}
+    </section>
+  );
+}

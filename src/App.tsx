@@ -1,8 +1,6 @@
 import { lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { invoiceTypes } from '../shared/invoice-ledger.mjs';
-import { invoiceRequirement } from '../shared/invoice-model.mjs';
-import { customerInfoOperator, feeRecordOperator } from './services/customerInfoOperator';
-import { costInvoiceSupplierId } from './services/costInvoiceSupplier';
+import { feeRecordOperator } from './services/customerInfoOperator';
 import { NavigationHistoryProvider, navigationRoute, useNavigationHistory, useNavigationSnapshot } from './hooks/useNavigationHistory';
 import { DashboardPagination, Modal, ScrollableRecords } from "./components/Common";
 import { AppSidebar } from "./components/AppSidebar";
@@ -13,29 +11,32 @@ import { DashboardOperatingSummary } from './components/DashboardOperatingSummar
 import type { SettlementJump } from './components/SupplierSettlementDetails';
 import { CustomerRefundManagement } from "./components/CustomerRefundManagement";
 import { DeferredModule } from './components/DeferredModule';
-import { BusinessInvoiceDetails, type BusinessInvoiceSource } from './components/BusinessInvoiceDetails';
-import { inventoryPermissionHierarchy, inventoryPagePermission, scopedInventoryPermissions, upgradeInventoryPermissions } from '../shared/inventory-permissions.mjs';
+import { BusinessInvoiceDetails } from './components/BusinessInvoiceDetails';
+import { scopedInventoryPermissions, upgradeInventoryPermissions } from '../shared/inventory-permissions.mjs';
 import { fundsSections } from './types/funds';
 import { supplierFinancialPermissions } from './types/financialPermissions';
 import { PaymentAccountSelect, accountPaymentMethod } from './components/PaymentAccountSelect';
 import { paymentInvoiceSources as findPaymentInvoiceSources } from './services/paymentInvoiceSources';
 import type { FundsAccountsData, FundsSource } from './types/funds';
 import { inventoryPermissions } from './types/inventory';
-import { ClientsPage, ClientManagementPage, FeeDetailPage, PermissionManagementPage, ExpensesPage, RecordTabs, RecentClientsPanel, RecordPanel, RecordPanelHeader, CustomerDetailHeader, ClientListToolbar, PaymentRecordPanel, RecordSummary, FeeRecordTableHeader, FeeRecordRow, PaymentRecordRow, CostRecordRow, CustomerInfoRow } from "./components/ModulePages";
+import { ClientManagementPage, FeeDetailPage, PermissionManagementPage, ExpensesPage, RecentClientsPanel, RecordPanel, RecordPanelHeader, CustomerDetailHeader, ClientListToolbar, PaymentRecordPanel, RecordSummary, FeeRecordTableHeader, FeeRecordRow, PaymentRecordRow, CostRecordRow } from "./components/ModulePages";
 import { costPaymentSummary, costRemainingAmount, costPaymentStatus } from './services/costPaymentSummary';
 import { CompanyInfoPanel } from "./components/CompanyInfoPanel";
 import CompanyInfoEditModal from "./components/CompanyInfoEditModal";
 import AuditLogPanel from "./components/AuditLogPanel";
 import FinancialRemindersPanel from "./components/FinancialRemindersPanel";
+import CustomerDirectoryPanel from "./components/CustomerDirectoryPanel";
+import DailyExpensesPage from "./components/DailyExpensesPage";
+import PermissionGroupModal from "./components/PermissionGroupModal";
+import PermissionSaveConfirmModal from "./components/PermissionSaveConfirmModal";
+import UserModal from "./components/UserModal";
+import PasswordModal from "./components/PasswordModal";
+import CustomerInfoTab from "./components/CustomerInfoTab";
 import { DailyExpensePayment } from './components/DailyExpensePayment';
-import { DailyExpenseTable } from './components/DailyExpenseTable';
-import RecordFilter from './components/RecordFilter';
-import { dailyExpenseRevision } from '../shared/daily-expense-model.mjs';
 import { payrollPermissions } from './types/payroll';
 import { ProfitAnalysisPanel } from "./components/ProfitAnalysisPanel";
 import { UnpaidCostsPanel } from "./components/UnpaidCostsPanel";
 import { CostRecordGroup } from "./components/ModulePages";
-import { PermissionTree } from "./components/PermissionTree";
 import { useAppState } from "./hooks/useAppState";
 import { useServerSync } from "./hooks/useServerSync";
 import { usePermissionModule } from "./hooks/usePermissionModule";
@@ -60,11 +61,11 @@ import { permissionGroupSelection, updatePermissionSelection } from "./services/
 import { applyServerSnapshot } from "./services/appStateSnapshot";
 import type { CollectionValues } from "./services/appStateRegistry";
 import { withoutCompanyInfoPasswords, withPendingCompanyInfoPasswords, withoutUserPasswords, withPendingUserPasswords } from "./services/userCredentials";
-import type { Role, RegionLevel, RegionCatalog, ClientGroup, ClientSubgroup, Client, RecordItem, PaymentItem, CostItem, CompanyInfoEntry, CustomerInfo, EmailFrequency, EmailSchedule, EmailServiceStatus, AuditAction, SupplierDetails, PermissionKey, PermissionGroup, User, StoredData } from "./types/domain";
-import { defaultCity, defaultDistrict, defaultProvince } from './services/regionDefaults';
+import type { Role, RegionCatalog, ClientGroup, ClientSubgroup, Client, RecordItem, PaymentItem, CostItem, CompanyInfoEntry, EmailFrequency, EmailSchedule, EmailServiceStatus, AuditAction, SupplierDetails, PermissionKey, PermissionGroup, User, StoredData } from "./types/domain";
+import { defaultCity, defaultProvince } from './services/regionDefaults';
 import { apiFetch } from './services/apiClient';
 import { MAX_ATTACHMENT_SIZE, isSupportedAttachment, normalizeAttachments, uploadAttachment } from './services/attachments';
-import { compareTextLength, formatClientCreatedAt, isPasswordValid, makeDailyExpenseDocId, makeDocId, money, sortClientsByNameLength, sortTextValues, toLocalDateTimeInputValue } from './services/formatters';
+import { compareTextLength, formatClientCreatedAt, isPasswordValid, money, sortClientsByNameLength, sortTextValues, toLocalDateTimeInputValue } from './services/formatters';
 import { AttachmentPanel } from "./components/AttachmentPanel";
 import { RegionManagerModal } from "./components/RegionManagerModal";
 import DailyExpenseTypeManagerModal from "./components/DailyExpenseTypeManagerModal";
@@ -79,24 +80,18 @@ import RecordModal from "./components/RecordModal";
 import DailyExpenseModal from "./components/DailyExpenseModal";
 import PaymentModal from "./components/PaymentModal";
 import {
-  ArrowDown,
   ArrowLeft,
   ArrowRight,
-  ArrowUp,
   Banknote,
   CalendarDays,
   Check,
   ChevronDown,
-  ChevronRight,
   CircleDollarSign,
-  Download,
   Edit3,
   ExternalLink,
   FileText,
   Filter,
   Mail,
-  TrendingUp,
-  LayoutDashboard,
   LogOut,
   Menu,
   Plus,
@@ -104,8 +99,6 @@ import {
   Settings,
   ShieldCheck,
   Trash2,
-  UserRound,
-  Users,
   X,
   Eye,
   EyeOff,
@@ -2845,289 +2838,43 @@ function AppContent() {
       </div>
     );
   }
-  function renderRegionDirectoryFilters() {
-    const updateRegionFilter = (
-      key: keyof typeof regionFilters,
-      value: string,
-    ) => {
-      if (key === "province")
-        setRegionFilters({
-          province: value,
-          city: "",
-          district: "",
-          customerTypeId: "",
-        });
-      else if (key === "city")
-        setRegionFilters((current) => ({
-          ...current,
-          city: value,
-          district: "",
-          customerTypeId: "",
-        }));
-      else if (key === "district")
-        setRegionFilters((current) => ({
-          ...current,
-          district: value,
-          customerTypeId: "",
-        }));
-      else
-        setRegionFilters((current) => ({ ...current, customerTypeId: value }));
-    };
-    const filterSelect = (
-      label: string,
-      placeholder: string,
-      value: string,
-      options: string[],
-      key: keyof typeof regionFilters,
-      level: RegionLevel,
-    ) => (
-      <label className="region-filter">
-        <span className="region-filter-label">
-          <span>{label}</span>
-          <button
-            type="button"
-            className="region-manage-btn"
-            onClick={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              openRegionManager(level);
-            }}
-            disabled={!canManageRegionLevel(level)}
-            aria-label={`管理${label}分类`}
-            title={`管理${label}分类`}
-          >
-            <Settings size={13} />
-          </button>
-        </span>
-        <select
-          value={value}
-          onChange={(event) => updateRegionFilter(key, event.target.value)}
-        >
-          <option value="">{placeholder}</option>
-          {options.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
-      </label>
-    );
-    const hasRegionFilters = Object.values(regionFilters).some(Boolean);
-    return (
-      <div className={"client-directory region-directory panel " + (clientDirectoryCollapsed ? "is-collapsed" : "")}>
-        <div className="directory-head directory-filter-head">
-          <button
-            className="panel-collapse-head"
-            type="button"
-            onClick={() => setClientDirectoryCollapsed((current) => !current)}
-            aria-expanded={!clientDirectoryCollapsed}
-          >
-          <div>
-            <h3>客户目录</h3>
-            <span>按地区与客户类型快速筛选客户</span>
-          </div>
-          <ChevronDown size={17} />
-          </button>
-          <div className="search-wrap directory-search">
-            <Search size={15} />
-            <input
-              placeholder="搜索客户、地区或客户类型"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          <div className="directory-head-actions">
-            <button
-              className="primary-btn small"
-              onClick={() => openClient("new")}
-              disabled={!canCreateClient}
-            >
-              <Plus size={15} />
-              添加客户
-            </button>
-            <span>{filteredClients.length} 位客户</span>
-            <button
-              className="text-btn"
-              onClick={() =>
-                setRegionFilters({
-                  province: "",
-                  city: "",
-                  district: "",
-                  customerTypeId: "",
-                })
-              }
-              disabled={!hasRegionFilters}
-            >
-              清除筛选
-            </button>
-          </div>
-        </div>
-        <div className="region-filter-bar">
-          {filterSelect(
-            "省份/直辖市",
-            "请选择省份/直辖市",
-            regionFilters.province,
-            regionProvinceOptions,
-            "province",
-            "province",
-          )}
-          {filterSelect(
-            "地市",
-            "请选择地市",
-            regionFilters.city,
-            regionCityOptions,
-            "city",
-            "city",
-          )}
-          {filterSelect(
-            "区/县",
-            "请选择区/县",
-            regionFilters.district,
-            regionDistrictOptions,
-            "district",
-            "district",
-          )}
-          <label className="region-filter">
-            <span className="region-filter-label">
-              <span>客户类型</span>
-              <button
-                type="button"
-                className="region-manage-btn"
-                onClick={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  openGroupManager();
-                }}
-                disabled={!canManageClientGroups}
-                aria-label="管理客户类型分类"
-                title="管理客户类型分类"
-              >
-                <Settings size={13} />
-              </button>
-            </span>
-            <select
-              value={regionFilters.customerTypeId}
-              onChange={(event) =>
-                updateRegionFilter("customerTypeId", event.target.value)
-              }
-            >
-              <option value="">请选择客户类型</option>
-              {regionTypeOptions.map((type) => (
-                <option key={type.id} value={type.id}>
-                  {type.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span className="region-filter-count">
-            当前显示 {filteredClients.length} 位
-          </span>
-        </div>
-        <div className="region-client-grid">
-          {clientPageEntries.map((client) => {
-            const type =
-              clientGroups.find(
-                (group) =>
-                  group.id === (client.customerTypeId || client.groupId),
-              )?.name || "未设置客户类型";
-            return (
-              <div className="directory-client" key={client.id}>
-                <button
-                  className="directory-client-main"
-                  onClick={() => {
-                    setSelectedId(client.id);
-                    setActive("clients");
-                  }}
-                >
-                  <span className="client-avatar">
-                    {client.name.slice(0, 1)}
-                  </span>
-                  <span>
-                    <strong>{client.company}</strong>
-                    <small>
-                      {client.name} · {client.phone || "未设置电话"}
-                    </small>
-                    <small>
-                      {client.province || "未设置省份"} ·{" "}
-                      {client.city || "未设置地市"} ·{" "}
-                      {client.district || "未设置区县"} · {type}
-                    </small>
-                  </span>
-                </button>
-                <div className="directory-client-actions">
-                  <button
-                    className="icon-btn"
-                    onClick={() => {
-                      setSelectedId(client.id);
-                      setActive("clients");
-                    }}
-                    aria-label={`查看${client.name}`}
-                    title="查看客户详情"
-                  >
-                    <ChevronRight size={15} />
-                  </button>
-                  <button
-                    className="icon-btn"
-                    onClick={() => openClient(client)}
-                    disabled={!canEditClient}
-                    aria-label={`编辑${client.name}`}
-                    title="编辑客户"
-                  >
-                    <Edit3 size={15} />
-                  </button>
-                  <button
-                    className="icon-btn danger"
-                    onClick={() => removeClient(client.id)}
-                    disabled={!canDeleteClient || serverSync.deletingCustomer}
-                    data-deletion-pending={canDeleteClient && serverSync.deletingCustomer || undefined}
-                    aria-label={`删除${client.name}`}
-                    title="删除客户"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-          {!filteredClients.length && <div className="empty">暂无匹配客户</div>}
-        </div>
-        <DashboardPagination
-          total={filteredClients.length}
-          page={clientPage}
-          pageSize={clientPageSize}
-          pageCount={clientPageCount}
-          onPageChange={setClientPage}
-          onPageSizeChange={setClientPageSize}
-        />
-      </div>
-    );
-  }
-  const permissionHierarchy: {
-    parent: PermissionKey;
-    children: PermissionKey[];
-  }[] = [
-    { parent: "clients", children: ["clientGroups", "recentClients"] },
-    { parent: "supplierPurchaseView", children: ["supplierPaymentCreate", "supplierPaymentDelete"] },
-    { parent: "supplierReturnView", children: ["supplierRefundCreate", "supplierRefundDelete"] },
-    { parent: "dashboard", children: ["financialCustomerReminders", "clientProfitAnalysis", "financialSupplierAccounting"] },
-    { parent: "financial", children: ["fundsView", "customerRefunds", "supplierPurchaseView", "supplierReturnView", "costPaymentStatistics", "invoiceLedgerView"] },
-    { parent: 'fundsView', children: fundsSections.filter(item => item.key !== 'fundsHistoryView').map(item => item.key) },
-    { parent: 'invoiceLedgerView', children: ['invoiceLedgerCreate', 'invoiceLedgerEdit', 'invoiceLedgerVoid', 'invoiceLedgerDelete'] },
-    { parent: "customerRefunds", children: ["customerRefundCreate", "customerRefundEdit", "customerRefundDelete"] },
-    { parent: "clientDetailManagement", children: ["fee", "payment", "cost", "info"] },
-    { parent: "clientGroups", children: ["clientProvince", "clientCity", "clientDistrict", "clientCreate", "clientEdit", "clientDelete"] },
-    { parent: "costPaymentStatistics", children: ["costPaymentCreate", "costPaymentEdit", "costPaymentDelete"] },
-    { parent: 'inventory', children: inventoryPermissionHierarchy.map(item => item.parent) },
-    ...inventoryPermissionHierarchy.filter(item => item.children.length > 0),
-    { parent: "fee", children: feeSubPermissions },
-    { parent: "payment", children: paymentSubPermissions },
-    { parent: "cost", children: costSubPermissions },
-    { parent: "info", children: infoSubPermissions },
-    { parent: "companyExpenses", children: [...companyExpenseSubPermissions, 'payrollAccess'] },
-    { parent: 'payrollAccess', children: payrollPermissions.filter(item => item.key !== 'payrollAccess').map(item => item.key) },
-    { parent: "companyInfo", children: companyInfoSubPermissions },
-    { parent: "dailyExpenses", children: dailyExpenseSubPermissions },
-  ];
+  const regionDirectoryPanel = (
+    <CustomerDirectoryPanel
+      collapsed={clientDirectoryCollapsed}
+      onToggleCollapsed={() => setClientDirectoryCollapsed((current) => !current)}
+      search={search}
+      onSearchChange={setSearch}
+      clientCount={filteredClients.length}
+      canCreateClient={canCreateClient}
+      onCreateClient={() => openClient("new")}
+      filters={regionFilters}
+      onFiltersChange={setRegionFilters}
+      provinceOptions={regionProvinceOptions}
+      cityOptions={regionCityOptions}
+      districtOptions={regionDistrictOptions}
+      typeOptions={regionTypeOptions}
+      canManageRegionLevel={canManageRegionLevel}
+      onOpenRegionManager={openRegionManager}
+      canManageClientGroups={canManageClientGroups}
+      onOpenGroupManager={openGroupManager}
+      entries={clientPageEntries}
+      clientGroups={clientGroups}
+      canEditClient={canEditClient}
+      canDeleteClient={canDeleteClient}
+      deletingCustomer={serverSync.deletingCustomer}
+      onOpenClient={openClient}
+      onRemoveClient={removeClient}
+      onSelectClient={(client) => {
+        setSelectedId(client.id);
+        setActive("clients");
+      }}
+      page={clientPage}
+      pageSize={clientPageSize}
+      pageCount={clientPageCount}
+      onPageChange={setClientPage}
+      onPageSizeChange={setClientPageSize}
+    />
+  );
   const sortedUsers = [...users].sort(
     (a, b) => Number(b.role === "管理员") - Number(a.role === "管理员"),
   );
@@ -3638,78 +3385,42 @@ function AppContent() {
           onSave={saveCompanyInfo}
         />
         {active === "dailyExpenses" && canViewDailyExpenses && (
-          <section className="daily-expenses-page">
-            <div className="panel-head daily-expenses-head">
-              <div className="daily-expenses-title">
-                <h3>日常费用管理</h3>
-                <RecordFilter title="日常费用筛选" open={dailyExpenseFilterOpen} centered active={Boolean(dailyExpenseFilters.startDate || dailyExpenseFilters.endDate)} onOpenChange={setDailyExpenseFilterOpen}>
-                  <label>开始日期<input type="date" value={dailyExpenseFilters.startDate} max={dailyExpenseFilters.endDate || undefined} onChange={event => setDailyExpenseFilters(current => ({ ...current, startDate: event.target.value }))} /></label>
-                  <label>结束日期<input type="date" value={dailyExpenseFilters.endDate} min={dailyExpenseFilters.startDate || undefined} onChange={event => setDailyExpenseFilters(current => ({ ...current, endDate: event.target.value }))} /></label>
-                </RecordFilter>
-                <label className="daily-expense-search" aria-label="搜索日常费用">
-                  <Search size={15} />
-                  <input
-                    value={dailyExpenseSearch}
-                    onChange={(event) => setDailyExpenseSearch(event.target.value)}
-                    placeholder="搜索单据、类型、报销人"
-                  />
-                </label>
-                <select className="daily-expense-filter-select" aria-label="筛选费用类型" value={dailyExpenseFilters.expenseType} onChange={event => setDailyExpenseFilters(current => ({ ...current, expenseType: event.target.value }))}><option value="">全部费用类型</option>{sortTextValues([...new Set([...dailyExpenseTypes, ...dailyExpenses.map(item => item.expenseType)].filter(Boolean))]).map(value => <option key={value} value={value}>{value}</option>)}</select>
-                <select className="daily-expense-filter-select" aria-label="筛选报销人" value={dailyExpenseFilters.reimburser} onChange={event => setDailyExpenseFilters(current => ({ ...current, reimburser: event.target.value }))}><option value="">全部报销人</option>{sortTextValues([...new Set([...reimbursers, ...dailyExpenses.map(item => item.reimburser)].filter(Boolean))]).map(value => <option key={value} value={value}>{value}</option>)}</select>
-                <button type="button" className="secondary-btn small" disabled={!dailyExpenseRows.length} onClick={exportDailyExpenses}><Download size={15} />导出</button>
-                {(dailyExpenseSearch || Object.values(dailyExpenseFilters).some(Boolean)) && <button type="button" className="text-btn" onClick={() => { setDailyExpenseSearch(''); setDailyExpenseFilters({ startDate: '', endDate: '', expenseType: '', reimburser: '' }); }}>清除筛选</button>}
-                {fundsSourceFocus?.type === 'dailyExpensePayment' && <button type="button" className="text-btn" onClick={() => setFundsSourceFocus(null)}>清除来源筛选</button>}
-                <span>记录公司日常报销支出与费用凭证</span>
-              </div>
-              <div className="toolbar-actions">
-                <button
-                  className="secondary-btn small"
-                  onClick={openDailyExpenseTypeManager}
-                  disabled={!canManageDailyExpenseTypes}
-                >
-                  <Settings size={15} />
-                  费用类型
-                </button>
-                <button
-                  className="secondary-btn small"
-                  onClick={openDailyExpenseReimburserManager}
-                  disabled={!canManageDailyExpenseReimbursers}
-                >
-                  <Settings size={15} />
-                  报销人
-                </button>
-                <button
-                  className="primary-btn small"
-                  onClick={() => openDailyExpenseModal("new")}
-                  disabled={!canCreateDailyExpense}
-                >
-                  <Plus size={16} />
-                  添加日常费用
-                </button>
-              </div>
-            </div>
-            <DailyExpenseTable
-              expenses={dailyExpensePageEntries}
-              permissions={{ pay: canAccess('dailyExpensePay') && session?.role !== '查看者', edit: canEditDailyExpense, delete: canDeleteDailyExpense }}
-              dateDescending={dailyExpenseDateDescending}
-              onToggleDateSort={toggleDailyExpenseDateSort}
-              onPay={setDailyExpensePayment}
-              onEdit={openDailyExpenseModal}
-              onDelete={removeDailyExpense}
-            />
-            {dailyExpenseRows.length > 0 && (
-              <div className="daily-expense-pagination">
-                <DashboardPagination
-                  total={dailyExpenseRows.length}
-                  page={dailyExpensePage}
-                  pageSize={dailyExpensePageSize}
-                  pageCount={dailyExpensePageCount}
-                  onPageChange={setDailyExpensePage}
-                  onPageSizeChange={setDailyExpensePageSize}
-                />
-              </div>
-            )}
-          </section>
+          <DailyExpensesPage
+            filterOpen={dailyExpenseFilterOpen}
+            onFilterOpenChange={setDailyExpenseFilterOpen}
+            filters={dailyExpenseFilters}
+            onFiltersChange={setDailyExpenseFilters}
+            search={dailyExpenseSearch}
+            onSearchChange={setDailyExpenseSearch}
+            expenseTypes={dailyExpenseTypes}
+            allExpenses={dailyExpenses}
+            reimbursers={reimbursers}
+            exportEnabled={Boolean(dailyExpenseRows.length)}
+            onExport={exportDailyExpenses}
+            fundsSourceFiltered={fundsSourceFocus?.type === 'dailyExpensePayment'}
+            onClearFundsSource={() => setFundsSourceFocus(null)}
+            canManageExpenseTypes={canManageDailyExpenseTypes}
+            onOpenExpenseTypeManager={openDailyExpenseTypeManager}
+            canManageReimbursers={canManageDailyExpenseReimbursers}
+            onOpenReimburserManager={openDailyExpenseReimburserManager}
+            canCreate={canCreateDailyExpense}
+            onCreate={() => openDailyExpenseModal("new")}
+            pageEntries={dailyExpensePageEntries}
+            canPay={canAccess('dailyExpensePay') && session?.role !== '查看者'}
+            canEdit={canEditDailyExpense}
+            canDelete={canDeleteDailyExpense}
+            dateDescending={dailyExpenseDateDescending}
+            onToggleDateSort={toggleDailyExpenseDateSort}
+            onPay={setDailyExpensePayment}
+            onEdit={openDailyExpenseModal}
+            onDelete={removeDailyExpense}
+            totalRows={dailyExpenseRows.length}
+            page={dailyExpensePage}
+            pageSize={dailyExpensePageSize}
+            pageCount={dailyExpensePageCount}
+            onPageChange={setDailyExpensePage}
+            onPageSizeChange={setDailyExpensePageSize}
+          />
         )}
 
         {active === 'dailyExpenses' && canAccess('dailyExpenses') && <DailyExpensePayment expense={dailyExpensePayment} onClose={() => setDailyExpensePayment(null)} onSaved={() => { void serverSync.pollNow(); }} />}
@@ -3851,7 +3562,7 @@ function AppContent() {
             {!selected && (
               <ClientListToolbar search={search} canCreate={canCreateClient} onSearchChange={setSearch} onAdd={() => openClient("new")} />
             )}
-            {!selected && renderRegionDirectoryFilters()}
+            {!selected && regionDirectoryPanel}
             {selected && (
               <FeeDetailPage>
                 <CustomerDetailHeader
@@ -4274,51 +3985,26 @@ function AppContent() {
                       />}
                   </RecordPanel>
                 ) : visibleRecordTab === "info" ? (
-                  <RecordPanel
-                    className="customer-info-page"
-                    active="info"
+                  <CustomerInfoTab
                     canViewCost={canViewCost}
                     canViewInfo={canViewInfo}
                     onTabChange={setRecordTab}
-                    description="记录当前客户的运维资料"
-                    actions={(
-                      <>
-                        <button
-                          className="primary-btn small"
-                          onClick={openCustomerInfoModal}
-                          disabled={!canCreateInfo}
-                        >
-                          <Plus size={16} />
-                          添加运维资料
-                        </button>
-                      </>
-                    )}
-                  >
-                    <ScrollableRecords className="customer-info-list">
-                      <div className="customer-info-row customer-info-head">
-                        <span>名称</span>
-                        <span>备注</span>
-                        <span>附件</span>
-                        <span>操作员</span>
-                        <span>操作</span>
-                      </div>
-                      {detailInfoPageEntries.map((info) => (
-                        <CustomerInfoRow key={info.id} id={info.id} name={info.name} note={info.note} attachments={info.attachments} operatorId={info.operatorId} operatorName={customerInfoOperator(info, auditLogs, users)} canEdit={canEditInfoRecord} canDelete={canDeleteInfo} onEdit={() => openCustomerInfoEdit(info)} onDelete={() => removeCustomerInfo(info.id)} />
-                      ))}
-                      {!selectedCustomerInfos.length && (
-                        <div className="empty">暂无运维资料</div>
-                      )}
-                    </ScrollableRecords>
-                    {selectedCustomerInfos.length > 0 &&
-                      <DashboardPagination
-                        total={selectedCustomerInfos.length}
-                        page={detailInfoPage}
-                        pageSize={detailInfoPageSize}
-                        pageCount={detailInfoPageCount}
-                        onPageChange={setDetailInfoPage}
-                        onPageSizeChange={setDetailInfoPageSize}
-                      />}
-                  </RecordPanel>
+                    canCreateInfo={canCreateInfo}
+                    onCreate={openCustomerInfoModal}
+                    entries={detailInfoPageEntries}
+                    total={selectedCustomerInfos.length}
+                    canEditInfo={canEditInfoRecord}
+                    canDeleteInfo={canDeleteInfo}
+                    onEdit={openCustomerInfoEdit}
+                    onDelete={removeCustomerInfo}
+                    auditLogs={auditLogs}
+                    users={users}
+                    page={detailInfoPage}
+                    pageSize={detailInfoPageSize}
+                    pageCount={detailInfoPageCount}
+                    onPageChange={setDetailInfoPage}
+                    onPageSizeChange={setDetailInfoPageSize}
+                  />
                 ) : null}
               </FeeDetailPage>
             )}
@@ -5136,305 +4822,62 @@ function AppContent() {
           </div>
         </Modal>
       )}
-      {permissionGroupModal && (
-        <Modal
-          title="角色权限管理"
-          className="permission-modal"
-          onClose={() => {
-            setPermissionGroupModal(false);
-            setEditingPermissionGroupId(null);
-          }}
-        >
-          <section className="permission-section permission-roles-section">
-            <button
-              className="permission-section-head"
-              onClick={() => setPermissionRolesCollapsed((current) => !current)}
-              aria-expanded={!permissionRolesCollapsed}
-            >
-              <span>
-                <ChevronDown size={15} />
-                已有角色
-              </span>
-              <small>{permissionGroups.length} 个角色</small>
-            </button>
-            {!permissionRolesCollapsed && (
-              <div className="group-manager">
-                {permissionGroups.map((group) => (
-                  <div className="group-row" key={group.id}>
-                    <div>
-                      <strong>{group.name}</strong>
-                      <small className="group-permission-summary">
-                        {group.permissions.length} 项权限
-                      </small>
-                    </div>
-                    <div className="group-row-actions">
-                      <button
-                        className="icon-btn"
-                        onClick={() => openPermissionGroupEdit(group)}
-                        aria-label={`编辑${group.name}`}
-                        title="编辑角色"
-                      >
-                        <Edit3 size={15} />
-                      </button>
-                      <button
-                        className="icon-btn danger"
-                        onClick={() => removePermissionGroup(group.id)}
-                        aria-label={`删除${group.name}`}
-                        title="删除角色"
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-          <section className="permission-section permission-add-role-fixed">
-            <div className="permission-section-head">
-              <span>添加角色</span>
-              <small>
-                {editingPermissionGroupId ? "修改当前角色" : "新增角色"}
-              </small>
-            </div>
-            <div className="group-add-form">
-              <input
-                value={permissionGroupName}
-                onChange={(e) => setPermissionGroupName(e.target.value)}
-                placeholder={
-                  editingPermissionGroupId ? "修改角色名称" : "新增角色名称"
-                }
-              />
-              <button
-                className={
-                  editingPermissionGroupId
-                    ? "secondary-btn edit-role-save-hidden"
-                    : "secondary-btn"
-                }
-                onClick={
-                  editingPermissionGroupId
-                    ? savePermissionGroupEdit
-                    : addPermissionGroup
-                }
-              >
-                {editingPermissionGroupId ? (
-                  <Check size={15} />
-                ) : (
-                  <Plus size={15} />
-                )}
-                {editingPermissionGroupId ? "保存修改" : "添加角色"}
-              </button>
-            </div>
-          </section>
-          <section className="permission-section">
-            <button
-              className="permission-section-head"
-              onClick={() =>
-                setPermissionChecksCollapsed((current) => !current)
-              }
-              aria-expanded={!permissionChecksCollapsed}
-            >
-              <span>
-                <ChevronDown size={15} />
-                角色可访问板块与标签
-              </span>
-              <small>{permissionGroupPermissions.length} 项已选</small>
-            </button>
-            {!permissionChecksCollapsed && (
-              <div className="permission-checks">
-                <PermissionTree options={allPermissions} hierarchy={permissionHierarchy} selected={permissionGroupPermissions} onChange={(key, enabled) => setPermissionEnabled(key as PermissionKey, enabled)} />
-              </div>
-            )}
-          </section>
-          <div className="modal-actions">
-            <button
-              className="primary-btn"
-              onClick={completePermissionGroupModal}
-            >
-              <Check size={16} />
-              完成
-            </button>
-          </div>
-        </Modal>
-      )}
-      {permissionSaveConfirmOpen && (
-        <div
-          className="modal-backdrop confirm-backdrop"
-          onMouseDown={() => setPermissionSaveConfirmOpen(false)}
-        >
-          <div
-            className="modal confirm-modal"
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <div className="modal-head">
-              <h3>确认保存</h3>
-              <button
-                className="icon-btn"
-                onClick={() => setPermissionSaveConfirmOpen(false)}
-                aria-label="关闭确认"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <p className="confirm-message">确认保存当前角色的权限修改吗？</p>
-            <div className="modal-actions">
-              <button
-                className="secondary-btn"
-                onClick={() => setPermissionSaveConfirmOpen(false)}
-              >
-                取消
-              </button>
-              <button
-                className="primary-btn"
-                onClick={confirmPermissionGroupSave}
-              >
-                <Check size={16} />
-                确认保存
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-      {userModal && (
-        <Modal
-          title={`${userModal === "new" ? "添加" : "编辑"}团队成员`}
-          onClose={() => setUserModal(null)}
-        >
-          <div className="form-grid">
-            <label>
-              用户名
-              <input
-                value={formUser.username}
-                onChange={(e) =>
-                  setFormUser({ ...formUser, username: e.target.value })
-                }
-              />
-            </label>
-            <label>
-              {userModal === "new" ? "初始密码" : "新密码（留空则不修改）"}
-              <input
-                type="password"
-                autoComplete="new-password"
-                value={formUser.password}
-                onChange={(e) =>
-                  setFormUser({ ...formUser, password: e.target.value })
-                }
-              />
-            </label>
-            <label>
-              姓名
-              <input
-                value={formUser.name}
-                onChange={(e) =>
-                  setFormUser({ ...formUser, name: e.target.value })
-                }
-              />
-            </label>
-            <label>
-              手机号
-              <input
-                value={formUser.phone}
-                onChange={(e) =>
-                  setFormUser({ ...formUser, phone: e.target.value })
-                }
-              />
-            </label>
-            <label>
-              邮箱
-              <input
-                type="email"
-                value={formUser.email}
-                onChange={(e) =>
-                  setFormUser({ ...formUser, email: e.target.value })
-                }
-              />
-            </label>
-            <label>
-              角色
-              <select
-                value={formUser.role}
-                onChange={(e) =>
-                  setFormUser({ ...formUser, role: e.target.value as Role })
-                }
-              >
-                {permissionGroups.map((group) => (
-                  <option key={group.id} value={group.name}>
-                    {group.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {userModal === "new" && (
-              <label className="password-change-option">
-                <span>首次登录时要求修改密码</span>
-                <input
-                  type="checkbox"
-                  checked={mustChangeOnFirstLogin}
-                  onChange={(e) => setMustChangeOnFirstLogin(e.target.checked)}
-                />
-                <i />
-              </label>
-            )}
-          </div>
-          <div className="modal-actions">
-            <button
-              className="secondary-btn"
-              onClick={() => setUserModal(null)}
-            >
-              取消
-            </button>
-            <button className="primary-btn" onClick={saveUser}>
-              <Check size={16} />
-              {userModal === "new" ? "添加成员" : "保存修改"}
-            </button>
-          </div>
-        </Modal>
-      )}
-      {passwordModal && session && (
-        <Modal
-          title={session.mustChangePassword ? "首次登录修改密码" : "修改密码"}
-          onClose={() => {
-            if (!session.mustChangePassword) setPasswordModal(false);
-          }}
-        >
-          {session.mustChangePassword && (
-            <div className="permission-note">
-              <ShieldCheck size={18} />
-              <div>
-                <strong>请先设置新密码</strong>
-                <span>
-                  首次登录或管理员重置密码后，需要修改密码才能继续使用。
-                </span>
-              </div>
-            </div>
-          )}
-          <div className="form-grid">
-            <label>
-              新密码
-              <input
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="至少8位，至少三类字符"
-              />
-            </label>
-            <label>
-              确认新密码
-              <input
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-              />
-            </label>
-          </div>
-          <div className="modal-actions">
-            <button className="primary-btn" onClick={saveOwnPassword}>
-              <Check size={16} />
-              保存新密码
-            </button>
-          </div>
-        </Modal>
-      )}
+      <PermissionGroupModal
+        open={permissionGroupModal}
+        groups={permissionGroups}
+        rolesCollapsed={permissionRolesCollapsed}
+        onToggleRolesCollapsed={() => setPermissionRolesCollapsed((current) => !current)}
+        checksCollapsed={permissionChecksCollapsed}
+        onToggleChecksCollapsed={() => setPermissionChecksCollapsed((current) => !current)}
+        groupName={permissionGroupName}
+        onGroupNameChange={setPermissionGroupName}
+        editingGroupId={editingPermissionGroupId}
+        permissions={permissionGroupPermissions}
+        feeSubPermissions={feeSubPermissions}
+        paymentSubPermissions={paymentSubPermissions}
+        costSubPermissions={costSubPermissions}
+        infoSubPermissions={infoSubPermissions}
+        companyExpenseSubPermissions={companyExpenseSubPermissions}
+        companyInfoSubPermissions={companyInfoSubPermissions}
+        dailyExpenseSubPermissions={dailyExpenseSubPermissions}
+        options={allPermissions}
+        onPermissionChange={setPermissionEnabled}
+        onOpenEdit={openPermissionGroupEdit}
+        onRemoveGroup={removePermissionGroup}
+        onAddGroup={addPermissionGroup}
+        onSaveGroupEdit={savePermissionGroupEdit}
+        onComplete={completePermissionGroupModal}
+        onClose={() => {
+          setPermissionGroupModal(false);
+          setEditingPermissionGroupId(null);
+        }}
+      />
+      <PermissionSaveConfirmModal
+        open={permissionSaveConfirmOpen}
+        onClose={() => setPermissionSaveConfirmOpen(false)}
+        onConfirm={confirmPermissionGroupSave}
+      />
+      <UserModal
+        open={Boolean(userModal)}
+        isNew={userModal === "new"}
+        form={formUser}
+        onChange={setFormUser}
+        roleOptions={permissionGroups}
+        mustChangeOnFirstLogin={mustChangeOnFirstLogin}
+        onMustChangeChange={setMustChangeOnFirstLogin}
+        onSave={saveUser}
+        onClose={() => setUserModal(null)}
+      />
+      <PasswordModal
+        open={passwordModal && Boolean(session)}
+        mustChangePassword={Boolean(session?.mustChangePassword)}
+        newPassword={newPassword}
+        onNewPasswordChange={setNewPassword}
+        confirmPassword={confirmPassword}
+        onConfirmPasswordChange={setConfirmPassword}
+        onSave={saveOwnPassword}
+        onClose={() => setPasswordModal(false)}
+      />
     </div>
   );
 }
