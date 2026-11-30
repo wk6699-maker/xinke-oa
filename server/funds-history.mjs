@@ -132,6 +132,15 @@ export function previewFundsHistory(payload, { includePosted = false, omitRecord
       add('dailyExpensePayment', `expense:${expense.id}:${payment.id}`, { amountMinor: minor(payment.amount), occurredOn: payment.date, method: payment.method }, { expenseId: expense.id, docId: expense.docId, amount: expense.amount, reimburser: expense.reimburser, payment });
     }
   }
+  for (const record of payload.funds?.borrowingRecords || []) {
+    if (record?.status === 'deleted') continue;
+    add('borrowing', `borrowing:${record.id}`, {
+      ...(record.recordNumber ? { documentNumber: record.recordNumber } : {}),
+      amountMinor: Number.isSafeInteger(record.amountMinor) ? record.amountMinor : null,
+      occurredOn: record.occurredOn,
+      method: null,
+    }, record);
+  }
   const identities = new Map();
   for (const item of pending) {
     const previous = identities.get(item.key);
@@ -159,6 +168,7 @@ const historyPermissions = {
   costPayment: ['costPaymentStatistics', 'costPaymentEdit'],
   payrollPayment: ['payroll', 'payrollPay'],
   dailyExpensePayment: ['dailyExpenses', 'dailyExpenseEdit'],
+  borrowing: ['borrowingView', 'borrowingEdit'],
 };
 
 function historyActor(payload, userId) {
@@ -174,6 +184,7 @@ function canReview(payload, user, sourceType) {
 }
 
 function submittedPayment(payload, item) {
+  if (item.sourceType === 'borrowing') return (payload.funds?.borrowingRecords || []).find(record => item.sourceId === `borrowing:${record.id}`);
   if (item.sourceType === 'payrollPayment') return payload.payroll?.records?.find(record => item.sourceId === `payroll:${record.id}` && record.fundsSubmitted);
   if (item.sourceType === 'dailyExpensePayment') return (payload.dailyExpenses || []).flatMap(expense => (expense.paymentRecords || []).filter(payment => item.sourceId === `expense:${expense.id}:${payment.id}` && payment.fundsSubmitted))[0];
   return null;
@@ -221,6 +232,7 @@ export function fundsHistoryView(payload, userId) {
         ? (payload.inventory?.refunds || []).filter(refund => item.sourceId === `refund:${refund.id}`).map(refund => refund.accountId).filter(Boolean)
         : item.sourceType === 'payrollPayment' ? (payload.payroll?.records || []).filter(record => item.sourceId === `payroll:${record.id}`).map(record => record.accountId).filter(Boolean)
         : item.sourceType === 'dailyExpensePayment' ? (payload.dailyExpenses || []).flatMap(expense => (expense.paymentRecords || []).filter(payment => item.sourceId === `expense:${expense.id}:${payment.id}`).map(payment => payment.accountId)).filter(Boolean)
+        : item.sourceType === 'borrowing' ? (payload.funds?.borrowingRecords || []).filter(record => item.sourceId === `borrowing:${record.id}`).map(record => record.accountId).filter(Boolean)
         : purchasePayment.flatMap(payment => payment.fundsSubmission?.splits?.map(split => split.accountId) || [payment.accountId]).filter(Boolean);
     return { ...item, ...(source ? { source } : {}), accountIds, counterpartyName: source?.counterpartyName || '', note: source?.note || '' };
   }
@@ -244,7 +256,7 @@ export function fundsHistoryView(payload, userId) {
     verified: verified.map(withSource),
     pending: preview.pending.filter(item => canReview(payload, user, item.sourceType)
       && Number.isSafeInteger(item.amountMinor) && item.amountMinor > 0
-      && validDate(item.occurredOn) && typeof item.method === 'string' && Boolean(item.method.trim())
+      && validDate(item.occurredOn) && (typeof item.method === 'string' && Boolean(item.method.trim()) || item.sourceType === 'borrowing')
       && !(item.sourceType === 'customerReceipt' && item.sourceId.startsWith('payment:') && !Object.hasOwn(payload.funds?.receiptReviews || {}, item.sourceId.slice('payment:'.length)))
       && !(item.sourceType === 'costPayment' && !Object.hasOwn(payload.funds?.costPaymentReviews || {}, item.sourceId.slice('cost:'.length)))).map(item => {
       const review = item.sourceType === 'customerReceipt' ? payload.funds?.receiptReviews?.[item.sourceId.slice('payment:'.length)] : item.sourceType === 'costPayment' ? payload.funds?.costPaymentReviews?.[item.sourceId.slice('cost:'.length)] : null;
@@ -291,6 +303,12 @@ export function reconcileFundsHistory(payload, userId, command) {
   const salary = item.sourceType === 'payrollPayment' ? payload.payroll?.records?.find(record => item.sourceId === `payroll:${record.id}` && record.fundsSubmitted) : null;
   const dailyPayment = item.sourceType === 'dailyExpensePayment' ? (payload.dailyExpenses || []).flatMap(expense => (expense.paymentRecords || []).filter(payment => item.sourceId === `expense:${expense.id}:${payment.id}` && payment.fundsSubmitted))[0] : null;
   if ((salary || dailyPayment)?.status === 'rejected') throw new Error('付款已驳回，请更正并重新提交后核实');
+  const borrowing = item.sourceType === 'borrowing' ? (payload.funds?.borrowingRecords || []).find(record => item.sourceId === `borrowing:${record.id}`) : null;
+  if (borrowing?.status === 'rejected') throw new Error('借款记录已驳回，请修改后重新提交核实');
+  if (borrowing) {
+    if (!Array.isArray(command.verificationAttachments) || !command.verificationAttachments.length || command.verificationAttachments.some(file => !file?.id || file.url !== `/uploads/${encodeURIComponent(file.id)}` || !file.name?.trim())) throw new Error('请上传核实凭证附件');
+    if (command.splits?.length !== 1 || command.splits[0].accountId !== borrowing.accountId) throw new Error('核实账户须与借款记录选择的账户一致');
+  }
   if (dailyPayment) {
     if (!Array.isArray(command.verificationAttachments) || !command.verificationAttachments.length || command.verificationAttachments.some(file => !file?.id || file.url !== `/uploads/${encodeURIComponent(file.id)}` || !file.name?.trim())) throw new Error('请上传核实凭证附件');
     if (command.splits?.length !== 1 || command.splits[0].accountId !== dailyPayment.accountId) throw new Error('核实账户须与日常费用付款账户一致');
@@ -336,8 +354,10 @@ export function reconcileFundsHistory(payload, userId, command) {
     : [{ sourceId: item.sourceId, amountMinor: item.amountMinor }];
   const result = postFundsEvent(payload, userId, command, {
     type: item.sourceType, id: item.sourceId, version: 1, historical: true,
-    requireCoverage: Boolean(salary || dailyPayment) || submittedPurchase || !!review && item.sourceType === 'costPayment',
-    direction: ['customerReceipt', 'supplierRefund'].includes(item.sourceType) ? 'in' : 'out',
+    requireCoverage: Boolean(salary || dailyPayment) || submittedPurchase || !!review && item.sourceType === 'costPayment' || Boolean(borrowing),
+    direction: item.sourceType === 'borrowing'
+      ? (borrowing && ['收回', '借入'].includes(borrowing.type) ? 'in' : 'out')
+      : ['customerReceipt', 'supplierRefund'].includes(item.sourceType) ? 'in' : 'out',
     amountMinor: item.amountMinor, occurredOn: facts.occurredOn, method: facts.method.trim(),
     permissions: ['fundsHistoryView'], allocations,
     evidenceFingerprint: item.fingerprint,
@@ -354,6 +374,15 @@ export function reconcileFundsHistory(payload, userId, command) {
       const record = result.payload.payroll.records.find(record => record.id === salary.id);
       record.status = 'paid'; record.paidBy = userId;
       event.evidenceFingerprint = previewFundsHistory(result.payload, { includePosted: true }).pending.find(value => value.key === item.key).fingerprint;
+      event.verificationAttachments = structuredClone(command.verificationAttachments);
+    }
+    if (borrowing) {
+      const record = result.payload.funds.borrowingRecords.find(value => value.id === borrowing.id);
+      record.status = 'verified';
+      record.version = (record.version || 1) + 1;
+      record.reviewVersion = (record.reviewVersion || 0) + 1;
+      record.verifiedBy = userId;
+      record.verifiedAt = new Date().toISOString();
       event.verificationAttachments = structuredClone(command.verificationAttachments);
     }
     if (['supplierPayment', 'customerRefund', 'supplierRefund'].includes(item.sourceType) && command.verificationAttachments?.length) event.verificationAttachments = structuredClone(command.verificationAttachments);
@@ -419,6 +448,17 @@ export function revokeFundsReconciliation(payload, userId, command) {
   if (original.sourceType === 'costPayment') {
     const id = original.sourceId.startsWith('cost:') ? original.sourceId.slice('cost:'.length) : null;
     if (id && next.costPaymentReviews?.[id]) next.costPaymentReviews[id] = { ...next.costPaymentReviews[id], status: 'pending', version: next.costPaymentReviews[id].version + 1, verifiedBy: undefined, verifiedAt: undefined };
+  }
+  if (original.sourceType === 'borrowing') {
+    const id = original.sourceId.startsWith('borrowing:') ? original.sourceId.slice('borrowing:'.length) : null;
+    const record = (next.borrowingRecords || []).find(item => item.id === id);
+    if (record) {
+      record.status = 'pending';
+      record.version = (record.version || 1) + 1;
+      record.reviewVersion = (record.reviewVersion || 0) + 1;
+      record.verifiedBy = undefined;
+      record.verifiedAt = undefined;
+    }
   }
   next.operations = { ...(next.operations || {}), [command.operationId]: { fingerprint: signature, result: { version: next.version, eventIds: [reversal.id] } } };
   return { payload: { ...payload, funds: next }, replay: false, result: { version: next.version, eventIds: [reversal.id] } };

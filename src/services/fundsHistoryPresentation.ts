@@ -9,6 +9,7 @@ export const fundsSourceLabels: Record<string, string> = {
   costPayment: '客户零星付款',
   payrollPayment: '工资发放',
   dailyExpensePayment: '日常费用付款',
+  borrowing: '借款',
 };
 
 export const fundsIssueLabels: Record<string, string> = {
@@ -25,6 +26,10 @@ export const fundsIssueLabels: Record<string, string> = {
   refundSourceMissing: '退款来源缺失',
   duplicateSourceIdentity: '来源编号重复',
 };
+
+export function sourceTypeLabel(item: { sourceType: string; source?: { label?: string } }) {
+  return item.source?.label || fundsSourceLabels[item.sourceType] || item.sourceType;
+}
 
 export function historyAccountLabel(item: { accountIds?: string[]; receiptReview?: Pick<ReceiptReview, 'accountId'>; method: string | null }, accounts: FundsAccount[]) {
   const ids = item.accountIds?.length ? item.accountIds : item.receiptReview?.accountId ? [item.receiptReview.accountId] : [];

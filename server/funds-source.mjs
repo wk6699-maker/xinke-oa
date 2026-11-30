@@ -6,12 +6,12 @@ const permissions = {
   supplierPayment: ['supplierPurchaseView', 'inventoryCost'],
   supplierRefund: ['supplierReturnView', 'inventoryCost'],
   costPayment: ['costPaymentStatistics'], payrollPayment: ['payroll'],
-  dailyExpensePayment: ['dailyExpenses'],
+  dailyExpensePayment: ['dailyExpenses'], borrowing: ['borrowingView', 'borrowingEdit'],
 };
 const labels = {
   customerReceipt: '客户回款', customerRefund: '客户退款', supplierPayment: '采购付款',
   supplierRefund: '供应商退款', costPayment: '成本付款', payrollPayment: '工资发放',
-  dailyExpensePayment: '日常费用付款',
+  dailyExpensePayment: '日常费用付款', borrowing: '借款',
 };
 
 function readableNumber(value) {
@@ -28,14 +28,18 @@ export function fundsSourceIndex(payload, userId, { forHistory = false } = {}) {
   function add(type, sourceId, record, payment = record) {
     if (!record?.id || !user || !permissions[type] || user.role !== '管理员' && !(forHistory && permits(payload, userId, 'fundsHistoryView')) && !permissions[type].every(permission => permits(payload, userId, permission))) return;
     const key = JSON.stringify([type, sourceId]);
+    const label = type === 'borrowing' ? `借款·${record?.type || ''}` : labels[type];
     const source = index.get(key) || { type, id: sourceId, label: labels[type], records: [], counterpartyName: '', note: '' };
+    if (type === 'borrowing') source.label = label;
     const supplier = (payload.supplierEntities || []).find(item => item.id === record.supplierId)?.name?.trim()
       || record.supplierName?.trim()
       || record.supplier?.trim()
       || payment.supplierName?.trim()
       || payment.supplier?.trim();
     const client = (payload.clients || []).find(item => item.id === record.clientId);
-    const name = type === 'costPayment' ? payment.supplier?.trim() || record.supplier?.trim()
+    const borrower = type === 'borrowing' ? (payload.funds?.borrowers || []).find(item => item.id === record.borrowerId) : null;
+    const name = type === 'borrowing' ? borrower?.name?.trim()
+      : type === 'costPayment' ? payment.supplier?.trim() || record.supplier?.trim()
       : type === 'supplierPayment' || type === 'supplierRefund' ? supplier
       : type === 'customerReceipt' || type === 'customerRefund' ? client?.company?.trim()
       : type === 'payrollPayment' ? record.employeeName?.trim()
@@ -48,7 +52,7 @@ export function fundsSourceIndex(payload, userId, { forHistory = false } = {}) {
     if (note && !source.note.split('；').includes(note)) source.note = [source.note, note].filter(Boolean).join('；');
     source.records.push({
       id: record.id, documentId: record.docId || record.id, paymentId: payment.id,
-      clientId: record.clientId || null, date: payment.paymentDate || payment.date || null,
+      clientId: record.clientId || null, date: type === 'borrowing' ? record.occurredOn : payment.paymentDate || payment.date || null,
       sourceNumber, counterpartyName: name || '', note: note || '',
       ...(record.sourceId ? { inventoryDocumentId: record.sourceId } : {}),
     });
@@ -73,6 +77,10 @@ export function fundsSourceIndex(payload, userId, { forHistory = false } = {}) {
   }
   for (const expense of payload.dailyExpenses || []) {
     for (const payment of expense.paymentRecords || []) add('dailyExpensePayment', `expense:${expense.id}:${payment.id}`, expense, payment);
+  }
+  for (const record of payload.funds?.borrowingRecords || []) {
+    if (record?.status === 'deleted') continue;
+    add('borrowing', `borrowing:${record.id}`, record);
   }
   return index;
 }

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { fundsAccountState, requireFundsAccount } from './funds-accounts.mjs';
 import { permits } from './inventory.mjs';
 
-const sourceTypes = ['customerReceipt', 'supplierPayment', 'costPayment', 'customerRefund', 'supplierRefund', 'payrollPayment', 'dailyExpensePayment'];
+const sourceTypes = ['customerReceipt', 'supplierPayment', 'costPayment', 'customerRefund', 'supplierRefund', 'payrollPayment', 'dailyExpensePayment', 'borrowing'];
 const fail = message => { throw new Error(message); };
 const safe = value => {
   if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER)) fail('资金金额超出安全范围');
@@ -88,7 +88,9 @@ export function postFundsEvent(payload, userId, command, source) {
   if (!Array.isArray(source.allocations) || !source.allocations.length || source.allocations.some(item => !item || typeof item.sourceId !== 'string' || !item.sourceId)) fail('业务分配不正确');
   if (new Set(source.allocations.map(item => item.sourceId)).size !== source.allocations.length) fail('业务分配来源重复');
   if (source.allocations.reduce((sum, item) => sum + BigInt(amount(item.amountMinor)), 0n) !== BigInt(total)) fail('业务分配金额与实际收付总额不一致');
-  if ((transition.current.events || []).some(event => event.sourceType === source.type && event.sourceId === source.id)) fail('实际收付来源已经入账');
+  // A revoked reconciliation keeps its original event; only an unreversed event blocks re-posting.
+  const reversed = new Set((transition.current.events || []).filter(event => event.type === 'fundsReconciliationReversal').map(event => event.reversesEventId));
+  if ((transition.current.events || []).some(event => event.sourceType === source.type && event.sourceId === source.id && event.type !== 'fundsReconciliationReversal' && !reversed.has(event.id))) fail('实际收付来源已经入账');
   if (command.sourceVersion !== source.version) fail('实际收付来源版本已变化');
   const splits = command.splits;
   if (!Array.isArray(splits) || !splits.length || splits.some(split => !split || typeof split.accountId !== 'string') || new Set(splits.map(split => split.accountId)).size !== splits.length) fail('账户分配不正确或重复');
