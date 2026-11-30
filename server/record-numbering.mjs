@@ -24,6 +24,8 @@ function entries(payload) {
   add('invoice', 'FP', inventory?.invoiceEntries);
   add('invoice', 'FP', inventory?.invoiceRegistry?.model?.invoices);
   add('approval', 'SP', inventory?.financeApprovals);
+  const borrowingPrefix = row => (row?.type === '收回' || row?.type === '归还') ? 'HS' : 'JK';
+  for (const row of payload?.funds?.borrowingRecords || []) if (row?.id) result.push({ key: JSON.stringify(['borrowing', row.id]), prefix: borrowingPrefix(row), row });
   return result;
 }
 

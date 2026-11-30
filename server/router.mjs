@@ -123,7 +123,7 @@ function buildRoutes() {
     },
     {
       method: "*",
-      paths: ["/api/borrowing/borrowers", "/api/borrowing/commands"],
+      paths: ["/api/borrowing/borrowers", "/api/borrowing/records", "/api/borrowing/options", "/api/borrowing/commands"],
       handler: (req, res, pathname, match, deps) =>
         handleBorrowingRoutes(req, res, pathname, deps),
     },

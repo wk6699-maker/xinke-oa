@@ -3,7 +3,7 @@ import { currentSession } from '../session.mjs';
 import { STATE_MAX_BYTES } from '../config.mjs';
 
 function handleBorrowingRoutes(req, res, pathname, deps) {
-  const { readState, writeState, borrowersView, saveBorrower, removeBorrower } = deps;
+  const { readState, writeState, borrowersView, borrowingRecordsView, borrowingOptionsView, saveBorrower, removeBorrower, saveBorrowingRecord } = deps;
   const session = currentSession(req, res);
   if (!session) {
     sendUnauthorized(res);
@@ -16,6 +16,16 @@ function handleBorrowingRoutes(req, res, pathname, deps) {
         send(res, 200, borrowersView(state.payload, session.userId));
         return;
       }
+      if (pathname === '/api/borrowing/records' && req.method === 'GET') {
+        const state = await readState();
+        send(res, 200, borrowingRecordsView(state.payload, session.userId));
+        return;
+      }
+      if (pathname === '/api/borrowing/options' && req.method === 'GET') {
+        const state = await readState();
+        send(res, 200, borrowingOptionsView(state.payload, session.userId));
+        return;
+      }
       if (pathname === '/api/borrowing/commands' && req.method === 'POST') {
         const command = await readJsonBody(req, STATE_MAX_BYTES);
         for (let attempt = 0; attempt < 20; attempt++) {
@@ -24,7 +34,9 @@ function handleBorrowingRoutes(req, res, pathname, deps) {
             ? saveBorrower(state.payload, session.userId, command)
             : command?.type === 'borrowing.borrower.remove'
               ? removeBorrower(state.payload, session.userId, command)
-              : null;
+              : command?.type === 'borrowing.record.save'
+                ? saveBorrowingRecord(state.payload, session.userId, command)
+                : null;
           if (!executed) {
             send(res, 400, { error: '借款命令不正确' });
             return;

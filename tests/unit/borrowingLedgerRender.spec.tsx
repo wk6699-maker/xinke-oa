@@ -1,0 +1,75 @@
+import { expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import BorrowingLedger from '../../src/components/BorrowingLedger';
+import { borrowingSummary, emptyBorrowingFilters } from '../../src/services/borrowingQuery';
+import type { BorrowingAccount, Borrower, BorrowingRecord } from '../../src/services/borrowingApi';
+
+const borrowers: Borrower[] = [{ id: 'b1', name: '张三', cardLast4: '1234', bank: '', status: '启用' }];
+const accounts: BorrowingAccount[] = [{ id: 'a1', name: '基本户', kind: '银行', enabled: true, openingDate: '2026-01-01' }];
+const records: BorrowingRecord[] = [
+  {
+    id: 'r1', version: 1, type: '借出', borrowerId: 'b1', amountMinor: 380000, accountId: 'a1',
+    occurredOn: '2026-11-20', externalDocNumber: 'JD-1', note: '临时周转',
+    attachments: [{ id: 'f1', name: '凭证.pdf', url: '/uploads/f1.pdf' }], status: 'verified', recordNumber: 'JK-20261120-00001',
+  },
+];
+
+const noop = () => {};
+const baseProps = {
+  borrowers,
+  accounts,
+  filters: emptyBorrowingFilters,
+  sortKey: 'occurredOn' as const,
+  direction: 'desc' as const,
+  pageSize: 20 as const,
+  onFilters: noop,
+  onPageSize: noop,
+  onPage: noop,
+  onSort: noop,
+  onExport: noop,
+  onRegister: noop,
+  onOpenRoster: noop,
+};
+
+it('renders the fixed column order, summary and pending hint', () => {
+  const html = renderToStaticMarkup(
+    <BorrowingLedger
+      {...baseProps}
+      records={records}
+      totalCount={1}
+      page={1}
+      pageCount={1}
+      summary={{ ...borrowingSummary(records), pendingCount: 2 }}
+      canEdit
+      onOpenRoster={noop}
+      onRegister={noop}
+    />,
+  );
+  const columns = ['单据号', '类型', '借款人', '金额（元）', '资金账户', '发生日期', '核实状态', '外部单据号', '备注'];
+  const positions = columns.map(label => html.indexOf(`>${label}<`));
+  expect(positions.every((position, index) => position > -1 && (index === 0 || position > positions[index - 1]))).toBe(true);
+  expect(html).toContain('借出未收回');
+  expect(html).toContain('3800.00 元');
+  expect(html).toContain('有 2 笔记录待核实');
+  expect(html).toContain('张三');
+  expect(html).toContain('JK-20261120-00001');
+  expect(html).toContain('登记借款');
+});
+
+it('shows an empty state with the viewer hint when nothing matches', () => {
+  const html = renderToStaticMarkup(
+    <BorrowingLedger
+      {...baseProps}
+      records={[]}
+      totalCount={0}
+      page={1}
+      pageCount={1}
+      summary={borrowingSummary([])}
+      canEdit={false}
+      loading={false}
+    />,
+  );
+  expect(html).toContain('暂无借款记录');
+  expect(html).toContain('只有查看权限');
+  expect(html).not.toContain('<button type="button" class="btn btn-primary"');
+});

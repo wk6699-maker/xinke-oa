@@ -135,3 +135,107 @@ export function removeBorrower(payload, userId, command) {
   const result = { version: next.version, action, borrower: structuredClone(action === 'disabled' ? next.borrowers.find(item => item.id === before.id) : before) };
   return { payload: { ...payload, funds: next }, result, replay: false };
 }
+const RECORD_TYPES = ['借出', '收回', '借入', '归还'];
+const RECORD_DATA_FIELDS = ['id', 'version', 'type', 'borrowerId', 'amountMinor', 'accountId', 'occurredOn', 'externalDocNumber', 'note', 'attachments'];
+
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+
+function recordData(data, payload) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('借款记录数据不正确');
+  if (Object.keys(data).some(key => !RECORD_DATA_FIELDS.includes(key))) throw new Error('借款记录数据包含不支持字段');
+  if (!RECORD_TYPES.includes(data.type)) throw new Error('借款类型不正确');
+  if (!Number.isSafeInteger(data.amountMinor) || data.amountMinor <= 0) throw new Error('借款金额须为正数（精确到分）');
+  const occurredOn = text(data.occurredOn, '发生日期', true, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(occurredOn) || new Date(occurredOn).toISOString().slice(0, 10) !== occurredOn) throw new Error('发生日期不正确');
+  if (occurredOn > today()) throw new Error('发生日期不能晚于今天');
+  const accounts = fundsAccountStateSafe(payload).accounts;
+  const account = accounts.find(item => item.id === data.accountId);
+  if (!account) throw new Error('所选资金账户不存在');
+  if (!account.enabled) throw new Error('所选资金账户已停用');
+  if (occurredOn < account.openingDate) throw new Error('发生日期不能早于资金账户期初日期');
+  const borrower = borrowingCollections(fundsState(payload)).borrowers.find(item => item.id === data.borrowerId);
+  if (!borrower) throw new Error('借款人不存在');
+  if (borrower.status !== '启用') throw new Error('借款人已停用，不能新增借款记录');
+  if (!Array.isArray(data.attachments) || data.attachments.length === 0) throw new Error('请至少上传一份凭证');
+  const attachments = data.attachments.map(item => {
+    if (!item || typeof item.id !== 'string' || !item.id || typeof item.url !== 'string' || !item.url) throw new Error('附件格式不正确');
+    return { id: item.id, name: typeof item.name === 'string' ? item.name : '', url: item.url };
+  });
+  return {
+    type: data.type,
+    borrowerId: borrower.id,
+    amountMinor: data.amountMinor,
+    accountId: account.id,
+    occurredOn,
+    externalDocNumber: text(data.externalDocNumber, '外部借条号', false, 100),
+    note: text(data.note, '备注', false, 500),
+    attachments,
+  };
+}
+
+function fundsAccountStateSafe(payload) {
+  const funds = fundsState(payload);
+  const accounts = Array.isArray(funds?.accounts) ? funds.accounts : [];
+  return { accounts };
+}
+
+export function borrowingOptionsView(payload, userId) {
+  if (!hasAnyPermission(payload, userId, ['borrowingView', 'borrowingEdit'])) throw forbidden('无权查看借款人员');
+  const funds = fundsState(payload);
+  return {
+    borrowers: structuredClone(borrowingCollections(funds).borrowers),
+    accounts: (Array.isArray(funds?.accounts) ? funds.accounts : []).map(item => ({ id: item.id, name: item.name, kind: item.kind, enabled: item.enabled, openingDate: item.openingDate })),
+    today: today(),
+    version: funds?.version ?? 0,
+  };
+}
+
+export function borrowingRecordsView(payload, userId) {
+  if (!hasAnyPermission(payload, userId, ['borrowingView', 'borrowingEdit'])) throw forbidden('无权查看借款记录');
+  const funds = fundsState(payload);
+  const borrowers = borrowingCollections(funds).borrowers;
+  const records = structuredClone(borrowingCollections(funds).records)
+    .sort((a, b) => (b.occurredOn || '').localeCompare(a.occurredOn || '') || String(b.recordNumber || '').localeCompare(String(a.recordNumber || '')));
+  return { records, borrowers, accounts: (Array.isArray(funds?.accounts) ? funds.accounts : []).map(item => ({ id: item.id, name: item.name, enabled: item.enabled, openingDate: item.openingDate })), today: today(), version: funds?.version ?? 0 };
+}
+
+export function saveBorrowingRecord(payload, userId, command) {
+  requireAnyPermission(payload, userId, ['borrowingEdit']);
+  if (!command || command.type !== 'borrowing.record.save') throw new Error('借款记录命令不正确');
+  if (typeof command.operationId !== 'string' || !command.operationId.trim() || command.operationId.length > 200) throw new Error('操作编号不正确');
+  const current = baseFunds(payload);
+  const { records } = borrowingCollections(current);
+  const hash = fingerprint({ userId, command });
+  const operations = current.borrowingOperations && typeof current.borrowingOperations === 'object' ? current.borrowingOperations : {};
+  const previous = Object.hasOwn(operations, command.operationId) ? operations[command.operationId] : null;
+  if (previous) {
+    if (previous.fingerprint !== hash) throw new Error('操作编号已用于不同请求');
+    return { payload, result: structuredClone(previous.result), replay: true };
+  }
+  if (command.version !== current.version || current.version === Number.MAX_SAFE_INTEGER) throw new Error('资金数据版本已变化，请刷新后重试');
+  const data = recordData(command.data, payload);
+  const before = command.data.id ? records.find(item => item.id === command.data.id) : null;
+  if (command.data.id && !before) throw new Error('借款记录不存在');
+  if (before && (command.data.version !== before.version || before.version === Number.MAX_SAFE_INTEGER)) throw new Error('借款记录版本已变化，请刷新后重试');
+  if (before && before.status === 'verified') throw new Error('已核实的借款记录不能修改，请使用撤销核实');
+  if (!before && command.data.version != null) throw new Error('新增借款记录不能指定版本');
+  const now = new Date().toISOString();
+  const record = {
+    ...data,
+    id: before?.id || randomUUID(),
+    version: (before?.version || 0) + 1,
+    status: before?.status === 'verified' ? 'verified' : 'pending',
+    reviewVersion: before?.reviewVersion || 0,
+    createdBy: before?.createdBy || userId,
+    createdAt: before?.createdAt || now,
+    updatedBy: userId,
+    updatedAt: now,
+  };
+  const next = structuredClone(current);
+  next.borrowingRecords = before ? next.borrowingRecords.map(item => item.id === before.id ? record : item) : [...records, record];
+  next.borrowingOperations = { ...operations, [command.operationId]: { fingerprint: hash, result: { version: next.version + 1, record: structuredClone(record) } } };
+  next.audit = Array.isArray(next.audit) ? next.audit : [];
+  next.audit.push({ id: randomUUID(), kind: 'borrowing.record.save', actorId: userId, at: now, before: before ? structuredClone(before) : null, after: structuredClone(record) });
+  next.version = current.version + 1;
+  return { payload: { ...payload, funds: next }, result: { version: next.version, record: structuredClone(record) }, replay: false };
+}
