@@ -3,9 +3,10 @@
  */
 import React, { useEffect, useState } from 'react';
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
-import { ChevronDown, ChevronRight, Download, Filter } from 'lucide-react';
+import { ChevronDown, ChevronRight, Filter } from 'lucide-react';
 import { DashboardPagination, ScrollableRecords } from './Common';
 import { FinancialToolbar } from './FinancialToolbar';
+import { ToolbarClear, ToolbarExport } from './ui';
 import './UnpaidCostsPanel.css';
 
 export type SettlementJump = { kind: string; supplierId: string; unknown: boolean; offsetOnly?: boolean; amountFilter?: 'paid' | 'unpaid'; start: string; end: string };
@@ -88,8 +89,8 @@ export function SupplierSettlementDetails({ kind, rows, suppliers, jump, canExpo
         </div>
         <input type="search" aria-label="搜索进销存" placeholder="搜索供应商或单据" value={search} onChange={event => setSearch(event.target.value)} />
         <select aria-label="状态筛选" value={status} onChange={event => setStatus(event.target.value)}><option value="">全部状态</option>{[...new Set(rows.map(row => row.status).filter(Boolean))].map(value => <option key={value}>{value}</option>)}</select>
-        {(search.trim() || status || start || end || supplierId || unknown || offsetOnly || amountFilter) && <button type="button" className="text-btn profit-filter-reset" onClick={() => { setSearch(''); setStatus(''); setStart(''); setEnd(''); setSupplierId(''); setUnknown(false); setOffsetOnly(false); setAmountFilter(''); setFilterOpen(false); }}>清除筛选</button>}
-        {canExport && <button type="button" title="导出" aria-label="导出" onClick={exportRows}><Download size={16} /></button>}
+        <ToolbarClear filtered={Boolean(search.trim() || status || start || end || supplierId || unknown || offsetOnly || amountFilter)} onClear={() => { setSearch(''); setStatus(''); setStart(''); setEnd(''); setSupplierId(''); setUnknown(false); setOffsetOnly(false); setAmountFilter(''); setFilterOpen(false); }} />
+        <ToolbarExport onExport={exportRows} canExport={canExport} />
       </FinancialToolbar>
       </div>
       <div className="unpaid-cost-totals" aria-label={`${title}金额统计`}>

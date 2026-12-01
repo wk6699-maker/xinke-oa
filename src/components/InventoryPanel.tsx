@@ -12,7 +12,7 @@ import { RecordAttachmentLinks } from './ModulePages';
 import { printDispatch } from '../services/dispatchPrint';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
-import { Check, Download, Eye, Filter, ListTree, Paperclip, Pencil, Plus, Printer, RefreshCw, Search, Trash2, Undo2, Upload, X } from 'lucide-react';
+import { Check, Eye, Filter, ListTree, Paperclip, Pencil, Plus, Printer, RefreshCw, Search, Trash2, Undo2, Upload, X } from 'lucide-react';
 import { DashboardPagination, ScrollableRecords } from './Common';
 import type { InventoryAttachment, InventoryData, InventoryDocument, InventoryLine, Product, ProductCategory } from '../types/inventory';
 import './InventoryPanel.css';
@@ -36,6 +36,7 @@ import { PurchaseSourcePicker, PurchaseSourceDetails } from './PurchaseSourcePic
 import { DispatchDocumentDetails } from './DispatchDocumentDetails';
 import { PurchaseDocumentDetails } from './PurchaseDocumentDetails';
 import { CustomerReturnDocumentDetails } from './CustomerReturnDocumentDetails';
+import { ToolbarClear, ToolbarExport } from './ui';
 
 const kinds: Record<string, string> = { opening: '期初库存', purchase: '采购入库', dispatch: '商品出库', customerReturn: '客户退货', supplierReturn: '供应商退货', repair: '修复回库', scrap: '报废', count: '盘点', reverse: '撤销' };
 const statuses: Record<string, string> = { draft: '草稿', confirmed: '已确认', reversed: '已撤销', cancelled: '已取消', sellable: '可售', pending: '待处理', delivered: '已出库', scrapped: '已报废', supplierReturned: '已退供应商', '待核实': '待核实', '已付款': '已付款', '部分付款': '部分付款', '未付款': '未付款', '无需退款': '无需退款', '退款已到账': '退款已到账', '部分到账': '部分到账', '退款未到账': '退款未到账' };
@@ -611,24 +612,24 @@ return <label key={line.id || index}>{name(line.productId)}{data.products.find(p
         <label className="search-wrap"><Search size={16} /><input placeholder="搜索商品、型号、序列号" aria-label="搜索进销存" value={search} onChange={event => setSearch(event.target.value)} /></label>
         {view === 'stock' && <><select aria-label="库存分类筛选" value={category} onChange={event => setCategory(event.target.value)}><option value="">全部分类</option>{categories.map(item => <option key={item.id} value={item.name}>{item.name}</option>)}</select><select aria-label="库存状态筛选" value={stockFilter || ''} onChange={event => setStockFilter(event.target.value as typeof stockFilter || null)}><option value="">全部库存</option><option value="positive">有库存</option><option value="zero">零库存</option><option value="warning">需补货</option><option value="pending">待处理</option></select></>}
         {view === 'devices' && <select aria-label="状态筛选" value={deviceBucket || status} onChange={event => { setDeviceBucket(''); setStatus(event.target.value === 'stock' ? '' : event.target.value); setDeviceBucket(event.target.value === 'stock' ? 'stock' : ''); }}><option value="">全部状态</option><option value="stock">在库设备</option>{Object.entries(statuses).filter(([key]) => ['sellable', 'pending', 'delivered', 'scrapped', 'supplierReturned', 'reversed'].includes(key)).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>}
-        {(search.trim() || category || stockFilter || status || start || end || deviceProductId || deviceBucket) && <button type="button" className="text-btn profit-filter-reset" onClick={() => { setSearch(''); setCategory(''); setStockFilter(null); setStatus(''); setStart(''); setEnd(''); setDeviceProductId(''); setDeviceBucket(''); setStockFilterOpen(false); }}>清除筛选</button>}
-        {can('inventoryExport') && icon('导出', exportRows, <Download size={16} />)}
+        <ToolbarClear filtered={Boolean(search.trim() || category || stockFilter || status || start || end || deviceProductId || deviceBucket)} onClear={() => { setSearch(''); setCategory(''); setStockFilter(null); setStatus(''); setStart(''); setEnd(''); setDeviceProductId(''); setDeviceBucket(''); setStockFilterOpen(false); }} />
+        <ToolbarExport onExport={exportRows} canExport={can('inventoryExport')} disabled={busy} />
       </div>
       {view === 'stock' && <dl className="inventory-stock-totals" aria-label="库存汇总"><div><dt>商品种类</dt><dd>{filtered.length}</dd></div><div><dt>可售数量</dt><dd>{Number(stockTotals.sellable.toFixed(3))}</dd></div><div><dt>待处理数量</dt><dd><button type="button" className="inventory-count-link" aria-label="筛选待处理库存" onClick={() => { setStockFilter('pending'); setPage(1); }}>{Number(stockTotals.pending.toFixed(3))}</button></dd></div>{can('inventoryCost') && <div><dt>库存价值</dt><dd>{money(stockTotals.value)}</dd></div>}<div><dt>预警商品数</dt><dd><button type="button" className="inventory-count-link" aria-label="筛选预警商品" onClick={() => { setStockFilter('warning'); setPage(1); }}>{stockTotals.warning}</button></dd></div></dl>}
     </> : view === 'suppliers' ? <FinancialToolbar standalone targetId="supplier-page-tools" label="供应商筛选">
       <label className="search-wrap"><Search size={16} /><input placeholder="搜索供应商、联系人、电话" aria-label="搜索进销存" value={search} onChange={event => setSearch(event.target.value)} /></label>
       <select aria-label="供应商排序" value={supplierSort} onChange={event => setSupplierSort(event.target.value)}><option value="name-asc">名称正序</option><option value="name-desc">名称倒序</option></select>
-      {(search.trim() || supplierSort !== 'name-asc') && <button type="button" className="text-btn profit-filter-reset" onClick={() => { setSearch(''); setSupplierSort('name-asc'); }}>清除筛选</button>}
+      <ToolbarClear filtered={Boolean(search.trim() || supplierSort !== 'name-asc')} onClear={() => { setSearch(''); setSupplierSort('name-asc'); }} />
       {can('inventorySupplierManage') && <button type="button" disabled={busy} onClick={() => { setError(''); setSupplier({ name: '', contact: '', phone: '' }); }}><Plus size={16} />新增供应商</button>}
-      {can('inventoryExport') && icon('导出', exportRows, <Download size={16} />)}
+      <ToolbarExport onExport={exportRows} canExport={can('inventoryExport')} disabled={busy} />
     </FinancialToolbar> : view === 'products' ? <>
       <FinancialToolbar standalone targetId="product-page-tools" label="商品管理筛选">
         <label className="search-wrap"><Search size={16} /><input placeholder="搜索商品编号、名称、型号" aria-label="搜索进销存" value={search} onChange={event => setSearch(event.target.value)} /></label>
         <select aria-label="商品分类筛选" value={category} onChange={event => setCategory(event.target.value)}><option value="">全部分类</option>{categories.map(item => <option key={item.id} value={item.name}>{item.name}</option>)}</select>
         <select aria-label="状态筛选" value={status} onChange={event => setStatus(event.target.value)}><option value="">全部状态</option><option value="enabled">启用</option><option value="disabled">停用</option></select>
         <select aria-label="商品排序" value={productSort} onChange={event => setProductSort(event.target.value)}><option value="code-desc">编号倒序</option><option value="code-asc">编号正序</option><option value="name-asc">名称正序</option><option value="name-desc">名称倒序</option>{can('inventorySalePrice') && <><option value="price-asc">销售价从低到高</option><option value="price-desc">销售价从高到低</option></>}</select>
-        {(search.trim() || category || status || productMissingModel) && <button type="button" className="text-btn profit-filter-reset" onClick={() => { setSearch(''); setCategory(''); setStatus(''); setProductMissingModel(false); }}>清除筛选</button>}
-        {can('inventoryExport') && icon('导出', exportRows, <Download size={16} />)}
+        <ToolbarClear filtered={Boolean(search.trim() || category || status || productMissingModel)} onClear={() => { setSearch(''); setCategory(''); setStatus(''); setProductMissingModel(false); }} />
+        <ToolbarExport onExport={exportRows} canExport={can('inventoryExport')} disabled={busy} />
       </FinancialToolbar>
       <dl className="inventory-stock-totals" aria-label="商品统计">{[['商品总数', data.products.length, ''], ['启用', data.products.filter(item => item.enabled).length, 'enabled'], ['停用', data.products.filter(item => !item.enabled).length, 'disabled'], ['未设置型号', data.products.filter(item => !item.specification?.trim()).length, 'missing']].map(([label, count, filter]) => <div key={label}><dt>{label}</dt><dd><button type="button" className="inventory-count-link" aria-label={`筛选${label}`} onClick={() => { setSearch(''); setCategory(''); setStatus(filter === 'missing' ? '' : String(filter)); setProductMissingModel(filter === 'missing'); }}>{count}</button></dd></div>)}</dl>
     </> : view === 'purchase' ? <>
@@ -637,8 +638,8 @@ return <label key={line.id || index}>{name(line.productId)}{data.products.find(p
         <label className="search-wrap"><Search size={16} /><input placeholder="搜索单号、商品、供应商" aria-label="搜索进销存" value={search} onChange={event => setSearch(event.target.value)} /></label>
         <select aria-label="采购供应商筛选" value={purchaseSupplierId} onChange={event => setPurchaseSupplierId(event.target.value)}><option value="">全部供应商</option>{data.suppliers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
         <select aria-label="采购付款状态筛选" value={purchasePaymentFilter} onChange={event => setPurchasePaymentFilter(event.target.value)}><option value="">全部付款状态</option><option value="已付款">已付款</option><option value="部分付款">部分付款</option><option value="未付款">未付款</option><option value="待核实">待核实</option></select>
-        {(search.trim() || purchaseSupplierId || purchasePaymentFilter || start || end) && <button type="button" className="text-btn profit-filter-reset" onClick={() => { setSearch(''); setStart(''); setEnd(''); setPurchaseSupplierId(''); setPurchasePaymentFilter(''); }}>清除筛选</button>}
-        {can('inventoryExport') && icon('导出', exportRows, <Download size={16} />)}
+        <ToolbarClear filtered={Boolean(search.trim() || purchaseSupplierId || purchasePaymentFilter || start || end)} onClear={() => { setSearch(''); setStart(''); setEnd(''); setPurchaseSupplierId(''); setPurchasePaymentFilter(''); }} />
+        <ToolbarExport onExport={exportRows} canExport={can('inventoryExport')} disabled={busy} />
         {can(permissionFor('purchase')) && <button type="button" onClick={() => newDocument('purchase')}><Plus size={16} />采购入库</button>}
       </FinancialToolbar>
     </> : view === 'dispatch' ? <FinancialToolbar standalone targetId="dispatch-page-tools" label="商品出库筛选">
@@ -649,8 +650,8 @@ return <label key={line.id || index}>{name(line.productId)}{data.products.find(p
       <label className="search-wrap"><Search size={16} /><input placeholder="搜索单号、客户、商品、型号、序列号、出库模式" aria-label="搜索进销存" value={search} onChange={event => setSearch(event.target.value)} /></label>
       <select aria-label="出库客户筛选" value={dispatchClientId} onChange={event => setDispatchClientId(event.target.value)}><option value="">全部客户</option>{data.clients.map(item => <option key={item.id} value={item.id}>{item.company || item.id}</option>)}</select>
       <select aria-label="状态筛选" value={status} onChange={event => setStatus(event.target.value)}><option value="">全部状态</option>{['draft', 'confirmed', 'reversed', 'cancelled'].map(value => <option key={value} value={value}>{statuses[value]}</option>)}</select>
-      {(search.trim() || dispatchClientId || status || start || end) && <button type="button" className="text-btn profit-filter-reset" onClick={() => { setSearch(''); setDispatchClientId(''); setStatus(''); setStart(''); setEnd(''); setDispatchFilterOpen(false); }}>清除筛选</button>}
-      {can('inventoryExport') && icon('导出', exportRows, <Download size={16} />)}
+      <ToolbarClear filtered={Boolean(search.trim() || dispatchClientId || status || start || end)} onClear={() => { setSearch(''); setDispatchClientId(''); setStatus(''); setStart(''); setEnd(''); setDispatchFilterOpen(false); }} />
+      <ToolbarExport onExport={exportRows} canExport={can('inventoryExport')} disabled={busy} />
       {can(permissionFor('dispatch')) && <button type="button" onClick={() => newDocument('dispatch')}><Plus size={16} />商品出库</button>}
 </FinancialToolbar> : isReturnsView ? <FinancialToolbar standalone={false} label="退货管理筛选">
       <div className="inventory-view-tabs" role="tablist" aria-label="退货管理类型">
@@ -665,8 +666,8 @@ return <label key={line.id || index}>{name(line.productId)}{data.products.find(p
       <select aria-label="退货往来单位筛选" value={returnPartyId} onChange={event => setReturnPartyId(event.target.value)}><option value="">{view === 'supplierReturns' ? '全部供应商' : '全部客户'}</option>{(view === 'supplierReturns' ? data.suppliers.map(item => ({ id: item.id, name: item.name })) : data.clients.map(item => ({ id: item.id, name: item.company }))).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
       <select aria-label="单据状态筛选" value={status} onChange={event => setStatus(event.target.value)}><option value="">全部单据状态</option>{['draft', 'confirmed', 'reversed', 'cancelled'].map(value => <option key={value} value={value}>{statuses[value]}</option>)}</select>
       {can(view === 'supplierReturns' ? 'inventoryCost' : 'inventorySalePrice') && <select aria-label="退款状态筛选" value={returnRefundStatus} onChange={event => setReturnRefundStatus(event.target.value)}><option value="">全部退款状态</option>{(view === 'supplierReturns' ? ['未生效', '无需退款', '待到账', '部分结清', '已结清'] : ['未生效', ...Object.values(refundStatuses)]).map(value => <option key={value} value={value}>{value}</option>)}</select>}
-      {(search.trim() || returnPartyId || returnRefundStatus || status || start || end) && <button type="button" className="text-btn profit-filter-reset" onClick={() => { setSearch(''); setReturnPartyId(''); setReturnRefundStatus(''); setStatus(''); setStart(''); setEnd(''); setReturnFilterOpen(false); }}>清除筛选</button>}
-      {can('inventoryExport') && icon('导出', exportRows, <Download size={16} />)}
+      <ToolbarClear filtered={Boolean(search.trim() || returnPartyId || returnRefundStatus || status || start || end)} onClear={() => { setSearch(''); setReturnPartyId(''); setReturnRefundStatus(''); setStatus(''); setStart(''); setEnd(''); setReturnFilterOpen(false); }} />
+      <ToolbarExport onExport={exportRows} canExport={can('inventoryExport')} disabled={busy} />
       {(view === 'customerReturns' || view === 'supplierReturns') && can(permissionFor(view === 'customerReturns' ? 'customerReturn' : 'supplierReturn')) && <button className="return-add-button" onClick={() => newDocument(view === 'customerReturns' ? 'customerReturn' : 'supplierReturn')}><Plus size={16} />添加{view === 'customerReturns' ? '客户退货' : '供应商退货'}</button>}
     </FinancialToolbar> : view === 'profitLoss' ? <FinancialToolbar standalone targetId="profit-loss-page-tools" label="库存损益筛选">
       <div className="dashboard-filter-wrap" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setProfitFilterOpen(false); }}>
@@ -675,8 +676,8 @@ return <label key={line.id || index}>{name(line.productId)}{data.products.find(p
       </div>
       <label className="search-wrap"><Search size={16} /><input aria-label="搜索进销存" placeholder="搜索单号、商品、往来单位、原因、操作员" value={search} onChange={event => setSearch(event.target.value)} /></label>
       <select aria-label="库存损益业务筛选" value={profitKind} onChange={event => setProfitKind(event.target.value)}><option value="">全部业务</option>{['count', 'scrap', 'supplierReturn'].map(kind => <option key={kind} value={kind}>{kinds[kind]}</option>)}</select>
-      {(search.trim() || profitKind || start || end) && <button type="button" className="text-btn profit-filter-reset" onClick={() => { setSearch(''); setProfitKind(''); setStatus(''); setStart(''); setEnd(''); setProfitFilterOpen(false); }}>清除筛选</button>}
-      {can('inventoryExport') && icon('导出', exportRows, <Download size={16} />)}
+      <ToolbarClear filtered={Boolean(search.trim() || profitKind || start || end)} onClear={() => { setSearch(''); setProfitKind(''); setStatus(''); setStart(''); setEnd(''); setProfitFilterOpen(false); }} />
+      <ToolbarExport onExport={exportRows} canExport={can('inventoryExport')} disabled={busy} />
     </FinancialToolbar> : view === 'manage' ? <FinancialToolbar standalone targetId="manage-page-tools" label="期初与盘点筛选">
       <div className="dashboard-filter-wrap" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setManageFilterOpen(false); }}>
         <button type="button" className="secondary-btn small dashboard-filter-btn" aria-expanded={manageFilterOpen} onClick={() => setManageFilterOpen(open => !open)}><Filter size={14} />筛选</button>
@@ -685,8 +686,8 @@ return <label key={line.id || index}>{name(line.productId)}{data.products.find(p
       <label className="search-wrap"><Search size={16} /><input aria-label="搜索进销存" placeholder="搜索单号、商品、型号、操作员" value={search} onChange={event => setSearch(event.target.value)} /></label>
       <select aria-label="期初与盘点业务筛选" value={manageKind} onChange={event => setManageKind(event.target.value)}><option value="">全部业务</option>{['opening', 'count', 'repair', 'scrap'].map(kind => <option key={kind} value={kind}>{kind === 'repair' ? '修复回库' : kinds[kind]}</option>)}</select>
       <select aria-label="状态筛选" value={status} onChange={event => setStatus(event.target.value)}><option value="">全部状态</option>{['draft', 'confirmed', 'reversed', 'cancelled'].map(key => <option key={key} value={key}>{statuses[key]}</option>)}</select>
-      {(search.trim() || manageKind || status || start || end) && <button type="button" className="text-btn profit-filter-reset" onClick={() => { setSearch(''); setManageKind(''); setStatus(''); setStart(''); setEnd(''); setManageFilterOpen(false); }}>清除筛选</button>}
-      {can('inventoryExport') && icon('导出', exportRows, <Download size={16} />)}
+      <ToolbarClear filtered={Boolean(search.trim() || manageKind || status || start || end)} onClear={() => { setSearch(''); setManageKind(''); setStatus(''); setStart(''); setEnd(''); setManageFilterOpen(false); }} />
+      <ToolbarExport onExport={exportRows} canExport={can('inventoryExport')} disabled={busy} />
     </FinancialToolbar> : view === 'movements' ? <FinancialToolbar standalone targetId="movement-page-tools" label="库存流水筛选">
       <div className="dashboard-filter-wrap" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMovementFilterOpen(false); }}>
         <button type="button" className="secondary-btn small dashboard-filter-btn" aria-expanded={movementFilterOpen} onClick={() => setMovementFilterOpen(open => !open)}><Filter size={14} />筛选</button>
@@ -694,11 +695,11 @@ return <label key={line.id || index}>{name(line.productId)}{data.products.find(p
       </div>
       <label className="search-wrap"><Search size={16} /><input aria-label="搜索进销存" placeholder="搜索商品、型号、序列号、单号、客户或供应商" value={search} onChange={event => setSearch(event.target.value)} /></label>
       <select aria-label="库存流水业务类型筛选" value={movementKind} onChange={event => setMovementKind(event.target.value)}><option value="">全部业务类型</option>{Object.entries(kinds).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
-      {(search.trim() || movementKind || movementProductId || start || end) && <button type="button" className="text-btn profit-filter-reset" onClick={() => { setSearch(''); setMovementKind(''); setMovementProductId(''); setStart(''); setEnd(''); setMovementFilterOpen(false); }}>清除筛选</button>}
-      {can('inventoryExport') && icon('导出', exportRows, <Download size={16} />)}
+      <ToolbarClear filtered={Boolean(search.trim() || movementKind || movementProductId || start || end)} onClear={() => { setSearch(''); setMovementKind(''); setMovementProductId(''); setStart(''); setEnd(''); setMovementFilterOpen(false); }} />
+      <ToolbarExport onExport={exportRows} canExport={can('inventoryExport')} disabled={busy} />
     </FinancialToolbar> : <div className="inventory-toolbar">
       <label className="search-wrap"><Search size={16} /><input placeholder="搜索" aria-label="搜索进销存" value={search} onChange={e => setSearch(e.target.value)} /></label>
-      {view === 'products' && <select aria-label="商品分类筛选" value={category} onChange={event => setCategory(event.target.value)}><option value="">全部分类</option>{categories.map(item => <option key={item.id} value={item.name}>{item.name}</option>)}</select>}{<select aria-label="状态筛选" value={status} onChange={e => setStatus(e.target.value)}><option value="">全部状态</option>{[...new Set(rows.flatMap(item => item.status ? [item.status] : []))].map(key => <option key={key} value={key}>{statuses[key] || (key === 'enabled' ? '启用' : '停用')}</option>)}</select>}<input aria-label="开始日期" type="date" value={start} onChange={e => setStart(e.target.value)} /><input aria-label="结束日期" type="date" value={end} onChange={e => setEnd(e.target.value)} />{(search.trim() || category || status || start || end) && <button type="button" className="text-btn profit-filter-reset" onClick={() => { setSearch(''); setCategory(''); setStatus(''); setStart(''); setEnd(''); }}>清除筛选</button>}{can('inventoryExport') && icon('导出', exportRows, <Download size={16} />)}</div>}
+      {view === 'products' && <select aria-label="商品分类筛选" value={category} onChange={event => setCategory(event.target.value)}><option value="">全部分类</option>{categories.map(item => <option key={item.id} value={item.name}>{item.name}</option>)}</select>}{<select aria-label="状态筛选" value={status} onChange={e => setStatus(e.target.value)}><option value="">全部状态</option>{[...new Set(rows.flatMap(item => item.status ? [item.status] : []))].map(key => <option key={key} value={key}>{statuses[key] || (key === 'enabled' ? '启用' : '停用')}</option>)}</select>}<input aria-label="开始日期" type="date" value={start} onChange={e => setStart(e.target.value)} /><input aria-label="结束日期" type="date" value={end} onChange={e => setEnd(e.target.value)} /><ToolbarClear filtered={Boolean(search.trim() || category || status || start || end)} onClear={() => { setSearch(''); setCategory(''); setStatus(''); setStart(''); setEnd(''); }} /><ToolbarExport onExport={exportRows} canExport={can('inventoryExport')} disabled={busy} /></div>}
     <div className={`inventory-commands ${view === 'customerReturns' || view === 'supplierReturns' ? 'return-commands' : ''}`}>
       {view === 'products' && can('inventoryProducts') && <><button onClick={() => { setError(''); setProduct(blankProduct()); }}><Plus size={16} />新增商品</button><button onClick={() => { setError(''); setProductImportOpen(true); }}><Upload size={16} />Excel导入</button></>}
       {view === 'products' && can('inventoryCategories') && <button onClick={() => { setError(''); setCategoriesOpen(true); }}><ListTree size={16} />分类管理</button>}

@@ -34,6 +34,7 @@ test('供应商结算逐笔付款并保留明细', async ({ page }, testInfo) =>
   await row.getByRole('button', { name: '采购单详情', exact: true }).click();
   const detail = page.getByRole('dialog');
   await expect(detail.getByText(`操作员：${operatorName}`, { exact: true })).toBeVisible();
+  await detail.getByText('操作信息', { exact: true }).click();
   await expect(detail.getByText(`版本：${purchase.version}`, { exact: true })).toBeVisible();
   await detail.getByRole('button', { name: '关闭', exact: true }).click();
   const receipt = { name: 'receipt.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aAccAAAAASUVORK5CYII=', 'base64') };
@@ -183,7 +184,7 @@ test('采购入库筛选和汇总仅统计当前供应商及付款状态', async
   const dialog = page.getByRole('dialog', { name: '单据详情' });
   await expect(dialog).toContainText('125.00');
   await expect(dialog).toContainText('250.00');
-  await expect(dialog).toContainText('挂账');
+  await expect(dialog).toContainText('未付款');
   await expect(dialog).toContainText('PV-1');
 });
 
@@ -282,8 +283,8 @@ test('隔离浏览器完成商品、期初、出库并检查移动布局', async
   await page.getByRole('button', { name: '确认单据', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: '确认', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.locator('.app-sidebar').getByRole('button', { name: '客户出库', exact: true }).click();
-  await page.getByRole('toolbar', { name: '客户出库筛选' }).getByRole('button', { name: '客户出库', exact: true }).click();
+  await page.locator('.app-sidebar').getByRole('button', { name: '商品出库', exact: true }).click();
+  await page.getByRole('toolbar', { name: '商品出库筛选' }).getByRole('button', { name: '商品出库', exact: true }).click();
   dialog = page.getByRole('dialog');
   await dialog.getByRole('combobox', { name: '客户', exact: true }).fill('测试公司');
   await dialog.getByRole('option', { name: /测试公司/ }).click();
@@ -302,8 +303,8 @@ test('隔离浏览器完成商品、期初、出库并检查移动布局', async
   await page.locator('.app-sidebar').getByRole('button', { name: '库存管理', exact: true }).click();
   await page.getByRole('tab', { name: '商品库存', exact: true }).click();
   await expect(page.locator('.inventory-table-wrap')).toContainText('1600.00');
-  await page.locator('.app-sidebar').getByRole('button', { name: '客户出库', exact: true }).click();
-  await page.getByRole('toolbar', { name: '客户出库筛选' }).getByRole('button', { name: '客户出库', exact: true }).click();
+  await page.locator('.app-sidebar').getByRole('button', { name: '商品出库', exact: true }).click();
+  await page.getByRole('toolbar', { name: '商品出库筛选' }).getByRole('button', { name: '商品出库', exact: true }).click();
   dialog = page.getByRole('dialog');
   await dialog.getByRole('combobox', { name: '客户', exact: true }).fill('测试公司');
   await dialog.getByRole('option', { name: /测试公司/ }).click();

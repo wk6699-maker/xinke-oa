@@ -18,6 +18,19 @@ const OFF_LIMITS = new Set([
 const BUTTON_CLASSES = ["primary-btn", "secondary-btn", "text-btn", "icon-btn"];
 
 const violations = [];
+// 工具条「清除筛选」守卫：已迁移的板块必须走 ui/ToolbarClear；下列是尚未迁移的存量文件（迁移后从名单里移除）。
+const PENDING_TOOLBAR_MIGRATIONS = new Set([
+  "src/components/CustomerCostTab.tsx",
+  "src/components/CompanyExpensePage.tsx",
+  "src/components/CustomerRefundManagement.tsx",
+  "src/components/OverviewPage.tsx",
+  "src/components/ProfitAnalysisPanel.tsx",
+  "src/components/DailyExpensesPage.tsx",
+  "src/components/UnpaidCostsPanel.tsx",
+  "src/components/PayrollPanel.tsx",
+  "src/components/InvoiceLedger.tsx",
+  "src/components/RecordFilter.tsx",
+]);
 const report = (file, line, message) =>
   violations.push(`${relative(root, file)}:${line}: ${message}`);
 
@@ -64,6 +77,9 @@ for (const file of walk(srcRoot)) {
           report(file, index + 1, `类名 "${bad}" 不是公共按钮白名单（${BUTTON_CLASSES.join(", ")}）`);
         }
       }
+    }
+    if (line.includes("清除筛选</button>") && !PENDING_TOOLBAR_MIGRATIONS.has(rel)) {
+      report(file, index + 1, "清除筛选请改用公共组件 ui/ToolbarClear，不要自造文字按钮");
     }
     if (line.includes(".ledger-")) {
       report(file, index + 1, "禁用的自造列表类 .ledger-*，请改用公共 .records-table / .record-grid");

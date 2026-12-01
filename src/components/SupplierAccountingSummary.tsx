@@ -7,6 +7,7 @@ import { ChevronDown, ChevronRight, Filter } from 'lucide-react';
 import { DashboardPagination, ScrollableRecords } from './Common';
 import { supplierAccounting } from '../services/supplierAccounting';
 import { FinancialToolbar } from './FinancialToolbar';
+import { ToolbarClear } from './ui';
 import type { InventoryData } from '../types/inventory';
 
 const money = (amount: number) => amount.toFixed(2);
@@ -60,7 +61,7 @@ export function SupplierAccountingSummary({ data, onDocuments, standalone = fals
         </div>}
       </div>
       <input type="search" aria-label="搜索统计供应商" placeholder="搜索供应商名称" value={search} onChange={event => setSearch(event.target.value)} />
-      {(search.trim() || start || end) && <button type="button" className="text-btn profit-filter-reset" onClick={() => { setStart(''); setEnd(''); setSearch(''); setFilterOpen(false); }}>清除筛选</button>}
+      <ToolbarClear filtered={Boolean(search.trim() || start || end)} onClear={() => { setStart(''); setEnd(''); setSearch(''); setFilterOpen(false); }} />
     </FinancialToolbar>}
     </div>
     {(standalone || expanded) && <div id="supplier-accounting-details">
