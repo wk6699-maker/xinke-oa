@@ -12,9 +12,9 @@
 .funds-page-tabs { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); min-width: 0; padding-block: 12px; border-bottom: 1px solid var(--ui-border); margin-bottom: var(--ui-space-4); }
 .funds-page-tabs [role="tab"] { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 10px; border: 1px solid #d4dfda; border-radius: 5px; background: var(--ui-surface); color: #254b3c; cursor: pointer; }
 .funds-page-tabs [aria-selected="true"] { color: #08755b; border-bottom: 2px solid #08755b; }
-.funds-page-tabs [role="tab"]:focus-visible { outline: 2px solid #146b64; outline-offset: -2px; }
+.funds-page-tabs [role="tab"]:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: -2px; }
 .funds-page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); }
-.funds-history-summary { font-size: 14px; color: #526464; line-height: 1.6; }
+.funds-history-summary { font-size: 14px; color: var(--ui-ink-soft); line-height: 1.6; }
 .funds-page-content { min-width: 0; padding: 0 0 16px; overflow-wrap: anywhere; }
 .funds-accounts .records-scroll-viewport { margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
 .funds-accounts .records-scroll-viewport table { margin: 0; border: 0; border-radius: 0; box-shadow: none; }
@@ -31,8 +31,8 @@
 .funds-accounts .funds-page-content button:disabled { display: inline-flex !important; visibility: visible !important; }
 .funds-accounts-scroll { overflow-x: auto; touch-action: pan-x pan-y; }
 .funds-accounts table { width: 100%; min-width: 950px; border-collapse: collapse; }
-.funds-accounts th, .funds-accounts td { padding: 9px 10px; text-align: left; border-bottom: 1px solid #e3e8e5; font-size: var(--ui-font-label); }
-.funds-accounts th { background: #f4f7f5; color: #53655b; font-weight: 600; white-space: nowrap; }
+.funds-accounts th, .funds-accounts td { padding: 9px 10px; text-align: left; border-bottom: 1px solid var(--ui-border); font-size: var(--ui-font-label); }
+.funds-accounts th { background: var(--ui-bg); color: #53655b; font-weight: 600; white-space: nowrap; }
 .funds-accounts td small { display: block; color: #64726d; font-size: var(--ui-font-body); }
 .funds-account-modal { width: min(760px, calc(100vw - 24px)); }
 .funds-account-modal .form-actions { position: static; }
@@ -82,7 +82,7 @@
 .funds-source-highlight {
   outline: 2px solid #15803d;
   outline-offset: -2px;
-  background: #f0fdf4;
+  background: var(--ui-success-soft);
 }
 .funds-source-record-number { display: block; color: #64726d; margin-top: var(--ui-space-1); }
 .funds-source-modal { width: min(850px, calc(100vw - 24px)); }
@@ -107,7 +107,7 @@
 }
 .funds-history-table .funds-history-source-link { color: #08755b; text-align: left; }
 .funds-history-table .table-sort-button:focus-visible,
-.funds-history-table .funds-history-source-link:focus-visible { outline: 2px solid #146b64; outline-offset: 3px; }
+.funds-history-table .funds-history-source-link:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 3px; }
 .funds-history-table .funds-history-note { max-width: 240px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .funds-page-toolbar > span { display: inline-flex; flex: 0 0 auto; align-items: center; gap: var(--ui-space-2); }
 .funds-page-toolbar button { flex-shrink: 0; white-space: nowrap; }
