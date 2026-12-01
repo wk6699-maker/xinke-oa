@@ -281,6 +281,7 @@ test('全站历史返回恢复筛选并支持浏览器前进及刷新', async ({
   await expect(page.locator('#cost-record-history-2')).toBeVisible();
   await page.goBack();
   await expect(panel).toBeVisible();
+  if (!await sidebar.getByRole('button', { name: '客户利润分析', exact: true }).isVisible()) await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
   await sidebar.getByRole('button', { name: '客户利润分析', exact: true }).click();
   await expect(page.locator('.topbar h2')).toHaveText('客户利润分析');
   await expect(page.getByRole('button', { name: '前进下一页', exact: true })).toBeDisabled();
@@ -382,22 +383,29 @@ test('成本付款汇总随搜索状态和日期筛选更新', async ({ page }) 
 test('修改和删除付款记录同步余额并阻止过期修改', async () => {
   await seed('change');
   const attachment = await voucher();
-  const command = { operationId: 'change-payment', costIds: ['change-0', 'change-1'], amount: 50, paymentDate: '2026-10-27', attachments: [attachment] };
-  expect((await api.request('/api/cost-payments', command)).status).toBe(200);
+  const fundsVersion = async () => (await api.request('/api/funds/accounts')).body.version;
+  const command = { operationId: 'change-payment', costIds: ['change-0', 'change-1'], amount: 50, paymentDate: '2026-10-27', attachments: [attachment], funds: { version: await fundsVersion(), method: '现金', splits: [{ accountId: fundsAccountId, amountMinor: 5000 }] } };
+  const created = await api.request('/api/cost-payments', command);
+  expect(created.status, JSON.stringify(created.body)).toBe(200);
   let state = (await api.request('/api/state')).body;
   const original = state.payload.costs.find(cost => cost.id === 'change-0').paymentRecords[0];
-  const edit = { ...command, operationId: 'change-edit', action: 'edit', paymentId: original.id, expectedUpdatedAt: original.createdAt, amount: 10 };
-  expect((await api.request('/api/cost-payments', edit)).status).toBe(200);
-  expect((await api.request('/api/cost-payments', edit)).status).toBe(409);
+  const editFunds = { version: await fundsVersion(), method: '现金', splits: [{ accountId: fundsAccountId, amountMinor: 1000 }] };
+  const edit = { ...command, operationId: 'change-edit', action: 'edit', paymentId: original.id, expectedUpdatedAt: original.createdAt, reviewVersion: 1, amount: 10, funds: editFunds };
+  const edited = await api.request('/api/cost-payments', edit);
+  expect(edited.status, JSON.stringify(edited.body)).toBe(200);
+  const stale = await api.request('/api/cost-payments', { ...edit, operationId: 'change-edit-stale', funds: { ...editFunds, version: await fundsVersion() } });
+  expect(stale.status, JSON.stringify(stale.body)).toBe(409);
   state = (await api.request('/api/state')).body;
   const changed = state.payload.costs.find(cost => cost.id === 'change-0');
   expect(changed.paymentStatus).toBe('unpaid');
   expect(changed.paymentRecords[0].amount).toBe(10);
   expect(state.payload.costs.find(cost => cost.id === 'change-1').paymentRecords).toHaveLength(0);
   const current = changed.paymentRecords[0];
-  expect((await api.request('/api/cost-payments', { ...edit, operationId: 'change-delete', action: 'delete', expectedUpdatedAt: current.updatedAt, attachments: [] })).status).toBe(200);
+  const deleted = await api.request('/api/cost-payments', { ...edit, operationId: 'change-delete', action: 'delete', expectedUpdatedAt: current.updatedAt, attachments: [] });
+  expect(deleted.status, JSON.stringify(deleted.body)).toBe(400);
+  expect(deleted.body.error).toContain('已提交核实的付款不能删除');
   state = (await api.request('/api/state')).body;
-  expect(state.payload.costs.find(cost => cost.id === 'change-0').paymentRecords).toHaveLength(0);
+  expect(state.payload.costs.find(cost => cost.id === 'change-0').paymentRecords).toHaveLength(1);
   expect(state.payload.costs.find(cost => cost.id === 'change-0').paymentStatus).toBe('unpaid');
 });
 
@@ -444,9 +452,7 @@ test('页面登记两次分批付款后自动付清', async ({ page }) => {
     }
     await expect(modal.getByLabel('本次付款金额')).toHaveValue(amount === '8' ? '20.00' : '12.00');
     await modal.getByLabel('本次付款金额').fill(amount);
-    await modal.getByLabel('付款方式', { exact: true }).selectOption('现金');
-    await modal.getByLabel('付款账户1', { exact: true }).selectOption(fundsAccountId);
-    await modal.getByLabel('分配金额1', { exact: true }).fill(amount);
+    await modal.getByLabel('付款方式', { exact: true }).selectOption(fundsAccountId);
     await modal.getByLabel('付款凭证').setInputFiles({ name: `付款${amount}.txt`, mimeType: 'text/plain', buffer: Buffer.from(amount) });
     await modal.getByRole('button', { name: '确认付款', exact: true }).click();
     await expect(modal).not.toBeVisible();
