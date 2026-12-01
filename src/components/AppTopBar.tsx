@@ -1,3 +1,6 @@
+/**
+ * 应用顶部栏：展示当前模块标题与页面切换按钮，提供前进后退、移动端菜单开关和账户菜单。
+ */
 import { ArrowLeft, ArrowRight, CalendarDays, LogOut, Menu, ShieldCheck } from "lucide-react";
 
 export default function AppTopBar({

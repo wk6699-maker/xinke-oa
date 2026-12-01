@@ -1,3 +1,6 @@
+/**
+ * 客户退货单详情：展示退货单的商品、成本合计、采购来源与序列号，并提供关联客户费用单和撤销退货的操作。
+ */
 import { Eye, Undo2 } from 'lucide-react';
 import type { InventoryData, InventoryDocument } from '../types/inventory';
 import { recordNumber } from '../services/recordNumber';

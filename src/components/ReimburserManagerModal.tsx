@@ -1,3 +1,6 @@
+/**
+ * 报销人管理弹窗：维护报销人名单，支持新增、修改与删除。
+ */
 import type { Dispatch, SetStateAction } from "react";
 import { Check, Edit3, Plus, Trash2 } from "lucide-react";
 import { Modal } from "./Common";

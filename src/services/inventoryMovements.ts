@@ -1,3 +1,6 @@
+/**
+ * 库存流水展示：按流水定位商品、单据、往来方与序列号，拼出详情与搜索关键词。
+ */
 import type { InventoryData } from '../types/inventory';
 
 export function movementDetails(data: InventoryData, movement: InventoryData['movements'][number]) {

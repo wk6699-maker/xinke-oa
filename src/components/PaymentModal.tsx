@@ -1,3 +1,6 @@
+/**
+ * 客户回款登记弹窗：新增或修改回款，处理未确认回款并填写收款金额、收款时间与凭证。
+ */
 import type { ChangeEvent, Dispatch, RefObject, SetStateAction } from "react";
 import { Check } from "lucide-react";
 import { Modal } from "./Common";

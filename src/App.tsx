@@ -1,3 +1,4 @@
+/** 应用装配层：页面路由分发、导航与权限接线、页面渲染；集合状态在 useAppState，领域命令在 services/hooks；上限 3000 行。 */
 import { lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { invoiceTypes } from '../shared/invoice-ledger.mjs';
 import { NavigationHistoryProvider, navigationRoute, useNavigationHistory, useNavigationSnapshot } from './hooks/useNavigationHistory';
@@ -1571,7 +1572,6 @@ function AppContent() {
   }, [active, clientsExpanded]);
 
 
-
   useEffect(() => {
     const permissionClasses = [
       "no-permission-dashboard",
@@ -1892,7 +1892,6 @@ function AppContent() {
     setFundsSourceFocus({ type: source.type, id: target.id });
     setRecordTab(cost ? 'cost' : base ? 'fee' : 'payment'); setActive('clients');
   }
-
 
   return (
     <div className={"app-shell " + (mobileNavOpen ? "mobile-nav-open" : "")}>

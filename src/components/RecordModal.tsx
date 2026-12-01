@@ -1,3 +1,6 @@
+/**
+ * 费用明细弹窗：新增或编辑客户的费用记录，填写单据、费用类型、起止时间、金额与发票要求。
+ */
 import type { ChangeEvent, Dispatch, RefObject, SetStateAction } from "react";
 import { Check } from "lucide-react";
 import { Modal } from "./Common";

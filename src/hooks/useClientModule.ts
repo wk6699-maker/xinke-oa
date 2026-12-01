@@ -1,3 +1,6 @@
+/**
+ * 客户列表的选择与搜索：按选中 id 取出客户，并按姓名、公司、联系方式、地区与客户类型名过滤。
+ */
 import { useMemo } from "react";
 import type { Client, ClientGroup } from "../types/domain";
 export function useClientModule(clients: Client[], groups: ClientGroup[], selectedId: string, search = "") {

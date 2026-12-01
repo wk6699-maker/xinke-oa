@@ -1,3 +1,6 @@
+/**
+ * 退货冲抵明细：列出退货与采购单据间的冲抵日期、关联单据、金额与操作员。
+ */
 import type { InventoryDocument } from '../types/inventory';
 import { ScrollableRecords } from './Common';
 

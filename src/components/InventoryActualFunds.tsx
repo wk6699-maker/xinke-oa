@@ -1,3 +1,6 @@
+/**
+ * 实际资金收付弹窗：为采购、费用等单据选择资金账户并分配收付金额，确认后登记资金流水。
+ */
 import { useEffect, useRef, useState } from 'react';
 import { Check, Plus, Trash2, X } from 'lucide-react';
 import type { FundsAccountsData } from '../types/funds';

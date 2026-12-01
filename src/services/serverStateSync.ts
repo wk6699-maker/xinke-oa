@@ -1,3 +1,6 @@
+/**
+ * 服务端状态同步：判断远程轮询可否应用、合并加载数据，以及带版本冲突合并与重试的持久化。
+ */
 import type { StoredData } from "../types/domain";
 import type { ApiFetch } from "./moduleSyncQueue";
 import { mergeStoredData, storedDataEqual } from "./stateMerge";

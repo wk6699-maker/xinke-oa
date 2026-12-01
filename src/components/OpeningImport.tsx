@@ -1,3 +1,6 @@
+/**
+ * 期初库存导入：下载模板、读取商品期初数据并校验，确认后导入为期初库存草稿。
+ */
 import { useRef, useState } from 'react';
 import { Check, Download, Upload } from 'lucide-react';
 import { ScrollableRecords } from './Common';

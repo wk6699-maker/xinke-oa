@@ -1,3 +1,6 @@
+/**
+ * 资金核实历史：列出待核实与已核实的收付记录，支持补充凭证、按账户分配金额、核实、撤回与驳回。
+ */
 import { downloadCsv } from '../services/csvExport';
 import { PaymentAccountSelect } from './PaymentAccountSelect';
 import { useEffect, useMemo, useRef, useState } from 'react';

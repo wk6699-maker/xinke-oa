@@ -1,3 +1,6 @@
+/**
+ * 采购付款登记：为采购单登记付款金额、日期、方式与附件，并选择资金账户入账。
+ */
 import { useEffect, useRef, useState } from 'react';
 import { Check, Paperclip, Trash2, X } from 'lucide-react';
 import type { InventoryAttachment, InventoryDocument } from '../types/inventory';

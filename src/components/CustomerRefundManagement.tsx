@@ -1,3 +1,6 @@
+/**
+ * 客户退款管理：按客户、退款状态和日期筛选退货单的应退金额，登记退款明细并上传附件。
+ */
 import { useEffect, useRef, useState } from 'react';
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
 import { Eye, Filter, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react';

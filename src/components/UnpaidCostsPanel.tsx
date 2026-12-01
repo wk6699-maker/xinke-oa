@@ -1,3 +1,6 @@
+/**
+ * 客户成本付款管理：按客户成本汇总付款情况，支持筛选、批量或单笔登记付款及付款凭证维护。
+ */
 import { useEffect, useRef, useState } from "react";
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
 import { ArrowDown, ArrowUp, Check, ChevronDown, Edit3, Eye, Filter, Paperclip, Plus, Trash2, Upload } from "lucide-react";

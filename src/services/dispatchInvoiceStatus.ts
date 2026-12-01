@@ -1,3 +1,6 @@
+/**
+ * 出库开票状态：按需开票行汇总已开票数量，得出待开票/部分开票/已开票并附带未确定标记。
+ */
 import { invoiceLineTotals, invoiceRequired } from '../../shared/invoice-ledger.mjs';
 import type { InventoryDocument, InvoiceEntry } from '../types/inventory';
 

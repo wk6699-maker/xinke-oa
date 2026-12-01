@@ -1,3 +1,6 @@
+/**
+ * 费用单据列表：按客户过滤未撤销单据、支持关键词过滤，并按回款累计算出已付金额。
+ */
 import { useMemo } from "react";
 import type { PaymentItem, RecordItem } from "../types/domain";
 export function useFeeModule(records: RecordItem[], payments: PaymentItem[], clientId?: string, search = "") {

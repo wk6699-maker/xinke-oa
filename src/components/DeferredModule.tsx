@@ -1,3 +1,6 @@
+/**
+ * 延迟加载模块容器：为按需加载的页面提供加载提示，并在加载失败时提示刷新重试。
+ */
 import { Component, Suspense, type ReactNode } from 'react';
 
 export class DeferredModule extends Component<{ name: string; children: ReactNode }, { failed: boolean }> {

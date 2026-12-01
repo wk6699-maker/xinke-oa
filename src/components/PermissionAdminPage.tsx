@@ -1,3 +1,6 @@
+/**
+ * 团队成员管理页：展示成员及其角色与状态，提供新增、编辑、重置密码、启用停用与删除操作。
+ */
 import { ChevronDown, Edit3, Plus, Settings, ShieldCheck, Trash2 } from "lucide-react";
 import type { User } from "../types/domain";
 import { ScrollableRecords } from "./Common";

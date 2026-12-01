@@ -1,3 +1,6 @@
+/**
+ * 资金流水展示：来源与问题标签、账户名称、来源编号的回退拼装，纯展示逻辑。
+ */
 import type { ReceiptReview } from '../types/domain';
 import type { FundsAccount } from '../types/funds';
 

@@ -1,3 +1,6 @@
+/**
+ * 收付款方式：付款/收款方式常量与资金账户类型到方式的映射。
+ */
 import type { FundsAccount } from "../types/funds";
 
 export const paymentMethods = ['银行转账', '微信支付', '支付宝', '现金'];

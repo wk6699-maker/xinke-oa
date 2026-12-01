@@ -1,3 +1,6 @@
+/**
+ * 借款记录查询：按日期/状态/关键字筛选、按列排序，并对已核实记录做借出与借入汇总，纯函数。
+ */
 import type { Borrower } from "../types/domain";
 import type { BorrowingAccount, BorrowingRecord, BorrowingRecordStatus } from "./borrowingApi";
 

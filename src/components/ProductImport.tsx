@@ -1,3 +1,6 @@
+/**
+ * 商品批量导入：下载模板、读取商品数据并校验重复与必填项，支持勾选自动创建分类后确认导入。
+ */
 import { useRef, useState } from 'react';
 import { Check, Download, Upload } from 'lucide-react';
 import { ScrollableRecords } from './Common';

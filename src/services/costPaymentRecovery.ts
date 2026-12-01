@@ -1,3 +1,6 @@
+/**
+ * 成本付款恢复：未确认成本付款命令的本地存储校验与读写，重试原请求前阻止重复登记。
+ */
 import type { CostPaymentCommand } from '../types/costPayment';
 
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>;

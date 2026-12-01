@@ -1,3 +1,6 @@
+/**
+ * 服务端状态同步：加载与轮询远端快照、提交回款/成本付款/客户删除命令、落盘本地快照，并处理未确认回款的恢复。
+ */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Attachment, PaymentItem, StoredData } from "../types/domain";
 import type { CostPaymentCommand } from '../types/costPayment';

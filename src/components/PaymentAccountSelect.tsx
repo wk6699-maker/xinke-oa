@@ -1,3 +1,6 @@
+/**
+ * 付款方式选择：按账户可用权限列出资金账户，并支持登记「来往顶账」。
+ */
 import { useEffect, useState } from 'react';
 import type { FundsAccountsData, FundsRight } from '../types/funds';
 import { accountPaymentMethod } from '../services/paymentMethods';

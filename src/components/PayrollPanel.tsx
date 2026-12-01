@@ -1,3 +1,6 @@
+/**
+ * 工资管理面板：按月份、员工与状态筛选工资记录，支持登记、导入导出与打印工资条。
+ */
 import { useEffect, useRef, useState } from 'react';
 import { Copy, Download, Edit3, Plus, Printer, Trash2, Upload } from 'lucide-react';
 import { downloadPayrollTemplate, readPayrollWorkbook, type PayrollImportRow } from '../services/payrollWorkbook';

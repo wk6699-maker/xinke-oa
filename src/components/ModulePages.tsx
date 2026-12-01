@@ -1,3 +1,6 @@
+/**
+ * 客户模块共享布局：提供费用、回款、成本、运维资料页签与最近客户面板、客户详情头部等通用页面结构。
+ */
 import { recordNumber } from '../services/recordNumber';
 import { costPaidAmount, costRemainingAmount, costPaymentStatus } from '../services/costPaymentSummary';
 import { useEffect, useRef, useState, type ReactNode } from "react";

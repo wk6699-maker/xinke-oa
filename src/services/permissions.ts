@@ -1,3 +1,6 @@
+/**
+ * 权限体系：权限组默认勾选、父子权限联动勾选/取消，以及资金与库存旧权限的升级兼容。
+ */
 import { inventoryScopeMarker, inventoryPermissionHierarchy, scopedInventoryPermissions, upgradeInventoryPermissions } from '../../shared/inventory-permissions.mjs';
 import type { PermissionKey } from "../types/domain";
 import { inventoryPermissions } from '../types/inventory';

@@ -1,3 +1,6 @@
+/**
+ * 模块同步队列：按模块串行提交，冲突时做 base/local/remote 三方合并，并对 5xx 指数退避重试。
+ */
 export type ApiFetch = (
   input: RequestInfo | URL,
   init?: RequestInit,

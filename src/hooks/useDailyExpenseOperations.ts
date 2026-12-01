@@ -1,3 +1,6 @@
+/**
+ * 日常支出集合的增改删 setter 封装。
+ */
 import type { Dispatch, SetStateAction } from "react";
 import type { DailyExpense } from "../types/domain";
 

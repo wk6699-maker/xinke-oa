@@ -1,3 +1,6 @@
+/**
+ * 出库采购来源：为出库商品行分配可售的采购批次与数量，并提供来源标签与来源明细展示。
+ */
 import { Plus, Trash2 } from 'lucide-react';
 import type { InventoryData, InventoryLine, InventorySourceLot, Product } from '../types/inventory';
 import { recordNumber } from '../services/recordNumber';

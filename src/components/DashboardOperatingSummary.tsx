@@ -1,3 +1,6 @@
+/**
+ * 仪表盘经营汇总：按筛选期间汇总应收、公司费用、客户成本与利润，供总览页展示经营收支。
+ */
 import { useEffect, useState } from 'react';
 import { Banknote, CircleDollarSign, TrendingUp } from 'lucide-react';
 import type { PayrollRecord } from '../types/payroll';

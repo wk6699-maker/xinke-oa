@@ -1,3 +1,6 @@
+/**
+ * 库存损益：事件标签、收入/损失/净额合计，以及单据、商品与原因上下文。
+ */
 import type { InventoryData } from '../types/inventory';
 
 export const profitLossEvents: Record<string, string> = {

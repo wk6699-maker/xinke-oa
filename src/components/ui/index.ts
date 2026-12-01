@@ -1,3 +1,6 @@
+/**
+ * 公共 UI 组件的唯一出口：页面一律从 ui/index.ts 导入，不直接引 ui/ 下的文件。
+ */
 export { DataTable, type DataTableColumn } from "./DataTable";
 export { EmptyState } from "./EmptyState";
 export { PageSearch } from "./PageSearch";

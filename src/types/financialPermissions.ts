@@ -1,3 +1,6 @@
+/**
+ * 财务权限清单：发票台账与供应商采购、付款、退款的登记、更正与删除权限。
+ */
 export const supplierFinancialPermissions = [
   { key: 'invoiceLedgerView', label: '发票台账管理' },
   { key: 'invoiceLedgerCreate', label: '登记收票与开票' },

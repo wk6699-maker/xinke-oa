@@ -1,3 +1,6 @@
+/**
+ * 附件服务：历史附件结构归一化、大小与格式校验、带进度的上传与本地预览读取。
+ */
 import type { ChangeEvent } from "react";
 import type { Attachment, PendingAttachment } from "../types/domain";
 import { dispatchAuthExpired } from "./apiClient";

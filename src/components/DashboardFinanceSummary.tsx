@@ -1,3 +1,6 @@
+/**
+ * 仪表盘财务汇总：展示供应商应付与已付、客户零星付款和当前库存价值统计，供总览页使用。
+ */
 import { useEffect, useState } from 'react';
 import { supplierAccounting } from '../services/supplierAccounting';
 import { costPaymentSummary } from '../services/costPaymentSummary';

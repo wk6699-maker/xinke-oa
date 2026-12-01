@@ -1,3 +1,6 @@
+/**
+ * 期初库存导入：逐行校验商品、数量、成本与序列号生成导入计划，并读写 .xlsx 导入模板。
+ */
 import type { InventoryData, InventoryLine } from '../types/inventory';
 
 export const openingHeaders = ['商品编号', '数量', '单位成本', '序列号'];

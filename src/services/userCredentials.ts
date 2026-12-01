@@ -1,3 +1,6 @@
+/**
+ * 凭据处理：持久化前剥离用户与企业信息密码，回填时用待提交密码补齐，避免密码下发到前端快照。
+ */
 import type { CompanyInfoEntry, StoredData, User } from "../types/domain";
 
 export function withoutUserPasswords(users: User[]): User[] {

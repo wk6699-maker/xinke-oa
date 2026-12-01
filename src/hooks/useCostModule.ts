@@ -1,3 +1,6 @@
+/**
+ * 客户成本的列表计算：按客户取出成本，并按单据筛选关联的费用与成本。
+ */
 import { useMemo } from "react";
 import type { CostItem, RecordItem } from "../types/domain";
 export function useCostModule(costs: CostItem[], records: RecordItem[], clientId?: string, selectedDocId = "") {

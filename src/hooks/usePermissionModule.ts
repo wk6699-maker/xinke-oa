@@ -1,3 +1,6 @@
+/**
+ * 权限判定：按当前用户、权限组与报销人管理范围算出可查看、可编辑能力，覆盖资金与进销存的细分权限。
+ */
 import { hasInventoryPermission } from '../../shared/inventory-permissions.mjs';
 import { hasFundsPermission } from '../../shared/funds-permissions.mjs';
 import { useMemo } from "react";

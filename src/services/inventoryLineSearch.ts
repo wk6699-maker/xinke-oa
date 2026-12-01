@@ -1,3 +1,6 @@
+/**
+ * 库存行搜索：预建商品与设备索引，为每行合并商品名、型号、序列号与 MAC 搜索关键词。
+ */
 import type { InventoryData, InventoryLine, Product } from '../types/inventory';
 
 type SearchProduct = Pick<Product, 'id' | 'name' | 'specification'>;

@@ -1,3 +1,6 @@
+/**
+ * 供应商往来统计：按供应商汇总采购应付、已付款、退货冲抵与待退款，支持时间筛选与分页。
+ */
 import { useEffect, useState } from 'react';
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
 import { ChevronDown, ChevronRight, Filter } from 'lucide-react';

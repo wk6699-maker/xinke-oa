@@ -1,3 +1,6 @@
+/**
+ * 发票台账待核实问题：列出记录身份、金额、方向、号码或关联单据异常的登记，并可定位到对应发票记录。
+ */
 import type { InvoiceModel } from '../../shared/invoice-model.mjs';
 import type { InvoiceEntry } from '../types/inventory';
 import { useState } from 'react';

@@ -1,3 +1,6 @@
+/**
+ * 资金流水：按资金账户与日期区间展示期初、收支、内部转账与期末余额及流水明细，并支持导出和查看来源单据。
+ */
 import { downloadCsv } from '../services/csvExport';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';

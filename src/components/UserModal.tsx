@@ -1,3 +1,6 @@
+/**
+ * 团队成员弹窗：新增或编辑成员的用户名、姓名、联系方式与角色，并可要求首次登录修改密码。
+ */
 import { Check } from "lucide-react";
 import { Modal } from "./Common";
 import type { Role } from "../types/domain";

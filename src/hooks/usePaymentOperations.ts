@@ -1,3 +1,6 @@
+/**
+ * 回款的登记与删除：更新回款集合，并同步费用单据上的已付信息。
+ */
 import type { Dispatch, SetStateAction } from "react";
 import type { PaymentItem, RecordItem } from "../types/domain";
 import { syncCompletedPaymentInfo, upsertPaymentItems } from '../services/paymentChanges';

@@ -1,3 +1,6 @@
+/**
+ * 发票台账中的客户费用行：展示客户费用单据的应开、已开与待开票金额，并提供登记开票入口。
+ */
 import type { InventoryData } from '../types/inventory';
 import type { customerFeeInvoiceRows } from '../services/customerFeeInvoiceRows';
 import { invoiceTypes } from '../../shared/invoice-ledger.mjs';

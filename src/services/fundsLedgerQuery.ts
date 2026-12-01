@@ -1,3 +1,6 @@
+/**
+ * 资金流水查询：按账户、类型、往来方、金额与来源等关键字过滤，并按日期升降序排序。
+ */
 import type { FundsSource } from '../types/funds';
 import { fundsMinorToDecimal } from './fundsMoney';
 

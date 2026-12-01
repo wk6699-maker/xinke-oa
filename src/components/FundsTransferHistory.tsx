@@ -1,3 +1,6 @@
+/**
+ * 内部转账记录：按日期筛选并导出资金账户间的转账记录，支持冲销与更正登记。
+ */
 import { downloadCsv } from '../services/csvExport';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';

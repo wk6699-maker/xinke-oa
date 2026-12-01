@@ -1,3 +1,6 @@
+/**
+ * 日常支出域：支出弹窗与表单、付款登记、附件上传、导出与删除，以及列表的筛选与日期排序。
+ */
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, Dispatch, MutableRefObject, SetStateAction, RefObject } from "react";
 import { dailyExpenseRevision } from "../../shared/daily-expense-model.mjs";

@@ -1,3 +1,6 @@
+/**
+ * 客户利润分析：按费用单据汇总营收、成本、利润与欠款，支持条件筛选、明细查看与导出。
+ */
 import { Banknote, ChevronDown, ChevronRight, Download, Search, TrendingUp } from "lucide-react";
 import { DashboardPagination } from "./Common";
 

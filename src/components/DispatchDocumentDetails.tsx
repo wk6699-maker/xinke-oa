@@ -1,3 +1,6 @@
+/**
+ * 商品出库单详情：展示出库商品、成本与销售金额、收款信息和发票要求，并提供收款修改、开票、打印与撤销操作。
+ */
 import { Eye, Pencil, Printer, Undo2 } from 'lucide-react';
 import { invoiceRequired, invoiceTypes } from '../../shared/invoice-ledger.mjs';
 import type { InventoryData, InventoryDocument, InventoryLine } from '../types/inventory';

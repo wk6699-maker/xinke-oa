@@ -1,3 +1,6 @@
+/**
+ * 发票分配登记对话框：把一张发票的金额分配到采购入库、客户费用、商品出库等多条业务来源，并支持更正已登记的发票。
+ */
 import { Fragment, useRef, useState, type FormEvent } from 'react';
 import './InvoiceLedger.css';
 import { ArrowLeft, ChevronRight, Paperclip, X } from 'lucide-react';

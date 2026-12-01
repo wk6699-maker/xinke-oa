@@ -1,3 +1,6 @@
+/**
+ * 地区分类管理弹窗：维护省市级联的地区分类，增删改后同步到筛选与客户资料。
+ */
 import { Check, Edit3, Plus, Trash2 } from "lucide-react";
 import type { RegionCatalog, RegionLevel } from "../types/domain";
 import { sortTextValues } from "../services/formatters";

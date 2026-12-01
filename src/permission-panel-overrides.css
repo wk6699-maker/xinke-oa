@@ -6,7 +6,7 @@
 
 .users-page:not(.is-collapsed) .permission-note span,
 .email-schedule:not(.is-collapsed) .permission-note span {
-  font-size: 13px;
+  font-size: var(--ui-font-label);
 }
 
 .users-page:not(.is-collapsed) .user-grid {
@@ -15,11 +15,11 @@
 
 .users-page:not(.is-collapsed) .role-badge,
 .users-page:not(.is-collapsed) .status-badge {
-  font-size: 12px;
+  font-size: var(--ui-font-body);
 }
 
 .email-schedule:not(.is-collapsed) .email-schedule-form label {
-  font-size: 13px;
+  font-size: var(--ui-font-label);
 }
 
 .email-schedule:not(.is-collapsed) .email-schedule-form input:not([type='checkbox']),
@@ -29,7 +29,7 @@
 
 .audit-log:not(.is-collapsed) .audit-grid,
 .audit-log:not(.is-collapsed) .audit-pagination {
-  font-size: 13px;
+  font-size: var(--ui-font-label);
 }
 
 .audit-log:not(.is-collapsed) .audit-head,
@@ -37,5 +37,5 @@
 .audit-log:not(.is-collapsed) .audit-pagination select,
 .audit-log:not(.is-collapsed) .audit-pagination input,
 .audit-log:not(.is-collapsed) .audit-page-numbers button {
-  font-size: 12px;
+  font-size: var(--ui-font-body);
 }

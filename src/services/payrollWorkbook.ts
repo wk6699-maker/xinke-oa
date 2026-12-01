@@ -1,3 +1,6 @@
+/**
+ * 工资表导入：表头与金额校验、员工月份去重，读取 .xlsx 并生成下载模板。
+ */
 import { salaryLabels, type SalaryAmounts, type PayrollRecord } from '../types/payroll';
 
 const keys = Object.keys(salaryLabels) as (keyof SalaryAmounts)[];

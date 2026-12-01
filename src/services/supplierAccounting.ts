@@ -1,3 +1,6 @@
+/**
+ * 供应商往来：汇总已确认采购的应付/已付/未付与退货的应收/已收/未收及双方冲抵额。
+ */
 import { purchaseSettlement, supplierOffsetAmount, supplierReturnRemaining } from './purchaseSettlement';
 import type { InventoryDocument } from '../types/inventory';
 

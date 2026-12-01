@@ -1,3 +1,6 @@
+/**
+ * 日常费用管理页：按日期范围、费用类型和报销人筛选并搜索日常费用记录，支持导出与新增费用。
+ */
 import { Download, Plus, Search, Settings } from "lucide-react";
 import RecordFilter from "./RecordFilter";
 import { DailyExpenseTable } from "./DailyExpenseTable";

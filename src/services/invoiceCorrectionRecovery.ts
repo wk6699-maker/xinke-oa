@@ -1,3 +1,6 @@
+/**
+ * 发票更正恢复：历史发票更正与分配更新命令的本地存储校验、读写与清除。
+ */
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>;
 export type InvoiceCorrectionCommand = { type: 'invoice.correctLegacy' | 'invoice.updateAllocated'; data: Record<string, unknown>; operationId: string };
 const key = (userId: string) => `yunqiao-invoice-correction:${encodeURIComponent(userId)}`;

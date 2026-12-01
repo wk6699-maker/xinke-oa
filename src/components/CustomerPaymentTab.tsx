@@ -1,3 +1,6 @@
+/**
+ * 客户回款页签：展示该客户的欠款单据和回款明细，提供添加回款与处理未确认回款的入口。
+ */
 import { ChevronDown, Plus } from "lucide-react";
 import { DashboardPagination, ScrollableRecords } from "./Common";
 import { PaymentRecordPanel, PaymentRecordRow } from "./ModulePages";

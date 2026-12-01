@@ -6,7 +6,7 @@
 
 ## 基线数字
 
-采集日期：2026-12-01（UI 统一改造 gate 复跑；构建一行仍为 2026-11-30 采集 `#01`–`#07` 收口后本机门禁，命令见下表；232 验收见「已知未完成」末条）。
+采集日期：2026-12-01（文档与 UI 令牌化收口后 gate 复跑；构建为同日 `npm run build` 输出；232 验收见「已知未完成」末条）。
 
 | 项目 | 数值 | 命令 |
 | --- | --- | --- |
@@ -14,10 +14,10 @@
 | `server.mjs` | 762 行（#20 后路由表与业务 handler 全部外提，已低于 1200 行上限，不再豁免） | 同上 |
 | ESLint | 0 error / 141 warning | `npm run lint` |
 | `tsc --noEmit` | 0 error | `npm run gate` |
-| 单元测试 | 169 文件 / 918 项全通过（本机 `--maxWorkers=2` 96.45s；4 worker 下偶发 1–3 项并发失败，2 worker 稳定全绿） | `npm run test:unit` |
-| 规模检查 | OK（扫描 270 个文件，豁免 0 个，全局上限 1200 行、App.tsx 目标上限 3000 行） | `npm run check:size` |
+| 单元测试 | 170 文件 / 924 项全通过（本机 gate 63.91s） | `npm run test:unit` |
+| 规模检查 | OK（扫描 271 个文件，豁免 0 个，全局上限 1200 行、App.tsx 目标上限 3000 行） | `npm run check:size` |
 | import 边界 | OK（扫描 258 个文件，src 根仅 App/main） | `npm run check:boundaries` |
-| 构建 | 通过（1858 modules，1m35s，主 chunk 423.49KB / gzip 119.22KB） | `npm run build` |
+| 构建 | 通过（22.92s，主 chunk 424.51KB / gzip 119.55KB） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |
 
 已知 warning：141 条（`exhaustive-deps` 与 `no-unused-vars` 为主，多来自把域逻辑搬进 hooks 后依赖数组变长），属后续收尾要清理的范围；`lint` 以 0 error 为通过门槛。
@@ -38,7 +38,7 @@
 | `npm run dev` | 启动开发入口（`dev.mjs`） |
 | `npm run dev:vite` | 只起 Vite |
 | `npm run api` | 只起 API（`server.mjs`） |
-| `npm run test:unit` | 单元测试（169 文件 / 918 项） |
+| `npm run test:unit` | 单元测试（170 文件 / 924 项） |
 | `npm run test:e2e` / `npm run gate:e2e` | Playwright E2E；发布前必跑，**不**属于 `gate` |
 | `npm run lint` | ESLint（0 error 为通过） |
 | `npm run check:size` | 文件规模检查（1200 行上限、豁免只降不升） |

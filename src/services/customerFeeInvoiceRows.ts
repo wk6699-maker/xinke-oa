@@ -1,3 +1,6 @@
+/**
+ * 客户费用发票行：从手工费用来源生成可用发票行，汇总有效发票已登记额度与剩余额度。
+ */
 import type { InventoryData } from '../types/inventory';
 
 export function customerFeeInvoiceRows(data: InventoryData) {

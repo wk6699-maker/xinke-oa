@@ -1,3 +1,6 @@
+/**
+ * 采购结算：按行付款状态汇总应付/已付/欠款，并计算供应商冲抵与退货未收金额。
+ */
 import type { InventoryDocument } from '../types/inventory';
 
 export function supplierOffsetAmount(document: InventoryDocument) {

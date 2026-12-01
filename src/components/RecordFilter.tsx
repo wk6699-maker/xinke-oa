@@ -1,3 +1,6 @@
+/**
+ * 记录筛选浮层：点击筛选按钮弹出字段面板，支持清除筛选并在点击外部时关闭。
+ */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Filter } from 'lucide-react';

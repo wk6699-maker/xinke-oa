@@ -1,3 +1,6 @@
+/**
+ * 通用格式化：本地日期键、单据编号生成、日期时间输入值、登录标识与密码强度、货币显示。
+ */
 import type { Client, DailyExpense, RecordItem } from "../types/domain";
 
 export const companyInfoExternalUrl = (value: string) => {

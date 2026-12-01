@@ -1,3 +1,6 @@
+/**
+ * App 集合状态注册表：21 个集合的单一键清单、与 StoredData 的编译期对齐断言、快照构建与 setter 类型。
+ */
 import type { StoredData } from "../types/domain";
 import { withoutCompanyInfoPasswords, withoutUserPasswords } from "./userCredentials";
 

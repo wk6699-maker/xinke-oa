@@ -1,3 +1,6 @@
+/**
+ * 日常费用明细表：按日期排序列出费用单据、金额、附件和付款状态，提供付款、编辑与删除操作。
+ */
 import { Banknote, Edit3, Trash2 } from 'lucide-react';
 import type { DailyExpense } from '../types/domain';
 import { ScrollableRecords } from './Common';

@@ -1,3 +1,6 @@
+/**
+ * 财务工具栏容器：把财务筛选控件渲染到页面上指定的工具栏位置，非嵌入模式直接就地展示。
+ */
 import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 

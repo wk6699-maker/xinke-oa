@@ -1,3 +1,6 @@
+/**
+ * App 的集合状态容器：21 个集合的初值、setter、已删除客户 ref 与只读注册表都从这里产出，页面层只取用、不再各自维护 useState。
+ */
 import { type Dispatch, type MutableRefObject, type SetStateAction, useRef, useState } from "react";
 import {
   createAppStateRegistry,

@@ -1,3 +1,6 @@
+/**
+ * 客户收款提醒面板：列出待收款客户及其费用记录与预计支付时间，供财务跟进应收。
+ */
 import { Banknote, ChevronDown } from "lucide-react";
 import { DashboardPagination } from "./Common";
 import type { Client, RecordItem } from "../types/domain";

@@ -1,3 +1,6 @@
+/**
+ * 进销存领域类型与权限：商品、库存单据、发票登记、结算与库存权限清单。
+ */
 import { scopedInventoryPermissions } from '../../shared/inventory-permissions.mjs';
 import type { InvoiceModel, InvoiceMaster, InvoiceAllocation } from '../../shared/invoice-model.mjs';
 export { inventoryPermissionHierarchy } from '../../shared/inventory-permissions.mjs';

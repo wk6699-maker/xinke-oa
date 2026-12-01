@@ -1,3 +1,6 @@
+/**
+ * 资金账户权限组：在权限树中勾选资金账户查看及各资金板块权限，供角色与用户权限配置使用。
+ */
 import { fundsSections } from '../types/funds';
 import type { PermissionKey } from '../types/domain';
 import { PermissionTree } from './PermissionTree';

@@ -1,3 +1,6 @@
+/**
+ * 状态合并：按集合/数组/对象逐层做 base-local-remote 三方合并，保留双方新增并尊重删除。
+ */
 import type { StoredData } from "../types/domain";
 
 function equal(left: unknown, right: unknown) {

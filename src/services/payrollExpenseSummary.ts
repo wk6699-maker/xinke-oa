@@ -1,3 +1,6 @@
+/**
+ * 工资费用汇总：按月区间累计已审批/已发放工资的应发减缺勤，代扣与个税仍计入费用。
+ */
 import type { PayrollRecord } from '../types/payroll';
 
 export function payrollExpenseSummary(records: PayrollRecord[], start = '', end = '') {

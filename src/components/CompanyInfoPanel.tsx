@@ -1,3 +1,6 @@
+/**
+ * 公司信息记录面板：集中展示公司账号、用户名、密码、网址与备注，支持搜索、分页及增删改。
+ */
 import { Edit3, Eye, Plus, Search, Trash2 } from "lucide-react";
 import { DashboardPagination, ScrollableRecords } from "./Common";
 

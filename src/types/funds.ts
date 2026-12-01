@@ -1,3 +1,6 @@
+/**
+ * 资金账户类型与权限：账户档案、账户审计、资金来源与资金操作权限清单。
+ */
 export { fundsSections } from '../../shared/funds-permissions.mjs';
 export const fundsPermissions = [
   { key: 'fundsView', label: '资金账户管理' },

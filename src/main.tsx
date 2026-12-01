@@ -1,3 +1,6 @@
+/**
+ * 应用入口：挂载 React 根节点，引入全局样式与设计令牌。
+ */
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';

@@ -1,3 +1,6 @@
+/**
+ * 模块状态：按模块同步的键清单、载荷类型与载荷构造函数。
+ */
 export type SyncModule =
   | "companyInfoEntries"
   | "customerInfos"

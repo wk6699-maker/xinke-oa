@@ -1,3 +1,6 @@
+/**
+ * 记录查找索引：客户 id 映射，以及按单据编号聚合的回款与成本分组。
+ */
 import { useMemo } from "react";
 import type { Client, CostItem, PaymentItem } from "../types/domain";
 export function useRecordIndexes(clients: Client[], payments: PaymentItem[], costs: CostItem[]) {

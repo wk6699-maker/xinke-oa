@@ -1,3 +1,6 @@
+/**
+ * 历史发票登记更正弹窗：修改发票号码、日期、数量、金额、票种并填写更正原因、补充附件。
+ */
 import { useRef, useState, type FormEvent } from 'react';
 import { Paperclip, X } from 'lucide-react';
 import { Modal } from './Common';

@@ -1,3 +1,6 @@
+/**
+ * 客户运维资料页签：列出该客户的名称、备注、附件等运维记录，支持新增、编辑与删除。
+ */
 import { Plus } from "lucide-react";
 import { DashboardPagination, ScrollableRecords } from "./Common";
 import { CustomerInfoRow, RecordPanel } from "./ModulePages";

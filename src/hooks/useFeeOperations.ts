@@ -1,3 +1,6 @@
+/**
+ * 费用单据的增改删命令：写入时附带操作者快照，删除单据时级联清理同单据的成本与回款。
+ */
 import type { Dispatch, SetStateAction } from "react";
 import type { CostItem, PaymentItem, RecordItem } from "../types/domain";
 

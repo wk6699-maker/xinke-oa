@@ -1,3 +1,6 @@
+/**
+ * 付款审批：展示供应商付款、客户退款和日常费用付款的申请与审批状态，供审核人、负责人和出纳处理，并可启停审批流程。
+ */
 import { useEffect, useRef, useState } from 'react';
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
 import { Ban, Check, Eye, Paperclip, Wallet, X } from 'lucide-react';

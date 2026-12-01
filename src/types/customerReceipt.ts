@@ -1,3 +1,6 @@
+/**
+ * 客户回款命令：回款明细（客户、单据、日期、方式、金额、附件）与资金账户拆分。
+ */
 import type { Attachment } from './domain';
 
 export type CustomerReceiptCommand = {

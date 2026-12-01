@@ -1,3 +1,6 @@
+/**
+ * 客户目录域：客户弹窗与表单、客户类型与二级分类维护、地区目录编辑，以及运维资料的增删改；客户增删命令委托 useClientOperations。
+ */
 import { useRef, useState } from "react";
 import type { ChangeEvent, Dispatch, RefObject, SetStateAction } from "react";
 import type {

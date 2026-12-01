@@ -1,3 +1,6 @@
+/**
+ * 供应商成本发票行：从手工成本来源生成可用发票行，汇总已登记与剩余额度，不改动关联库存成本。
+ */
 import type { InventoryData } from '../types/inventory';
 
 // Manual sources are permission-checked by the server and exclude inventory-linked costs.

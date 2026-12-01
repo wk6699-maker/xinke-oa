@@ -1,3 +1,6 @@
+/**
+ * 类型与名录维护：费用类型、员工、成本类型、供应商（含联系方式）、日常支出类型与报销人的增删改。
+ */
 import { useEffect, useMemo, useState } from "react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { AuditAction, CostItem, DailyExpense, RecordItem, SupplierDetails } from "../types/domain";

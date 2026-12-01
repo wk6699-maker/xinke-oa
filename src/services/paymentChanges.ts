@@ -1,3 +1,6 @@
+/**
+ * 回款变更：新增或更新回款条目、按到账情况回写费用收款方式，以及待保存回款的相等比对。
+ */
 import type { PaymentItem, RecordItem } from '../types/domain';
 
 export function upsertPaymentItems(current: PaymentItem[], payment: PaymentItem) {

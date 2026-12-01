@@ -1,3 +1,6 @@
+/**
+ * 商品选择与搜索控件：按名称、型号或序列号筛选商品，并支持在无匹配时新增。
+ */
 import { useEffect, useId, useState } from 'react';
 import { Plus } from 'lucide-react';
 import type { InventoryData, Product } from '../types/inventory';

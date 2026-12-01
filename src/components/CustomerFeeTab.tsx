@@ -1,3 +1,6 @@
+/**
+ * 客户费用页签：列出该客户的费用明细，支持按业务经理和费用类型搜索及增加费用，并进入相关管理弹窗。
+ */
 import { Plus, Search, Settings } from "lucide-react";
 import { DashboardPagination, ScrollableRecords } from "./Common";
 import { FeeRecordRow, FeeRecordTableHeader, RecordPanelHeader, RecordSummary } from "./ModulePages";

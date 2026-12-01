@@ -1,3 +1,6 @@
+/**
+ * 收付金额更正：以申请或执行模式修改已登记的收付款金额、工资项目与账户分配，并提交更正审批。
+ */
 import { useEffect, useRef, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Modal } from './Common';

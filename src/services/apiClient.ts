@@ -1,3 +1,6 @@
+/**
+ * API 请求客户端：统一带同源凭据的 fetch 封装，401 时广播登录失效事件供上层处理。
+ */
 export const dispatchAuthExpired = () => {
   if (typeof window !== "undefined")
     window.dispatchEvent(new Event("xinke-auth-expired"));

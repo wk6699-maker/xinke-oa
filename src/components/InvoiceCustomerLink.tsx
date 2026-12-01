@@ -1,3 +1,6 @@
+/**
+ * 发票业务来源链接：把客户名称或费用单据编号渲染为可点击链接，用于打开对应客户或单据详情。
+ */
 export type OpenInvoiceCustomer = (clientId: string, documentId?: string) => void;
 
 export function InvoiceCustomerLink({ clientId, documentId, label, onOpen }: {

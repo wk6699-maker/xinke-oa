@@ -1,3 +1,6 @@
+/**
+ * 操作员回溯：优先取记录上的操作员，其次按操作员 id 或最新创建/更新审计日志回查姓名。
+ */
 import type { AuditLog, CustomerInfo, RecordItem, User } from '../types/domain';
 
 export function customerInfoOperator(info: CustomerInfo, logs: AuditLog[], users: User[]) {

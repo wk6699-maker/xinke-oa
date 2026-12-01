@@ -1,3 +1,6 @@
+/**
+ * 模块同步队列的 hook 封装：首次渲染创建 ModuleSyncQueue，返回绑定该实例的 sync 方法。
+ */
 import { useRef } from "react";
 import { ModuleSyncQueue, type ApiFetch } from "../services/moduleSyncQueue";
 

@@ -1,3 +1,6 @@
+/**
+ * 供应商结算明细：展示采购应付或退货应退的结算行，支持筛选、搜索、分页、导出与金额统计。
+ */
 import React, { useEffect, useState } from 'react';
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
 import { ChevronDown, ChevronRight, Download, Filter } from 'lucide-react';

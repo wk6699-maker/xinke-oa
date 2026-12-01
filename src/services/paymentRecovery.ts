@@ -1,3 +1,6 @@
+/**
+ * 回款恢复：未确认回款（新建或编辑）的本地存储校验、读写与按回款 id 清除。
+ */
 import type { PaymentItem } from '../types/domain';
 
 const key = (userId: string) => `yunqiao-unconfirmed-payment:${encodeURIComponent(userId)}`;

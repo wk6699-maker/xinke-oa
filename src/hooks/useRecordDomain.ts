@@ -1,3 +1,6 @@
+/**
+ * 客户档案的标签页域：费用单据与回款弹窗、附件上传、增删操作、回款保存与未确认回款恢复。
+ */
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, Dispatch, MutableRefObject, RefObject, SetStateAction } from "react";
 import { invoiceRequirement } from "../../shared/invoice-model.mjs";

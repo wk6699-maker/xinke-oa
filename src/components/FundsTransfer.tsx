@@ -1,3 +1,6 @@
+/**
+ * 内部转账弹窗：登记资金账户之间的转账金额、手续费、实际日期与备注。
+ */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
 import { Modal } from './Common';

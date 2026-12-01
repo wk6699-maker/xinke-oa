@@ -1,3 +1,6 @@
+/**
+ * 领域核心类型：客户、费用单据、回款、成本、日常支出、权限、操作日志与本地存储数据结构。
+ */
 export type CustomerRefundPermission = typeof import('./financialPermissions').supplierFinancialPermissions[number]['key'] | 'customerRefunds' | 'customerRefundCreate' | 'customerRefundEdit' | 'customerRefundDelete';
 export type PayrollPermission = import('./payroll').PayrollPermission;
 export type FundsPermission = typeof import('./funds').fundsPermissions[number]['key'] | import('../../shared/funds-permissions.mjs').FundsSectionPermission | 'fundsSectionPermissions' | `fundsAccount:${string}:${import('./funds').FundsRight}`;

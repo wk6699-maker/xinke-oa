@@ -1,3 +1,6 @@
+/**
+ * 业务发票明细视图：查看某条客户费用或采购记录关联的发票和已登记金额，并从该记录发起开票或收票登记。
+ */
 import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, FileText, Paperclip } from 'lucide-react';
 import { Modal } from './Common';

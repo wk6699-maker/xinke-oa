@@ -1,3 +1,6 @@
+/**
+ * 采购开票状态：把各行的开票类别去重汇总为单行显示文案。
+ */
 import { invoiceTypes } from '../../shared/invoice-ledger.mjs';
 import type { InventoryDocument } from '../types/inventory';
 

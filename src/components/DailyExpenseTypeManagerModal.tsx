@@ -1,3 +1,6 @@
+/**
+ * 日常费用类型管理弹窗：查看费用类型列表，并新增、重命名或删除费用类型。
+ */
 import type { Dispatch, SetStateAction } from "react";
 import { Check, Edit3, Plus, Trash2 } from "lucide-react";
 import { Modal } from "./Common";

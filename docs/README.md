@@ -9,6 +9,8 @@
 | [current-state.md](current-state.md) | 唯一的状态真源：基线数字、命令表、生效决策摘要、未完成事项。任何文档里的数字与它冲突时，以它为准。 |
 | [module-boundaries.md](module-boundaries.md) | 模块分层与 import 边界规则；`scripts/check-boundaries.mjs` 是它的可执行版本，两者必须同一提交修改。 |
 | [../GLOSSARY.md](../GLOSSARY.md) | 业务词汇表（客户、费用、库存、资金、权限）。这是本仓唯一的词汇表，不存在 per-context glossary。 |
+| [audit-2026-12-01.md](audit-2026-12-01.md) | 结构与可读性审计基线：`npm run audit:hi` 的首次数据与口径说明，数字冲突时以它和 current-state 的最新一次为准。 |
+| [tests-registry.md](tests-registry.md) | 测试登记表：单元 168 个、E2E 39 个文件的全清单；新增用例必须在这里加一行。 |
 
 ## 决策记录
 
@@ -69,3 +71,4 @@
 2. 改代码结构必须同提交更新 [module-boundaries.md](module-boundaries.md) 或对应 ADR。
 3. 新文档必须在上面登记；单日验收/修复记录一律写进 `archive/acceptance/`，不堆在 `docs/` 根。
 4. 同一主题只保留一份当前有效文档；历史版本进归档并在本文件注明。
+5. `src/components`、`src/services`、`src/hooks`、`src/types` 各有一份 README，是该层的写法规则；改这一层时同提交更新对应 README。

@@ -1,3 +1,6 @@
+/**
+ * 页面导航历史：按路由快照登记各页界面状态，提供前进后退与滚动位置恢复，并持久化到 sessionStorage；业务数据、凭据与表单内容不入历史。
+ */
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 type Values = Record<string, unknown>;

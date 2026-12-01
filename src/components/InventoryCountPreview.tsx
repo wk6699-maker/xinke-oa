@@ -1,3 +1,6 @@
+/**
+ * 库存盘点差异预览：逐商品对比账面与实盘数量，汇总盘盈盘亏，供盘点确认前核对。
+ */
 import type { InventoryData, InventoryLine } from '../types/inventory';
 import { ScrollableRecords } from './Common';
 

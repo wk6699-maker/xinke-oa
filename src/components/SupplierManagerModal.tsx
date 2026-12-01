@@ -1,3 +1,6 @@
+/**
+ * 供应商管理弹窗：搜索、分页展示供应商及其联系人电话，支持新增、修改与删除。
+ */
 import { Check, Edit3, Plus, Trash2 } from "lucide-react";
 import { DashboardPagination, Modal } from "./Common";
 import type { SupplierDetails } from "../types/domain";

@@ -1,3 +1,6 @@
+/**
+ * 客户类型管理弹窗：查看客户类型列表，并新增、重命名或删除客户类型。
+ */
 import type { Dispatch, SetStateAction } from "react";
 import { Check, Edit3, Plus, Trash2 } from "lucide-react";
 import { Modal } from "./Common";

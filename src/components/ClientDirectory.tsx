@@ -1,3 +1,6 @@
+/**
+ * 客户目录：按省份、地市、区县和客户类型列出客户，支持编辑、删除与选择客户查看。
+ */
 import { ChevronRight, Edit3, Trash2 } from "lucide-react";
 import type { Client } from "../types/domain";
 

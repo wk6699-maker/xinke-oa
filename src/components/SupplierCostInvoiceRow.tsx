@@ -1,3 +1,6 @@
+/**
+ * 发票台账的供应商成本行：展示成本来源的日期、供应商、发票要求与应收待收金额，并提供登记收票入口。
+ */
 import type { InventoryData } from '../types/inventory';
 import type { supplierCostInvoiceRows } from '../services/supplierCostInvoiceRows';
 import type { BusinessInvoiceSource } from '../services/businessInvoiceSources';

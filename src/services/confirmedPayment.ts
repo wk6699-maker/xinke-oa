@@ -1,3 +1,6 @@
+/**
+ * 已确认回款核实：读取服务器状态，比对本地待保存回款并给出逐字段差异说明，避免重复登记。
+ */
 import type { PaymentItem, StoredData } from '../types/domain';
 import type { ApiFetch } from './moduleSyncQueue';
 import { matchesPayment } from './paymentChanges';

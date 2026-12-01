@@ -1,3 +1,6 @@
+/**
+ * 总览页：按统计时间展示经营收支、回款率与客户服务周期概况，并提供筛选与跳转入口。
+ */
 import { Filter } from "lucide-react";
 import type { Client, CostItem, DailyExpense } from "../types/domain";
 import { DashboardFinanceSummary } from "./DashboardFinanceSummary";

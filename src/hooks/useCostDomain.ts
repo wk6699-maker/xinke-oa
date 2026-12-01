@@ -1,3 +1,6 @@
+/**
+ * 客户成本域：成本弹窗与表单、成本付款命令、发票来源与供应商选择、附件上传，以及成本删除。
+ */
 import { useRef, useState } from "react";
 import type { ChangeEvent, Dispatch, MutableRefObject, RefObject, SetStateAction } from "react";
 import { invoiceRequirement } from "../../shared/invoice-model.mjs";

@@ -1,3 +1,6 @@
+/**
+ * 日常支出的过滤与排序：按关键词、日期区间、支出类型与报销人筛选，并给出排序后的条目。
+ */
 import { useMemo } from "react";
 import type { DailyExpense } from "../types/domain";
 export type DailyExpenseFilters = { startDate: string; endDate: string; expenseType: string; reimburser: string };

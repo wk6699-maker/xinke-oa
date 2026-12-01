@@ -1,3 +1,6 @@
+/**
+ * 出库单打印：生成分页的 A4 打印 HTML（金额大写、序列号按行拆分）并打开打印预览窗口。
+ */
 import type { InventoryData, InventoryDocument } from '../types/inventory';
 
 const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!));

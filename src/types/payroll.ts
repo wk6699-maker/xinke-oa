@@ -1,3 +1,6 @@
+/**
+ * 工资类型与权限：工资权限清单、工资项标签、金额构成与工资条记录。
+ */
 export const payrollPermissions = [
   { key: 'payrollAccess', label: '工资管理' },
   { key: 'payroll', label: '工资管理（查看全部）' },

@@ -1,3 +1,6 @@
+/**
+ * 日常费用付款弹窗：按费用单据登记付款金额、日期、方式、账户和付款凭证，并显示已登记与未登记金额。
+ */
 import { useEffect, useRef, useState } from 'react';
 import { Check, Paperclip, X } from 'lucide-react';
 import type { DailyExpense } from '../types/domain';

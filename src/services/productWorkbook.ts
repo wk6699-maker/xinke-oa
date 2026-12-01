@@ -1,3 +1,6 @@
+/**
+ * 商品工作簿：生成带分类下拉与数值校验的商品导入模板，读取并按表头解析 .xlsx。
+ */
 import { productImportColumns, type ProductImportRow } from '../../shared/product-import.mjs';
 
 export async function downloadProductTemplate(categories: { name: string }[]) {

@@ -1,3 +1,6 @@
+/**
+ * 修改密码弹窗：供首次登录或密码被重置的用户设置新密码后继续使用系统。
+ */
 import { Check, ShieldCheck } from "lucide-react";
 import { Modal } from "./Common";
 

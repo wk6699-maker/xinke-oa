@@ -1,3 +1,6 @@
+/**
+ * 客户信息编辑弹窗：新增或修改客户的公司名称、联系人、联系方式、所在地区与客户类型。
+ */
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { Check } from "lucide-react";
 import { Modal } from "./Common";

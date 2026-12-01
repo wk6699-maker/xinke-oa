@@ -1,3 +1,6 @@
+/**
+ * 发票台账管理页：按期间和分类展示客户开票与采购收票明细及登记金额，支持登记、更正与作废发票。
+ */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Ban, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react';
 import RecordFilter from './RecordFilter';

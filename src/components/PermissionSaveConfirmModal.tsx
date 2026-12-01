@@ -1,3 +1,6 @@
+/**
+ * 保存权限前的确认弹窗：提示当前角色权限修改并等待用户确认。
+ */
 import { Check, X } from "lucide-react";
 
 export default function PermissionSaveConfirmModal({

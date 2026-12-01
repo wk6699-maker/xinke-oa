@@ -1,3 +1,6 @@
+/**
+ * 角色权限管理弹窗：维护角色名称与可访问板块、客户标签权限的勾选关系。
+ */
 import { Check, ChevronDown, Edit3, Plus, Trash2 } from "lucide-react";
 import { Modal } from "./Common";
 import { PermissionTree } from "./PermissionTree";

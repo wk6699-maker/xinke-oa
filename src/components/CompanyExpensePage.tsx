@@ -1,3 +1,6 @@
+/**
+ * 公司费用统计页：按时间范围、费用类型和报销人筛选并汇总日常费用记录，支持排序和搜索。
+ */
 import { Banknote, ChevronDown, Search } from "lucide-react";
 import type { DailyExpense } from "../types/domain";
 import { DashboardPagination } from "./Common";

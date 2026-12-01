@@ -1,3 +1,6 @@
+/**
+ * 公司信息记录编辑弹窗：新增或修改公司账号的名称、用户名、密码、网址与备注。
+ */
 import { Modal } from "./Common";
 import type { CompanyInfoEntry } from "../types/domain";
 

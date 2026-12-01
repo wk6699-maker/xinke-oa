@@ -1,3 +1,6 @@
+/**
+ * 权限勾选树：按父子层级渲染带展开收起的分组，勾选结果回传给调用方。
+ */
 import { useEffect, useState, type JSX } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 

@@ -1,3 +1,6 @@
+/**
+ * 日常费用导出：把日常费用记录映射为带表头的 CSV 文本。
+ */
 import { serializeCsv } from './csvExport';
 import type { DailyExpense } from '../types/domain';
 

@@ -1,3 +1,6 @@
+/**
+ * 系统操作日志面板：展示用户新增、修改、删除与安全操作记录，可按时间、操作人、动作和类型搜索并分页。
+ */
 import type { ReactNode } from "react";
 import { ChevronDown, Search, ShieldCheck } from "lucide-react";
 import { ScrollableRecords } from "./Common";

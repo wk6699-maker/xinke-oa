@@ -1,3 +1,6 @@
+/**
+ * 共享基础组件：提供通用模态框（Modal）与支持横向滚动拖动条的明细容器（ScrollableRecords），并复导出分页组件。
+ */
 import { useEffect, useRef, useState, type AriaRole, type ReactNode } from "react";
 import { X } from "lucide-react";
 

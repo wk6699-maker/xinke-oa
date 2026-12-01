@@ -1,3 +1,6 @@
+/**
+ * 客户目录面板：按地区、客户类型筛选并搜索客户，展示客户列表与分页，提供查看、编辑、删除和新增客户的入口。
+ */
 import { ChevronDown, ChevronRight, Edit3, Plus, Search, Settings, Trash2 } from "lucide-react";
 import { DashboardPagination } from "./Common";
 import type { Client, ClientGroup, RegionLevel } from "../types/domain";

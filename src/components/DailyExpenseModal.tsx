@@ -1,3 +1,6 @@
+/**
+ * 日常费用录入弹窗：添加或修改日常费用的时间、费用类型、报销人、金额、付款账户与费用凭证。
+ */
 import type { ChangeEvent, Dispatch, RefObject, SetStateAction } from "react";
 import { Check } from "lucide-react";
 import { Modal } from "./Common";

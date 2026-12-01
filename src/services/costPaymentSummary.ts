@@ -1,3 +1,6 @@
+/**
+ * 成本付款汇总：库存结算成本视为已付，按分累计总额、已付、未付与未知金额。
+ */
 import type { CostItem } from '../types/domain';
 type PaymentCost = Pick<CostItem, 'amount' | 'paymentStatus' | 'paymentRecords' | 'sourceId' | 'costType'>;
 

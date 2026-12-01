@@ -1,3 +1,6 @@
+/**
+ * 费用结算：按单据与客户归属汇总已收与成本，计算收入、利润、欠款与可退金额。
+ */
 import type { CostItem, PaymentItem, RecordItem } from "../types/domain";
 
 type Fee = Pick<RecordItem, "docId" | "clientId" | "fee" | "paid">;

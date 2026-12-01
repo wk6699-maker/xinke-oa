@@ -1,3 +1,6 @@
+/**
+ * 定时邮件发送设置页：配置待收款提醒的发送频率、发送日、发送时间与收件邮箱，并支持试发测试邮件。
+ */
 import { Check, ChevronDown, Mail } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
 import type { EmailFrequency, EmailSchedule, EmailServiceStatus } from "../types/domain";

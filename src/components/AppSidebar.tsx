@@ -1,3 +1,6 @@
+/**
+ * 应用左侧导航栏：按当前用户权限展示总览、客户、财务、进销存等模块入口，并支持展开客户分组。
+ */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Banknote, CircleDollarSign, LayoutDashboard, LogOut, Package, Settings, Users } from "lucide-react";
 import type { ClientGroup, User } from "../types/domain";

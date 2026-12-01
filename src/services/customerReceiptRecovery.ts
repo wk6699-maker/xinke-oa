@@ -1,3 +1,6 @@
+/**
+ * 客户回款恢复：未确认回款命令的本地存储校验与读写，异常时提示先核对原回款再重试。
+ */
 import type { CustomerReceiptCommand } from '../types/customerReceipt';
 
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>;

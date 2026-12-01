@@ -1,3 +1,6 @@
+/**
+ * 客户成本页签：关联并记录该客户的费用成本，自动汇总总成本与累计利润，供查看客户费用明细时使用。
+ */
 import { Plus, Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import type { CostItem, RecordItem } from "../types/domain";

@@ -1,3 +1,6 @@
+/**
+ * 成本集合的增改删 setter 封装。
+ */
 import type { Dispatch, SetStateAction } from "react";
 import type { CostItem } from "../types/domain";
 

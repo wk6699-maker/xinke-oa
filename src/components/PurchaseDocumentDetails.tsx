@@ -1,3 +1,6 @@
+/**
+ * 采购入库单详情：展示商品明细、付款账户与发票要求，并提供付款、发票、退货冲抵与操作记录信息。
+ */
 import { Eye, Pencil, Undo2 } from 'lucide-react';
 import { invoiceTypes } from '../../shared/invoice-ledger.mjs';
 import { purchaseSettlement, supplierOffsetAmount } from '../services/purchaseSettlement';

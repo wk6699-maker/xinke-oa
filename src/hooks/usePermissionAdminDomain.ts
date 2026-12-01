@@ -1,3 +1,6 @@
+/**
+ * 用户与权限组管理：用户新增、编辑、删除、启用停用与密码修改重置，以及权限组的新建、编辑、删除与保存确认。
+ */
 import { useRef, useState } from "react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { AuditAction, PermissionGroup, PermissionKey, Role, User } from "../types/domain";

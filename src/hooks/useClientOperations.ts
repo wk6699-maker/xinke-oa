@@ -1,3 +1,6 @@
+/**
+ * 客户档案命令：表单校验（公司名去重、起止日期顺序）、新增/修改/删除客户，并记录操作日志、回写选中客户。
+ */
 import type { Dispatch, SetStateAction } from "react";
 import type { Client } from "../types/domain";
 

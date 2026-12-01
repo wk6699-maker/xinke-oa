@@ -1,3 +1,6 @@
+/**
+ * 实际收付恢复：审批付款、退款、工资与日常费用付款命令的本地存储校验、读写与按范围清除。
+ */
 import type { InventoryAttachment } from '../types/inventory';
 import { fundsDecimalToMinor } from './fundsMoney';
 

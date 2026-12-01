@@ -1,3 +1,6 @@
+/**
+ * 资金账户管理页：列出并筛选资金账户，支持新增、修改账户与查看账户流水，并展示各资金板块入口。
+ */
 import { downloadCsv } from '../services/csvExport';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Download, Edit3, History, Plus } from 'lucide-react';

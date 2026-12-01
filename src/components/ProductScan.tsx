@@ -1,3 +1,6 @@
+/**
+ * 商品扫码识别：输入设备序列号、商品编号或型号匹配已有商品，未命中时转为新建商品。
+ */
 import { useState } from 'react';
 import { ScanLine } from 'lucide-react';
 import type { InventoryData, Product } from '../types/inventory';

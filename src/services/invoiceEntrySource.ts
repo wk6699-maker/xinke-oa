@@ -1,3 +1,6 @@
+/**
+ * 发票条目来源：反查出库/费用单号与客户，定位可开票来源，校验权限与行唯一性。
+ */
 import type { InventoryData, InvoiceEntry } from '../types/inventory';
 import type { BusinessInvoiceSource } from './businessInvoiceSources';
 import { recordNumber } from './recordNumber';

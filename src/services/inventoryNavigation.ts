@@ -1,3 +1,6 @@
+/**
+ * 库存导航：库存模块各页签的标识与中文标题清单。
+ */
 export const inventoryTabs = [
   ['products', '商品管理'],
   ['suppliers', '供应商'],

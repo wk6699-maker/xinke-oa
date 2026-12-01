@@ -1,3 +1,6 @@
+/**
+ * 资金账户更正弹窗：按原因调整某笔收付记录在各资金账户的分配金额。
+ */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Modal } from './Common';

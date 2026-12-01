@@ -1,3 +1,6 @@
+/**
+ * 凭证附件面板：展示记录已保存与待上传的附件，支持在线预览、上传和删除。
+ */
 import type { ChangeEvent, RefObject } from "react";
 import { Paperclip, Trash2 } from "lucide-react";
 import type { Attachment, PendingAttachment } from "../types/domain";

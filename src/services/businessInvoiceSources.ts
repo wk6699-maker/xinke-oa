@@ -1,3 +1,6 @@
+/**
+ * 发票来源解析：把费用、成本、采购行、出库行映射为可开票来源，校验权限、单据状态与剩余额度。
+ */
 import { invoiceLineTotals, invoiceRequired } from '../../shared/invoice-ledger.mjs';
 import { invoiceQuantityUnits } from '../../shared/invoice-model.mjs';
 import type { InventoryData } from '../types/inventory';
