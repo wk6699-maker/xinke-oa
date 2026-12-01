@@ -1,22 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
-:root {
-  --ui-bg: #f4f7f6;
-  --ui-surface: #ffffff;
-  --ui-surface-muted: #f8fbfa;
-  --ui-ink: #193230;
-  --ui-ink-soft: #526864;
-  --ui-muted: #71837e;
-  --ui-border: #dfe9e6;
-  --ui-border-strong: #c7dbd5;
-  --ui-brand: #176b64;
-  --ui-brand-dark: #0f514d;
-  --ui-brand-soft: #e7f3ef;
-  --ui-danger: #b84e4e;
-  --ui-shadow-sm: 0 2px 8px rgba(24, 56, 51, .06);
-  --ui-shadow-md: 0 12px 28px rgba(24, 56, 51, .10);
-  font-family: 'Plus Jakarta Sans', 'DM Sans', system-ui, sans-serif;
-}
+/* 设计令牌统一在 ./tokens.css 定义（单一来源，见 docs/ui-guidelines.md）。 */
 
 html { background: var(--ui-bg); }
 body {

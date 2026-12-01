@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ChevronRight, X } from "lucide-react";
+import { useEffect, useRef, useState, type AriaRole, type ReactNode } from "react";
+import { X } from "lucide-react";
+
+export { Pagination as DashboardPagination } from "./ui/Pagination";
 
 export function Modal({
   title,
@@ -25,29 +27,17 @@ export function Modal({
   );
 }
 
-export function DashboardPagination({
-  total, page, pageSize, pageCount, onPageChange, onPageSizeChange,
+export function ScrollableRecords({
+  children,
+  className = "records-table",
+  role,
+  ariaLabel,
 }: {
-  total: number; page: number; pageSize: number; pageCount: number;
-  onPageChange: (page: number) => void;
-  onPageSizeChange: (size: number) => void;
+  children: ReactNode;
+  className?: string;
+  role?: AriaRole;
+  ariaLabel?: string;
 }) {
-  const pageNumbers = Array.from({ length: pageCount }, (_, index) => index + 1).filter((item) => pageCount <= 7 || item === 1 || item === pageCount || Math.abs(item - page) <= 1);
-  return (
-    <div className="dashboard-pagination">
-      <span>共 {total} 条</span>
-      <label>每页<select value={pageSize} onChange={(event) => { onPageSizeChange(Number(event.target.value)); onPageChange(1); }}>
-        {[10, 20, 30, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
-      </select>条</label>
-      <button className="icon-btn" onClick={() => onPageChange(Math.max(1, page - 1))} disabled={page <= 1} aria-label="上一页" title="上一页"><ArrowLeft size={15} /></button>
-      <div className="dashboard-page-numbers">{pageNumbers.map((item, index) => <span key={item}>{index > 0 && item - pageNumbers[index - 1] > 1 && <i>...</i>}<button className={item === page ? "active" : ""} onClick={() => onPageChange(item)}>{item}</button></span>)}</div>
-      <button className="icon-btn" onClick={() => onPageChange(Math.min(pageCount, page + 1))} disabled={page >= pageCount} aria-label="下一页" title="下一页"><ChevronRight size={15} /></button>
-      <label className="dashboard-jump">跳转<input type="number" min="1" max={pageCount} value={page} onChange={(event) => onPageChange(Math.min(pageCount, Math.max(1, Number(event.target.value) || 1)))} />页</label>
-    </div>
-  );
-}
-
-export function ScrollableRecords({ children, className = "records-table" }: { children: ReactNode; className?: string }) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const [metrics, setMetrics] = useState({ client: 0, scroll: 0, left: 0 });
@@ -101,7 +91,7 @@ export function ScrollableRecords({ children, className = "records-table" }: { c
   const touchEnd = () => { dragRef.current = null; setDragging(false); };
 
   return <div className="records-scroll-control">
-    <div className={`records-scroll-viewport ${className}`} ref={viewportRef}>{children}</div>
+    <div className={`records-scroll-viewport ${className}`} ref={viewportRef} role={role} aria-label={ariaLabel}>{children}</div>
     {metrics.scroll > metrics.client + 1 && <div className="records-scroll-track" ref={(node) => { trackRef.current = node; if (node) setTrackWidth(node.clientWidth); }} role="scrollbar" aria-label="明细表横向滚动" aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={Math.max(0, metrics.scroll - metrics.client)} aria-valuenow={Math.round(metrics.left)} tabIndex={0}
       onKeyDown={(event) => { if (!viewportRef.current) return; if (event.key === "ArrowRight") viewportRef.current.scrollLeft += 40; if (event.key === "ArrowLeft") viewportRef.current.scrollLeft -= 40; }}
       onPointerDown={dragStart} onPointerMove={dragMove} onPointerUp={() => { dragRef.current = null; setDragging(false); }} onPointerCancel={() => { dragRef.current = null; setDragging(false); }}

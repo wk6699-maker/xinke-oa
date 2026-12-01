@@ -1,0 +1,113 @@
+/* 设计令牌单源（见 docs/ui-guidelines.md）。
+ * 颜色、字号、间距、圆角、阴影只在这里定义；页面与组件 CSS 必须引用变量，
+ * 不得写裸 hex —— scripts/check-ui.mjs 会在 npm run gate 中拦截违规。 */
+
+:root {
+  /* 配色 */
+  --ui-bg: #f4f7f6;
+  --ui-surface: #ffffff;
+  --ui-surface-muted: #f8fbfa;
+  --ui-ink: #193230;
+  --ui-ink-soft: #526864;
+  --ui-muted: #71837e;
+  --ui-border: #dfe9e6;
+  --ui-border-strong: #c7dbd5;
+  --ui-brand: #176b64;
+  --ui-brand-dark: #0f514d;
+  --ui-brand-soft: #e7f3ef;
+  --ui-danger: #b84e4e;
+  --ui-danger-soft: #fff0f0;
+  --ui-danger-border: #f0c8c8;
+  --ui-warning: #b45309;
+  --ui-warning-soft: #fdf3e7;
+  --ui-success: #328278;
+  --ui-success-soft: #edf9f4;
+
+  /* 字号阶梯：caption < meta < body < label < title < heading */
+  --ui-font-caption: 10px;
+  --ui-font-meta: 11px;
+  --ui-font-body: 12px;
+  --ui-font-label: 13px;
+  --ui-font-title: 15px;
+  --ui-font-heading: 21px;
+
+  /* 间距与圆角 */
+  --ui-space-1: 4px;
+  --ui-space-2: 8px;
+  --ui-space-3: 12px;
+  --ui-space-4: 16px;
+  --ui-space-5: 20px;
+  --ui-space-6: 24px;
+  --ui-radius-sm: 6px;
+  --ui-radius-md: 7px;
+  --ui-radius-lg: 9px;
+  --ui-radius-xl: 10px;
+
+  /* 阴影 */
+  --ui-shadow-sm: 0 2px 8px rgba(24, 56, 51, .06);
+  --ui-shadow-md: 0 12px 28px rgba(24, 56, 51, .10);
+
+  /* 字体 */
+  --ui-font-family: 'Plus Jakarta Sans', 'DM Sans', system-ui, sans-serif;
+
+  font-family: var(--ui-font-family);
+}
+
+/* 公共结构补充：全站共用，任何页面 CSS 不得重复定义这些类。 */
+.inline-alert {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--ui-danger-border);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-danger-soft);
+  color: var(--ui-danger);
+  font-size: var(--ui-font-body);
+}
+
+.empty h2 {
+  margin: 0 0 6px;
+  color: var(--ui-ink);
+  font-size: var(--ui-font-title);
+}
+.empty p { margin: 0; }
+
+.th-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.th-sort:hover { color: var(--ui-brand); }
+
+.toolbar-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.toolbar-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ui-ink-soft);
+  font-size: var(--ui-font-meta);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.toolbar-filter input,
+.toolbar-filter select {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface);
+  color: var(--ui-ink);
+  font-size: var(--ui-font-body);
+}
+
+.form-grid-wide { grid-column: 1 / -1; }

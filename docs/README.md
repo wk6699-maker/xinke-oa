@@ -53,6 +53,7 @@
 | [app-jsx-map.md](app-jsx-map.md) | `src/App.tsx` 页面 JSX 分区测绘：45 个区块的行号、依赖分组、建议组件名与不宜拆区块（页面 JSX 拆分票的输入）。 |
 | [server-layering-research.md](server-layering-research.md) | `server.mjs` 请求层与业务层解耦研究（server 后续刀的输入）。 |
 | [test-environment-232.md](test-environment-232.md) | 232 测试环境研究笔记：主机、Node、仓库同步、SQLite、端口、Playwright、E2E 实测与落地缺口。 |
+| [ui-guidelines.md](ui-guidelines.md) | UI 唯一写法：设计令牌、页面骨架、公共组件、按钮白名单与 `scripts/check-ui.mjs` 守卫。 |
 
 ## Agent 指南
 
