@@ -24,3 +24,11 @@ vite.config.js
 vite.config.d.ts
 login.body
 login.headers
+
+# 本地调试产物：补丁包、探测脚本、截图与 trace，不进仓库
+*.tgz
+tmp-*
+.tmp-*
+probe-*.mjs
+_probe-*.mjs
+trace-extract.mjs

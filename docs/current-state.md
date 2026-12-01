@@ -15,7 +15,7 @@
 | ESLint | 0 error / 141 warning | `npm run lint` |
 | `tsc --noEmit` | 0 error | `npm run gate` |
 | 单元测试 | 170 文件 / 924 项全通过（本机 gate 81.42s） | `npm run test:unit` |
-| 规模检查 | OK（扫描 276 个文件，豁免 0 个，全局上限 1200 行、App.tsx 目标上限 3000 行） | `npm run check:size` |
+| 规模检查 | OK（扫描 275 个文件，豁免 0 个，全局上限 1200 行、App.tsx 目标上限 3000 行） | `npm run check:size` |
 | import 边界 | OK（扫描 261 个文件，src 根仅 App/main） | `npm run check:boundaries` |
 | 构建 | 通过（25.80s，1868 modules，主 chunk 424.86KB / gzip 119.68KB） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |
@@ -66,7 +66,7 @@ PowerShell 直接跑 `npm`/`npx` 会被执行策略拦截；用 `cmd /c npm ...`
 - `server.mjs` 后续刀：`readState`/`writeState`/`getPool`/`initDatabase`（`server-layering-research.md` 的 B8）仍留在 `server.mjs`；路由分派已是 `server/router.mjs` 表驱动，新增接口只需在表里加一行 + 一个 handler。
 - `lint` 有既有 warning 待清零（`App.tsx` 的 `no-unused-vars`、`exhaustive-deps` 等）。
 - UI 令牌化：硬编码颜色首轮 573 → 当前 **285**（距离 ≤ 6 与 ≤ 10 的近同色已合入，映射见 [ui-token-map.md](ui-token-map.md)）；剩余间距 px 329、字号 px 61、尺寸 px 328；距离 > 10 的 88 条候选见 [ui-token-candidates.md](ui-token-candidates.md)，需按页面截图核对后再合入。
-- E2E 未进 `gate`；是否纳入仍待决策（`#05` 裁决为“发布前必跑、不进 gate”）。232 上三条客户域 E2E 当前为 8 passed / 2 skipped（`customer-payment-editor` 的凭证断言已按 `#16` 路线 A 修正为“先传附件再保存”，双端通过，提交 `2152c99`；`#17` 后再次双端 8 passed / 2 skipped；`#19` 批 5 后本机与 232 双端复跑仍为 8 passed / 2 skipped（232 E2E 29.1s、单测 892 项 49.71s；批 6c 后双端复跑仍为 8 passed / 2 skipped、892 项全绿；借款还款管理新增 `borrowing chain` 全链路 E2E（建人 → 借出 → 核实 → 撤销 → 导出），本机与 232 均 1 passed（232 22.4s；借款相关单测 4 文件 24 项在 232 全透）；2026-12-01 UI 统一改造、资金核实缺证回款与借款核实链路修复后，232 全文件 `funds-accounts.spec.ts` **21 passed（2.8m）**（`TEST_EXTERNAL_SERVER=true` + fixture 19383 + vite 5223）；同日 232 `npm run gate` 全绿（169 文件 / 918 项、ESLint 0 error / 141 warning、check-size 270 文件、check-boundaries 258 文件、check-ui 通过），本机 gate 复跑为 170 文件 / 924 项、check-size 276 文件、check-boundaries 261 文件。
+- E2E 未进 `gate`；是否纳入仍待决策（`#05` 裁决为“发布前必跑、不进 gate”）。232 上三条客户域 E2E 当前为 8 passed / 2 skipped（`customer-payment-editor` 的凭证断言已按 `#16` 路线 A 修正为“先传附件再保存”，双端通过，提交 `2152c99`；`#17` 后再次双端 8 passed / 2 skipped；`#19` 批 5 后本机与 232 双端复跑仍为 8 passed / 2 skipped（232 E2E 29.1s、单测 892 项 49.71s；批 6c 后双端复跑仍为 8 passed / 2 skipped、892 项全绿；借款还款管理新增 `borrowing chain` 全链路 E2E（建人 → 借出 → 核实 → 撤销 → 导出），本机与 232 均 1 passed（232 22.4s；借款相关单测 4 文件 24 项在 232 全透）；2026-12-01 UI 统一改造、资金核实缺证回款与借款核实链路修复后，232 全文件 `funds-accounts.spec.ts` **21 passed（2.8m）**（`TEST_EXTERNAL_SERVER=true` + fixture 19383 + vite 5223）；同日 232 `npm run gate` 全绿（169 文件 / 918 项、ESLint 0 error / 141 warning、check-size 270 文件、check-boundaries 258 文件、check-ui 通过），本机 gate 复跑为 170 文件 / 924 项、check-size 275 文件、check-boundaries 261 文件。
 - 领域行为问题不属本轮结构治理，明确不在范围内：权限逐模块读取过滤、客户删除命令语义、预计/实际收款日期命名、欠款/可退口径、供应商退货来源、单据关联唯一性（清单见 [domain-model-analysis.md](domain-model-analysis.md) 第 3 节）。
 
 ## 文档入口
