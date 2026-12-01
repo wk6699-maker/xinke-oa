@@ -49,9 +49,9 @@
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid #e8efed;
+  border: 1px solid var(--ui-brand-soft);
   border-radius: 6px;
-  background: #fff;
+  background: var(--ui-surface);
 }
 
 .dashboard-client-card {
@@ -63,7 +63,7 @@
 .dashboard-client-card:hover,
 .dashboard-reminder-card:hover {
   border-color: #b9d5ce;
-  background: #f7fbfa;
+  background: var(--ui-surface-muted);
 }
 
 .dashboard-client-card > svg {
@@ -115,7 +115,7 @@
   justify-content: flex-end;
   gap: 8px;
   padding: 10px 14px;
-  border-top: 1px solid #edf2f0;
+  border-top: 1px solid var(--ui-brand-soft);
   color: #8b9996;
   font-size: 11px;
 }
@@ -130,11 +130,11 @@
 .dashboard-pagination select,
 .dashboard-pagination input {
   height: 28px;
-  border: 1px solid #d8e4e1;
+  border: 1px solid var(--ui-border);
   border-radius: 4px;
   padding: 0 5px;
-  color: #52615f;
-  background: #fff;
+  color: var(--ui-ink-soft);
+  background: var(--ui-surface);
   font-size: 11px;
 }
 
@@ -170,7 +170,7 @@
   padding: 0 5px;
   border: 1px solid transparent;
   border-radius: 4px;
-  color: #71817e;
+  color: var(--ui-muted);
   background: transparent;
   font-size: 11px;
 }
@@ -178,8 +178,8 @@
 .dashboard-page-numbers button:hover,
 .dashboard-page-numbers button.active {
   border-color: #b9d5ce;
-  color: #1b6661;
-  background: #edf6f3;
+  color: var(--ui-brand);
+  background: var(--ui-success-soft);
 }
 
 .dashboard-page-numbers i {
@@ -242,7 +242,7 @@
 .profit-analysis-head-icon {
   margin-left: auto;
   flex: 0 0 auto;
-  color: #398277;
+  color: var(--ui-success);
 }
 
 .profit-analysis-search {
@@ -253,9 +253,9 @@
   height: 34px;
   gap: 6px;
   padding: 0 9px;
-  border: 1px solid #d8e4e1;
+  border: 1px solid var(--ui-border);
   border-radius: 5px;
-  background: #fff;
+  background: var(--ui-surface);
   color: #7a8a87;
 }
 
@@ -272,7 +272,7 @@
 }
 
 .profit-analysis-search input:focus-visible {
-  outline: 2px solid #398277;
+  outline: 2px solid var(--ui-success);
   outline-offset: 1px;
 }
 
@@ -283,10 +283,10 @@
   min-height: 34px;
   gap: 5px;
   padding: 0 10px;
-  border: 1px solid #d8e4e1;
+  border: 1px solid var(--ui-border);
   border-radius: 5px;
-  color: #52615f;
-  background: #fff;
+  color: var(--ui-ink-soft);
+  background: var(--ui-surface);
   font-size: 12px;
   white-space: nowrap;
   transition: background .18s, border-color .18s, color .18s;
@@ -295,8 +295,8 @@
 .profit-arrears-toggle:hover,
 .profit-arrears-toggle.is-active {
   border-color: #77aaa0;
-  color: #1b6661;
-  background: #edf6f3;
+  color: var(--ui-brand);
+  background: var(--ui-success-soft);
 }
 
 .profit-analysis-body { min-width: 0; }
@@ -307,8 +307,8 @@
   align-items: end;
   gap: 12px;
   padding: 16px;
-  border-bottom: 1px solid #edf2f0;
-  background: #f8fbfa;
+  border-bottom: 1px solid var(--ui-brand-soft);
+  background: var(--ui-surface-muted);
 }
 
 .profit-filter-bar label {
@@ -324,11 +324,11 @@
   width: 100%;
   min-width: 0;
   height: 38px;
-  border: 1px solid #d8e4e1;
+  border: 1px solid var(--ui-border);
   border-radius: 5px;
   padding: 0 10px;
   color: #2d4140;
-  background: #fff;
+  background: var(--ui-surface);
   font-size: 13px;
 }
 
@@ -341,7 +341,7 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 14px;
-  border: 1px solid #e5eeeb;
+  border: 1px solid var(--ui-brand-soft);
   border-radius: 6px;
   overflow: hidden;
 }
@@ -349,8 +349,8 @@
 .profit-summary-grid > div {
   min-width: 0;
   padding: 12px 14px;
-  border-right: 1px solid #e5eeeb;
-  background: #fff;
+  border-right: 1px solid var(--ui-brand-soft);
+  background: var(--ui-surface);
 }
 
 .profit-summary-grid > div:last-child { border-right: 0; }
@@ -361,7 +361,7 @@
 
 .profit-analysis-table {
   margin: 0 14px 14px;
-  border: 1px solid #e5eeeb;
+  border: 1px solid var(--ui-brand-soft);
   border-radius: 6px;
   overflow: hidden;
 }
@@ -373,13 +373,13 @@
   gap: 10px;
   min-height: 52px;
   padding: 8px 12px;
-  border-bottom: 1px solid #edf2f0;
+  border-bottom: 1px solid var(--ui-brand-soft);
   color: #425451;
   font-size: 11px;
 }
 
 .profit-analysis-row:last-child { border-bottom: 0; }
-.profit-analysis-head { min-height: 34px; color: #8b9996; background: #f7faf9; font-size: 10px; }
+.profit-analysis-head { min-height: 34px; color: #8b9996; background: var(--ui-surface-muted); font-size: 10px; }
 .profit-analysis-row > span,
 .profit-analysis-row > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profit-analysis-row > strong { color: #2d4140; font-weight: 600; }
@@ -414,7 +414,7 @@
   .profit-filter-reset { justify-self: start; }
   .profit-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 12px; }
   .profit-summary-grid > div:nth-child(2) { border-right: 0; }
-  .profit-summary-grid > div:nth-child(-n + 2) { border-bottom: 1px solid #e5eeeb; }
+  .profit-summary-grid > div:nth-child(-n + 2) { border-bottom: 1px solid var(--ui-brand-soft); }
   .profit-summary-grid strong { font-size: 15px; }
   .profit-analysis-table { margin: 0 12px 12px; }
   .profit-analysis-head { display: none; }

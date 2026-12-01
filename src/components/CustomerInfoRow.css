@@ -10,7 +10,7 @@
   padding-top: 9px;
   padding-bottom: 9px;
   font-size: var(--ui-font-label);
-  color: #52645e;
+  color: var(--ui-ink-soft);
 }
 .customer-info-row > * { min-width: 0; }
 .customer-info-attachments .attachment-list { margin: 0; display: flex; flex-wrap: wrap; gap: var(--ui-space-1); }
@@ -39,7 +39,7 @@
 .customer-info-note.expanded { display: block; }
 .customer-info-toggle { display: inline-flex; align-items: center; gap: var(--ui-space-1); margin-top: 6px; font-size: var(--ui-font-label); }
 .customer-info-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
-.customer-info-operator { overflow-wrap: anywhere; color: #52645e; }
+.customer-info-operator { overflow-wrap: anywhere; color: var(--ui-ink-soft); }
 .customer-info-detail.modal, .customer-info-edit.modal { width: min(900px, calc(100vw - 28px)); max-height: 85dvh; display: flex; flex-direction: column; }
 .customer-info-edit .form-grid { overflow-y: auto; min-height: 0; }
 .customer-info-edit .form-grid > label { grid-column: 1 / -1; }

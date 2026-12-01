@@ -55,7 +55,7 @@
 .business-invoice-source > span, .business-invoice-source small { color: var(--ui-muted); font-size: var(--ui-font-body); }
 .business-invoice-source strong, .business-invoice-source small { overflow-wrap: anywhere; }
 .business-invoice-total { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ui-space-2); padding: 12px 0; border-block: 1px solid var(--ui-border); }
-.business-invoice-total strong { color: #176b5c; font-size: 22px; font-variant-numeric: tabular-nums; }
+.business-invoice-total strong { color: var(--ui-brand); font-size: 22px; font-variant-numeric: tabular-nums; }
 .modal:has(> .business-invoice-details) { width: min(820px, calc(100vw - 24px)); }
 .business-invoice-table-scroll { min-width: 0; max-width: 100%; overflow-x: auto; }
 .business-invoice-table { width: 100%; min-width: 700px; table-layout: fixed; border-collapse: collapse; font-size: 14px; }
@@ -70,10 +70,10 @@
 .business-invoice-number { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .business-invoice-status { flex-shrink: 0; padding: 3px 7px; border-radius: 4px; font-size: var(--ui-font-body); }
 .business-invoice-status.is-active { color: #176342; background: var(--ui-brand-soft); }
-.business-invoice-status.is-voided { color: #a13636; background: #fceaea; }
-.business-invoice-table .business-invoice-amount { color: #176b5c; font-weight: 600; font-variant-numeric: tabular-nums; }
+.business-invoice-status.is-voided { color: #a13636; background: var(--ui-danger-soft); }
+.business-invoice-table .business-invoice-amount { color: var(--ui-brand); font-weight: 600; font-variant-numeric: tabular-nums; }
 .business-invoice-details .invoice-files a { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
-.record-actions .business-invoice-detail-button { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; gap: var(--ui-space-1); padding: 5px 8px; border: 1px solid #bfd5cf; border-radius: 4px; color: #176b5c; background: var(--ui-bg); font-size: var(--ui-font-body); white-space: nowrap; }
+.record-actions .business-invoice-detail-button { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; gap: var(--ui-space-1); padding: 5px 8px; border: 1px solid #bfd5cf; border-radius: 4px; color: var(--ui-brand); background: var(--ui-bg); font-size: var(--ui-font-body); white-space: nowrap; }
 .record-actions .business-invoice-detail-button:hover { background: var(--ui-brand-soft); }
 .record-actions .business-invoice-detail-button:disabled { color: #8a9592; background: var(--ui-bg); border-color: #dce2df; cursor: not-allowed; opacity: 1; }
 .record-actions .business-invoice-detail-icon { width: 30px; height: 30px; flex: 0 0 30px; }

@@ -5,24 +5,11 @@
 
 | 文件 | 原色 | 次数 | 最近令牌 | 令牌值 | 距离 |
 | --- | --- | --- | --- | --- | --- |
-| `src/App.css` | `#1b6661` | 13 | `--ui-brand` | `#176b64` | 7.1 |
-| `src/App.css` | `#edf1f0` | 11 | `--ui-brand-soft` | `#e7f3ef` | 6.4 |
-| `src/styles.css` | `#edf1f0` | 11 | `--ui-brand-soft` | `#e7f3ef` | 6.4 |
-| `src/styles.css` | `#1b6661` | 11 | `--ui-brand` | `#176b64` | 7.1 |
-| `src/ui-ux-overrides.css` | `#edf3f1` | 8 | `--ui-brand-soft` | `#e7f3ef` | 6.3 |
 | `src/components/InventoryPanel.css` | `#d4dfda` | 8 | `--ui-border-strong` | `#c7dbd5` | 14.5 |
-| `src/App.css` | `#52615f` | 7 | `--ui-ink-soft` | `#526864` | 8.6 |
-| `src/styles.css` | `#52615f` | 7 | `--ui-ink-soft` | `#526864` | 8.6 |
-| `src/App.css` | `#d8e4e1` | 7 | `--ui-border` | `#dfe9e6` | 9.9 |
-| `src/styles.css` | `#d8e4e1` | 7 | `--ui-border` | `#dfe9e6` | 9.9 |
-| `src/App.css` | `#edf2f0` | 6 | `--ui-brand-soft` | `#e7f3ef` | 6.2 |
-| `src/styles.css` | `#edf2f0` | 6 | `--ui-brand-soft` | `#e7f3ef` | 6.2 |
 | `src/App.css` | `#102a2b` | 6 | `--ui-ink` | `#193230` | 13 |
 | `src/styles.css` | `#102a2b` | 6 | `--ui-ink` | `#193230` | 13 |
 | `src/components/DispatchDocumentDetails.css` | `#d6dfd9` | 6 | `--ui-border-strong` | `#c7dbd5` | 16 |
 | `src/dashboard-overrides.css` | `#8b9996` | 6 | `--ui-muted` | `#71837e` | 41.7 |
-| `src/components/PayrollPanel.css` | `#e5e7eb` | 5 | `--ui-border` | `#dfe9e6` | 8.1 |
-| `src/ui-ux-overrides.css` | `#d8e4e1` | 5 | `--ui-border` | `#dfe9e6` | 9.9 |
 | `src/components/InventoryPanel.css` | `#25372c` | 5 | `--ui-ink` | `#193230` | 13.6 |
 | `src/App.css` | `#273b3a` | 5 | `--ui-ink` | `#193230` | 19.4 |
 | `src/styles.css` | `#273b3a` | 5 | `--ui-ink` | `#193230` | 19.4 |
@@ -31,13 +18,6 @@
 | `src/styles.css` | `#304543` | 5 | `--ui-ink` | `#193230` | 35.4 |
 | `src/App.css` | `#86aaa4` | 5 | `--ui-muted` | `#71837e` | 58.4 |
 | `src/styles.css` | `#86aaa4` | 5 | `--ui-muted` | `#71837e` | 58.4 |
-| `src/record-attachments.css` | `#edf2f0` | 4 | `--ui-brand-soft` | `#e7f3ef` | 6.2 |
-| `src/App.css` | `#e5eeeb` | 4 | `--ui-brand-soft` | `#e7f3ef` | 6.7 |
-| `src/dashboard-overrides.css` | `#e5eeeb` | 4 | `--ui-brand-soft` | `#e7f3ef` | 6.7 |
-| `src/styles.css` | `#e5eeeb` | 4 | `--ui-brand-soft` | `#e7f3ef` | 6.7 |
-| `src/components/FundsAccounts.css` | `#e5e7eb` | 4 | `--ui-border` | `#dfe9e6` | 8.1 |
-| `src/components/InventoryPanel.css` | `#53655b` | 4 | `--ui-ink-soft` | `#526864` | 9.5 |
-| `src/dashboard-overrides.css` | `#d8e4e1` | 4 | `--ui-border` | `#dfe9e6` | 9.9 |
 | `src/App.css` | `#1f7168` | 4 | `--ui-brand` | `#176b64` | 10.8 |
 | `src/styles.css` | `#1f7168` | 4 | `--ui-brand` | `#176b64` | 10.8 |
 | `src/App.css` | `#173a3b` | 4 | `--ui-ink` | `#193230` | 13.7 |
@@ -50,10 +30,6 @@
 | `src/components/PayrollPanel.css` | `#52525b` | 4 | `--ui-ink-soft` | `#526864` | 23.8 |
 | `src/App.css` | `#e4b960` | 4 | `--ui-danger-border` | `#f0c8c8` | 105.8 |
 | `src/styles.css` | `#e4b960` | 4 | `--ui-danger-border` | `#f0c8c8` | 105.8 |
-| `src/dashboard-overrides.css` | `#edf2f0` | 3 | `--ui-brand-soft` | `#e7f3ef` | 6.2 |
-| `src/ui-ux-overrides.css` | `#edf2f0` | 3 | `--ui-brand-soft` | `#e7f3ef` | 6.2 |
-| `src/components/InventoryPanel.css` | `#1b6661` | 3 | `--ui-brand` | `#176b64` | 7.1 |
-| `src/components/InvoiceLedger.css` | `#176b5c` | 3 | `--ui-brand` | `#176b64` | 8 |
 | `src/ui-ux-overrides.css` | `#d5e3df` | 3 | `--ui-border` | `#dfe9e6` | 13.6 |
 | `src/App.css` | `#27736a` | 3 | `--ui-brand` | `#176b64` | 18.9 |
 | `src/styles.css` | `#27736a` | 3 | `--ui-brand` | `#176b64` | 18.9 |
@@ -74,18 +50,6 @@
 | `src/components/PayrollPanel.css` | `#b91c1c` | 3 | `--ui-warning` | `#b45309` | 58.4 |
 | `src/record-attachments.css` | `#91a7a1` | 3 | `--ui-muted` | `#71837e` | 59.5 |
 | `src/ui-ux-overrides.css` | `#000` | 3 | `--ui-ink` | `#193230` | 73.7 |
-| `src/App.css` | `#d9e9e5` | 2 | `--ui-border` | `#dfe9e6` | 6.1 |
-| `src/styles.css` | `#d9e9e5` | 2 | `--ui-border` | `#dfe9e6` | 6.1 |
-| `src/App.css` | `#f0f3f2` | 2 | `--ui-bg` | `#f4f7f6` | 6.9 |
-| `src/styles.css` | `#f0f3f2` | 2 | `--ui-bg` | `#f4f7f6` | 6.9 |
-| `src/dashboard-overrides.css` | `#1b6661` | 2 | `--ui-brand` | `#176b64` | 7.1 |
-| `src/dashboard-overrides.css` | `#398277` | 2 | `--ui-success` | `#328278` | 7.1 |
-| `src/ui-ux-overrides.css` | `#1b6661` | 2 | `--ui-brand` | `#176b64` | 7.1 |
-| `src/components/CustomerInfoRow.css` | `#52645e` | 2 | `--ui-ink-soft` | `#526864` | 7.2 |
-| `src/App.css` | `#174f4d` | 2 | `--ui-brand-dark` | `#0f514d` | 8.2 |
-| `src/styles.css` | `#174f4d` | 2 | `--ui-brand-dark` | `#0f514d` | 8.2 |
-| `src/components/InventoryPanel.css` | `#cfd9d3` | 2 | `--ui-border-strong` | `#c7dbd5` | 8.5 |
-| `src/dashboard-overrides.css` | `#52615f` | 2 | `--ui-ink-soft` | `#526864` | 8.6 |
 | `src/ui-ux-overrides.css` | `#1f7168` | 2 | `--ui-brand` | `#176b64` | 10.8 |
 | `src/App.css` | `#226c64` | 2 | `--ui-brand` | `#176b64` | 11 |
 | `src/styles.css` | `#226c64` | 2 | `--ui-brand` | `#176b64` | 11 |
@@ -130,4 +94,4 @@
 | `src/ui-ux-overrides.css` | `#dc2626` | 2 | `--ui-warning` | `#b45309` | 66.8 |
 | `src/ui-ux-overrides.css` | `#8db8ae` | 2 | `--ui-muted` | `#71837e` | 76.8 |
 
-共 124 条。替换前请在页面上对照截图；合入后更新 `docs/ui-token-map.md` 与 `docs/current-state.md`。
+共 88 条。替换前请在页面上对照截图；合入后更新 `docs/ui-token-map.md` 与 `docs/current-state.md`。

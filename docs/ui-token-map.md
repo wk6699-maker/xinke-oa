@@ -111,3 +111,255 @@
 
 | 原色 | 令牌 | 令牌值 | 距离 | 次数 |
 | --- | --- | --- | --- | --- |
+
+## src/App.css
+
+阈值：RGB 距离 ≤ 10；本次替换 124 处、56 种颜色。
+
+| 原色 | 令牌 | 令牌值 | 距离 | 次数 |
+| --- | --- | --- | --- | --- |
+| `#f5f7f8` | `--ui-bg` | `#f4f7f6` | 2.2 | 3 |
+| `#d8e7e4` | `--ui-border` | `#dfe9e6` | 7.5 | 1 |
+| `#eaf4f1` | `--ui-brand-soft` | `#e7f3ef` | 3.7 | 4 |
+| `#e6f2ee` | `--ui-brand-soft` | `#e7f3ef` | 1.7 | 1 |
+| `#e2e9e7` | `--ui-border` | `#dfe9e6` | 3.2 | 1 |
+| `#172d30` | `--ui-ink` | `#193230` | 5.4 | 3 |
+| `#dce7e4` | `--ui-border` | `#dfe9e6` | 4.1 | 1 |
+| `#e8efed` | `--ui-brand-soft` | `#e7f3ef` | 4.6 | 1 |
+| `#52615f` | `--ui-ink-soft` | `#526864` | 8.6 | 7 |
+| `#1b6661` | `--ui-brand` | `#176b64` | 7.1 | 13 |
+| `#edf6f3` | `--ui-success-soft` | `#edf9f4` | 3.2 | 5 |
+| `#fff1ef` | `--ui-danger-soft` | `#fff0f0` | 1.4 | 2 |
+| `#71817e` | `--ui-muted` | `#71837e` | 2.0 | 3 |
+| `#dbe9e5` | `--ui-border` | `#dfe9e6` | 4.1 | 1 |
+| `#2a8277` | `--ui-success` | `#328278` | 8.1 | 1 |
+| `#778482` | `--ui-muted` | `#71837e` | 7.3 | 1 |
+| `#174f4d` | `--ui-brand-dark` | `#0f514d` | 8.2 | 2 |
+| `#15514d` | `--ui-brand-dark` | `#0f514d` | 6.0 | 3 |
+| `#71807e` | `--ui-muted` | `#71837e` | 3.0 | 1 |
+| `#edf3f1` | `--ui-brand-soft` | `#e7f3ef` | 6.3 | 1 |
+| `#e0e9e6` | `--ui-border` | `#dfe9e6` | 1.0 | 2 |
+| `#768481` | `--ui-muted` | `#71837e` | 5.9 | 1 |
+| `#1f3335` | `--ui-ink` | `#193230` | 7.9 | 1 |
+| `#edf1f0` | `--ui-brand-soft` | `#e7f3ef` | 6.4 | 11 |
+| `#f0f3f2` | `--ui-bg` | `#f4f7f6` | 6.9 | 2 |
+| `#f3f8f6` | `--ui-bg` | `#f4f7f6` | 1.4 | 1 |
+| `#e3f0ed` | `--ui-brand-soft` | `#e7f3ef` | 5.4 | 2 |
+| `#dbe6e3` | `--ui-border` | `#dfe9e6` | 5.8 | 1 |
+| `#dcefeb` | `--ui-border` | `#dfe9e6` | 8.4 | 1 |
+| `#778582` | `--ui-muted` | `#71837e` | 7.5 | 1 |
+| `#cbdad6` | `--ui-border-strong` | `#c7dbd5` | 4.2 | 3 |
+| `#f7fbfa` | `--ui-surface-muted` | `#f8fbfa` | 1.0 | 1 |
+| `#f6f9f8` | `--ui-bg` | `#f4f7f6` | 3.5 | 1 |
+| `#e5eeeb` | `--ui-brand-soft` | `#e7f3ef` | 6.7 | 4 |
+| `#edf2f0` | `--ui-brand-soft` | `#e7f3ef` | 6.2 | 6 |
+| `#f7faf9` | `--ui-surface-muted` | `#f8fbfa` | 1.7 | 4 |
+| `#edf7f3` | `--ui-success-soft` | `#edf9f4` | 2.2 | 1 |
+| `#e6f3ef` | `--ui-brand-soft` | `#e7f3ef` | 1.0 | 1 |
+| `#edf7ef` | `--ui-success-soft` | `#edf9f4` | 5.4 | 1 |
+| `#203536` | `--ui-ink` | `#193230` | 9.7 | 1 |
+| `#d8e4e1` | `--ui-border` | `#dfe9e6` | 9.9 | 7 |
+| `#f4f8f6` | `--ui-bg` | `#f4f7f6` | 1.0 | 1 |
+| `#d9e9e5` | `--ui-border` | `#dfe9e6` | 6.1 | 2 |
+| `#c7d4d1` | `--ui-border-strong` | `#c7dbd5` | 8.1 | 1 |
+| `#e2ece9` | `--ui-border` | `#dfe9e6` | 5.2 | 1 |
+| `#f5faf8` | `--ui-bg` | `#f4f7f6` | 3.7 | 1 |
+| `#fbfdfc` | `--ui-surface-muted` | `#f8fbfa` | 4.1 | 1 |
+| `#d7e7e2` | `--ui-border` | `#dfe9e6` | 9.2 | 1 |
+| `#d8e6e2` | `--ui-border` | `#dfe9e6` | 8.6 | 1 |
+| `#e5efec` | `--ui-brand-soft` | `#e7f3ef` | 5.4 | 1 |
+| `#e7f2ef` | `--ui-brand-soft` | `#e7f3ef` | 1.0 | 1 |
+| `#d9e8e4` | `--ui-border` | `#dfe9e6` | 6.4 | 1 |
+| `#e8f6ee` | `--ui-brand-soft` | `#e7f3ef` | 3.3 | 1 |
+| `#fff4df` | `--ui-warning-soft` | `#fdf3e7` | 8.3 | 1 |
+| `#fbeaea` | `--ui-danger-soft` | `#fff0f0` | 9.4 | 1 |
+| `#eaf3fb` | `--ui-success-soft` | `#edf9f4` | 9.7 | 1 |
+
+## src/styles.css
+
+阈值：RGB 距离 ≤ 10；本次替换 149 处、59 种颜色。
+
+| 原色 | 令牌 | 令牌值 | 距离 | 次数 |
+| --- | --- | --- | --- | --- |
+| `#f5f7f8` | `--ui-bg` | `#f4f7f6` | 2.2 | 3 |
+| `#d8e7e4` | `--ui-border` | `#dfe9e6` | 7.5 | 1 |
+| `#eaf4f1` | `--ui-brand-soft` | `#e7f3ef` | 3.7 | 4 |
+| `#e6f2ee` | `--ui-brand-soft` | `#e7f3ef` | 1.7 | 1 |
+| `#fff` | `--ui-surface` | `#ffffff` | 0.0 | 26 |
+| `#e2e9e7` | `--ui-border` | `#dfe9e6` | 3.2 | 1 |
+| `#172d30` | `--ui-ink` | `#193230` | 5.4 | 3 |
+| `#dce7e4` | `--ui-border` | `#dfe9e6` | 4.1 | 1 |
+| `#e8efed` | `--ui-brand-soft` | `#e7f3ef` | 4.6 | 1 |
+| `#52615f` | `--ui-ink-soft` | `#526864` | 8.6 | 7 |
+| `#1b6661` | `--ui-brand` | `#176b64` | 7.1 | 11 |
+| `#edf6f3` | `--ui-success-soft` | `#edf9f4` | 3.2 | 4 |
+| `#fff1ef` | `--ui-danger-soft` | `#fff0f0` | 1.4 | 2 |
+| `#71817e` | `--ui-muted` | `#71837e` | 2.0 | 3 |
+| `#dbe9e5` | `--ui-border` | `#dfe9e6` | 4.1 | 1 |
+| `#2a8277` | `--ui-success` | `#328278` | 8.1 | 1 |
+| `#778482` | `--ui-muted` | `#71837e` | 7.3 | 1 |
+| `#174f4d` | `--ui-brand-dark` | `#0f514d` | 8.2 | 2 |
+| `#15514d` | `--ui-brand-dark` | `#0f514d` | 6.0 | 3 |
+| `#71807e` | `--ui-muted` | `#71837e` | 3.0 | 1 |
+| `#edf3f1` | `--ui-brand-soft` | `#e7f3ef` | 6.3 | 1 |
+| `#328278` | `--ui-success` | `#328278` | 0.0 | 1 |
+| `#e0e9e6` | `--ui-border` | `#dfe9e6` | 1.0 | 2 |
+| `#768481` | `--ui-muted` | `#71837e` | 5.9 | 1 |
+| `#1f3335` | `--ui-ink` | `#193230` | 7.9 | 1 |
+| `#edf1f0` | `--ui-brand-soft` | `#e7f3ef` | 6.4 | 11 |
+| `#f0f3f2` | `--ui-bg` | `#f4f7f6` | 6.9 | 2 |
+| `#f3f8f6` | `--ui-bg` | `#f4f7f6` | 1.4 | 1 |
+| `#e3f0ed` | `--ui-brand-soft` | `#e7f3ef` | 5.4 | 2 |
+| `#dbe6e3` | `--ui-border` | `#dfe9e6` | 5.8 | 1 |
+| `#dcefeb` | `--ui-border` | `#dfe9e6` | 8.4 | 1 |
+| `#778582` | `--ui-muted` | `#71837e` | 7.5 | 1 |
+| `#cbdad6` | `--ui-border-strong` | `#c7dbd5` | 4.2 | 3 |
+| `#f7fbfa` | `--ui-surface-muted` | `#f8fbfa` | 1.0 | 1 |
+| `#f6f9f8` | `--ui-bg` | `#f4f7f6` | 3.5 | 1 |
+| `#e5eeeb` | `--ui-brand-soft` | `#e7f3ef` | 6.7 | 4 |
+| `#edf2f0` | `--ui-brand-soft` | `#e7f3ef` | 6.2 | 6 |
+| `#f7faf9` | `--ui-surface-muted` | `#f8fbfa` | 1.7 | 4 |
+| `#edf7f3` | `--ui-success-soft` | `#edf9f4` | 2.2 | 1 |
+| `#e6f3ef` | `--ui-brand-soft` | `#e7f3ef` | 1.0 | 1 |
+| `#edf7ef` | `--ui-success-soft` | `#edf9f4` | 5.4 | 1 |
+| `#203536` | `--ui-ink` | `#193230` | 9.7 | 1 |
+| `#d8e4e1` | `--ui-border` | `#dfe9e6` | 9.9 | 7 |
+| `#f4f8f6` | `--ui-bg` | `#f4f7f6` | 1.0 | 1 |
+| `#d9e9e5` | `--ui-border` | `#dfe9e6` | 6.1 | 2 |
+| `#c7d4d1` | `--ui-border-strong` | `#c7dbd5` | 8.1 | 1 |
+| `#e2ece9` | `--ui-border` | `#dfe9e6` | 5.2 | 1 |
+| `#f5faf8` | `--ui-bg` | `#f4f7f6` | 3.7 | 1 |
+| `#fbfdfc` | `--ui-surface-muted` | `#f8fbfa` | 4.1 | 1 |
+| `#d7e7e2` | `--ui-border` | `#dfe9e6` | 9.2 | 1 |
+| `#d8e6e2` | `--ui-border` | `#dfe9e6` | 8.6 | 1 |
+| `#f8fbfa` | `--ui-surface-muted` | `#f8fbfa` | 0.0 | 1 |
+| `#e5efec` | `--ui-brand-soft` | `#e7f3ef` | 5.4 | 1 |
+| `#e7f2ef` | `--ui-brand-soft` | `#e7f3ef` | 1.0 | 1 |
+| `#d9e8e4` | `--ui-border` | `#dfe9e6` | 6.4 | 1 |
+| `#e8f6ee` | `--ui-brand-soft` | `#e7f3ef` | 3.3 | 1 |
+| `#fff4df` | `--ui-warning-soft` | `#fdf3e7` | 8.3 | 1 |
+| `#fbeaea` | `--ui-danger-soft` | `#fff0f0` | 9.4 | 1 |
+| `#eaf3fb` | `--ui-success-soft` | `#edf9f4` | 9.7 | 1 |
+
+## src/ui-ux-overrides.css
+
+阈值：RGB 距离 ≤ 10；本次替换 63 处、28 种颜色。
+
+| 原色 | 令牌 | 令牌值 | 距离 | 次数 |
+| --- | --- | --- | --- | --- |
+| `#f2fbf8` | `--ui-bg` | `#f4f7f6` | 4.9 | 1 |
+| `#e5f3ef` | `--ui-brand-soft` | `#e7f3ef` | 2.0 | 1 |
+| `#34847a` | `--ui-success` | `#328278` | 3.5 | 1 |
+| `#1b6661` | `--ui-brand` | `#176b64` | 7.1 | 2 |
+| `#fff0f0` | `--ui-danger-soft` | `#fff0f0` | 0.0 | 2 |
+| `#e9f0ee` | `--ui-brand-soft` | `#e7f3ef` | 3.7 | 5 |
+| `#edf3f1` | `--ui-brand-soft` | `#e7f3ef` | 6.3 | 8 |
+| `#f8fbfa` | `--ui-surface-muted` | `#f8fbfa` | 0.0 | 2 |
+| `#e6f5ee` | `--ui-brand-soft` | `#e7f3ef` | 2.4 | 1 |
+| `#f4f8f7` | `--ui-bg` | `#f4f7f6` | 1.4 | 1 |
+| `#d8e4e1` | `--ui-border` | `#dfe9e6` | 9.9 | 5 |
+| `#fff` | `--ui-surface` | `#ffffff` | 0.0 | 10 |
+| `#14574f` | `--ui-brand-dark` | `#0f514d` | 8.1 | 1 |
+| `#edf9f4` | `--ui-success-soft` | `#edf9f4` | 0.0 | 1 |
+| `#71807e` | `--ui-muted` | `#71837e` | 3.0 | 1 |
+| `#fbfefd` | `--ui-surface` | `#ffffff` | 4.6 | 1 |
+| `#e0e9e6` | `--ui-border` | `#dfe9e6` | 1.0 | 1 |
+| `#71837e` | `--ui-muted` | `#71837e` | 0.0 | 2 |
+| `#71817e` | `--ui-muted` | `#71837e` | 2.0 | 1 |
+| `#edf2f0` | `--ui-brand-soft` | `#e7f3ef` | 6.2 | 3 |
+| `#526562` | `--ui-ink-soft` | `#526864` | 3.6 | 5 |
+| `#f7faf9` | `--ui-surface-muted` | `#f8fbfa` | 1.7 | 2 |
+| `#e2ece9` | `--ui-border` | `#dfe9e6` | 5.2 | 1 |
+| `#e1ece9` | `--ui-border` | `#dfe9e6` | 4.7 | 1 |
+| `#e6efed` | `--ui-brand-soft` | `#e7f3ef` | 4.6 | 1 |
+| `#edf1f0` | `--ui-brand-soft` | `#e7f3ef` | 6.4 | 1 |
+| `#e5eeeb` | `--ui-brand-soft` | `#e7f3ef` | 6.7 | 1 |
+| `#fef2f2` | `--ui-danger-soft` | `#fff0f0` | 3.0 | 1 |
+
+## src/dashboard-overrides.css
+
+阈值：RGB 距离 ≤ 10；本次替换 30 处、13 种颜色。
+
+| 原色 | 令牌 | 令牌值 | 距离 | 次数 |
+| --- | --- | --- | --- | --- |
+| `#e8efed` | `--ui-brand-soft` | `#e7f3ef` | 4.6 | 1 |
+| `#fff` | `--ui-surface` | `#ffffff` | 0.0 | 6 |
+| `#f7fbfa` | `--ui-surface-muted` | `#f8fbfa` | 1.0 | 1 |
+| `#edf2f0` | `--ui-brand-soft` | `#e7f3ef` | 6.2 | 3 |
+| `#d8e4e1` | `--ui-border` | `#dfe9e6` | 9.9 | 4 |
+| `#52615f` | `--ui-ink-soft` | `#526864` | 8.6 | 2 |
+| `#71817e` | `--ui-muted` | `#71837e` | 2.0 | 1 |
+| `#1b6661` | `--ui-brand` | `#176b64` | 7.1 | 2 |
+| `#edf6f3` | `--ui-success-soft` | `#edf9f4` | 3.2 | 2 |
+| `#398277` | `--ui-success` | `#328278` | 7.1 | 2 |
+| `#f8fbfa` | `--ui-surface-muted` | `#f8fbfa` | 0.0 | 1 |
+| `#e5eeeb` | `--ui-brand-soft` | `#e7f3ef` | 6.7 | 4 |
+| `#f7faf9` | `--ui-surface-muted` | `#f8fbfa` | 1.7 | 1 |
+
+## src/record-attachments.css
+
+阈值：RGB 距离 ≤ 10；本次替换 24 处、14 种颜色。
+
+| 原色 | 令牌 | 令牌值 | 距离 | 次数 |
+| --- | --- | --- | --- | --- |
+| `#dce9e5` | `--ui-border` | `#dfe9e6` | 3.2 | 1 |
+| `#f8fbfa` | `--ui-surface-muted` | `#f8fbfa` | 0.0 | 1 |
+| `#e1ece9` | `--ui-border` | `#dfe9e6` | 4.7 | 1 |
+| `#fff` | `--ui-surface` | `#ffffff` | 0.0 | 1 |
+| `#1d7066` | `--ui-brand` | `#176b64` | 8.1 | 1 |
+| `#124f49` | `--ui-brand-dark` | `#0f514d` | 5.4 | 1 |
+| `#fcfefd` | `--ui-surface` | `#ffffff` | 3.7 | 1 |
+| `#1b6661` | `--ui-brand` | `#176b64` | 7.1 | 1 |
+| `#d7e8e3` | `--ui-border` | `#dfe9e6` | 8.6 | 1 |
+| `#71837e` | `--ui-muted` | `#71837e` | 0.0 | 5 |
+| `#edf2f0` | `--ui-brand-soft` | `#e7f3ef` | 6.2 | 4 |
+| `#176b64` | `--ui-brand` | `#176b64` | 0.0 | 3 |
+| `#f5f8f7` | `--ui-bg` | `#f4f7f6` | 1.7 | 1 |
+| `#dce6e2` | `--ui-border` | `#dfe9e6` | 5.8 | 2 |
+
+## src/components/PayrollPanel.css
+
+阈值：RGB 距离 ≤ 10；本次替换 5 处、1 种颜色。
+
+| 原色 | 令牌 | 令牌值 | 距离 | 次数 |
+| --- | --- | --- | --- | --- |
+| `#e5e7eb` | `--ui-border` | `#dfe9e6` | 8.1 | 5 |
+
+## src/components/InventoryPanel.css
+
+阈值：RGB 距离 ≤ 10；本次替换 11 处、5 种颜色。
+
+| 原色 | 令牌 | 令牌值 | 距离 | 次数 |
+| --- | --- | --- | --- | --- |
+| `#fceaea` | `--ui-danger-soft` | `#fff0f0` | 9.0 | 1 |
+| `#eef0f2` | `--ui-brand-soft` | `#e7f3ef` | 8.2 | 1 |
+| `#53655b` | `--ui-ink-soft` | `#526864` | 9.5 | 4 |
+| `#1b6661` | `--ui-brand` | `#176b64` | 7.1 | 3 |
+| `#cfd9d3` | `--ui-border-strong` | `#c7dbd5` | 8.5 | 2 |
+
+## src/components/InvoiceLedger.css
+
+阈值：RGB 距离 ≤ 10；本次替换 4 处、2 种颜色。
+
+| 原色 | 令牌 | 令牌值 | 距离 | 次数 |
+| --- | --- | --- | --- | --- |
+| `#176b5c` | `--ui-brand` | `#176b64` | 8.0 | 3 |
+| `#fceaea` | `--ui-danger-soft` | `#fff0f0` | 9.0 | 1 |
+
+## src/components/FundsAccounts.css
+
+阈值：RGB 距离 ≤ 10；本次替换 7 处、3 种颜色。
+
+| 原色 | 令牌 | 令牌值 | 距离 | 次数 |
+| --- | --- | --- | --- | --- |
+| `#cbdcd8` | `--ui-border-strong` | `#c7dbd5` | 5.1 | 2 |
+| `#53655b` | `--ui-ink-soft` | `#526864` | 9.5 | 1 |
+| `#e5e7eb` | `--ui-border` | `#dfe9e6` | 8.1 | 4 |
+
+## src/components/CustomerInfoRow.css
+
+阈值：RGB 距离 ≤ 10；本次替换 2 处、1 种颜色。
+
+| 原色 | 令牌 | 令牌值 | 距离 | 次数 |
+| --- | --- | --- | --- | --- |
+| `#52645e` | `--ui-ink-soft` | `#526864` | 7.2 | 2 |

@@ -2,9 +2,9 @@
   display: grid;
   gap: 10px;
   padding: 12px;
-  border: 1px solid #dce9e5;
+  border: 1px solid var(--ui-border);
   border-radius: 6px;
-  background: #f8fbfa;
+  background: var(--ui-surface-muted);
 }
 
 .record-attachments-head {
@@ -48,16 +48,16 @@
   min-width: 0;
   min-height: 38px;
   padding: 5px 6px 5px 10px;
-  border: 1px solid #e1ece9;
+  border: 1px solid var(--ui-border);
   border-radius: 5px;
-  background: #fff;
+  background: var(--ui-surface);
 }
 
 .attachment-item a {
   min-width: 0;
   flex: 1;
   overflow: hidden;
-  color: #1d7066;
+  color: var(--ui-brand);
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -65,7 +65,7 @@
 
 .attachment-item a:hover,
 .attachment-item a:focus-visible {
-  color: #124f49;
+  color: var(--ui-brand-dark);
   text-decoration: underline;
 }
 
@@ -84,7 +84,7 @@
 
 .attachment-pending {
   border-style: dashed;
-  background: #fcfefd;
+  background: var(--ui-surface);
 }
 
 .attachment-pending > span {
@@ -102,11 +102,11 @@
 .attachment-upload-status progress {
   width: 150px;
   height: 6px;
-  accent-color: #1b6661;
+  accent-color: var(--ui-brand);
 }
 
 .attachment-pending:has(.attachment-upload-status span:first-child) {
-  border-color: #d7e8e3;
+  border-color: var(--ui-border);
 }
 
 .attachment-empty {
@@ -127,14 +127,14 @@
   min-width: 0;
 }
 
-.fee-reversed-status { display: inline-block; margin-left: 8px; color: #71837e; font-size: 11px; }
+.fee-reversed-status { display: inline-block; margin-left: 8px; color: var(--ui-muted); font-size: 11px; }
 
 .records-scroll-track {
   position: relative;
   height: 16px;
   margin: 3px 14px 2px;
   border-radius: 8px;
-  background: #edf2f0;
+  background: var(--ui-brand-soft);
   touch-action: none;
   user-select: none;
   cursor: grab;
@@ -179,7 +179,7 @@
   .region-breadcrumb,
   .unpaid-cost-payment-record {
     scrollbar-width: thin;
-    scrollbar-color: #91a7a1 #edf2f0;
+    scrollbar-color: #91a7a1 var(--ui-brand-soft);
     -webkit-overflow-scrolling: touch;
   }
 
@@ -193,13 +193,13 @@
   .region-breadcrumb::-webkit-scrollbar-track,
   .unpaid-cost-payment-record::-webkit-scrollbar-track {
     border-radius: 3px;
-    background: #edf2f0;
+    background: var(--ui-brand-soft);
   }
 
   .record-tabs::-webkit-scrollbar-thumb,
   .region-breadcrumb::-webkit-scrollbar-thumb,
   .unpaid-cost-payment-record::-webkit-scrollbar-thumb {
-    border: 1px solid #edf2f0;
+    border: 1px solid var(--ui-brand-soft);
     border-radius: 4px;
     background: #91a7a1;
   }
@@ -240,11 +240,11 @@
 .record-empty-value { width: 100%; text-align: center; }
 .fee-return-amount, .fee-money-cell { display: grid; gap: 5px; font-variant-numeric: tabular-nums; }
 .fee-return-amount > strong, .fee-money-cell > strong { white-space: nowrap; }
-.fee-record-grid .fee-amount-caption, .fee-record-grid .fee-refunded-caption { margin: 0; font-size: 11px; line-height: 1.5; white-space: nowrap; color: #71837e; }
+.fee-record-grid .fee-amount-caption, .fee-record-grid .fee-refunded-caption { margin: 0; font-size: 11px; line-height: 1.5; white-space: nowrap; color: var(--ui-muted); }
 .records-table .fee-record-grid:not(.record-grid-head) > .fee-refund-pending > strong.red,
 .records-table .fee-record-grid:not(.record-grid-head) > .fee-money-cell > small.fee-refunded-caption,
 .records-table .fee-record-grid:not(.record-grid-head) > .fee-money-cell.fee-refund-pending > small.fee-amount-caption:not(.red):not(.green) { color: #dc2626 !important; }
-.fee-source-link { display: inline-flex; align-items: center; gap: 4px; padding: 0; margin-top: 5px; border: 0; background: transparent; color: #176b64; font: inherit; font-size: 11px; cursor: pointer; }
+.fee-source-link { display: inline-flex; align-items: center; gap: 4px; padding: 0; margin-top: 5px; border: 0; background: transparent; color: var(--ui-brand); font: inherit; font-size: 11px; cursor: pointer; }
 .fee-source-link:hover { text-decoration: underline; }
 .record-summary.fee-refund-summary { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 @media (max-width: 760px) {
@@ -253,18 +253,18 @@
 @media (max-width: 400px) {
   .record-summary.fee-refund-summary { grid-template-columns: 1fr; }
 }
-.fee-return-records { min-width: 1240px; padding: 12px 16px 8px; background: #f5f8f7; border-bottom: 1px solid #dce6e2; }
+.fee-return-records { min-width: 1240px; padding: 12px 16px 8px; background: var(--ui-bg); border-bottom: 1px solid var(--ui-border); }
 .fee-return-summary { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-bottom: 12px; font-size: 12px; }
 .fee-return-summary > strong { display: flex; align-items: center; gap: 8px; }
-.fee-return-summary > strong span { font-weight: 400; color: #71837e; }
+.fee-return-summary > strong span { font-weight: 400; color: var(--ui-muted); }
 .fee-return-summary > div { display: flex; gap: 24px; }
-.fee-return-summary > div > span { display: inline-flex; align-items: baseline; gap: 8px; color: #71837e; white-space: nowrap; }
+.fee-return-summary > div > span { display: inline-flex; align-items: baseline; gap: 8px; color: var(--ui-muted); white-space: nowrap; }
 .fee-return-summary b { color: #263c35; font-variant-numeric: tabular-nums; }
 .fee-return-row { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1.2fr 1fr 2fr; gap: 12px; align-items: center; padding: 8px 0; font-size: 12px; }
 .fee-return-row > * { min-width: 0; overflow-wrap: anywhere; }
-.fee-return-head { color: #71837e; border-bottom: 1px solid #dce6e2; }
-.fee-return-link { padding: 0; border: 0; background: transparent; color: #176b64; text-decoration: underline; text-align: left; font: inherit; cursor: pointer; }
-.detail-attachment-links a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #176b64; text-decoration: underline; }
+.fee-return-head { color: var(--ui-muted); border-bottom: 1px solid var(--ui-border); }
+.fee-return-link { padding: 0; border: 0; background: transparent; color: var(--ui-brand); text-decoration: underline; text-align: left; font: inherit; cursor: pointer; }
+.detail-attachment-links a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-brand); text-decoration: underline; }
 .detail-attachment-links span { color: #8b9996; }
 .cost-edit-modal .unpaid-cost-payment-record { min-width: 0; flex-wrap: wrap; }
 .cost-edit-modal .unpaid-cost-payment-record > strong,
