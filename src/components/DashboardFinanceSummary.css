@@ -1,10 +1,10 @@
 .dashboard-finance-summary { margin: 0 0 24px; }
-.dashboard-filter-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 34px; }
+.dashboard-filter-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ui-space-2); margin-top: 34px; }
 .dashboard-title-row .dashboard-filter-actions .dashboard-filter-btn { margin-top: 0; }
 .dashboard-filter-actions > button { white-space: nowrap; }
 .dashboard-income-heading { margin: 0 0 12px; color: var(--ui-ink, #243739); font-size: 18px; font-weight: 600; }
 .dashboard-finance-summary > section { padding-top: 22px; }
-.dashboard-finance-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 12px; }
+.dashboard-finance-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; margin-bottom: var(--ui-space-3); }
 .dashboard-finance-summary h3 { margin: 0; color: var(--ui-ink, #243739); font-size: 18px; font-weight: 600; }
 .dashboard-finance-heading h3 { flex: 0 0 auto; }
 .dashboard-finance-amounts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
@@ -15,16 +15,16 @@
   gap: 10px;
   min-width: 0;
   min-height: 128px;
-  padding: 20px;
+  padding: var(--ui-space-5);
   border: 1px solid var(--ui-border, #dfe9e6);
   border-radius: 8px;
-  background: #fff;
+  background: var(--ui-surface);
   box-shadow: var(--ui-shadow-sm, 0 2px 6px #1938360a);
   color: var(--ui-ink-soft, #526864);
   font-size: 14px;
 }
 .dashboard-finance-amounts strong { color: var(--ui-ink, #1f3335); font: 600 24px/1.3 'Space Grotesk', sans-serif; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.dashboard-finance-summary small { display: block; margin-top: 10px; color: var(--ui-ink-soft, #526864); font-size: 12px; line-height: 1.6; }
+.dashboard-finance-summary small { display: block; margin-top: 10px; color: var(--ui-ink-soft, #526864); font-size: var(--ui-font-body); line-height: 1.6; }
 .dashboard-finance-heading small { margin: 0; }
 .dashboard-finance-amount-link { display: inline; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .dashboard-finance-amount-link:hover { text-decoration: underline; text-underline-offset: 4px; }

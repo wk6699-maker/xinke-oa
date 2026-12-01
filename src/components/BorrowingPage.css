@@ -1,6 +1,6 @@
 /* 借款还款管理页专属布局；配色、按钮、表格、分页等公共样式统一走 tokens.css / styles.css / ui-ux-overrides.css。 */
 .borrowing-page {
-  margin-top: 4px;
+  margin-top: var(--ui-space-1);
 }
 
 .borrowing-alert {
@@ -64,7 +64,7 @@
 
 .borrower-roster-search {
   display: grid;
-  gap: 4px;
+  gap: var(--ui-space-1);
   margin-bottom: 10px;
   font-size: var(--ui-font-meta);
 }
