@@ -265,9 +265,10 @@ export function fundsHistoryView(payload, userId) {
     verified: verified.map(withSource),
     pending: preview.pending.filter(item => canReview(payload, user, item.sourceType)
       && Number.isSafeInteger(item.amountMinor) && item.amountMinor > 0
-      && validDate(item.occurredOn) && (typeof item.method === 'string' && Boolean(item.method.trim()) || item.sourceType === 'borrowing')
-      && !(item.sourceType === 'customerReceipt' && item.sourceId.startsWith('payment:') && !Object.hasOwn(payload.funds?.receiptReviews || {}, item.sourceId.slice('payment:'.length)))
-      && !(item.sourceType === 'costPayment' && !Object.hasOwn(payload.funds?.costPaymentReviews || {}, item.sourceId.slice('cost:'.length)))).map(item => {
+      && (validDate(item.occurredOn) || item.issues.includes('dateEvidenceMissing') && item.sourceType === 'customerReceipt' && item.sourceId.startsWith('payment:'))
+      && (typeof item.method === 'string' && Boolean(item.method.trim()) || item.sourceType === 'borrowing' || item.issues.includes('methodEvidenceMissing') && item.sourceType === 'customerReceipt' && item.sourceId.startsWith('payment:'))
+      && !(item.sourceType === 'customerReceipt' && item.sourceId.startsWith('payment:') && !Object.hasOwn(payload.funds?.receiptReviews || {}, item.sourceId.slice('payment:'.length)) && !item.issues.includes('dateEvidenceMissing') && !item.issues.includes('methodEvidenceMissing'))
+      && !(item.sourceType === 'costPayment' && !Object.hasOwn(payload.funds?.costPaymentReviews || {}, item.sourceId.slice('cost:'.length)) && !item.issues.includes('dateEvidenceMissing') && !item.issues.includes('methodEvidenceMissing'))).map(item => {
       const review = item.sourceType === 'customerReceipt' ? payload.funds?.receiptReviews?.[item.sourceId.slice('payment:'.length)] : item.sourceType === 'costPayment' ? payload.funds?.costPaymentReviews?.[item.sourceId.slice('cost:'.length)] : null;
       const payment = submittedPayment(payload, item);
       if (payment) {
@@ -349,7 +350,7 @@ export function reconcileFundsHistory(payload, userId, command) {
   const paymentId = item.sourceType === 'customerReceipt' ? item.sourceId.slice('payment:'.length) : item.sourceType === 'costPayment' ? item.sourceId.slice('cost:'.length) : null;
   const review = paymentId && Object.hasOwn(payload.funds?.[reviewKey] || {}, paymentId) ? payload.funds[reviewKey][paymentId] : null;
   if (item.sourceType === 'costPayment' && !review && !(payload.funds?.events || []).some(event => event.sourceType === item.sourceType && event.sourceId === item.sourceId)) throw new Error('请先在成本付款记录选择账户并保存，再进行核实');
-  if (paymentId && item.sourceId.startsWith('payment:') && !review && !(payload.funds?.events || []).some(event => event.sourceType === item.sourceType && event.sourceId === item.sourceId)) throw new Error('请先在客户回款明细选择账户并保存回款，再进行核实');
+  if (paymentId && item.sourceId.startsWith('payment:') && !review && !(payload.funds?.events || []).some(event => event.sourceType === item.sourceType && event.sourceId === item.sourceId) && !item.issues.some(issue => issue === 'dateEvidenceMissing' || issue === 'methodEvidenceMissing')) throw new Error('请先在客户回款明细选择账户并保存回款，再进行核实');
   if (review) {
     if (review.status === 'rejected') throw new Error('收付款已驳回，请更正并重新提交后核实');
     if (command.reviewVersion !== review.version && review.status !== 'verified') throw new Error('收付款已重新提交，请重新核实');
