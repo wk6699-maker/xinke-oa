@@ -3,7 +3,7 @@
 .dispatch-sheet-heading { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: var(--ui-space-3); padding: 6px 0 18px; border-bottom: 2px solid #65776f; }
 .dispatch-sheet-heading h2 { margin: 0; font-size: 22px; letter-spacing: 0; }
 .dispatch-sheet-status { font-size: var(--ui-font-body); padding: 3px 8px; border: 1px solid #ced7d2; border-radius: 4px; color: #58675f; }
-.dispatch-sheet-status.is-confirmed { color: #16734e; background: #edf8f1; border-color: #b7ddc5; }
+.dispatch-sheet-status.is-confirmed { color: #16734e; background: var(--ui-success-soft); border-color: #b7ddc5; }
 .dispatch-sheet-meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ui-space-3) var(--ui-space-5); margin: 0; padding: 16px 0; }
 .dispatch-sheet-meta > div { display: flex; gap: 10px; min-width: 0; }
 .dispatch-sheet-meta dt { flex-shrink: 0; color: #69776f; font-size: var(--ui-font-label); }
@@ -13,7 +13,7 @@
 .dispatch-sheet-table th:first-child, .dispatch-sheet-table td:first-child { width: 36px; }
 .dispatch-sheet .dispatch-sheet-table .dispatch-sheet-quantity { white-space: nowrap; min-width: 48px; }
 .dispatch-sheet-table th:last-child, .dispatch-sheet-table td:last-child { width: 1%; }
-.dispatch-sheet .dispatch-sheet-table th { background: #f1f5f2; white-space: nowrap; }
+.dispatch-sheet .dispatch-sheet-table th { background: var(--ui-bg); white-space: nowrap; }
 .dispatch-sheet-table td small { display: inline; color: #69776f; margin-left: 6px; font-size: var(--ui-font-body); }
 .dispatch-sheet-payment { white-space: nowrap; }
 .dispatch-sheet-row-actions { display: flex; flex-wrap: nowrap; gap: 6px; }
