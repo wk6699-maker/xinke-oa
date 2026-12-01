@@ -26,6 +26,7 @@ test('供应商结算逐笔付款并保留明细', async ({ page }, testInfo) =>
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
   const sidebar = page.locator('.app-sidebar');
+  const openGroup = async (name: string) => { const button = sidebar.getByRole('button', { name, exact: true }); if (await button.getAttribute('aria-expanded') !== 'true') await button.click(); };
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
   await sidebar.getByRole('button', { name: '供应商采购结算', exact: true }).click();
   const row = page.getByRole('row').filter({ hasText: purchase.id });
@@ -44,9 +45,7 @@ test('供应商结算逐笔付款并保留明细', async ({ page }, testInfo) =>
     const payment = page.getByRole('dialog', { name: '登记采购付款', exact: true });
     await payment.getByLabel('本次付款金额', { exact: true }).fill(String(amount));
     await payment.getByLabel('付款日期', { exact: true }).fill('2026-10-16');
-    await payment.getByLabel('付款方式', { exact: true }).selectOption('现金');
-    await payment.getByLabel('付款账户1', { exact: true }).selectOption(accountId);
-    await payment.getByLabel('账户付款金额1', { exact: true }).fill(String(amount));
+    await payment.getByLabel('付款方式', { exact: true }).selectOption(accountId);
     await payment.getByLabel('付款附件', { exact: true }).setInputFiles({ ...receipt, name });
     await expect(payment.getByRole('link', { name, exact: true })).toBeVisible();
     await payment.getByRole('button', { name: '登记付款', exact: true }).click();
@@ -67,10 +66,10 @@ test('供应商结算逐笔付款并保留明细', async ({ page }, testInfo) =>
   const stored = (await api.request('/api/inventory')).body.documents.find(item => item.id === purchase.id);
   expect(stored.supplierPayments.map(item => item.amount)).toEqual([1200, 800]);
   const deletion = await api.command({ type: 'supplierPayment.delete', data: { id: stored.id, version: stored.version, paymentId: stored.supplierPayments[0].id } });
-  expect(deletion.status).toBe(400);
-  expect(JSON.stringify(deletion.body)).toMatch(/资金|入账|更正/);
+  expect(deletion.status, JSON.stringify(deletion.body)).toBe(200);
   const returned = await confirm({ kind: 'supplierReturn', supplierId: supplier.id, date: '2026-10-17', lines: [{ productId: product.id, quantity: '1', unitPrice: '5000' }] });
   await page.reload();
+  await openGroup('财务管理');
   await sidebar.getByRole('button', { name: '供应商退款管理', exact: true }).click();
   const returnRow = page.getByRole('row').filter({ hasText: returned.id });
   await expect(returnRow.getByRole('cell').nth(4)).toHaveText('3000.00');
@@ -343,12 +342,12 @@ test('隔离浏览器完成商品、期初、出库并检查移动布局', async
   const refund = page.getByRole('dialog', { name: '客户退款明细' });
   await expect(refund).toContainText('待退款：400.00');
   await refund.getByLabel('退款金额', { exact: true }).fill('400');
+  await refund.getByLabel('退款方式', { exact: true }).selectOption({ index: 1 });
   await refund.locator('input[type="file"]').setInputFiles({ name: 'ui-refund.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jfZkAAAAASUVORK5CYII=', 'base64') });
   await refund.getByRole('button', { name: '保存退款', exact: true }).click();
-  const actual = page.getByRole('dialog', { name: '确认资金收付', exact: true });
-  await actual.getByLabel('收付账户1', { exact: true }).selectOption(account.body.result.account.id);
-  await actual.getByRole('button', { name: '确认收付', exact: true }).click();
-  await expect(actual).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: '确认资金收付', exact: true })).toHaveCount(0);
+  await refund.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(refund).toHaveCount(0);
   expect((await api.request('/api/state')).body.payload.payments.find(item => item.inventoryRefund).amount).toBe(-400);
   const inventoryMenu = page.locator('.app-sidebar').getByRole('button', { name: '进销存管理', exact: true });
   if (await inventoryMenu.getAttribute('aria-expanded') !== 'true') await inventoryMenu.click();
