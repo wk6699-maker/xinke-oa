@@ -4,14 +4,15 @@
 import { downloadCsv } from '../services/csvExport';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowDown, ArrowLeft, ArrowUp, Download } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp } from 'lucide-react';
 import RecordFilter from './RecordFilter';
 import { DashboardPagination, Modal, ScrollableRecords } from './Common';
+import { ToolbarClear, ToolbarExport } from './ui';
 import { fundsMinorToDecimal } from '../services/fundsMoney';
 import { fundsLedgerKinds as kinds, queryFundsLedger } from '../services/fundsLedgerQuery';
 import type { FundsAccount, FundsSource } from '../types/funds';
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
-import type { FundsCorrection } from './FundsReallocation';
+import { FundsReallocation, type FundsCorrection } from './FundsReallocation';
 
 type Report = {
   version: number;
@@ -28,7 +29,7 @@ async function load(accountId: string, from: string, to: string, exporting = fal
   if (!response.ok) throw new Error(data.error || '资金流水读取失败');
   return data;
 }
-export function FundsLedger({ account, accounts, onClose, onOpenSource, embedded = false, statisticsSlot, filterSlot, exportSlot, clearSlot, onClearQuery, query = '' }: { account?: FundsAccount; userId: string; accounts: FundsAccount[]; onSaved: () => void; onClose: () => void; onOpenSource?: (source: FundsSource, record: FundsSource['records'][number]) => void; embedded?: boolean; statisticsSlot?: HTMLElement | null; filterSlot?: HTMLElement | null; exportSlot?: HTMLElement | null; clearSlot?: HTMLElement | null; onClearQuery?: () => void; query?: string }) {
+export function FundsLedger({ account, accounts, onClose, onOpenSource, embedded = false, userId, statisticsSlot, filterSlot, exportSlot, clearSlot, onClearQuery, query = '' }: { account?: FundsAccount; userId: string; accounts: FundsAccount[]; onSaved: () => void; onClose: () => void; onOpenSource?: (source: FundsSource, record: FundsSource['records'][number]) => void; embedded?: boolean; statisticsSlot?: HTMLElement | null; filterSlot?: HTMLElement | null; exportSlot?: HTMLElement | null; clearSlot?: HTMLElement | null; onClearQuery?: () => void; query?: string }) {
   const accountId = account?.id || '';
   const accountName = account?.name || '全部账户';
   const canExport = account ? account.effectiveRights?.includes('export') : accounts.length > 0 && accounts.every(item => item.effectiveRights?.includes('export'));
@@ -42,6 +43,7 @@ export function FundsLedger({ account, accounts, onClose, onOpenSource, embedded
   const [pageSize, setPageSize] = useState(20);
   const [dateOrder, setDateOrder] = useState<'asc' | 'desc'>('desc');
   const [source, setSource] = useState<FundsSource | null>(null);
+  const [correction, setCorrection] = useState<Report['entries'][number] | null>(null);
   const [sourceEntry, setSourceEntry] = useState<Report['entries'][number] | null>(null);
   const [openingSource, setOpeningSource] = useState(false);
   const navigation = useNavigationSnapshot(`funds-ledger:${accountId || 'all'}`, { from: [from, setFrom], to: [to, setTo], page: [page, setPage], pageSize: [pageSize, setPageSize], dateOrder: [dateOrder, setDateOrder] });
@@ -110,8 +112,8 @@ export function FundsLedger({ account, accounts, onClose, onOpenSource, embedded
     </section>)}
   </Modal>;
   const filterButton = <RecordFilter centered title="筛选账户流水" open={filterOpen} active={Boolean(from || to)} onOpenChange={setFilterOpen}><label>开始日期<input type="date" value={from} onChange={event => setFrom(event.target.value)} /></label><label>结束日期<input type="date" value={to} onChange={event => setTo(event.target.value)} /></label></RecordFilter>;
-  const clearButton = (from || to || query || accountId) && <button type="button" className="secondary-btn" onClick={() => { setFrom(''); setTo(''); onClearQuery?.(); setFilterOpen(false); }}>清除筛选</button>;
-  const exportButton = canExport && <button type="button" className="secondary-btn" disabled={!report || exporting} onClick={() => { void download(); }}><Download size={15} />{exporting ? '正在导出' : '导出'}</button>;
+  const clearButton = <ToolbarClear filtered={Boolean(from || to || query || accountId)} onClear={() => { setFrom(''); setTo(''); onClearQuery?.(); setFilterOpen(false); }} />;
+  const exportButton = <ToolbarExport onExport={() => { void download(); }} disabled={!report} loading={exporting} canExport={canExport} />;
   const content = <>
     {filterSlot && createPortal(filterButton, filterSlot)}
     {exportSlot && createPortal(exportButton, exportSlot)}
@@ -120,7 +122,8 @@ export function FundsLedger({ account, accounts, onClose, onOpenSource, embedded
     {!embedded && <div className="funds-ledger-toolbar">{filterButton}{clearButton}{exportButton}</div>}
     {!report && !error && <p role="status">正在读取账户流水…</p>}
     {error && <p role="alert" className="red">{error}</p>}
-    {report && <>{embedded && statisticsSlot ? createPortal(<dl className="funds-ledger-summary">{Object.entries(summaries).map(([key, label]) => <div key={key}><dt>{label}</dt><dd className={report[key as keyof typeof summaries] < 0 ? 'red' : ''}>{fundsMinorToDecimal(report[key as keyof typeof summaries])}</dd></div>)}</dl>, statisticsSlot) : <dl className="funds-ledger-summary">{Object.entries(summaries).map(([key, label]) => <div key={key}><dt>{label}</dt><dd className={report[key as keyof typeof summaries] < 0 ? 'red' : ''}>{fundsMinorToDecimal(report[key as keyof typeof summaries])}</dd></div>)}</dl>}{report.negativeBalance && <p role="status" className="red">历史负余额待核实</p>}<ScrollableRecords><table><thead><tr><th>往来单位</th><th scope="col" aria-sort={dateOrder === 'asc' ? 'ascending' : 'descending'}><button type="button" className="table-sort-button" aria-label={`实际日期，当前${dateOrder === 'asc' ? '升序' : '降序'}，点击切换排序`} onClick={() => { setDateOrder(current => current === 'asc' ? 'desc' : 'asc'); setPage(1); }}>实际日期{dateOrder === 'asc' ? <ArrowUp size={14} aria-hidden="true" /> : <ArrowDown size={14} aria-hidden="true" />}</button></th><th>资金账户</th><th>类别</th><th>金额（元）</th><th>备注</th><th>业务来源</th></tr></thead><tbody>{filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize).map(entry => <tr key={entry.id}><td>{entry.counterpartyName || '-'}</td><td>{entry.occurredOn}</td><td>{entry.accountName || account?.name || '-'}</td><td>{entry.category === 'transferFee' ? '转账手续费' : kinds[entry.kind] || entry.kind}</td><td className={entry.amountMinor < 0 ? 'red' : ''}>{fundsMinorToDecimal(entry.amountMinor)}</td><td>{entry.note || '-'}</td><td>{entry.source ? <button type="button" className="text-btn" disabled={openingSource} onClick={() => { void openSource(entry.id); }}>{entry.source.label}</button> : '-'}</td></tr>)}</tbody></table>{!filtered.length && <p className="empty">暂无资金流水</p>}</ScrollableRecords><DashboardPagination page={currentPage} pageCount={count} pageSize={pageSize} total={filtered.length} onPageChange={setPage} onPageSizeChange={setPageSize} /></>}
+    {report && <>{embedded && statisticsSlot ? createPortal(<dl className="funds-ledger-summary">{Object.entries(summaries).map(([key, label]) => <div key={key}><dt>{label}</dt><dd className={report[key as keyof typeof summaries] < 0 ? 'red' : ''}>{fundsMinorToDecimal(report[key as keyof typeof summaries])}</dd></div>)}</dl>, statisticsSlot) : <dl className="funds-ledger-summary">{Object.entries(summaries).map(([key, label]) => <div key={key}><dt>{label}</dt><dd className={report[key as keyof typeof summaries] < 0 ? 'red' : ''}>{fundsMinorToDecimal(report[key as keyof typeof summaries])}</dd></div>)}</dl>}{report.negativeBalance && <p role="status" className="red">历史负余额待核实</p>}<ScrollableRecords><table><thead><tr><th>往来单位</th><th scope="col" aria-sort={dateOrder === 'asc' ? 'ascending' : 'descending'}><button type="button" className="table-sort-button" aria-label={`实际日期，当前${dateOrder === 'asc' ? '升序' : '降序'}，点击切换排序`} onClick={() => { setDateOrder(current => current === 'asc' ? 'desc' : 'asc'); setPage(1); }}>实际日期{dateOrder === 'asc' ? <ArrowUp size={14} aria-hidden="true" /> : <ArrowDown size={14} aria-hidden="true" />}</button></th><th>资金账户</th><th>类别</th><th>金额（元）</th><th>备注</th><th>业务来源</th><th>操作</th></tr></thead><tbody>{filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize).map(entry => <tr key={entry.id}><td>{entry.counterpartyName || '-'}</td><td>{entry.occurredOn}</td><td>{entry.accountName || account?.name || '-'}</td><td>{entry.category === 'transferFee' ? '转账手续费' : kinds[entry.kind] || entry.kind}</td><td className={entry.amountMinor < 0 ? 'red' : ''}>{fundsMinorToDecimal(entry.amountMinor)}</td><td>{entry.note || '-'}</td><td>{entry.source ? <button type="button" className="text-btn" disabled={openingSource} onClick={() => { void openSource(entry.id); }}>{entry.source.label}</button> : '-'}</td><td>{entry.correction && <button type="button" className="text-btn" onClick={() => { setError(''); setCorrection(entry); }}>更正收付账户</button>}</td></tr>)}</tbody></table>{!filtered.length && <p className="empty">暂无资金流水</p>}</ScrollableRecords><DashboardPagination page={currentPage} pageCount={count} pageSize={pageSize} total={filtered.length} onPageChange={setPage} onPageSizeChange={setPageSize} /></>}
   </>;
-  return embedded ? <section className="funds-page-content" aria-label={`资金流水 · ${accountName}`}><h3>账户流水 · {accountName}</h3>{content}</section> : <Modal title={`资金流水 · ${accountName}`} className="funds-history-modal" onClose={onClose}>{content}</Modal>;
+  const correctionModal = report ? <FundsReallocation userId={userId} accountId={accountId} accounts={accounts} selected={correction ? { eventId: correction.eventId, version: report.version, correction: correction.correction! } : null} onClose={() => setCorrection(null)} onSaved={() => { setCorrection(null); void load(accountId, from, to).then(setReport); }} /> : null;
+  return embedded ? <section className="funds-page-content" aria-label={`资金流水 · ${accountName}`}><h3>账户流水 · {accountName}</h3>{content}{correctionModal}</section> : <Modal title={`资金流水 · ${accountName}`} className="funds-history-modal" onClose={onClose}>{content}{correctionModal}</Modal>;
 }

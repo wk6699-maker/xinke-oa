@@ -4,9 +4,10 @@
 import { downloadCsv } from '../services/csvExport';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Download, History } from 'lucide-react';
+import { History } from 'lucide-react';
 import RecordFilter from './RecordFilter';
 import { DashboardPagination, Modal, ScrollableRecords } from './Common';
+import { ToolbarClear, ToolbarExport } from './ui';
 import { fundsDecimalToMinor, fundsMinorToDecimal as money } from '../services/fundsMoney';
 import type { FundsAccount } from '../types/funds';
 
@@ -93,11 +94,11 @@ export function FundsTransferHistory({ userId, accounts, onSaved, embedded = fal
     const rows = [['日期', '转出账户', '转入账户', '金额（元）', '手续费（元）', '备注', '状态'], ...filtered.map(item => [item.occurredOn, accounts.find(account => account.id === item.fromAccountId)?.name || '', accounts.find(account => account.id === item.toAccountId)?.name || '', money(item.amountMinor), money(item.feeMinor), item.note || item.correctionReason || '', item.corrected ? '已冲销' : '已入账'])];
     downloadCsv(rows, 'funds-transfers.csv');
   };
-  const exportButton = <button type="button" className="secondary-btn" disabled={!data || !filtered.length} onClick={download}><Download size={15} />导出</button>;
+  const exportButton = <ToolbarExport onExport={download} disabled={!data || !filtered.length} />;
   const filterButton = <RecordFilter centered title="筛选转账记录" open={filterOpen} active={Boolean(from || to)} onOpenChange={setFilterOpen}><label>开始日期<input type="date" value={from} max={to || undefined} onChange={event => setFrom(event.target.value)} /></label><label>结束日期<input type="date" value={to} min={from || undefined} onChange={event => setTo(event.target.value)} /></label></RecordFilter>;
   const content = <>
       {filterSlot && (!embedded || active) && createPortal(filterButton, filterSlot)}
-{clearSlot && (!embedded || active) && createPortal((from || to || query) && <button type="button" className="secondary-btn" onClick={() => { setFrom(''); setTo(''); onClearQuery?.(); setFilterOpen(false); }}>清除筛选</button>, clearSlot)}
+{clearSlot && (!embedded || active) && createPortal(<ToolbarClear filtered={Boolean(from || to || query)} onClear={() => { setFrom(''); setTo(''); onClearQuery?.(); setFilterOpen(false); }} />, clearSlot)}
       {exportSlot && (!embedded || active) && createPortal(exportButton, exportSlot)}
 
       {!data && !error && <p role="status">正在读取转账记录…</p>}
@@ -118,7 +119,7 @@ export function FundsTransferHistory({ userId, accounts, onSaved, embedded = fal
         {data && <DashboardPagination page={current} pageCount={pages} pageSize={pageSize} total={filtered.length} onPageChange={setPage} onPageSizeChange={setPageSize} />}
       </>}
   </>;
-  if (embedded) return <section className="funds-page-content" aria-label="内部转账">{content}</section>;
+  if (embedded) return <section className="funds-page-content" aria-label="转账记录">{content}</section>;
   return <>
     <button type="button" className="secondary-btn" disabled={invalidJournal || busy || uncertain} onClick={() => { setError(''); setOpen(true); }}><History size={15} />内部转账</button>
     {invalidJournal && <p role="alert" className="red">{error}</p>}

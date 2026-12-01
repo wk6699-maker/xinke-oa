@@ -1,5 +1,5 @@
 // 借款还款列表（纯展示）：工具栏、统计条、表头、分页都由 props 驱动，便于静态渲染测试。
-import { Download, Plus, Users } from "lucide-react";
+import { Plus, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Borrower } from "../types/domain";
 import type { BorrowingAccount, BorrowingRecord, BorrowingRecordStatus } from "../services/borrowingApi";
@@ -11,7 +11,7 @@ import {
   type BorrowingSummary,
   type SortDirection,
 } from "../services/borrowingQuery";
-import { DataTable, EmptyState, PageSearch, PageToolbar, Pagination, ToolbarFilter } from "./ui";
+import { DataTable, EmptyState, PageSearch, PageToolbar, Pagination, ToolbarClear, ToolbarExport, ToolbarFilter } from "./ui";
 import type { DataTableColumn } from "./ui";
 
 const COLUMNS: DataTableColumn[] = [
@@ -108,10 +108,8 @@ export default function BorrowingLedger({
       <PageToolbar
         actions={(
           <>
-            <button type="button" className="secondary-btn" onClick={resetFilters}>重置</button>
-            <button type="button" className="secondary-btn" onClick={onExport} disabled={!totalCount || !canExport}>
-              <Download size={14} /> 导出
-            </button>
+            <ToolbarClear filtered={Boolean(filters.start || filters.end || filters.keyword || filters.status !== "all")} onClear={resetFilters} />
+            <ToolbarExport onExport={onExport} disabled={!totalCount} canExport={canExport} />
             {canEdit && (
               <button type="button" className="secondary-btn" onClick={onOpenRoster}>
                 <Users size={14} /> 借款人员

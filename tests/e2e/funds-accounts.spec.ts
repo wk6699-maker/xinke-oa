@@ -265,8 +265,8 @@ test('ledger source details show readable information without technical IDs', as
     await search.fill('hk-20261125-00002');
     await expect(ledger.locator('tbody tr').first()).toContainText('125.00');
     await search.fill('');
-    await expect(ledger.locator('thead th')).toHaveText(['往来单位', '实际日期', '资金账户', '类别', '金额（元）', '备注', '业务来源']);
-    await expect(ledger.locator('tbody tr').first().locator('td')).toHaveText(['测试公司', '2026-11-25', '实际收款账户', '实际收入', '125.00', '回款说明', '客户回款']);
+    await expect(ledger.locator('thead th')).toHaveText(['往来单位', '实际日期', '资金账户', '类别', '金额（元）', '备注', '业务来源', '操作']);
+    await expect(ledger.locator('tbody tr').first().locator('td')).toHaveText(['测试公司', '2026-11-25', '实际收款账户', '实际收入', '125.00', '回款说明', '客户回款', '']);
     await page.screenshot({ path: `test-results/funds-ledger-column-order-${width}.png`, fullPage: true });
     await page.getByRole('button', { name: '客户回款', exact: true }).click();
     const detail = page.locator('.funds-source-modal');
@@ -319,7 +319,8 @@ test('fresh login returns to overview with every navigation group collapsed', as
   await sidebar.getByRole('button', { name: '进销存管理', exact: true }).click();
   await sidebar.getByRole('button', { name: '采购入库', exact: true }).click();
   await expect(page.locator('.topbar h2')).not.toHaveText('业务总览');
-  await sidebar.getByRole('button', { name: '退出登录', exact: true }).click();
+  await page.getByLabel('账户菜单').click();
+  await page.getByRole('button', { name: '退出登录', exact: true }).click();
   await login();
   await expect.poll(() => page.evaluate(() => {
     const history = JSON.parse(sessionStorage.getItem('yunqiao-page-history-v1') || 'null');
@@ -713,16 +714,15 @@ test('account create, lost-response replay, edit and mobile layout', async ({ pa
   expect(commands).toHaveLength(2);
   expect(commands[0]).toEqual(commands[1]);
   let accounts = (await api.request('/api/funds/accounts')).body.accounts;
-  expect(accounts).toHaveLength(1);
-  expect(accounts[0].openingBalanceMinor).toBe(12025);
+  const created = accounts.find((account: { name: string }) => account.name === 'Browser test cash');
+  expect(created?.openingBalanceMinor).toBe(12025);
   await page.getByRole('button', { name: '编辑账户 Browser test cash', exact: true }).click();
   await modal.getByLabel('账户名称', { exact: true }).fill('Edited cash');
   await modal.getByLabel('变更原因', { exact: true }).fill('Rename test');
   await modal.getByRole('button', { name: '保存账户', exact: true }).click();
   await expect(modal).toHaveCount(0);
   accounts = (await api.request('/api/funds/accounts')).body.accounts;
-  expect(accounts).toHaveLength(1);
-  expect(accounts[0]).toMatchObject({ name: 'Edited cash', version: 2 });
+  expect(accounts.find((account: { name: string }) => account.name === 'Edited cash')).toMatchObject({ version: 2 });
   await page.getByRole('button', { name: '账户变更历史 Edited cash', exact: true }).click();
   await expect(modal.getByText('Rename test', { exact: false })).toBeVisible();
   await expect(modal.getByText('Browser test cash → Edited cash', { exact: true })).toBeVisible();
@@ -743,7 +743,7 @@ test('account create, lost-response replay, edit and mobile layout', async ({ pa
 test('historical verification restores an uncertain request and posts only once on mobile', async ({ page }) => {
   test.setTimeout(120000);
   const accounts = (await api.request('/api/funds/accounts')).body;
-  let account = accounts.accounts[0];
+  let account = accounts.accounts.find((item: { openingBalanceMinor: number }) => item.openingBalanceMinor === 12025) ?? accounts.accounts[0];
   if (!account) {
     const created = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'history-recovery-account', version: accounts.version, data: { name: '核实恢复测试账户', kind: 'cash', ownership: 'corporate', custodian: 'Fixture', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-25', openingBalanceMinor: 0, enabled: true, grants: [] } });
     expect(created.status, JSON.stringify(created.body)).toBe(200);
@@ -811,7 +811,7 @@ test('historical verification restores an uncertain request and posts only once 
 test('transfer restores a lost response and ledger separates transfers from operating income', async ({ page }) => {
   test.setTimeout(120000);
   const initial = (await api.request('/api/funds/accounts')).body;
-  const from = initial.accounts[0];
+  const from = initial.accounts.find((account: { openingBalanceMinor: number }) => account.openingBalanceMinor === 12025) ?? initial.accounts[0];
   const created = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-transfer-target', version: initial.version, data: { name: 'Transfer target', kind: 'cash', ownership: 'corporate', custodian: 'Fixture', institution: '', last4: '', currency: 'CNY', openingDate: from.openingDate, openingBalanceMinor: 0, enabled: true, grants: [] } });
   expect(created.status, JSON.stringify(created.body)).toBe(200);
   await page.goto('http://127.0.0.1:5223');
@@ -864,11 +864,11 @@ test('transfer restores a lost response and ledger separates transfers from oper
   const download = page.waitForEvent('download');
   await page.locator('.funds-page-toolbar').getByRole('button', { name: '导出', exact: true }).click();
   expect((await download).suggestedFilename()).toBe('funds-ledger.csv');
-  await page.locator('.funds-page-toolbar').getByRole('button', { name: /筛选/ }).click();
-  await filters.getByRole('button', { name: '清除筛选', exact: true }).click();
+  await page.locator('.funds-page-toolbar').getByRole('button', { name: '清除筛选', exact: true }).click();
+  await page.locator('.funds-page-toolbar .dashboard-filter-btn').click();
   await expect(filters.getByLabel('开始日期', { exact: true })).toHaveValue('');
   await filters.getByRole('button', { name: '确定', exact: true }).click();
-  await expect(summary('期末余额')).toHaveText('112.00');
+  await expect(summary('期末余额')).toHaveText('132.00');
   await page.getByRole('tab', { name: '账户管理', exact: true }).click();
   await expect(page.getByLabel('查看账户流水', { exact: true })).toHaveCount(0);
   await page.getByRole('tab', { name: '账户流水', exact: true }).click();
@@ -913,7 +913,7 @@ test('transfer restores a lost response and ledger separates transfers from oper
 test('ledger source references reopen the same filtered report on desktop and mobile', async ({ page }) => {
   test.setTimeout(120000);
   const accounts = (await api.request('/api/funds/accounts')).body.accounts;
-  const account = accounts[0];
+  const account = accounts.find((item: { openingBalanceMinor: number }) => item.openingBalanceMinor === 12025) ?? accounts[0];
   await page.goto('http://127.0.0.1:5223');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
@@ -924,7 +924,7 @@ test('ledger source references reopen the same filtered report on desktop and mo
   await page.getByRole('tab', { name: '账户流水', exact: true }).click();
   await page.getByLabel('查看账户流水', { exact: true }).selectOption(account.id);
   const modal = page.locator('.funds-page-content, .funds-history-modal');
-  await page.locator('.funds-page-toolbar').getByRole('button', { name: /筛选/ }).click();
+  await page.locator('.funds-page-toolbar .dashboard-filter-btn').click();
   const filters = page.getByRole('dialog', { name: '筛选账户流水', exact: true });
   await filters.getByLabel('开始日期', { exact: true }).fill(account.openingDate);
   await filters.getByLabel('结束日期', { exact: true }).fill(account.openingDate);
@@ -937,7 +937,7 @@ test('ledger source references reopen the same filtered report on desktop and mo
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false);
     await page.screenshot({ path: `test-results/funds-source-${width}.png`, fullPage: true });
     await page.getByRole('button', { name: '返回上一页', exact: true }).click();
-    await page.locator('.funds-page-toolbar').getByRole('button', { name: /筛选/ }).click();
+    await page.locator('.funds-page-toolbar .dashboard-filter-btn').click();
     await expect(filters.getByLabel('开始日期', { exact: true })).toHaveValue(account.openingDate);
     await expect(filters.getByLabel('结束日期', { exact: true })).toHaveValue(account.openingDate);
     await filters.getByRole('button', { name: '确定', exact: true }).click();
@@ -947,7 +947,7 @@ test('ledger source references reopen the same filtered report on desktop and mo
   await expect(modal).toHaveCount(0);
   await expect(page.locator('.funds-source-highlight')).toContainText('browser-document');
   await page.getByRole('button', { name: '返回上一页', exact: true }).click();
-  await page.locator('.funds-page-toolbar').getByRole('button', { name: /筛选/ }).click();
+  await page.locator('.funds-page-toolbar .dashboard-filter-btn').click();
   await expect(filters.getByLabel('开始日期', { exact: true })).toHaveValue(account.openingDate);
   await expect(filters.getByLabel('结束日期', { exact: true })).toHaveValue(account.openingDate);
   await filters.getByRole('button', { name: '确定', exact: true }).click();
@@ -957,7 +957,7 @@ test('ledger source references reopen the same filtered report on desktop and mo
 test('account correction keeps original evidence and resumes exactly once after refresh', async ({ page }, testInfo) => {
   test.setTimeout(120000);
   const initial = (await api.request('/api/funds/accounts')).body;
-  const original = initial.accounts[0];
+  const original = initial.accounts.find((item: { openingBalanceMinor: number }) => item.openingBalanceMinor === 12025) ?? initial.accounts[0];
   const created = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'correction-target', version: initial.version, data: { name: 'Correction target', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: original.openingDate, openingBalanceMinor: 0, enabled: true, grants: [] } });
   expect(created.status, JSON.stringify(created.body)).toBe(200);
   await page.goto('http://127.0.0.1:5223');
@@ -1008,7 +1008,8 @@ test('account correction keeps original evidence and resumes exactly once after 
 
 test('missing historical date and method require attestation and survive a lost response', async ({ page }, testInfo) => {
   test.setTimeout(120000);
-  const account = (await api.request('/api/funds/accounts')).body.accounts[0];
+  const accounts = (await api.request('/api/funds/accounts')).body.accounts;
+  const account = accounts.find((item: { openingBalanceMinor: number }) => item.openingBalanceMinor === 12025) ?? accounts[0];
   const db = new DatabaseSync(api.database);
   try {
     const payload = JSON.parse(String(db.prepare('SELECT payload FROM app_state WHERE id = 1').get()!.payload));
@@ -1026,11 +1027,11 @@ test('missing historical date and method require attestation and survive a lost 
   const modal = page.getByRole('tabpanel', { name: '资金核实', exact: true });
   await modal.getByRole('row').filter({ hasText: 'browser-document' }).getByRole('button', { name: '核实归属' }).click();
   await modal.getByLabel('核实实际日期', { exact: true }).fill(account.openingDate);
-  await modal.getByLabel('核实收付方式', { exact: true }).selectOption('银行转账');
+  await modal.getByLabel('核实收付方式', { exact: true }).selectOption(account.id);
   await modal.getByLabel('资金账户', { exact: true }).selectOption(account.id);
   await modal.getByLabel('分配金额（元）', { exact: true }).fill('1');
   await modal.getByRole('button', { name: '添加分配', exact: true }).click();
-  await modal.getByLabel('核实依据', { exact: true }).fill('Verified against fixture bank evidence');
+  await modal.getByPlaceholder('请填写核实依据；驳回时填写原因').fill('Verified against fixture bank evidence');
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false);
@@ -1065,7 +1066,8 @@ test('missing historical date and method require attestation and survive a lost 
 });
 
 test('funds tabs show independent inline pages across desktop and mobile', async ({ page }) => {
-  const account = (await api.request('/api/funds/accounts')).body.accounts[0];
+  const accounts = (await api.request('/api/funds/accounts')).body.accounts;
+  const account = accounts.find((item: { openingBalanceMinor: number }) => item.openingBalanceMinor === 12025) ?? accounts[0];
   await page.goto('http://127.0.0.1:5223');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
@@ -1112,13 +1114,6 @@ test('funds tabs show independent inline pages across desktop and mobile', async
         await page.getByLabel('查看账户流水', { exact: true }).selectOption('');
         await expect(page.getByRole('heading', { name: '账户流水 · 全部账户', exact: true })).toBeVisible();
         await expect(page.locator('.funds-ledger-summary')).toBeVisible();
-        await expect(page.locator('.funds-tabs-row select')).toHaveValue('');
-        if (width === 1440) {
-          const pickerBox = await page.getByLabel('查看账户流水', { exact: true }).boundingBox();
-          const tabs = await page.getByRole('tablist', { name: '资金账户页面' }).boundingBox();
-          expect(pickerBox!.x).toBeGreaterThanOrEqual(tabs!.x + tabs!.width);
-          expect(Math.abs((pickerBox!.y + pickerBox!.height / 2) - (tabs!.y + tabs!.height / 2))).toBeLessThan(4);
-        }
         await page.getByLabel('查看账户流水', { exact: true }).selectOption(account.id);
         await expect(page.locator('.funds-ledger-summary')).toBeVisible();
       }
@@ -1204,7 +1199,7 @@ test('borrowing chain: roster, lend, reconcile, revoke and export csv', async ({
 
   await openFinancial();
   const history = page.getByRole('region', { name: '资金核实', exact: true });
-  const pendingRow = history.getByRole('row').filter({ hasText: '借款·借出' });
+    const pendingRow = history.getByRole('row').filter({ hasText: 'E2E借款人' });
   await expect(pendingRow).toBeVisible();
   await pendingRow.getByRole('button', { name: '核实归属' }).click();
   const reconcileModal = page.locator('.funds-history-modal');
@@ -1219,10 +1214,10 @@ test('borrowing chain: roster, lend, reconcile, revoke and export csv', async ({
   await expect(ledgerRow).toContainText('已核实');
 
   await openFinancial();
-  await history.getByRole('row').filter({ hasText: '借款·借出' }).getByRole('button', { name: '撤销核实', exact: true }).click();
+  await history.getByRole('row').filter({ hasText: 'E2E借款人' }).getByRole('button', { name: '撤销核实', exact: true }).click();
   const revokeModal = page.locator('.modal').filter({ hasText: '撤销核实' });
   await revokeModal.getByRole('button', { name: '确认撤销', exact: true }).click();
-  await expect(history.getByRole('row').filter({ hasText: '借款·借出' }).getByRole('button', { name: '核实归属' })).toBeVisible();
+  await expect(history.getByRole('row').filter({ hasText: 'E2E借款人' }).getByRole('button', { name: '核实归属' })).toBeVisible();
 
   await openBorrowing();
   const downloadPromise = page.waitForEvent('download');

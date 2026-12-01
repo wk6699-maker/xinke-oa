@@ -5,9 +5,10 @@ import { downloadCsv } from '../services/csvExport';
 import { PaymentAccountSelect } from './PaymentAccountSelect';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Download, Trash2, Upload } from 'lucide-react';
+import { Trash2, Upload } from 'lucide-react';
 import RecordFilter from './RecordFilter';
 import { DashboardPagination, Modal, ScrollableRecords } from './Common';
+import { ToolbarClear, ToolbarExport } from './ui';
 import type { FundsAccount, FundsSource } from '../types/funds';
 import type { Attachment, ReceiptReview } from '../types/domain';
 import { fundsDecimalToMinor, fundsMinorToDecimal } from '../services/fundsMoney';
@@ -247,9 +248,9 @@ if (!commandTypes.includes(saved?.type) || typeof saved.operationId !== 'string'
     const rows = [['来往单位', '实际日期', '类型', '来源编号', '实际金额（元）', '方式', '备注', '核实状态'], ...sorted.map(item => [item.counterpartyName || '-', item.occurredOn || '', sourceTypeLabel(item), displaySourceNumber(item), item.amountMinor == null ? '' : fundsMinorToDecimal(item.amountMinor), historyAccountLabel(item, accounts), item.note || '-', item.status === 'verified' ? '已核实' : item.issues.map(issue => issues[issue] || issue).join('；')])];
     downloadCsv(rows, 'funds-history.csv');
   };
-  const exportButton = <button type="button" className="secondary-btn" disabled={!preview || !sorted.length} onClick={download}><Download size={15} />导出</button>;
+  const exportButton = <ToolbarExport onExport={download} disabled={!preview || !sorted.length} />;
   const filterButton = <RecordFilter centered title="筛选资金核实" open={filterOpen} active={Boolean(from || to)} onOpenChange={setFilterOpen}><label>开始日期<input type="date" value={from} max={to || undefined} onChange={event => setFrom(event.target.value)} /></label><label>结束日期<input type="date" value={to} min={from || undefined} onChange={event => setTo(event.target.value)} /></label></RecordFilter>;
-  const issueControls = <><select aria-label="问题类型" value={issueFilter} onChange={event => setIssueFilter(event.target.value)}><option value="">全部问题</option>{Object.entries(issues).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>{(query || from || to || issueFilter) && <button type="button" className="secondary-btn" onClick={() => { setFrom(''); setTo(''); setIssueFilter(''); onClearQuery?.(); setFilterOpen(false); }}>清除筛选</button>}</>;
+  const issueControls = <><select aria-label="问题类型" value={issueFilter} onChange={event => setIssueFilter(event.target.value)}><option value="">全部问题</option>{Object.entries(issues).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>{(query || from || to || issueFilter) && <ToolbarClear filtered onClear={() => { setFrom(''); setTo(''); setIssueFilter(''); onClearQuery?.(); setFilterOpen(false); }} />}</>;
   const content = <>
     {revokeTarget && <Modal title="撤销核实" onClose={() => { if (!busy && !pending) { setRevokeTarget(null); setError(''); } }}>
       <p>{displaySourceNumber(revokeTarget)} · {revokeTarget.amountMinor === null ? '-' : fundsMinorToDecimal(revokeTarget.amountMinor)} 元</p>

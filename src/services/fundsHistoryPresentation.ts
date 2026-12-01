@@ -31,7 +31,7 @@ export const fundsIssueLabels: Record<string, string> = {
 };
 
 export function sourceTypeLabel(item: { sourceType: string; source?: { label?: string } }) {
-  return item.source?.label || fundsSourceLabels[item.sourceType] || item.sourceType;
+  return fundsSourceLabels[item.sourceType] || item.source?.label || item.sourceType;
 }
 
 export function historyAccountLabel(item: { accountIds?: string[]; receiptReview?: Pick<ReceiptReview, 'accountId'>; method: string | null }, accounts: FundsAccount[]) {
