@@ -66,5 +66,13 @@ const lines = [
   ),
   "",
 ];
-if (reportPath) writeFileSync(reportPath, lines.join("\n"));
+if (reportPath) {
+  let prev = "";
+  try {
+    prev = readFileSync(reportPath, "utf8");
+  } catch {
+    prev = "";
+  }
+  writeFileSync(reportPath, prev ? `${prev.trimEnd()}\n\n${lines.join("\n")}` : lines.join("\n"));
+}
 console.log(lines.join("\n"));
