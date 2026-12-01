@@ -2,6 +2,7 @@
  * 客户成本付款管理：按客户成本汇总付款情况，支持筛选、批量或单笔登记付款及付款凭证维护。
  */
 import { useEffect, useRef, useState } from "react";
+import { ToolbarClear } from "./ui";
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
 import { ArrowDown, ArrowUp, Check, ChevronDown, Edit3, Eye, Filter, Paperclip, Plus, Trash2, Upload } from "lucide-react";
 import type { Attachment, Client, CostItem, CostPaymentRecord } from "../types/domain";
@@ -259,7 +260,7 @@ export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, use
         <select aria-label="筛选成本付款状态" value={status} onChange={event => { setStatus(event.target.value); setAmountFilter(''); setPage(1); setSelectedIds([]); }}>
           <option value="">全部状态</option><option value="paid">已付款</option><option value="unpaid">未付款</option><option value="unknown">未设置</option>
         </select>
-        {(search.trim() || status || start || end || amountFilter) && <button type="button" className="text-btn profit-filter-reset" onClick={() => { setSearch(""); setStatus(""); setAmountFilter(''); setStart(""); setEnd(""); setFilterOpen(false); resetSelection(); }}>清除筛选</button>}
+        <ToolbarClear filtered={!!(search.trim() || status || start || end || amountFilter)} onClear={() => { setSearch(""); setStatus(""); setAmountFilter(''); setStart(""); setEnd(""); setFilterOpen(false); resetSelection(); }} />
       </FinancialToolbar>
     </div>
       {amountFilter && <p role="status">当前仅显示有{amountFilter === 'paid' ? '已付款' : '未付款'}金额的成本词条（含分批付款）。</p>}

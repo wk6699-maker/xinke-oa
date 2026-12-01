@@ -2,6 +2,7 @@
  * 公司费用统计页：按时间范围、费用类型和报销人筛选并汇总日常费用记录，支持排序和搜索。
  */
 import { Banknote, ChevronDown, Search } from "lucide-react";
+import { ToolbarClear } from "./ui";
 import type { DailyExpense } from "../types/domain";
 import { DashboardPagination } from "./Common";
 import { ExpensesPage } from "./ModulePages";
@@ -157,9 +158,9 @@ export default function CompanyExpensePage({
                 ))}
               </select>
             </label>
-            <button
-              className="text-btn profit-filter-reset"
-              onClick={() =>
+            <ToolbarClear
+              filtered={!!Object.values(filters).some(Boolean)}
+              onClear={() =>
                 onFiltersChange({
                   startDate: "",
                   endDate: "",
@@ -167,10 +168,7 @@ export default function CompanyExpensePage({
                   reimburser: "",
                 })
               }
-              disabled={!Object.values(filters).some(Boolean)}
-            >
-              清除筛选
-            </button>
+            />
           </div>
           <div className="profit-summary-grid company-expense-summary-grid">
             <div>

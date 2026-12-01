@@ -2,6 +2,7 @@
  * 客户退款管理：按客户、退款状态和日期筛选退货单的应退金额，登记退款明细并上传附件。
  */
 import { useEffect, useRef, useState } from 'react';
+import { ToolbarClear } from "./ui";
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
 import { Eye, Filter, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { DashboardPagination, ScrollableRecords } from './Common';
@@ -130,7 +131,7 @@ export function CustomerRefundManagement({ sourceId, onChanged }: { sourceId?: s
         <input type="search" aria-label="搜索客户退款" placeholder="搜索客户或单据" value={search} onChange={event => setSearch(event.target.value)} />
         <select aria-label="客户筛选" value={clientId} onChange={event => setClientId(event.target.value)}><option value="">全部客户</option>{data.clients.map(item => <option key={item.id} value={item.id}>{item.company}</option>)}</select>
         <select aria-label="退款状态筛选" value={status} onChange={event => setStatus(event.target.value)}><option value="">全部状态</option>{Object.entries(statusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
-        {(search || status || clientId || start || end || sourceFilter) && <button type="button" className="text-btn profit-filter-reset" onClick={() => { setSearch(''); setStatus(''); setClientId(''); setStart(''); setEnd(''); setSourceFilter(''); setFilterOpen(false); }}>清除筛选</button>}
+        <ToolbarClear filtered={!!(search || status || clientId || start || end || sourceFilter)} onClear={() => { setSearch(''); setStatus(''); setClientId(''); setStart(''); setEnd(''); setSourceFilter(''); setFilterOpen(false); }} />
       </FinancialToolbar>
       </div>
       <ScrollableRecords className="inventory-table-wrap"><table><thead><tr>{['退货日期', '客户', '退货单据', '费用单据', '应退金额', '已退款', '待退款', '退款状态', '操作'].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>

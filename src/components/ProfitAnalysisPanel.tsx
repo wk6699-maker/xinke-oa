@@ -2,6 +2,7 @@
  * 客户利润分析：按费用单据汇总营收、成本、利润与欠款，支持条件筛选、明细查看与导出。
  */
 import { Banknote, ChevronDown, ChevronRight, Download, Search, TrendingUp } from "lucide-react";
+import { ToolbarClear } from "./ui";
 import { DashboardPagination } from "./Common";
 
 export type ProfitAnalysisRow = {
@@ -100,7 +101,7 @@ export function ProfitAnalysisPanel({
           <label>业务员<select value={filters.employee} onChange={(event) => onFiltersChange((current) => ({ ...current, employee: event.target.value }))}><option value="">全部业务员</option>{employees.map((employee) => <option key={employee} value={employee}>{employee}</option>)}</select></label>
           <label>客户类型<select value={filters.customerTypeId} onChange={(event) => onFiltersChange((current) => ({ ...current, customerTypeId: event.target.value }))}><option value="">全部客户类型</option>{customerTypes.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}</select></label>
           <label>费用类型<select value={filters.feeType} onChange={(event) => onFiltersChange((current) => ({ ...current, feeType: event.target.value }))}><option value="">全部费用类型</option>{feeTypes.map((type) => <option key={type} value={type}>{type}</option>)}</select></label>
-          <button className="text-btn profit-filter-reset" onClick={onReset} disabled={!Object.values(filters).some(Boolean) && !search && !arrearsOnly && !zeroCostOnly}>清除筛选</button>
+          <ToolbarClear filtered={!!(Object.values(filters).some(Boolean) || search || arrearsOnly || zeroCostOnly)} onClear={onReset} />
         </div>
         <div className="profit-summary-grid">
           <div><span>营收</span><strong>{formatMoney(summary.revenue)}</strong></div>

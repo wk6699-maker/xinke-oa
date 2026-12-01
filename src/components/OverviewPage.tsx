@@ -2,6 +2,7 @@
  * 总览页：按统计时间展示经营收支、回款率与客户服务周期概况，并提供筛选与跳转入口。
  */
 import { Filter } from "lucide-react";
+import { ToolbarClear } from "./ui";
 import type { Client, CostItem, DailyExpense } from "../types/domain";
 import { DashboardFinanceSummary } from "./DashboardFinanceSummary";
 import { DashboardOperatingSummary } from "./DashboardOperatingSummary";
@@ -80,7 +81,7 @@ export default function OverviewPage({
           <div className="dashboard-title-row"><h1>今天也把账目理清楚。</h1>
             <div className="dashboard-filter-actions">
               <div className="dashboard-filter-wrap" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) onFilterOpenChange(false); }}><button type="button" className="secondary-btn small dashboard-filter-btn" aria-expanded={filterOpen} onClick={() => onFilterOpenChange(!filterOpen)}><Filter size={14} />筛选</button>{filterOpen && <div className="dashboard-filter-dropdown"><strong>筛选统计时间</strong><div className="form-grid"><label>开始时间<input type="date" value={dateRange.start} onChange={(event) => onStartChange(event.target.value)} /></label><label>结束时间<input type="date" min={dateRange.start || undefined} value={dateRange.end} onChange={(event) => onEndChange(event.target.value)} /></label></div><div className="modal-actions"><button type="button" className="primary-btn" onClick={() => onFilterOpenChange(false)}>确定</button></div></div>}</div>
-              {(dateRange.start || dateRange.end) && <button type="button" className="text-btn profit-filter-reset" onClick={onClearFilter}>清除筛选</button>}
+              <ToolbarClear filtered={!!(dateRange.start || dateRange.end)} onClear={onClearFilter} />
             </div>
           </div>
           <p>客户服务周期和回款状态都在这里。</p>

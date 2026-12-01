@@ -18,18 +18,13 @@ const OFF_LIMITS = new Set([
 const BUTTON_CLASSES = ["primary-btn", "secondary-btn", "text-btn", "icon-btn"];
 
 const violations = [];
-// 工具条「清除筛选」守卫：已迁移的板块必须走 ui/ToolbarClear；下列是尚未迁移的存量文件（迁移后从名单里移除）。
-const PENDING_TOOLBAR_MIGRATIONS = new Set([
-  "src/components/CustomerCostTab.tsx",
-  "src/components/CompanyExpensePage.tsx",
-  "src/components/CustomerRefundManagement.tsx",
+// 工具条「清除筛选」守卫：所有板块都必须走 ui/ToolbarClear；存量已全部迁移，名单保持为空。
+const PENDING_TOOLBAR_MIGRATIONS = new Set([]);
+// 页面内 <h1> 的例外：登录页与仪表盘的展示性大标题、打印文档模板里的标题，都不属于「工作台列表页标题」。
+const H1_EXEMPT = new Set([
+  "src/App.tsx",
   "src/components/OverviewPage.tsx",
-  "src/components/ProfitAnalysisPanel.tsx",
-  "src/components/DailyExpensesPage.tsx",
-  "src/components/UnpaidCostsPanel.tsx",
-  "src/components/PayrollPanel.tsx",
-  "src/components/InvoiceLedger.tsx",
-  "src/components/RecordFilter.tsx",
+  "src/services/dispatchPrint.ts",
 ]);
 const report = (file, line, message) =>
   violations.push(`${relative(root, file)}:${line}: ${message}`);
@@ -77,6 +72,12 @@ for (const file of walk(srcRoot)) {
           report(file, index + 1, `类名 "${bad}" 不是公共按钮白名单（${BUTTON_CLASSES.join(", ")}）`);
         }
       }
+    }
+    if (/<h1[\s>/]/.test(line) && !H1_EXEMPT.has(rel)) {
+      report(file, index + 1, "页面内不要写 <h1>：页面标题由顶栏渲染，板块名请在 .page-toolbar 内用 <h3>");
+    }
+    if (/page-header|page-subtitle|page-error/.test(line)) {
+      report(file, index + 1, "禁用 .page-header / .page-subtitle / .page-error（均无样式定义）；板块名请在 .page-toolbar 内用 <h3>");
     }
     if (line.includes("清除筛选</button>") && !PENDING_TOOLBAR_MIGRATIONS.has(rel)) {
       report(file, index + 1, "清除筛选请改用公共组件 ui/ToolbarClear，不要自造文字按钮");

@@ -2,6 +2,7 @@
  * 客户成本页签：关联并记录该客户的费用成本，自动汇总总成本与累计利润，供查看客户费用明细时使用。
  */
 import { Plus, Settings } from "lucide-react";
+import { ToolbarClear } from "./ui";
 import type { ReactNode } from "react";
 import type { CostItem, RecordItem } from "../types/domain";
 import { DashboardPagination, ScrollableRecords } from "./Common";
@@ -133,7 +134,7 @@ export default function CustomerCostTab({
               </option>
             ))}
           </select>
-          {detailDocId && <button type="button" className="text-btn profit-filter-reset" onClick={onClearCostFilter}>清除筛选</button>}
+          {detailDocId && <ToolbarClear filtered={true} onClear={onClearCostFilter} />}
         </div>
         {!records.length && (
           <div className="empty">暂无可关联费用单据</div>

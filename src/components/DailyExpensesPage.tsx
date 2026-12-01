@@ -1,7 +1,8 @@
 /**
  * 日常费用管理页：按日期范围、费用类型和报销人筛选并搜索日常费用记录，支持导出与新增费用。
  */
-import { Download, Plus, Search, Settings } from "lucide-react";
+import { Plus, Search, Settings } from "lucide-react";
+import { ToolbarClear, ToolbarExport } from "./ui";
 import RecordFilter from "./RecordFilter";
 import { DailyExpenseTable } from "./DailyExpenseTable";
 import { DashboardPagination } from "./Common";
@@ -105,8 +106,8 @@ export default function DailyExpensesPage({
           </label>
           <select className="daily-expense-filter-select" aria-label="筛选费用类型" value={filters.expenseType} onChange={event => onFiltersChange({ ...filters, expenseType: event.target.value })}><option value="">全部费用类型</option>{sortTextValues([...new Set([...expenseTypes, ...allExpenses.map(item => item.expenseType)].filter(Boolean))]).map(value => <option key={value} value={value}>{value}</option>)}</select>
           <select className="daily-expense-filter-select" aria-label="筛选报销人" value={filters.reimburser} onChange={event => onFiltersChange({ ...filters, reimburser: event.target.value })}><option value="">全部报销人</option>{sortTextValues([...new Set([...reimbursers, ...allExpenses.map(item => item.reimburser)].filter(Boolean))]).map(value => <option key={value} value={value}>{value}</option>)}</select>
-          <button type="button" className="secondary-btn small" disabled={!exportEnabled} onClick={onExport}><Download size={15} />导出</button>
-          {(search || Object.values(filters).some(Boolean)) && <button type="button" className="text-btn" onClick={() => { onSearchChange(''); onFiltersChange({ startDate: '', endDate: '', expenseType: '', reimburser: '' }); }}>清除筛选</button>}
+          <ToolbarExport onExport={onExport} disabled={!exportEnabled} />
+          <ToolbarClear filtered={!!(search || Object.values(filters).some(Boolean))} onClear={() => { onSearchChange(''); onFiltersChange({ startDate: '', endDate: '', expenseType: '', reimburser: '' }); }} />
           {fundsSourceFiltered && <button type="button" className="text-btn" onClick={onClearFundsSource}>清除来源筛选</button>}
           <span>记录公司日常报销支出与费用凭证</span>
         </div>

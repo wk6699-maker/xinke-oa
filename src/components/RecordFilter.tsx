@@ -3,6 +3,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { ToolbarClear } from "./ui";
 import { Filter } from 'lucide-react';
 import './RecordFilter.css';
 
@@ -48,7 +49,7 @@ export default function RecordFilter({ title, label = '筛选', open, active, ce
   }, [open, centered, onOpenChange]);
   const fields = <><div className="form-grid">{children}</div>
     <div className="modal-actions">
-      {onClear && <button type="button" className="secondary-btn" onClick={onClear}>清除筛选</button>}
+      {onClear && <ToolbarClear filtered={true} onClear={onClear} />}
       <button type="button" className="primary-btn" onClick={() => onOpenChange(false)}>确定</button>
     </div></>;
   return <div className="dashboard-filter-wrap record-filter" onBlur={event => {
