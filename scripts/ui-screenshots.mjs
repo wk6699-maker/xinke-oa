@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { chromium } from "@playwright/test";
-import { inventoryFixture } from "./tests/inventory-fixture.mjs";
+import { inventoryFixture } from "../tests/inventory-fixture.mjs";
 
 const API_PORT = 8788;
 const VITE_PORT = 5173;

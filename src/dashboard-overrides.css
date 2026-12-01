@@ -62,7 +62,7 @@
 
 .dashboard-client-card:hover,
 .dashboard-reminder-card:hover {
-  border-color: #b9d5ce;
+  border-color: var(--ui-border-tint);
   background: var(--ui-surface-muted);
 }
 
@@ -103,7 +103,7 @@
 
 .dashboard-reminder-card b {
   flex: 0 0 auto;
-  color: #c45e59;
+  color: var(--ui-danger-strong);
   font-size: 13px;
   white-space: nowrap;
 }
@@ -177,7 +177,7 @@
 
 .dashboard-page-numbers button:hover,
 .dashboard-page-numbers button.active {
-  border-color: #b9d5ce;
+  border-color: var(--ui-border-tint);
   color: var(--ui-brand);
   background: var(--ui-success-soft);
 }

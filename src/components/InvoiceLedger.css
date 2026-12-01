@@ -10,15 +10,15 @@
 .invoice-ledger table th, .invoice-ledger table td { padding: 9px 10px; }
 .invoice-ledger .invoice-document-id { min-width: 132px; max-width: 220px; white-space: normal; overflow-wrap: anywhere; }
 .invoice-ledger .invoice-fee-document { max-width: 220px; white-space: normal; overflow-wrap: anywhere; }
-.invoice-ledger .invoice-customer-link { display: inline; min-height: 0; padding: 0; border: 0; border-radius: 0; color: #08755b; background: transparent; font: inherit; text-align: left; white-space: inherit; overflow-wrap: anywhere; }
+.invoice-ledger .invoice-customer-link { display: inline; min-height: 0; padding: 0; border: 0; border-radius: 0; color: var(--ui-brand-link); background: transparent; font: inherit; text-align: left; white-space: inherit; overflow-wrap: anywhere; }
 .invoice-ledger .invoice-customer-link:hover { text-decoration: underline; }
-.invoice-ledger td small { display: block; color: #64726d; font-size: var(--ui-font-body); }
+.invoice-ledger td small { display: block; color: var(--ui-ink-muted); font-size: var(--ui-font-body); }
 .invoice-ledger .inventory-toolbar input { width: 230px; }
 .invoice-ledger .inventory-toolbar button { display: inline-flex; align-items: center; gap: var(--ui-space-1); }
 .invoice-statistics { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--ui-space-3); padding: 14px 0; border-block: 1px solid var(--ui-border); }
 .invoice-statistics div { display: grid; gap: 6px; min-width: 0; }
-.invoice-statistics span { font-size: var(--ui-font-label); color: #64726d; }
-.invoice-statistics strong { font-size: 22px; color: #08755b; overflow-wrap: anywhere; }
+.invoice-statistics span { font-size: var(--ui-font-label); color: var(--ui-ink-muted); }
+.invoice-statistics strong { font-size: 22px; color: var(--ui-brand-link); overflow-wrap: anywhere; }
 @media (max-width: 600px) {
   .invoice-statistics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .invoice-ledger .inventory-toolbar { position: relative; }
@@ -26,7 +26,7 @@
 .invoice-ledger .inventory-toolbar { flex-wrap: wrap; gap: var(--ui-space-3); }
 .invoice-ledger .inventory-toolbar h3 { margin: 0; font-size: 18px; }
 .invoice-tabs { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); padding-block: 12px; border-bottom: 1px solid var(--ui-border); }
-.invoice-tabs [aria-selected="true"] { color: #08755b; border-bottom: 2px solid #08755b; }
+.invoice-tabs [aria-selected="true"] { color: var(--ui-brand-link); border-bottom: 2px solid var(--ui-brand-link); }
 .invoice-ledger table { width: 100%; white-space: nowrap; }
 .invoice-ledger .invoice-document-table th:last-child,
 .invoice-ledger .invoice-document-table td:last-child { min-width: 116px; }
@@ -85,7 +85,7 @@
 .invoice-form .invoice-upload { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ui-space-2); }
 .invoice-upload { cursor: pointer; width: fit-content; padding: 6px 10px; border: 1px solid var(--ui-border); border-radius: 4px; }
 .invoice-upload input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.invoice-upload:focus-within { outline: 2px solid #08755b; }
+.invoice-upload:focus-within { outline: 2px solid var(--ui-brand-link); }
 .invoice-form > footer { margin: 0; padding-top: 2px; }
 .invoice-files:empty { display: none; }
 .invoice-files { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); }

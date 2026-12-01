@@ -369,3 +369,28 @@
 `docs/ui-baseline/` 下有 5 张页面截图（概览、资金账户、发票台账、库存、借款还款），由 `node scripts/ui-screenshots.mjs` 生成：脚本会起一个 SQLite 夹具与 Vite，用夹具的会话 cookie 登录后逐页截 1440x960。
 
 用途：每轮令牌化后重跑同一脚本，对照基线确认「替换没有改变观感」；候选清单里的颜色要合入时，先看对应页面是否仍一致。
+
+## 语义变体新增（2026-12-01，105 处，像素零差异）
+
+对基线截图中真实出现的 30 个候选色，判断它们不是「近似色」而是缺失的语义令牌；在 `src/tokens.css` 新增 16 个令牌，取值等于页面现行颜色，再把 105 处裸 hex 换成 `var(--ui-*)`。替换后重截 5 张页面，与替换前逐像素对比：**changed = 0（5 张全部）**，即视觉零变化。
+
+| 新令牌 | 值 | 用途（来自选择器上下文） |
+| --- | --- | --- |
+| `--ui-sidebar` | `#102a2b` | 侧栏底色 |
+| `--ui-sidebar-raised` | `#173a3b` | 侧栏凸起层 |
+| `--ui-sidebar-hover` | `#315454` | 侧栏悬停 |
+| `--ui-sidebar-muted` | `#86aaa4` | 侧栏次要文字 |
+| `--ui-sidebar-muted-strong` | `#8d9997` | 侧栏更弱文字 |
+| `--ui-brand-link` | `#08755b` | 链接 / tab 选中 / 统计数字 |
+| `--ui-brand-strong` | `#1f7168` | 概览大数字 |
+| `--ui-brand-deep` | `#254b3c` | 页内按钮深绿 |
+| `--ui-ink-input` | `#273f3c` | 输入框文字 |
+| `--ui-ink-muted` | `#64726d` | 表格次级文字 |
+| `--ui-border-soft` | `#d5e3df` | 浅边框 |
+| `--ui-border-soft-2` | `#d4dfda` | 库存页浅边框 |
+| `--ui-border-tint` | `#b9d5ce` | 浅青边框 |
+| `--ui-border-mist` | `#a8c9c2` | 更浅青边框 |
+| `--ui-gold` | `#e4b960` | 金色标记 |
+| `--ui-danger-strong` | `#c45e59` | 深红强调 |
+
+核对记录见 `docs/ui-token-appearance.md`：候选色在基线截图中是否真实出现（30 条可见、58 条未见）。

@@ -23,6 +23,24 @@
   --ui-success: #328278;
   --ui-success-soft: #edf9f4;
 
+  /* 语义变体（令牌化 2026-12-01：值与页面现行颜色一致，替换不改观感） */
+  --ui-sidebar: #102a2b;
+  --ui-sidebar-raised: #173a3b;
+  --ui-sidebar-hover: #315454;
+  --ui-sidebar-muted: #86aaa4;
+  --ui-sidebar-muted-strong: #8d9997;
+  --ui-brand-link: #08755b;
+  --ui-brand-strong: #1f7168;
+  --ui-brand-deep: #254b3c;
+  --ui-ink-input: #273f3c;
+  --ui-ink-muted: #64726d;
+  --ui-border-soft: #d5e3df;
+  --ui-border-soft-2: #d4dfda;
+  --ui-border-tint: #b9d5ce;
+  --ui-border-mist: #a8c9c2;
+  --ui-gold: #e4b960;
+  --ui-danger-strong: #c45e59;
+
   /* 字号阶梯：caption < meta < body < label < title < heading */
   --ui-font-caption: 10px;
   --ui-font-meta: 11px;
