@@ -129,3 +129,33 @@
 }
 
 .form-grid-wide { grid-column: 1 / -1; }
+
+  :root {
+/* 局部语义色：首轮基线截图中不可见，值取页面现行色，替换零视觉风险 */
+  --ui-ink-strong: #304543;
+  --ui-ink-subtle: #94a09d;
+  --ui-ink-deep: #1d4141;
+  --ui-hover-deep: #1b4444;
+  --ui-icon-muted: #7d9791;
+  --ui-ink-faint: #9aa6a3;
+  --ui-danger-muted: #a34e4a;
+  --ui-scroll-thumb: #91a7a1;
+  --ui-warning-text: #a07633;
+  --ui-ink-black: #000000;
+  --ui-focus-border: #79aaa1;
+  --ui-hover-border: #9cc4ba;
+  --ui-border-hover-soft: #8db8ae;
+  --ui-danger: #dc2626;
+  --ui-inventory-ink: #25372c;
+  --ui-danger-dark: #b42318;
+  --ui-border-neutral: #d1d5db;
+  --ui-overlay: #17281e66;
+  --ui-border-table: #a7b8c2;
+  --ui-payroll-ink: #27272a;
+  --ui-payroll-ink-soft: #52525b;
+  --ui-payroll-teal: #087f8c;
+  --ui-danger-deep: #b91c1c;
+  --ui-payroll-border: #d4d4d8;
+  --ui-success-strong: #15803d;
+  --ui-text-tertiary: #667085;
+}

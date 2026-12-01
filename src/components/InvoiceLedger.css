@@ -101,7 +101,7 @@
 
 .invoice-allocation-form .invoice-source-child > td:nth-child(2) {
   padding-left: 2rem;
-  border-left: 2px solid #a7b8c2;
+  border-left: 2px solid var(--ui-border-table);
 }
 .invoice-ledger .invoice-ledger-parent > td { background: var(--ui-bg); }
-.invoice-ledger .invoice-ledger-child > td:first-child { padding-left: 2rem; border-left: 2px solid #a7b8c2; }
+.invoice-ledger .invoice-ledger-child > td:first-child { padding-left: 2rem; border-left: 2px solid var(--ui-border-table); }

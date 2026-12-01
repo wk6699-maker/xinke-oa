@@ -27,7 +27,13 @@ const page = await context.newPage();
 await page.goto(`http://127.0.0.1:${VITE_PORT}/`, { waitUntil: "networkidle" });
 
 async function shot(name) {
-  await page.waitForTimeout(1200);
+  await page.waitForLoadState("networkidle").catch(() => {});
+  for (let i = 0; i < 20; i++) {
+    const loading = await page.locator("text=正在加载").count().catch(() => 0);
+    if (loading === 0) break;
+    await page.waitForTimeout(300);
+  }
+  await page.waitForTimeout(500);
   await page.screenshot({ path: `${OUT}/${name}.png` });
   console.log("shot", name, await page.locator("main h1, main .page-title, main h2").first().textContent().catch(() => "?"));
 }

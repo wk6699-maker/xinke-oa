@@ -88,14 +88,14 @@
 }
 
 .attachment-pending > span {
-  color: #a07633;
+  color: var(--ui-warning-text);
 }
 
 .attachment-upload-status {
   min-width: 150px;
   display: grid;
   gap: 4px;
-  color: #a07633;
+  color: var(--ui-warning-text);
   font-size: 10px;
 }
 
@@ -147,7 +147,7 @@
   height: 10px;
   min-width: 36px;
   border-radius: 5px;
-  background: #91a7a1;
+  background: var(--ui-scroll-thumb);
   touch-action: none;
   will-change: transform;
 }
@@ -179,7 +179,7 @@
   .region-breadcrumb,
   .unpaid-cost-payment-record {
     scrollbar-width: thin;
-    scrollbar-color: #91a7a1 var(--ui-brand-soft);
+    scrollbar-color: var(--ui-scroll-thumb) var(--ui-brand-soft);
     -webkit-overflow-scrolling: touch;
   }
 
@@ -201,7 +201,7 @@
   .unpaid-cost-payment-record::-webkit-scrollbar-thumb {
     border: 1px solid var(--ui-brand-soft);
     border-radius: 4px;
-    background: #91a7a1;
+    background: var(--ui-scroll-thumb);
   }
 }
 

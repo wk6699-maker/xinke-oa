@@ -57,7 +57,7 @@
 | [test-environment-232.md](test-environment-232.md) | 232 测试环境研究笔记：主机、Node、仓库同步、SQLite、端口、Playwright、E2E 实测与落地缺口。 |
 | [ui-guidelines.md](ui-guidelines.md) | UI 唯一写法：设计令牌、页面骨架、公共组件、按钮白名单与 `scripts/check-ui.mjs` 守卫。 |
 | [ui-token-map.md](ui-token-map.md) | 按页面记录的原色 → 令牌映射表（含距离与次数），替换的溯源依据。 |
-| [ui-token-candidates.md](ui-token-candidates.md) | 距离 > 10、待视觉核对的令牌候选清单（`node scripts/audit-token-candidates.mjs` 生成）。 |
+| [ui-token-candidates.md](ui-token-candidates.md) | 剩余单次候选（每文件出现 1 次、仍未令牌化）清单（`node scripts/audit-token-candidates.mjs` 生成）。 |
 | [ui-token-appearance.md](ui-token-appearance.md) | 候选色在基线截图中的可见性记录（哪些色真实出现在页面、出现在哪几页）。 |
 
 ## Agent 指南

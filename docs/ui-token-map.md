@@ -394,3 +394,38 @@
 | `--ui-danger-strong` | `#c45e59` | 深红强调 |
 
 核对记录见 `docs/ui-token-appearance.md`：候选色在基线截图中是否真实出现（30 条可见、58 条未见）。
+
+## 第二批：局部语义色（26 个，88 处，零差异）
+
+第一轮剩余的 34 条主表候选在 5 张基线截图中只现 1 条，但它们的选择器上下文都指向明确的语义角色（提示文字、危险态、focus/hover 边框、工资页暗色系、遮罩）。对这类「页面局部色」，不套用最近令牌（d 12.4–66.8 会改观感），而是新增值等于原色的语义令牌，88 处替换后重截 5 页仍 **changed = 0**。
+
+| 令牌 | 值 | 语义（选择器上下文） |
+| --- | --- | --- |
+| `--ui-ink-strong` | `#304543` | 搜索框输入文字、目录分组标题 |
+| `--ui-ink-subtle` | `#94a09d` | 面板/详情小标题 |
+| `--ui-ink-faint` | `#9aa6a3` | KPI 辅助字、登录页脚 |
+| `--ui-ink-deep` | `#1d4141` | 分组标签底色 |
+| `--ui-hover-deep` | `#1b4444` | 子客户悬停/选中 |
+| `--ui-icon-muted` | `#7d9791` | 折叠图标 |
+| `--ui-danger-muted` | `#a34e4a` | 账户菜单退出 |
+| `--ui-scroll-thumb` | `#91a7a1` | 记录区滚动条 |
+| `--ui-warning-text` | `#a07633` | 附件上传等待提示 |
+| `--ui-ink-black` | `#000000` | 核对表正文 |
+| `--ui-focus-border` | `#79aaa1` | 搜索框 focus 边框 |
+| `--ui-hover-border` | `#9cc4ba` | 卡片/客户项 hover 边框 |
+| `--ui-border-hover-soft` | `#8db8ae` | 次要按钮 hover 边框 |
+| `--ui-border-neutral` | `#d1d5db` | 供应商日期筛选 |
+| `--ui-border-table` | `#a7b8c2` | 发票子表左分隔 |
+| `--ui-danger` | `#dc2626` | 驳回行文字 |
+| `--ui-danger-dark` | `#b42318` | 导入错误/库存预警 |
+| `--ui-danger-deep` | `#b91c1c` | 工资负数/错误 |
+| `--ui-success-strong` | `#15803d` | 工资已发状态 |
+| `--ui-overlay` | `#17281e66` | 库存遮罩（带透明） |
+| `--ui-inventory-ink` | `#25372c` | 库存分类/对话框文字 |
+| `--ui-payroll-ink` | `#27272a` | 工资页按钮/输入文字 |
+| `--ui-payroll-ink-soft` | `#52525b` | 工资表头 |
+| `--ui-payroll-border` | `#d4d4d8` | 工资输入边框 |
+| `--ui-payroll-teal` | `#087f8c` | 工资主按钮 |
+| `--ui-text-tertiary` | `#667085` | 采购来源状态 |
+
+**结果**：硬编码颜色 222 → **170**（累计 573 → 170，−70.3%）；主表候选 **0** 条，单次候选 89 条（每文件仅出现 1 次的色，多为真实任意值，保留并记录）。

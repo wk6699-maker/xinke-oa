@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 import { PaymentRecordRow } from '../../src/components/ModulePages';
 
 it('keeps rejected receipt text red inside the real records table cascade', async () => {
-  const styles = ['styles.css', 'permission-panel-overrides.css', 'dashboard-overrides.css', 'region-directory.css', 'ui-ux-overrides.css', 'record-attachments.css', 'mobile-overrides.css']
+  const styles = ['tokens.css', 'styles.css', 'permission-panel-overrides.css', 'dashboard-overrides.css', 'region-directory.css', 'ui-ux-overrides.css', 'record-attachments.css', 'mobile-overrides.css']
     .map(file => readFileSync(new URL(`../../src/${file}`, import.meta.url), 'utf8')).join('\n');
   const row = renderToStaticMarkup(<PaymentRecordRow
     record={{ id: 'receipt', docId: '20260710001', paymentDate: '2026-11-25', method: '银行转账', amount: 10000, note: '备注', operatorName: '操作员', receiptReview: { status: 'rejected', version: 1, accountId: 'bank', rejectionReason: '原因' }, attachments: [{ id: 'proof', name: '凭证.txt', url: '/proof.txt' }] }}

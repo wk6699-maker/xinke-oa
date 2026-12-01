@@ -32,3 +32,6 @@ tmp-*
 probe-*.mjs
 _probe-*.mjs
 trace-extract.mjs
+
+# ÁÙÊ±½Å±¾Ä¿Â¼
+tmp/
