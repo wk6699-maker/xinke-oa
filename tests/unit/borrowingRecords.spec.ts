@@ -77,7 +77,7 @@ it('saves all four directions as pending records and numbers them JK/HS by type'
   const current = { ...stored, funds: { ...stored.funds, borrowingRecords: [] } };
   const numbered = assignRecordNumbers(current, { ...stored, funds: { ...stored.funds, borrowingRecords: [...stored.funds.borrowingRecords] } }, now);
   const numbers = numbered.funds.borrowingRecords.map(recordNumber);
-  expect(numbers).toEqual(['JK-20261130-00001', 'HS-20261130-00001', 'JK-20261130-00002', 'HS-20261130-00002']);
+  expect(numbers).toEqual(['JK-20261120-00001', 'HS-20261120-00001', 'JK-20261120-00002', 'HS-20261120-00002']);
   expect(numbered.funds.borrowingRecords.map(row => row.status)).toEqual(['pending', 'pending', 'pending', 'pending']);
 });
 

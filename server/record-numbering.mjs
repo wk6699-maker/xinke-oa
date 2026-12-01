@@ -25,7 +25,7 @@ function entries(payload) {
   add('invoice', 'FP', inventory?.invoiceRegistry?.model?.invoices);
   add('approval', 'SP', inventory?.financeApprovals);
   const borrowingPrefix = row => (row?.type === '收回' || row?.type === '归还') ? 'HS' : 'JK';
-  for (const row of payload?.funds?.borrowingRecords || []) if (row?.id) result.push({ key: JSON.stringify(['borrowing', row.id]), prefix: borrowingPrefix(row), row });
+  for (const row of payload?.funds?.borrowingRecords || []) if (row?.id) result.push({ key: JSON.stringify(['borrowing', row.id]), prefix: borrowingPrefix(row), row, date: row.occurredOn });
   return result;
 }
 
@@ -41,10 +41,12 @@ export function assignRecordNumbers(current, next, now = new Date()) {
       registry.assigned[key] = row.id;
       continue;
     }
+    const scope = JSON.parse(key)[0];
     let number = registry.assigned[key] || before?.recordNumber;
     if (!number && !before) {
-      const costPayment = JSON.parse(key)[0] === 'costPayment';
-      const bucket = costPayment ? `costPayment-FK-${date}` : `${prefix}-${date}`;
+      const costPayment = scope === 'costPayment';
+      const entryDate = scope === 'borrowing' && typeof row?.occurredOn === 'string' ? row.occurredOn.replaceAll('-', '') : date;
+      const bucket = costPayment ? `costPayment-FK-${date}` : `${prefix}-${entryDate}`;
       const sequence = (registry.counters[bucket] || 0) + 1;
       if (!Number.isSafeInteger(sequence)) throw new Error('Record number sequence exhausted');
       if (costPayment && sequence > 9999) throw new Error('当日付款单据四位编号已用完');
