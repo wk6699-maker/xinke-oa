@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
 import { Modal } from './Common';
+import { InputNumber } from './ui';
 import type { FundsAccountsData } from '../types/funds';
 import { fundsDecimalToMinor, fundsMinorToDecimal } from '../services/fundsMoney';
 
@@ -66,8 +67,8 @@ export function FundsTransfer({ userId, accounts, onSaved, showTrigger = true }:
       <fieldset className="funds-account-fields" disabled={busy || uncertain}>
         <label>转出账户<select aria-label="转出账户" required value={form.fromAccountId} onChange={event => update('fromAccountId', event.target.value)}><option value="">请选择账户</option>{available.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
         <label>转入账户<select aria-label="转入账户" required value={form.toAccountId} onChange={event => update('toAccountId', event.target.value)}><option value="">请选择账户</option>{available.filter(account => account.id !== form.fromAccountId).map(account => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
-        <label>转账金额（元）<input required inputMode="decimal" value={form.amount} onChange={event => update('amount', event.target.value)} /></label>
-        <label>手续费（元）<input required inputMode="decimal" value={form.fee} onChange={event => update('fee', event.target.value)} /></label>
+        <label>转账金额（元）<InputNumber required value={form.amount} onChange={value => update('amount', value)} /></label>
+        <label>手续费（元）<InputNumber required value={form.fee} onChange={value => update('fee', value)} /></label>
         <label>实际日期<input required type="date" max={new Date().toLocaleDateString('sv-SE')} value={form.occurredOn} onChange={event => update('occurredOn', event.target.value)} /></label>
         <label className="funds-full">备注<input maxLength={500} value={form.note} onChange={event => update('note', event.target.value)} /></label>
       </fieldset>

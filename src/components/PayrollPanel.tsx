@@ -2,8 +2,8 @@
  * 工资管理面板：按月份、员工与状态筛选工资记录，支持登记、导入导出与打印工资条。
  */
 import { useEffect, useRef, useState } from 'react';
-import { Copy, Download, Edit3, Plus, Printer, Trash2, Upload } from 'lucide-react';
-import { ToolbarClear } from "./ui";
+import { Copy, Edit3, Plus, Printer, Trash2, Upload } from 'lucide-react';
+import { ToolbarClear, ToolbarExport } from "./ui";
 import { downloadPayrollTemplate, readPayrollWorkbook, type PayrollImportRow } from '../services/payrollWorkbook';
 import { DashboardPagination, Modal, ScrollableRecords } from './Common';
 import { InventorySearchPicker } from './PurchaseProductPicker';
@@ -118,7 +118,7 @@ export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, on
           catch (reason) { setError(reason instanceof Error ? reason.message : '读取失败'); }
           finally { setBusy(false); }
         }} /><button className="small-btn" disabled={busy || loading} onClick={() => importInput.current?.click()}><Upload size={15} />导入</button><button className="small-btn" disabled={busy} onClick={() => { void downloadPayrollTemplate().catch(() => setError('模板下载失败')); }}>下载模板</button></>}
-        {canAccess('payrollExport') && <button className="small-btn" disabled={loading || !filtered.length} onClick={exportCsv}><Download size={15} />导出 CSV</button>}
+        {canAccess('payrollExport') && <ToolbarExport label="导出 CSV" disabled={loading} canExport={!!filtered.length} onExport={exportCsv} />}
         {allowed('payrollEdit') && <button className="primary small-btn" disabled={loading} onClick={() => { setError(''); setForm({ ...zero, employeeId: '', month: month || localDate().slice(0, 7), note: '', accountId: '', method: '', paymentDate: localDate() }); }}><Plus size={15} />登记工资</button>}
       </div>
     </div>

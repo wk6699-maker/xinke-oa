@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import { Trash2, Upload } from 'lucide-react';
 import RecordFilter from './RecordFilter';
 import { DashboardPagination, Modal, ScrollableRecords } from './Common';
-import { ToolbarClear, ToolbarExport } from './ui';
+import { InputNumber, ToolbarClear, ToolbarExport } from './ui';
 import type { FundsAccount, FundsSource } from '../types/funds';
 import type { Attachment, ReceiptReview } from '../types/domain';
 import { fundsDecimalToMinor, fundsMinorToDecimal } from '../services/fundsMoney';
@@ -274,7 +274,7 @@ if (!commandTypes.includes(saved?.type) || typeof saved.operationId !== 'string'
       {selected.issues.some(issue => ['dateEvidenceMissing', 'baseReceiptDateUnverified'].includes(issue)) && <label>核实实际日期<input aria-label="核实实际日期" type="date" required value={actualDate} onChange={event => setActualDate(event.target.value)} /></label>}
       {selected.issues.includes('methodEvidenceMissing') && <label>核实收付方式<PaymentAccountSelect label="核实收付方式" right="reconcile" accounts={{ version: 0, accounts, audit: [] }} accountId={accountId} value={actualMethod} onChange={(next, id) => { setActualMethod(next); setAccountId(id); }} /></label>}
       <label>资金账户<select aria-label="资金账户" disabled={Boolean(selected.receiptReview || singleAccount && selected.accountIds?.length === 1)} value={accountId} onChange={event => { const id = event.target.value; setAccountId(id); if (singleAccount) setSplits(id && selected.amountMinor !== null ? [{ accountId: id, amountMinor: selected.amountMinor }] : []); }}><option value="">请选择账户</option>{accounts.map(account => <option key={account.id} value={account.id}>{account.name}{!account.enabled ? '（已停用）' : ''}</option>)}</select></label>
-      <label>分配金额（元）<input inputMode="decimal" readOnly={singleAccount} value={splitAmount} onChange={event => setSplitAmount(event.target.value)} /></label>
+      <label>分配金额（元）<InputNumber readOnly={singleAccount} value={splitAmount} onChange={setSplitAmount} /></label>
       {!singleAccount && <button type="button" className="secondary-btn" onClick={() => { try { const amountMinor = Number(fundsDecimalToMinor(splitAmount)); if (!accountId || amountMinor <= 0 || splits.some(split => split.accountId === accountId)) throw new Error('请选择未分配的账户并填写正数金额'); setSplits(current => [...current, { accountId, amountMinor }]); setError(''); } catch (cause) { setError((cause as Error).message); } }}>添加分配</button>}
       <div className="funds-full">{splits.map(split => <p key={split.accountId}>{accounts.find(account => account.id === split.accountId)?.name || split.accountId}：{fundsMinorToDecimal(split.amountMinor)} 元 · {!(actualDate || selected.occurredOn) ? '实际日期待核实' : (actualDate || selected.occurredOn!) < (accounts.find(account => account.id === split.accountId)?.openingDate || '') ? '期初之前，仅补归属' : '计入账户余额'} {!singleAccount && <button className="secondary-btn" onClick={() => setSplits(current => current.filter(value => value !== split))}>移除</button>}</p>)}</div>
       <label className="funds-full">核实依据 / 驳回原因<input required placeholder="请填写核实依据；驳回时填写原因" maxLength={500} value={reason} onChange={event => { setReason(event.target.value); setError(''); }} /></label>

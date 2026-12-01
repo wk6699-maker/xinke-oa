@@ -11,6 +11,7 @@ export function ToolbarExport({
   canExport = true,
   label = "导出",
   loadingLabel = "正在导出",
+  className = "secondary-btn",
 }: {
   onExport: () => void;
   disabled?: boolean;
@@ -18,12 +19,13 @@ export function ToolbarExport({
   canExport?: boolean;
   label?: string;
   loadingLabel?: string;
+  className?: string;
 }) {
   if (!canExport) return null;
   return (
     <button
       type="button"
-      className="secondary-btn"
+      className={className}
       disabled={disabled || loading}
       onClick={onExport}
     >

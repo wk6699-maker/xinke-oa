@@ -35,7 +35,7 @@ test('ledger actual dates sort before pagination and export in the selected orde
   await expect(rows.first().locator('td').nth(1)).toHaveText('2026-11-01');
   await expect(panel.getByRole('columnheader', { name: /^实际日期/ })).toHaveAttribute('aria-sort', 'ascending');
   const downloadPromise = page.waitForEvent('download');
-  await funds.locator('.funds-page-toolbar').getByRole('button', { name: '导出', exact: true }).click();
+  await page.locator('.funds-page-toolbar').getByRole('button', { name: '导出', exact: true }).click();
   const download = await downloadPromise;
   const stream = await download.createReadStream();
   const chunks: Buffer[] = [];
@@ -43,17 +43,17 @@ test('ledger actual dates sort before pagination and export in the selected orde
   const csv = Buffer.concat(chunks).toString('utf8');
   expect(csv.indexOf('2026-11-01')).toBeLessThan(csv.indexOf('2026-11-23'));
   expect(csv.indexOf('sort missing')).toBeGreaterThan(csv.indexOf('sort same'));
-  await funds.getByLabel('搜索资金账户').fill('sort');
+  await page.getByLabel('搜索资金账户').fill('sort');
   await expect(rows.first().locator('td').nth(1)).toHaveText('2026-11-01');
   await panel.getByRole('button', { name: '下一页', exact: true }).click();
   await expect(rows.last().locator('td').nth(5)).toHaveText('sort missing');
   await panel.getByRole('button', { name: /^实际日期，当前升序/ }).click();
   await expect(rows.first().locator('td').nth(1)).toHaveText('2026-11-23');
   await page.screenshot({ path: testInfo.outputPath('ledger-date-sort.png'), fullPage: true });
-  await funds.getByLabel('搜索资金账户').fill('');
+  await page.getByLabel('搜索资金账户').fill('');
   await funds.getByRole('tab', { name: '账户管理', exact: true }).click();
   const accountsDownloadPromise = page.waitForEvent('download');
-  await funds.locator('.funds-page-toolbar').getByRole('button', { name: '导出', exact: true }).click();
+  await page.locator('.funds-page-toolbar').getByRole('button', { name: '导出', exact: true }).click();
   const accountsDownload = await accountsDownloadPromise;
   expect(accountsDownload.suggestedFilename()).toBe('funds-accounts.csv');
   const accountsStream = await accountsDownload.createReadStream();
@@ -165,7 +165,7 @@ test('funds filters are centered and the ledger account picker follows search', 
     await page.setViewportSize(size);
     for (const name of ['资金核实', '账户流水', '转账记录']) {
       await funds.getByRole('tab', { name, exact: true }).click();
-      const trigger = funds.getByRole('button', { name: /^筛选(?: · 已筛选)?$/ });
+      const trigger = page.getByRole('button', { name: /^筛选(?: · 已筛选)?$/ });
       await trigger.click();
       const dialog = page.getByRole('dialog', { name: `筛选${name}`, exact: true });
       await expect(dialog).toBeVisible();
@@ -187,16 +187,16 @@ test('funds filters are centered and the ledger account picker follows search', 
       await dialog.getByRole('button', { name: '确定', exact: true }).click();
       await expect(dialog).toHaveCount(0);
       if (name === '账户流水') {
-        const picker = funds.getByLabel('查看账户流水');
+        const picker = page.getByLabel('查看账户流水');
         await expect(picker).toHaveValue('');
-        await expect(funds.locator('.funds-page-toolbar input + select')).toHaveAttribute('aria-label', '查看账户流水');
+        await expect(page.locator('.funds-page-toolbar').getByLabel('查看账户流水')).toBeVisible();
         await expect(funds.locator('.funds-tabs-row select')).toHaveCount(0);
       }
     }
   }
-  await funds.getByLabel('搜索资金账户').fill('export-test-note');
+  await page.getByLabel('搜索资金账户').fill('export-test-note');
   const downloadPromise = page.waitForEvent('download');
-  await funds.locator('.funds-page-toolbar').getByRole('button', { name: '导出', exact: true }).click();
+  await page.locator('.funds-page-toolbar').getByRole('button', { name: '导出', exact: true }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe('funds-transfers.csv');
   const stream = await download.createReadStream();
@@ -205,17 +205,17 @@ test('funds filters are centered and the ledger account picker follows search', 
   const csv = Buffer.concat(chunks).toString('utf8');
   expect(csv).toContain('export-test-note');
   expect(csv).toContain('125.00');
-  await funds.locator('.funds-page-toolbar').getByRole('button', { name: '清除筛选', exact: true }).click();
-  await expect(funds.getByLabel('搜索资金账户')).toHaveValue('');
-  await funds.getByRole('button', { name: '筛选', exact: true }).click();
+  await page.locator('.funds-page-toolbar').getByRole('button', { name: '清除筛选', exact: true }).click();
+  await expect(page.getByLabel('搜索资金账户')).toHaveValue('');
+  await page.getByRole('button', { name: '筛选', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '筛选转账记录', exact: true }).getByLabel('开始日期')).toHaveValue('');
   await page.getByRole('dialog', { name: '筛选转账记录', exact: true }).getByRole('button', { name: '确定', exact: true }).click();
   for (const width of [1440, 800, 390]) {
     await page.setViewportSize({ width, height: 900 });
     for (const name of ['资金核实', '账户流水', '转账记录']) {
       await funds.getByRole('tab', { name, exact: true }).click();
-      await funds.getByLabel('搜索资金账户').fill('test');
-      const toolbar = funds.locator('.funds-page-toolbar');
+      await page.getByLabel('搜索资金账户').fill('test');
+      const toolbar = page.locator('.funds-page-toolbar');
       await expect(toolbar.getByRole('button', { name: '导出', exact: true })).toBeVisible();
       const clearBox = await toolbar.getByRole('button', { name: '清除筛选', exact: true }).boundingBox();
       const exportBox = await toolbar.getByRole('button', { name: '导出', exact: true }).boundingBox();
@@ -226,18 +226,18 @@ test('funds filters are centered and the ledger account picker follows search', 
     }
   }
   await funds.getByRole('tab', { name: '账户流水', exact: true }).click();
-  const picker = funds.getByLabel('查看账户流水');
+  const picker = page.getByLabel('查看账户流水');
   const accountId = await picker.locator('option').nth(1).getAttribute('value');
   expect(accountId).toBeTruthy();
   await picker.selectOption(accountId!);
-  await funds.locator('.funds-page-toolbar').getByRole('button', { name: '清除筛选', exact: true }).click();
+  await page.locator('.funds-page-toolbar').getByRole('button', { name: '清除筛选', exact: true }).click();
   await expect(picker).toHaveValue('');
-  await funds.getByRole('button', { name: '筛选', exact: true }).click();
+  await page.getByRole('button', { name: '筛选', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '筛选账户流水', exact: true }).getByLabel('开始日期')).toHaveValue('');
   await page.getByRole('dialog', { name: '筛选账户流水', exact: true }).getByRole('button', { name: '确定', exact: true }).click();
   await funds.getByRole('tab', { name: '转账记录', exact: true }).click();
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(funds.locator('.funds-page-toolbar').getByRole('button', { name: '导出', exact: true })).toBeEnabled();
+  await expect(page.locator('.funds-page-toolbar').getByRole('button', { name: '导出', exact: true })).toBeEnabled();
   await page.screenshot({ path: 'test-results/funds-transfer-export-desktop.png', fullPage: true });
 });
 
@@ -1175,16 +1175,22 @@ test('borrowing chain: roster, lend, reconcile, revoke and export csv', async ({
   await openBorrowing();
   const borrowing = page.getByRole('region', { name: '借款还款管理', exact: true });
   await expect(borrowing).toBeVisible();
-  await borrowing.getByRole('button', { name: '借款人员', exact: true }).click();
-  const roster = page.locator('.borrower-roster-modal');
-  await roster.getByLabel('姓名', { exact: true }).fill('E2E借款人');
-  await roster.getByLabel('卡号末四位', { exact: true }).fill('8899');
-  await roster.getByLabel('开户行', { exact: true }).fill('测试银行');
-  await roster.locator('form').getByRole('button', { name: /新增借款/ }).click();
-  await expect(roster.getByRole('cell', { name: 'E2E借款人', exact: true })).toBeVisible();
-  await roster.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(borrowing.getByLabel('开始日期', { exact: true })).toHaveCount(0);
+  await borrowing.getByRole('tab', { name: '借还人管理', exact: true }).click();
+  await expect(borrowing.getByLabel('借出未收回金额')).toHaveCount(0);
+  await expect(borrowing.getByRole('button', { name: '登记记录', exact: true })).toHaveCount(0);
+  await expect(borrowing.getByRole('button', { name: '添加借还人', exact: true })).toBeVisible();
+  await borrowing.getByLabel('姓名', { exact: true }).fill('E2E借款人');
+  await borrowing.getByLabel('卡号末四位', { exact: true }).fill('8899');
+  await borrowing.getByLabel('开户行', { exact: true }).fill('测试银行');
+  await borrowing.locator('.borrower-form').getByRole('button', { name: /新增借还人/ }).click();
+  await expect(borrowing.getByRole('cell', { name: 'E2E借款人', exact: true })).toBeVisible();
+  await borrowing.getByRole('tab', { name: '借款还款记录', exact: true }).click();
+  await expect(borrowing.getByLabel('借出未收回金额')).toBeVisible();
+  await expect(borrowing.getByRole('button', { name: '添加借还人', exact: true })).toHaveCount(0);
+  await expect(borrowing.getByRole('button', { name: '登记记录', exact: true })).toBeVisible();
 
-  await borrowing.getByRole('button', { name: '登记借款', exact: true }).click();
+  await borrowing.getByRole('button', { name: '登记记录', exact: true }).click();
   const borrowModal = page.locator('.modal').filter({ hasText: '登记借款' });
   await borrowModal.locator('select').nth(1).selectOption({ label: 'E2E借款人' });
   await borrowModal.locator('input[type="number"]').fill('1000');
@@ -1221,7 +1227,7 @@ test('borrowing chain: roster, lend, reconcile, revoke and export csv', async ({
 
   await openBorrowing();
   const downloadPromise = page.waitForEvent('download');
-  await borrowing.getByRole('button', { name: '导出', exact: true }).click();
+  await page.getByRole('button', { name: '导出', exact: true }).click();
   const download = await downloadPromise;
   const stream = await download.createReadStream();
   const chunks: Buffer[] = [];

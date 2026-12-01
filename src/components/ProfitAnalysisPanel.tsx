@@ -1,8 +1,8 @@
 /**
  * 客户利润分析：按费用单据汇总营收、成本、利润与欠款，支持条件筛选、明细查看与导出。
  */
-import { Banknote, ChevronDown, ChevronRight, Download, Search, TrendingUp } from "lucide-react";
-import { ToolbarClear } from "./ui";
+import { Banknote, ChevronDown, ChevronRight, Search, TrendingUp } from "lucide-react";
+import { ToolbarClear, ToolbarExport } from "./ui";
 import { DashboardPagination } from "./Common";
 
 export type ProfitAnalysisRow = {
@@ -90,7 +90,7 @@ export function ProfitAnalysisPanel({
           <label className="profit-analysis-search"><Search size={14} aria-hidden="true" /><input type="search" value={search} onChange={(event) => onSearchChange(event.target.value)} placeholder="搜索单据、客户或业务员" aria-label="搜索利润分析" /></label>
           <button type="button" className={`profit-arrears-toggle ${arrearsOnly ? "is-active" : ""}`} onClick={onToggleArrearsOnly} aria-pressed={arrearsOnly}><Banknote size={14} aria-hidden="true" />只显示欠款</button>
           <button type="button" className={`profit-arrears-toggle ${zeroCostOnly ? "is-active" : ""}`} onClick={onToggleZeroCostOnly} aria-pressed={zeroCostOnly}><Banknote size={14} aria-hidden="true" />只显示成本为零</button>
-          <button type="button" className="profit-arrears-toggle" onClick={exportCsv} disabled={!exportRows.length}><Download size={14} aria-hidden="true" />导出 CSV</button>
+          <ToolbarExport className="profit-arrears-toggle" label="导出 CSV" canExport={!!exportRows.length} onExport={exportCsv} />
         </div>
         <TrendingUp className="profit-analysis-head-icon" size={18} aria-hidden="true" />
       </div>

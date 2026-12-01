@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Modal } from './Common';
+import { InputNumber } from './ui';
 import { fundsDecimalToMinor, fundsMinorToDecimal } from '../services/fundsMoney';
 import type { FundsAccount } from '../types/funds';
 
@@ -70,7 +71,7 @@ export function FundsReallocation({ userId, accountId, accounts, selected, onClo
         <label className="funds-full">账户更正原因<input required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label>
         {splits.map((split, index) => <div className="funds-full funds-reallocation-split" key={index}>
           <label>更正账户{index + 1}<select aria-label={`更正账户${index + 1}`} required value={split.accountId} onChange={event => setSplits(splits.map((item, i) => i === index ? { ...item, accountId: event.target.value } : item))}><option value="">请选择账户</option>{available.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
-          <label>更正分配金额{index + 1}<input aria-label={`更正分配金额${index + 1}`} required inputMode="decimal" value={split.amount} onChange={event => setSplits(splits.map((item, i) => i === index ? { ...item, amount: event.target.value } : item))} /></label>
+          <label>更正分配金额{index + 1}<InputNumber aria-label={`更正分配金额${index + 1}`} required value={split.amount} onChange={value => setSplits(splits.map((item, i) => i === index ? { ...item, amount: value } : item))} /></label>
           {splits.length > 1 && <button type="button" className="icon-btn" aria-label={`删除更正分配${index + 1}`} title="删除分配" onClick={() => setSplits(splits.filter((_, i) => i !== index))}><Trash2 size={16} /></button>}
         </div>)}
         <button type="button" className="secondary-btn" onClick={() => setSplits([...splits, { accountId: '', amount: '' }])}><Plus size={15} />增加账户分配</button>

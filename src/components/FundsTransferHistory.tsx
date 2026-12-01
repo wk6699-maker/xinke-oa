@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { History } from 'lucide-react';
 import RecordFilter from './RecordFilter';
 import { DashboardPagination, Modal, ScrollableRecords } from './Common';
-import { ToolbarClear, ToolbarExport } from './ui';
+import { InputNumber, ToolbarClear, ToolbarExport } from './ui';
 import { fundsDecimalToMinor, fundsMinorToDecimal as money } from '../services/fundsMoney';
 import type { FundsAccount } from '../types/funds';
 
@@ -109,8 +109,8 @@ export function FundsTransferHistory({ userId, accounts, onSaved, embedded = fal
         {replace && <>
           <label>更正转出账户<select aria-label="更正转出账户" required value={replacement.fromAccountId} onChange={event => setReplacement({ ...replacement, fromAccountId: event.target.value })}><option value="">请选择账户</option>{available.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
           <label>更正转入账户<select aria-label="更正转入账户" required value={replacement.toAccountId} onChange={event => setReplacement({ ...replacement, toAccountId: event.target.value })}><option value="">请选择账户</option>{available.filter(account => account.id !== replacement.fromAccountId).map(account => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
-          <label>更正转账金额（元）<input required inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} /></label>
-          <label>更正手续费（元）<input required inputMode="decimal" value={fee} onChange={event => setFee(event.target.value)} /></label>
+          <label>更正转账金额（元）<InputNumber required value={amount} onChange={setAmount} /></label>
+          <label>更正手续费（元）<InputNumber required value={fee} onChange={setFee} /></label>
           <label>更正实际日期<input type="date" required max={new Date().toLocaleDateString('sv-SE')} value={replacement.occurredOn} onChange={event => setReplacement({ ...replacement, occurredOn: event.target.value })} /></label>
           <label className="funds-full">更正备注<input maxLength={500} value={replacement.note} onChange={event => setReplacement({ ...replacement, note: event.target.value })} /></label>
         </>}

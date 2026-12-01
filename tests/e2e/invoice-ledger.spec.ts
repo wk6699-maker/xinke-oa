@@ -5,7 +5,7 @@ import { inventoryFixture } from '../inventory-fixture.mjs';
 let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
 test.beforeAll(async () => {
-  api = await inventoryFixture(18878);
+  api = await inventoryFixture(18878, { setupPayload(payload: { records: Array<{ invoiceRequirement?: string; invoiceSourceVersion?: number }> }) { payload.records[0].invoiceRequirement = 'required'; payload.records[0].invoiceSourceVersion = 1; } });
   vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5218', '--strictPort'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, VITE_API_TARGET: api.baseURL } });
   for (let i = 0; i < 100; i++) {
     try { if ((await fetch('http://127.0.0.1:5218')).ok) return; } catch { /* startup */ }

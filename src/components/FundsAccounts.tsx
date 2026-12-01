@@ -5,7 +5,7 @@ import { downloadCsv } from '../services/csvExport';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Edit3, History, Plus } from 'lucide-react';
 import { DashboardPagination, Modal, ScrollableRecords } from './Common';
-import { ToolbarClear, ToolbarExport } from './ui';
+import { InputNumber, ToolbarClear, ToolbarExport } from './ui';
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
 import { fundsRights, type FundsAccount, type FundsAccountsData, type FundsSource } from '../types/funds';
 import type { User } from '../types/domain';
@@ -126,7 +126,13 @@ export function FundsAccounts({ session, users, permissions = [], onOpenSource }
   const currentPage = Math.min(page, pageCount);
   const update = <K extends keyof Form>(key: K, value: Form[K]) => setForm(current => current ? { ...current, [key]: value } : null);
   const exportAccounts = () => {
-    const rows = [['账户名称', '类别', '归属', '开户人或保管人', '银行或平台', '末四位', '期初日期', '期初余额（元）', '状态'], ...filtered.map(account => [account.name, kinds[account.kind], account.ownership === 'corporate' ? '对公' : '对私', account.custodian, account.institution || '', account.last4 || '', account.openingDate, money(account.openingBalanceMinor), account.enabled ? '启用' : '停用'])];
+    const issues = filtered.flatMap(account => [
+      !account.name.trim() && `${account.name || account.id}：账户名称为空`,
+      account.last4 && !/^\d{4}$/.test(account.last4) && `${account.name}：末四位不是 4 位数字`,
+      !/^\d{4}-\d{2}-\d{2}$/.test(account.openingDate) && `${account.name}：期初日期格式异常`,
+    ].filter(Boolean) as string[]);
+    if (issues.length) { setError(`导出效验未通过：${issues.slice(0, 3).join('；')}`); return; }
+    const rows = [['账户名称', '类别', '归属', '开户人或保管人', '银行或平台', '末四位', '期初日期', '期初余额（元）', '状态', '效验'], ...filtered.map(account => [account.name, kinds[account.kind], account.ownership === 'corporate' ? '对公' : '对私', account.custodian, account.institution || '', account.last4 || '', account.openingDate, money(account.openingBalanceMinor), account.enabled ? '启用' : '停用', account.effectiveRights?.includes('post') ? '可登记收支' : '仅查看'])];
     downloadCsv(rows, 'funds-accounts.csv');
   };
   return <section className="inventory-page funds-accounts" aria-label="资金账户管理">
@@ -174,7 +180,7 @@ export function FundsAccounts({ session, users, permissions = [], onOpenSource }
         <label>银行或平台<input maxLength={100} value={form.institution} onChange={event => update('institution', event.target.value)} /></label>
         <label>账号末四位<input maxLength={4} pattern="[0-9]{4}|" inputMode="numeric" value={form.last4} onChange={event => update('last4', event.target.value)} /></label>
         <label>期初日期<input required type="date" value={form.openingDate} onChange={event => update('openingDate', event.target.value)} /></label>
-        <label>期初余额（元）<input required inputMode="decimal" value={form.openingBalance} onChange={event => update('openingBalance', event.target.value)} /></label>
+        <label>期初余额（元）<InputNumber required value={form.openingBalance} onChange={value => update('openingBalance', value)} /></label>
         <label className="funds-enabled"><input type="checkbox" checked={form.enabled} onChange={event => update('enabled', event.target.checked)} />启用账户</label>
         {form.id && <label className="funds-full">变更原因<input required maxLength={500} value={form.reason} onChange={event => update('reason', event.target.value)} /></label>}
       </fieldset>

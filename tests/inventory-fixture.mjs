@@ -20,7 +20,7 @@ export async function inventoryFixture(port = 18789, { setupPayload } = {}) {
     users: [{ id: 'admin', username: 'admin', name: '测试管理员', role: '管理员', status: '正常', password }, { id: 'operator', username: 'operator', name: '仓管', role: '操作员', status: '正常', permissionGroupId: 'warehouse', password }],
     permissionGroups: [{ id: 'warehouse', name: '仓管', permissions: ['inventory', 'inventoryDrafts', 'inventoryDispatch', 'clients', 'inventorySalePrice', 'inventoryExport'] }], suppliers: ['旧供应商'], supplierDetails: { '旧供应商': { contact: '联系人', phone: '123' } },
     clients: [{ id: 'client', name: '测试客户', company: '测试公司', groupId: 'g1', startDate: '2026-10-12', endDate: '2027-10-12', createdAt: '2026-10-12', phone: '', email: '' }],
-    records: [{ id: 'fee', docId: 'fee', clientId: 'client', fee: 1000, paid: 0, note: '', start: '2026-10-12', end: '2026-10-12', recordDate: '2026-10-12', paymentDate: '', method: '', feeType: '服务费', attachments: [], invoiceRequirement: 'required', invoiceSourceVersion: 1 }],
+    records: [{ id: 'fee', docId: 'fee', clientId: 'client', fee: 1000, paid: 0, note: '', start: '2026-10-12', end: '2026-10-12', recordDate: '2026-10-12', paymentDate: '', method: '', feeType: '服务费', attachments: [] }],
     costs: [], payments: [], dailyExpenses: [], customerInfos: [], companyInfoEntries: [], auditLogs: [],
   };
   if (setupPayload) setupPayload(payload);
