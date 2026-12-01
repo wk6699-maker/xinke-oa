@@ -37,7 +37,11 @@ test('invoice registration, attachment persistence and mobile scrolling', async 
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
-  await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
+  const openGroup = async (name: string) => {
+    const group = page.locator('.app-sidebar').getByRole('button', { name, exact: true });
+    if (await group.getAttribute('aria-expanded') !== 'true') await group.click();
+  };
+  await openGroup('财务管理');
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
   const categories = page.getByLabel('发票分类', { exact: true });
   await expect(categories.locator('option')).toHaveText(['全部发票分类', '客户开票', '采购收票', '1%普票', '1%专票', '3%普票', '3%专票', '6%专票', '9%专票', '13%专票']);
@@ -54,28 +58,31 @@ test('invoice registration, attachment persistence and mobile scrolling', async 
     const bounds = await page.getByRole('dialog', { name: '筛选统计时间' }).boundingBox();
     expect(bounds!.x).toBeGreaterThanOrEqual(0);
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
-    await page.getByRole('button', { name: '完成', exact: true }).click();
+    await page.getByRole('dialog', { name: '筛选统计时间' }).getByRole('button', { name: '确定', exact: true }).click();
   }
   await page.screenshot({ path: 'test-results/invoice-register-action.png', fullPage: true });
   await page.setViewportSize(desktop);
   await register.click();
-  await expect(page.locator('.modal').getByLabel('登记商品数量')).toBeVisible();
-  await page.locator('.modal').getByRole('button', { name: '关闭', exact: true }).click();
+  const feeModal = page.locator('.modal');
+  await expect(feeModal.getByLabel('发票号码')).toBeVisible();
+  await feeModal.getByRole('button', { name: '关闭', exact: true }).click();
   await page.getByRole('tab', { name: '采购收票', exact: true }).click();
   await page.getByRole('button', { name: '登记收票', exact: true }).click();
   const modal = page.locator('.modal');
+  const sourceId = draft.lines[0].id;
   await modal.getByLabel('发票日期').fill('2026-11-17');
   await modal.getByLabel('发票号码').fill('INV-2026');
-  await modal.getByLabel('登记商品数量').fill('3');
-  await modal.getByLabel('发票金额').fill('300');
+  await modal.getByLabel('发票总金额').fill('300');
+  await modal.getByLabel(`分配金额 ${sourceId}`).fill('300');
+  await modal.getByLabel(`登记数量 ${sourceId}`).fill('3');
   await modal.locator('input[type=file]').setInputFiles({ name: 'invoice.txt', mimeType: 'text/plain', buffer: Buffer.from('invoice evidence') });
   await expect(modal.getByRole('link', { name: 'invoice.txt' })).toBeVisible();
   await modal.getByPlaceholder('请输入发票信息或开具公司名称').fill('发票信息：测试开具公司');
   const submittedOperations: string[] = [];
   await page.route('**/api/inventory/commands', async route => {
     const input = route.request().postDataJSON();
-    if (input.type !== 'invoice.add') { await route.continue(); return; }
-    expect(input.data.lineId).toBe(draft.lines[0].id);
+    if (input.type !== 'invoice.allocate') { await route.continue(); return; }
+    expect(input.data.allocations[0].sourceId).toBe(sourceId);
     submittedOperations.push(input.operationId);
     if (submittedOperations.length === 1) {
       const saved = await route.fetch();
@@ -95,8 +102,8 @@ test('invoice registration, attachment persistence and mobile scrolling', async 
   const persisted = await api.request('/api/inventory');
   expect(persisted.body.invoiceModel.invoices).toHaveLength(1);
   expect(persisted.body.invoiceModel.allocations).toHaveLength(1);
-  expect(persisted.body.invoiceModel.allocations[0].lineId).toBe(draft.lines[0].id);
-  expect((await api.readPersistedPayload()).inventory.invoiceAudit).toHaveLength(1);
+  expect(persisted.body.invoiceModel.allocations[0].sourceId).toBe(sourceId);
+  expect((await api.readPersistedPayload()).inventory.invoiceRegistry.audit).toHaveLength(1);
   await page.getByRole('tab', { name: '采购收票记录', exact: true }).click();
   const statistics = page.locator('.invoice-statistics');
   await expect(statistics.locator('span')).toHaveText(['采购收票金额', '独立登记金额', '客户开票金额', '有效登记笔数', '库存剩余发票数量', '库存可用发票数量']);
@@ -121,9 +128,7 @@ test('invoice registration, attachment persistence and mobile scrolling', async 
   await modal.getByRole('combobox', { name: '客户名称' }).fill('测试公司');
   await modal.getByRole('listbox', { name: '客户名称选择列表' }).getByRole('option').first().click();
   await expect(modal.getByRole('button', { name: '新增客户名称' })).toHaveCount(0);
-  await modal.getByLabel('商品名称').fill('独立商品');
   await modal.getByLabel('发票号码').fill('MANUAL-13');
-  await modal.getByLabel('登记商品数量').fill('2');
   await modal.getByLabel('发票金额').fill('1130');
   await modal.getByPlaceholder('请输入发票信息或开具公司名称').fill('发票信息：测试开具公司');
   await modal.getByRole('button', { name: '保存登记' }).click();
@@ -148,9 +153,7 @@ test('invoice registration, attachment persistence and mobile scrolling', async 
   await modal.getByLabel('联系人').fill('联系人');
   await modal.getByRole('button', { name: '保存', exact: true }).click();
   await expect(modal.getByRole('combobox', { name: '供应商名称' })).toHaveValue('独立收票供应商');
-  await modal.getByLabel('商品名称').fill('独立收票商品');
   await modal.getByLabel('发票号码').fill('MANUAL-1');
-  await modal.getByLabel('登记商品数量').fill('1');
   await modal.getByLabel('发票金额').fill('101');
   await modal.getByPlaceholder('请输入发票信息或开具公司名称').fill('发票信息：测试开具公司');
   await modal.getByRole('button', { name: '保存登记' }).click();
@@ -167,7 +170,7 @@ test('invoice registration, attachment persistence and mobile scrolling', async 
   await expect(statistics.locator('strong').nth(5)).toHaveText('2 台');
   await page.getByRole('button', { name: '筛选', exact: true }).click();
   await page.getByLabel('开始日期', { exact: true }).fill('2026-11-18');
-  await page.getByRole('button', { name: '完成', exact: true }).click();
+  await page.getByRole('button', { name: '确定', exact: true }).click();
   await expect(page.locator('.invoice-ledger tbody')).toContainText('暂无记录');
   await expect(page.locator('.invoice-statistics')).toContainText('0.00');
   await page.getByRole('button', { name: '清除筛选', exact: true }).click();
@@ -199,7 +202,7 @@ test('invoice registration, attachment persistence and mobile scrolling', async 
   await page.route('**/api/inventory', async route => {
     const response = await route.fetch();
     const data = await response.json();
-    const entry = data.invoiceEntries.find((item: { voidedAt?: string }) => !item.voidedAt);
+    const entry = data.invoiceEntries.find((item: { voidedAt?: string; kind?: string }) => !item.voidedAt && item.kind === 'purchase');
     missingNumberId = entry.id;
     entry.number = '';
     data.invoiceModel.issues = [{ entryId: entry.id, code: 'missingNumber' }];
