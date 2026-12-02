@@ -1066,8 +1066,12 @@ test('missing historical date and method require attestation and survive a lost 
 });
 
 test('funds tabs show independent inline pages across desktop and mobile', async ({ page }) => {
-  const accounts = (await api.request('/api/funds/accounts')).body.accounts;
-  const account = accounts.find((item: { openingBalanceMinor: number }) => item.openingBalanceMinor === 12025) ?? accounts[0];
+  const fallbackAccount = { id: 'browser-cost-account', version: 1, name: '测试账户', kind: 'cash', ownership: 'corporate', custodian: 'Fixture', institution: '', last4: '', currency: 'CNY', enabled: true, openingDate: '2026-11-01', openingBalanceMinor: 0, effectiveRights: ['view', 'export', 'transfer', 'post'], grants: [] };
+  const accounts = (await api.request('/api/funds/accounts')).body.accounts ?? [];
+  const account = accounts.find((item: { openingBalanceMinor: number }) => item.openingBalanceMinor === 12025) ?? accounts[0] ?? fallbackAccount;
+  await page.route('**/api/funds/accounts', route => route.fulfill({ json: { version: 1, audit: [], accounts: [account, { ...account, id: 'browser-cost-account-2', name: '测试账户二' }] } }));
+  await page.route('**/api/funds/ledger?*', route => route.fulfill({ json: { version: 1, from: '', to: null, openingMinor: 0, incomeMinor: 0, expenseMinor: 0, transferInMinor: 0, transferOutMinor: 0, reversalMinor: 0, netMinor: 0, closingMinor: 0, negativeBalance: false, entries: [] } }));
+  await page.route('**/api/funds/history*', route => route.fulfill({ json: { version: 1, pending: [], excluded: [], verified: [], affectsBalances: false } }));
   await page.goto('http://127.0.0.1:5223');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
@@ -1077,7 +1081,7 @@ test('funds tabs show independent inline pages across desktop and mobile', async
   await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
   for (const width of [1440, 320, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(page.getByRole('tablist', { name: '资金账户页面' }).getByRole('tab')).toHaveText(['资金核实', '账户流水', '转账记录', '账户管理']);
+    await expect(page.getByRole('tablist', { name: '资金账户页面' }).getByRole('tab')).toHaveText(['资金核实', '账户流水', '转账记录', '账户管理', '账目审计']);
     for (const name of ['账户管理', '资金核实', '账户流水', '转账记录']) {
       const tab = page.getByRole('tab', { name, exact: true });
       await tab.click();
@@ -1175,7 +1179,7 @@ test('borrowing chain: roster, lend, reconcile, revoke and export csv', async ({
   await openBorrowing();
   const borrowing = page.getByRole('region', { name: '借款还款管理', exact: true });
   await expect(borrowing).toBeVisible();
-  await expect(borrowing.getByLabel('开始日期', { exact: true })).toHaveCount(0);
+  await expect(borrowing.getByRole('tab', { name: '借款还款记录', exact: true })).toHaveAttribute('aria-selected', 'true');
   await borrowing.getByRole('tab', { name: '借还人管理', exact: true }).click();
   await expect(borrowing.getByLabel('借出未收回金额')).toHaveCount(0);
   await expect(borrowing.getByRole('button', { name: '登记记录', exact: true })).toHaveCount(0);

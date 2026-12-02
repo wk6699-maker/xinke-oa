@@ -11,6 +11,7 @@ import { fundsRights, type FundsAccount, type FundsAccountsData, type FundsSourc
 import type { User } from '../types/domain';
 import { fundsDecimalToMinor, fundsMinorToDecimal } from '../services/fundsMoney';
 import './FundsAccounts.css';
+import { FundsAudit } from './FundsAudit';
 import { FundsHistory } from './FundsHistory';
 import { FundsLedger } from './FundsLedger';
 import { FundsTransfer } from './FundsTransfer';
@@ -148,6 +149,7 @@ export function FundsAccounts({ session, users, permissions = [], onOpenSource }
     {view === 'ledger' && <div role="tabpanel" id="funds-panel-ledger" aria-labelledby="funds-tab-ledger">
       {data && <FundsLedger embedded statisticsSlot={statisticsSlot} filterSlot={ledgerFilterSlot} clearSlot={ledgerClearSlot} onClearQuery={() => { setQuery(''); setLedgerAccountId(''); }} exportSlot={ledgerExportSlot} query={query} userId={session.id} account={ledgerAccount} accounts={data.accounts} onSaved={() => { void request<FundsAccountsData>('/api/funds/accounts').then(setData).catch(cause => setError((cause as Error).message)); }} onOpenSource={onOpenSource} onClose={() => setLedgerAccountId('')} />}
     </div>}
+    {view === 'audit' && <div role="tabpanel" id="funds-panel-audit" aria-labelledby="funds-tab-audit">{data && <FundsAudit accounts={data.accounts} canExport={admin || hasFundsPermission(permissions, 'fundsExport')} userId={session.id} />}</div>}
     {view === 'accounts' && <div role="tabpanel" id="funds-panel-accounts" aria-labelledby="funds-tab-accounts" hidden={view !== 'accounts'}>
     {data && <><ScrollableRecords className="funds-accounts-scroll"><table><thead><tr><th>账户名称</th><th>类别 / 归属</th><th>开户人或保管人</th><th>银行或平台</th><th>末四位</th><th>期初日期</th><th>期初余额（元）</th><th>状态</th>{canManageAccounts && <th>操作</th>}</tr></thead><tbody>{filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize).map(account => <tr key={account.id}><td>{account.name}</td><td>{kinds[account.kind]} / {account.ownership === 'corporate' ? '对公' : '对私'}</td><td>{account.custodian}</td><td>{account.institution || '—'}</td><td>{account.last4 || '—'}</td><td>{account.openingDate}</td><td className={account.openingBalanceMinor < 0 ? 'red' : ''}>{money(account.openingBalanceMinor)}{account.openingBalanceMinor < 0 && <small>负余额待核实</small>}</td><td>{account.enabled ? '启用' : '停用'}</td>{canManageAccounts && <td><button type="button" className="icon-btn" title="编辑账户" aria-label={`编辑账户 ${account.name}`} disabled={busy || unconfirmed || journalError} onClick={() => { setError(''); setForm(accountForm(account)); }}><Edit3 size={15} /></button>{admin && <button type="button" className="icon-btn" title="账户变更历史" aria-label={`账户变更历史 ${account.name}`} onClick={() => setHistoryAccount(account)}><History size={15} /></button>}</td>}</tr>)}</tbody></table>{!filtered.length && <p className="empty">暂无资金账户</p>}</ScrollableRecords><DashboardPagination page={currentPage} pageCount={pageCount} pageSize={pageSize} total={filtered.length} onPageChange={setPage} onPageSizeChange={setPageSize} /></>}
     </div>}

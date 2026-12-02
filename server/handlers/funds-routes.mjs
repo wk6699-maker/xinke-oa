@@ -10,6 +10,7 @@ function handleFundsRoutes(req, res, pathname, deps) {
     writeState,
     fundsTransfersView,
     fundsLedgerView,
+    fundsAuditView,
     fundsHistoryView,
     fundsAccountsView,
     supplierPaymentCorrection,
@@ -43,6 +44,12 @@ function handleFundsRoutes(req, res, pathname, deps) {
         const state = await readState();
         const query = Object.fromEntries(new URL(req.url, 'http://localhost').searchParams);
         send(res, 200, fundsLedgerView(state.payload, session.userId, query, query.export === 'true' ? 'export' : 'view'));
+        return;
+      }
+      if (pathname === '/api/funds/audit' && req.method === 'GET') {
+        const state = await readState();
+        const query = Object.fromEntries(new URL(req.url, 'http://localhost').searchParams);
+        send(res, 200, fundsAuditView(state.payload, session.userId, query));
         return;
       }
       if (pathname === '/api/funds/history' && req.method === 'GET') {

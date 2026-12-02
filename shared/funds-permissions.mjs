@@ -4,6 +4,7 @@ export const fundsSections = [
   { key: 'fundsLedgerView', label: '账户流水', view: 'ledger' },
   { key: 'fundsTransfersView', label: '转账记录', view: 'transfers' },
   { key: 'fundsAccountsView', label: '账户管理', view: 'accounts' },
+  { key: 'fundsAuditView', label: '账目审计', view: 'audit' },
 ];
 
 export function hasFundsPermission(permissions, key) {

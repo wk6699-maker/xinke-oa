@@ -31,8 +31,9 @@ export function fundsTransfersView(payload, userId) {
 }
 
 // Account and source-business authorization are independent.
-export function fundsLedgerView(payload, userId, query = {}, right = 'view') {
-  if (!permits(payload, userId, 'fundsLedgerView')) throw Object.assign(new Error('无账户流水查看权限'), { status: 403 });
+export function fundsLedgerView(payload, userId, query = {}, right = 'view', permission = 'fundsLedgerView') {
+  const allowed = permits(payload, userId, permission) || (permission === 'fundsAuditView' && permits(payload, userId, 'fundsLedgerView'));
+  if (!allowed) throw Object.assign(new Error('无账户流水查看权限'), { status: 403 });
   const state = fundsAccountState(payload);
   const from = date(query.from);
   const to = date(query.to);
@@ -40,7 +41,7 @@ export function fundsLedgerView(payload, userId, query = {}, right = 'view') {
   if (!query.accountId) {
     const visible = fundsAccountsView(payload, userId).accounts;
     for (const account of visible) requireFundsAccount(payload, userId, account.id, right);
-    const reports = visible.filter(account => !to || account.openingDate <= to).map(account => fundsLedgerView(payload, userId, { ...query, accountId: account.id }, right));
+    const reports = visible.filter(account => !to || account.openingDate <= to).map(account => fundsLedgerView(payload, userId, { ...query, accountId: account.id }, right, permission));
     const totals = Object.fromEntries(['openingMinor', 'incomeMinor', 'expenseMinor', 'transferInMinor', 'transferOutMinor', 'reversalMinor', 'netMinor', 'closingMinor'].map(key => [key, safe(reports.reduce((sum, report) => sum + BigInt(report[key]), 0n))]));
     return { version: state.version, from: from || reports.map(report => report.from).sort()[0] || '', to, ...totals,
       negativeBalance: reports.some(report => report.negativeBalance),
@@ -102,5 +103,40 @@ export function fundsLedgerView(payload, userId, query = {}, right = 'view') {
     from: effectiveFrom, to, openingMinor: safe(opening), incomeMinor: safe(income), expenseMinor: safe(expense),
     transferInMinor: safe(transferIn), transferOutMinor: safe(transferOut), reversalMinor: safe(reversal),
     netMinor: safe(net), closingMinor: safe(closing), negativeBalance: closing < 0n, entries,
+  };
+}
+
+const auditKindLabels = { transferIn: '内部转入', transferOut: '内部转出', reversal: '冲销' };
+function auditCategory(entry) {
+  if (auditKindLabels[entry.kind]) return auditKindLabels[entry.kind];
+  if (entry.category) return entry.category;
+  return entry.amountMinor > 0 ? '其他收入' : '其他支出';
+}
+
+// 账目审计：在账户流水报表上追加分类汇总与异常清单，供「账目审计」板块展示与导出。
+export function fundsAuditView(payload, userId, query = {}) {
+  const report = fundsLedgerView(payload, userId, query, 'view', 'fundsAuditView');
+  const categories = new Map();
+  for (const entry of report.entries) {
+    const category = auditCategory(entry);
+    const item = categories.get(category) || { category, incomeMinor: 0, expenseMinor: 0, count: 0 };
+    if (entry.amountMinor > 0) item.incomeMinor += entry.amountMinor;
+    else item.expenseMinor -= entry.amountMinor;
+    item.count++;
+    categories.set(category, item);
+  }
+  const anomalies = [];
+  if (report.negativeBalance) anomalies.push({ type: 'negativeBalance', label: '期末余额为负', detail: '期末余额小于 0，请核实漏记收入或期初余额' });
+  const today = new Date().toISOString().slice(0, 10);
+  for (const entry of report.entries) {
+    if (entry.amountMinor === 0) anomalies.push({ type: 'zeroAmount', label: '分录金额为 0', entryId: entry.id, detail: '该分录不影响余额，请核实是否应删除' });
+    if (entry.occurredOn > today) anomalies.push({ type: 'futureDate', label: '发生日期晚于今天', entryId: entry.id, detail: `${entry.occurredOn} 晚于当前日期` });
+  }
+  const categories_ = [...categories.values()].sort((a, b) => (b.incomeMinor - b.expenseMinor) - (a.incomeMinor - a.expenseMinor) || a.category.localeCompare(b.category));
+  return {
+    ...report,
+    categories: categories_,
+    anomalies,
+    counts: { entries: report.entries.length, categories: categories_.length, anomalies: anomalies.length },
   };
 }
