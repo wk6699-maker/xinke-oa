@@ -1467,7 +1467,7 @@ function AppContent() {
     const canStay =
       active === "dashboard"
         ? canViewDashboard
-        : active === 'financial' ? (financialView === 'funds' ? (canAccess('fundsView') || canAccess('fundsHistoryView')) : financialView === 'invoices' ? canAccess('invoiceLedgerView') : financialView === 'approvals' ? canAccess('financeApprovalView') : financialView === 'customerRefunds' ? canAccess('customerRefunds') : financialView === 'reminders' ? canAccess('financialCustomerReminders') : financialView === 'profit' ? canViewClientProfitAnalysis : financialView === 'customerPayments' ? canViewCostPaymentStatistics : canViewInventory && canAccess('inventoryCost') && canAccess(financialView === 'supplierPurchases' ? 'supplierPurchaseView' : financialView === 'supplierReturns' ? 'supplierReturnView' : 'financialSupplierAccounting')) : active === 'inventory' ? canViewInventory : active === "clients"
+        : active === 'financial' ? (financialView === 'funds' ? (canAccess('fundsView') || canAccess('fundsHistoryView')) : financialView === 'invoices' ? canAccess('invoiceLedgerView') : financialView === 'customerRefunds' ? canAccess('customerRefunds') : financialView === 'reminders' ? canAccess('financialCustomerReminders') : financialView === 'profit' ? canViewClientProfitAnalysis : financialView === 'customerPayments' ? canViewCostPaymentStatistics : canViewInventory && canAccess('inventoryCost') && canAccess(financialView === 'supplierPurchases' ? 'supplierPurchaseView' : financialView === 'supplierReturns' ? 'supplierReturnView' : 'financialSupplierAccounting')) : active === 'inventory' ? canViewInventory : active === "clients"
           ? canViewClients
           : active === "companyExpenses"
             ? canViewCompanyExpenses

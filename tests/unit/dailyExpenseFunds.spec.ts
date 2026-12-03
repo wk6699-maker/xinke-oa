@@ -37,39 +37,6 @@ it('daily expenses record actual partial payments and funds once, never on fee c
   expect(f.state.dailyExpenses[0].paymentRecords).toHaveLength(1);
 });
 
-it('daily expenses reuse the global approval chain and debit only on cashier payment', () => {
-  const f = fixture();
-  f.run('approval.enable');
-  const request = f.run('dailyExpense.pay', f.data()).result;
-  expect(request).toMatchObject({ type: 'dailyExpense.pay', targetId: 'expense', status: 'review' });
-  expect(f.state.dailyExpenses[0].paymentRecords).toBeUndefined();
-  expect(f.state.funds.entries).toHaveLength(0);
-  expect(() => f.run('approval.review', { id: request.id, version: request.version, pass: true })).toThrow('不同操作员');
-  const reviewed = f.run('approval.review', { id: request.id, version: request.version, pass: true }, 'reviewer').result;
-  const approved = f.run('approval.approve', { id: request.id, version: reviewed.version, pass: true }, 'approver').result;
-  expect(f.state.funds.entries).toHaveLength(0);
-  const data = { id: request.id, version: approved.version, date: '2026-11-16', method: '现金', attachments: proof };
-  expect(() => f.run('approval.pay', data, 'cashier')).toThrow('资金账户');
-  const funds = { version: 1, splits: [{ accountId: 'cash', amountMinor: 6000 }] };
-  f.run('approval.pay', data, 'cashier', 'approved-payment', funds);
-  expect(fundsBalanceMinor(f.state, 'cash')).toBe(14000);
-  expect(f.state.dailyExpenses[0].paymentRecords).toHaveLength(1);
-  expect(f.state.inventory.financeApprovals[0].status).toBe('paid');
-  expect(f.run('approval.pay', data, 'cashier', 'approved-payment', funds).replay).toBe(true);
-});
-
-it('rejects payment after approval if the underlying expense changes', () => {
-  const f = fixture();
-  f.run('approval.enable');
-  const request = f.run('dailyExpense.pay', f.data()).result;
-  const reviewed = f.run('approval.review', { id: request.id, version: request.version, pass: true }, 'reviewer').result;
-  const approved = f.run('approval.approve', { id: request.id, version: reviewed.version, pass: true }, 'approver').result;
-  f.state.dailyExpenses[0].amount = 110;
-  const before = structuredClone(f.state);
-  expect(() => f.run('approval.pay', { id: request.id, version: approved.version, date: '2026-11-16', method: '现金', attachments: proof }, 'cashier', 'stale-payment', { version: 1, splits: [{ accountId: 'cash', amountMinor: 6000 }] })).toThrow('变化');
-  expect(f.state).toEqual(before);
-});
-
 it('refuses account bypass, insufficient balance and mismatched idempotency reuse', () => {
   const f = fixture(), data = f.data();
   for (const funds of [null, false, 0, {}]) expect(() => f.run('dailyExpense.pay', data, 'maker', 'bypass', funds)).toThrow();

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { permissionGroupSelection, updatePermissionSelection, type PermissionHierarchy } from '../../src/services/permissions';
 import { payrollPermissions } from '../../src/types/payroll';
 import { fundsPermissions } from '../../src/types/funds';
-import { financeApprovalPermissions } from '../../src/types/financeApproval';
 
 const hierarchy: PermissionHierarchy = {
   clientSubPermissions: ['clientGroups', 'clientCreate'], feeSubPermissions: [], paymentSubPermissions: [],
@@ -14,7 +13,6 @@ describe('permission hierarchy selection', () => {
   it('selects funds and all third-level actions with the financial parent', () => {
     const selected = updatePermissionSelection(['clients'], 'financial', true, hierarchy);
     for (const { key } of fundsPermissions) expect(selected).toContain(key);
-    for (const { key } of financeApprovalPermissions) expect(selected).not.toContain(key);
     const cleared = updatePermissionSelection(selected, 'financial', false, hierarchy);
     for (const { key } of fundsPermissions) expect(cleared).not.toContain(key);
     expect(cleared).toContain('clients');
@@ -32,12 +30,9 @@ describe('permission hierarchy selection', () => {
     expect(selected).toContain('financial');
     expect(updatePermissionSelection(selected, 'fundsView', false, hierarchy)).toEqual(['invoiceLedgerView', 'financial']);
   });
-  it('normalizes saved standalone funds grants and removes retired approval grants in the editor', () => {
-    const permissions = ['fundsExport', 'financeApprovalView'] as const;
-    expect(permissionGroupSelection({ id: 'cashier', name: '出纳', permissions: [...permissions] }, [], []))
+  it('normalizes saved standalone funds grants in the editor', () => {
+    expect(permissionGroupSelection({ id: 'cashier', name: '出纳', permissions: ['fundsExport'] }, [], []))
       .toEqual(['fundsExport', 'financial', 'fundsView']);
-    expect(permissions).toEqual(['fundsExport', 'financeApprovalView']);
-    expect(updatePermissionSelection(['financeApprovalView'], 'financeApprovalRequest', true, hierarchy)).toEqual([]);
   });
   it('moves overview statistics out of financial selection and preserves independent grants', () => {
     const overview = ['financialCustomerReminders', 'clientProfitAnalysis', 'financialSupplierAccounting'] as const;

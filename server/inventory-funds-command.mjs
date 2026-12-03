@@ -13,16 +13,11 @@ export function inventoryFundsCommand(payload, userId, command) {
     throw new Error('库存请求不正确');
   }
   if (command.type === 'dailyExpense.pay' && !payload.inventory?.financeWorkflow?.enabled && !command.funds) throw new Error('请选择实际付款资金账户');
-  if (command.type === 'approval.pay' && payload.inventory?.financeApprovals?.some(item => item.id === command.data?.id && item.type === 'dailyExpense.pay') && !command.funds) throw new Error('请选择实际付款资金账户');
   if (Object.hasOwn(command, 'funds') && command.type !== 'supplierPayment.add' && !actualFundsTypes.includes(command.type)) {
     throw new Error('此操作尚不支持资金分配，请勿提交资金字段');
   }
   if (actualFundsTypes.includes(command.type) && actualFundsOperation(payload, command) && !command.funds) {
     throw new Error('已入账收付须使用原资金请求重试');
-  }
-  if (command.type === 'approval.pay' && !command.funds) {
-    const approval = payload.inventory?.financeApprovals?.find(item => item.id === command.data?.id);
-    if (approval?.type === 'supplierPayment.add' && payload.inventory.documents.find(document => document.id === approval.targetId)?.supplierPayments?.some(payment => payment.id === `approval-payment-${approval.id}` && payment.fundsSubmission)) throw new Error('已提交付款须使用原资金请求重试');
   }
   const sourceId = `purchase:${command.data?.id}:${command.operationId}`;
   const posted = Boolean(activeFundsEvent(payload, 'supplierPayment', sourceId));

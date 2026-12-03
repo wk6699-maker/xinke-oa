@@ -103,7 +103,6 @@ function buildRoutes() {
         "/api/inventory",
         "/api/inventory/commands",
         "/api/customer-refunds",
-        "/api/finance-approvals",
         "/api/daily-expense-payment",
       ],
       handler: (req, res, pathname, match, deps) =>

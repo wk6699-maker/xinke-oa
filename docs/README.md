@@ -14,7 +14,7 @@
 
 ## 决策记录
 
-[adr/](adr/) 保存已生效的架构决策（0001–0004）：库存单据链接费用单据、移动加权成本、库存确认与冲销、出库采购来源成本。
+[adr/](adr/) 保存已生效的决策（0001–0005）：库存单据链接费用单据、移动加权成本、库存确认与冲销、出库采购来源成本；0005 是 UI 契约基准（现状最佳实践、2px 间距、一个 Modal）。
 
 ## 业务规则与规格
 
@@ -55,7 +55,8 @@
 | [app-jsx-map.md](app-jsx-map.md) | `src/App.tsx` 页面 JSX 分区测绘：45 个区块的行号、依赖分组、建议组件名与不宜拆区块（页面 JSX 拆分票的输入）。 |
 | [server-layering-research.md](server-layering-research.md) | `server.mjs` 请求层与业务层解耦研究（server 后续刀的输入）。 |
 | [test-environment-232.md](test-environment-232.md) | 232 测试环境研究笔记：主机、Node、仓库同步、SQLite、端口、Playwright、E2E 实测与落地缺口。 |
-| [ui-guidelines.md](ui-guidelines.md) | UI 唯一写法：设计令牌、页面骨架、公共组件、按钮白名单与 `scripts/check-ui.mjs` 守卫。 |
+| [ui-guidelines.md](ui-guidelines.md) | UI 常青契约：页面类型/顶栏工具槽、令牌、组件、交互与 check-ui 目标；spec 是计划，本文件是常青规则。 |
+| [ui-unification-spec.md](ui-unification-spec.md) | 全站 UI 统一规格：目标形态、验收线、8 批迁移、例外与开放问题；#10 定稿后冻结，常青契约见 ui-guidelines。 |
 | [ui-token-map.md](ui-token-map.md) | 按页面记录的原色 → 令牌映射表（含距离与次数），替换的溯源依据。 |
 | [ui-token-candidates.md](ui-token-candidates.md) | 剩余单次候选（每文件出现 1 次、仍未令牌化）清单（`node scripts/audit-token-candidates.mjs` 生成）。 |
 | [ui-token-appearance.md](ui-token-appearance.md) | 候选色在基线截图中的可见性记录（哪些色真实出现在页面、出现在哪几页）。 |

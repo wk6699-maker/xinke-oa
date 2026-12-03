@@ -5,7 +5,7 @@ import type { InventoryAttachment } from '../types/inventory';
 import { fundsDecimalToMinor } from './fundsMoney';
 
 export type ActualFundsData = { id?: string; version?: number; fingerprint?: string; sourceId?: string; clientId?: string; docId?: string; amount?: string; date: string; method: string; note?: string; attachments: InventoryAttachment[] };
-export type ActualFundsTarget = { type: 'approval.pay' | 'refund.save' | 'supplierRefund.save' | 'payroll.pay' | 'dailyExpense.pay'; data: ActualFundsData; amountMinor: number; accountId?: string };
+export type ActualFundsTarget = { type: 'refund.save' | 'supplierRefund.save' | 'payroll.pay' | 'dailyExpense.pay'; data: ActualFundsData; amountMinor: number; accountId?: string };
 export type ActualFundsCommand = { type: ActualFundsTarget['type']; data: ActualFundsData; operationId: string; funds: { version: number; splits: { accountId: string; amountMinor: number }[] } };
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const key = (userId: string, scope: string) => `yunqiao-unconfirmed-actual:${encodeURIComponent(userId)}:${scope}`;
@@ -27,14 +27,10 @@ function validate(value: unknown, userId: string, scope: ActualFundsTarget['type
         new Set(f.splits.map(s => s.accountId)).size !== f.splits.length) throw failure();
     const total = f.splits.reduce((sum, s) => sum + BigInt(s.amountMinor), 0n);
     if (total > BigInt(Number.MAX_SAFE_INTEGER)) throw failure();
-    if (c.type === 'approval.pay') {
-      if (!nonempty(d.id) || !validVersion(d.version) || !d.attachments.length) throw failure();
-    } else {
-      if (c.type === 'refund.save' ? !nonempty(d.sourceId) || !nonempty(d.clientId) || !nonempty(d.docId) : !nonempty(d.id)) throw failure();
-      if (c.type === 'payroll.pay' && !validVersion(d.version)) throw failure();
-      if (c.type === 'dailyExpense.pay' && (!/^[a-f0-9]{64}$/.test(d.fingerprint || '') || !d.attachments.length)) throw failure();
-      if (typeof d.amount !== 'string' || fundsDecimalToMinor(d.amount) <= 0 || BigInt(fundsDecimalToMinor(d.amount)) !== total) throw failure();
-    }
+    if (c.type === 'refund.save' ? !nonempty(d.sourceId) || !nonempty(d.clientId) || !nonempty(d.docId) : !nonempty(d.id)) throw failure();
+    if (c.type === 'payroll.pay' && !validVersion(d.version)) throw failure();
+    if (c.type === 'dailyExpense.pay' && (!/^[a-f0-9]{64}$/.test(d.fingerprint || '') || !d.attachments.length)) throw failure();
+    if (typeof d.amount !== 'string' || fundsDecimalToMinor(d.amount) <= 0 || BigInt(fundsDecimalToMinor(d.amount)) !== total) throw failure();
     return c;
   } catch { throw failure(); }
 }

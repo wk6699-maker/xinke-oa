@@ -24,7 +24,7 @@ it('restores the original command across readers and isolates users', () => {
 });
 
 it.each([
-  { ...command, type: 'approval.pay' },
+  { ...command, type: 'refund.save' },
   { ...command, operationId: '' },
   { ...command, operationId: 'x'.repeat(181) },
   { ...command, data: { ...command.data, version: -1 } },

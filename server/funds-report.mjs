@@ -1,8 +1,6 @@
 import { fundsAccountsView, fundsAccountState, requireFundsAccount } from './funds-accounts.mjs';
 import { fundsSourceIndex } from './funds-source.mjs';
-import { requireFundsCorrectionSource } from './funds-ledger.mjs';
 import { permits } from './inventory.mjs';
-import { salaryFields } from './payroll.mjs';
 
 function date(value) {
   if (value == null || value === '') return null;
@@ -32,7 +30,7 @@ export function fundsTransfersView(payload, userId) {
 
 // Account and source-business authorization are independent.
 export function fundsLedgerView(payload, userId, query = {}, right = 'view', permission = 'fundsLedgerView') {
-  const allowed = permits(payload, userId, permission) || (permission === 'fundsAuditView' && permits(payload, userId, 'fundsLedgerView'));
+  const allowed = permits(payload, userId, permission);
   if (!allowed) throw Object.assign(new Error('无账户流水查看权限'), { status: 403 });
   const state = fundsAccountState(payload);
   const from = date(query.from);
@@ -77,23 +75,7 @@ export function fundsLedgerView(payload, userId, query = {}, right = 'view', per
     else if (amount > 0n) income += amount;
     else expense -= amount;
     const source = event && sources.get(JSON.stringify([event.sourceType, event.sourceId]));
-    let correction;
-    if (source && event && !event.reversesEventId && !reallocated.has(event.id) && ['income', 'expense'].includes(entry.kind)) {
-      try {
-        requireFundsCorrectionSource(payload, userId, event);
-        const originalEntries = state.entries.filter(item => item.eventId === event.id);
-        for (const item of originalEntries) {
-          requireFundsAccount(payload, userId, item.accountId, 'view');
-          requireFundsAccount(payload, userId, item.accountId, 'correct');
-        }
-        correction = { eventVersion: event.version, amountMinor: event.amountMinor, splits: originalEntries.map(item => ({ accountId: item.accountId, amountMinor: Math.abs(item.amountMinor) })) };
-      } catch { /* Never expose hidden split accounts. */ }
-    }
-    const canRequestAmountCorrection = Boolean(correction && ['supplierPayment', 'dailyExpensePayment', 'customerReceipt', 'costPayment', 'customerRefund', 'supplierRefund', 'payrollPayment'].includes(event.sourceType) && !event.historical && permits(payload, userId, 'financeApprovalView') && permits(payload, userId, 'financeApprovalRequest') && (event.sourceType !== 'payrollPayment' || permits(payload, userId, 'payrollEdit')));
-    const salaryRecords = canRequestAmountCorrection && event.sourceType === 'payrollPayment'
-      ? (payload.payroll?.records || []).filter(record => `payroll:${record.id}` === event.sourceId && record.status === 'paid') : [];
-    const salaryAmounts = salaryRecords.length === 1 ? Object.fromEntries(salaryFields.map(key => [key, salaryRecords[0][key]])) : undefined;
-    entries.push({ id: entry.id, eventId: entry.eventId, occurredOn: entry.occurredOn, amountMinor: entry.amountMinor, kind: entry.kind, category: entry.category || null, ...(source ? { source, counterpartyName: source.counterpartyName, note: source.note } : {}), ...(correction ? { correction } : {}), ...(canRequestAmountCorrection ? { canRequestAmountCorrection: true } : {}), ...(salaryAmounts ? { salaryAmounts } : {}), ...(reallocated.has(entry.eventId) ? { corrected: true } : {}) });
+    entries.push({ id: entry.id, eventId: entry.eventId, occurredOn: entry.occurredOn, amountMinor: entry.amountMinor, kind: entry.kind, category: entry.category || null, ...(source ? { source, counterpartyName: source.counterpartyName, note: source.note } : {}), ...(reallocated.has(entry.eventId) ? { corrected: true } : {}) });
   }
   entries.sort((a, b) => a.occurredOn.localeCompare(b.occurredOn) || a.id.localeCompare(b.id));
   const net = income - expense + transferIn - transferOut + reversal;
@@ -103,40 +85,5 @@ export function fundsLedgerView(payload, userId, query = {}, right = 'view', per
     from: effectiveFrom, to, openingMinor: safe(opening), incomeMinor: safe(income), expenseMinor: safe(expense),
     transferInMinor: safe(transferIn), transferOutMinor: safe(transferOut), reversalMinor: safe(reversal),
     netMinor: safe(net), closingMinor: safe(closing), negativeBalance: closing < 0n, entries,
-  };
-}
-
-const auditKindLabels = { transferIn: '内部转入', transferOut: '内部转出', reversal: '冲销' };
-function auditCategory(entry) {
-  if (auditKindLabels[entry.kind]) return auditKindLabels[entry.kind];
-  if (entry.category) return entry.category;
-  return entry.amountMinor > 0 ? '其他收入' : '其他支出';
-}
-
-// 账目审计：在账户流水报表上追加分类汇总与异常清单，供「账目审计」板块展示与导出。
-export function fundsAuditView(payload, userId, query = {}) {
-  const report = fundsLedgerView(payload, userId, query, 'view', 'fundsAuditView');
-  const categories = new Map();
-  for (const entry of report.entries) {
-    const category = auditCategory(entry);
-    const item = categories.get(category) || { category, incomeMinor: 0, expenseMinor: 0, count: 0 };
-    if (entry.amountMinor > 0) item.incomeMinor += entry.amountMinor;
-    else item.expenseMinor -= entry.amountMinor;
-    item.count++;
-    categories.set(category, item);
-  }
-  const anomalies = [];
-  if (report.negativeBalance) anomalies.push({ type: 'negativeBalance', label: '期末余额为负', detail: '期末余额小于 0，请核实漏记收入或期初余额' });
-  const today = new Date().toISOString().slice(0, 10);
-  for (const entry of report.entries) {
-    if (entry.amountMinor === 0) anomalies.push({ type: 'zeroAmount', label: '分录金额为 0', entryId: entry.id, detail: '该分录不影响余额，请核实是否应删除' });
-    if (entry.occurredOn > today) anomalies.push({ type: 'futureDate', label: '发生日期晚于今天', entryId: entry.id, detail: `${entry.occurredOn} 晚于当前日期` });
-  }
-  const categories_ = [...categories.values()].sort((a, b) => (b.incomeMinor - b.expenseMinor) - (a.incomeMinor - a.expenseMinor) || a.category.localeCompare(b.category));
-  return {
-    ...report,
-    categories: categories_,
-    anomalies,
-    counts: { entries: report.entries.length, categories: categories_.length, anomalies: anomalies.length },
   };
 }

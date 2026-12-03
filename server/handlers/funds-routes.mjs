@@ -10,10 +10,8 @@ function handleFundsRoutes(req, res, pathname, deps) {
     writeState,
     fundsTransfersView,
     fundsLedgerView,
-    fundsAuditView,
     fundsHistoryView,
     fundsAccountsView,
-    supplierPaymentCorrection,
     reconcileFundsHistory,
     revokeFundsReconciliation,
     rejectCustomerReceipt,
@@ -21,7 +19,6 @@ function handleFundsRoutes(req, res, pathname, deps) {
     rejectCostPayment,
     rejectSubmittedPayment,
     deleteRejectedPayment,
-    reallocateFundsEvent,
     correctFundsTransfer,
     transferFunds,
     saveFundsAccount,
@@ -46,12 +43,6 @@ function handleFundsRoutes(req, res, pathname, deps) {
         send(res, 200, fundsLedgerView(state.payload, session.userId, query, query.export === 'true' ? 'export' : 'view'));
         return;
       }
-      if (pathname === '/api/funds/audit' && req.method === 'GET') {
-        const state = await readState();
-        const query = Object.fromEntries(new URL(req.url, 'http://localhost').searchParams);
-        send(res, 200, fundsAuditView(state.payload, session.userId, query));
-        return;
-      }
       if (pathname === '/api/funds/history' && req.method === 'GET') {
         const state = await readState();
         send(res, 200, fundsHistoryView(state.payload, session.userId));
@@ -66,9 +57,7 @@ function handleFundsRoutes(req, res, pathname, deps) {
         const command = await readJsonBody(req, STATE_MAX_BYTES);
         for (let attempt = 0; attempt < 20; attempt++) {
           const state = await readState();
-          const executed = typeof command?.type === 'string' && command.type.startsWith('correction.')
-            ? supplierPaymentCorrection(state.payload, session.userId, command)
-            : command?.type === 'funds.reconcile'
+          const executed = command?.type === 'funds.reconcile'
             ? reconcileFundsHistory(state.payload, session.userId, command)
             : command?.type === 'funds.reconcile.revoke'
             ? revokeFundsReconciliation(state.payload, session.userId, command)
@@ -82,8 +71,6 @@ function handleFundsRoutes(req, res, pathname, deps) {
             ? rejectSubmittedPayment(state.payload, session.userId, command)
             : command?.type === 'funds.payment.delete'
             ? deleteRejectedPayment(state.payload, session.userId, command)
-            : command?.type === 'funds.event.reallocate'
-            ? reallocateFundsEvent(state.payload, session.userId, command)
             : command?.type === 'funds.transfer.correct'
             ? correctFundsTransfer(state.payload, session.userId, command)
             : command?.type === 'funds.transfer'
@@ -95,7 +82,7 @@ function handleFundsRoutes(req, res, pathname, deps) {
               if (!existsSync(uploadFilePath(attachment.id)) || !((pending?.userId === session.userId && pending.expiresAt > Date.now()) || attachmentPermission(state.payload, session.userId, attachment.id))) throw new Error('核实附件不存在或无权使用，请重新上传');
             }
           }
-          if (executed.replay || await writeState(state.version, executed.payload, command.type === 'correction.execute' ? executed.result.eventId : null)) {
+          if (executed.replay || await writeState(state.version, executed.payload, null)) {
             for (const attachment of command.verificationAttachments || []) pendingUploads.delete(attachment.id);
             send(res, 200, { result: executed.result, replay: executed.replay });
             return;

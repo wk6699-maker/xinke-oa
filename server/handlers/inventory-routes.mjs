@@ -10,7 +10,6 @@ function handleInventoryRoutes(req, res, pathname, deps) {
     writeState,
     inventoryView,
     dailyExpensePaymentView,
-    financeApprovalView,
     customerRefundView,
     inventoryFundsCommand,
     redactInventory,
@@ -30,11 +29,6 @@ function handleInventoryRoutes(req, res, pathname, deps) {
         send(res, 200, dailyExpensePaymentView(state.payload, session.userId, new URL(req.url, 'http://localhost').searchParams.get('id'), permits));
         return;
       }
-      if (pathname === '/api/finance-approvals' && req.method === 'GET') {
-        const state = await readState();
-        send(res, 200, financeApprovalView(state.payload, session.userId, permits));
-        return;
-      }
       if (pathname === '/api/customer-refunds' && req.method === 'GET') {
         const state = await readState();
         send(res, 200, customerRefundView(state.payload, session.userId));
@@ -52,7 +46,7 @@ function handleInventoryRoutes(req, res, pathname, deps) {
           const state = await readState();
           const executed = inventoryFundsCommand(state.payload, session.userId, command);
           const paymentAttachments = ['invoice.allocate', 'invoice.updateAllocated'].includes(command.type) ? executed.result.invoice.attachments || [] : command.type === 'invoice.add' ? executed.result.attachments || [] : executed.result.history && executed.result.type
-            ? (command.type === 'approval.pay' ? executed.result.payment?.attachments : executed.result.data?.attachments) || []
+            ? executed.result.data?.attachments || []
             : ['supplierPayment.add', 'supplierPayment.attach'].includes(command.type)
               ? executed.result.supplierPayments?.find(payment => payment.id === (command.type === 'supplierPayment.add' ? command.operationId : command.data.paymentId))?.attachments || [] : ['supplierRefund.save', 'refund.save', 'refund.edit', 'dailyExpense.pay', 'dailyExpense.save'].includes(command.type) ? executed.result.attachments || [] : [];
           if (paymentAttachments.length && !executed.replay) {

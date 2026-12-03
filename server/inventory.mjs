@@ -5,7 +5,6 @@ import { productImportPlan } from '../shared/product-import.mjs';
 import { stampRecordOperators } from './record-operators.mjs';
 import { syncInventoryCustomerRecords } from './inventory-customer-records.mjs';
 import { customerSettlement, customerReturnBalances } from './customer-refunds.mjs';
-import { approvalTargets, financeApprovalCommand } from './finance-approvals.mjs';
 import { invoicePermissions, invoiceTypes } from '../shared/invoice-ledger.mjs';
 import { invoiceCommand, recordInvoiceChange } from './invoice-ledger.mjs';
 import { correctLegacyInvoice, legacyInvoiceHistory } from './legacy-invoice-correction.mjs';
@@ -799,11 +798,7 @@ function saveProduct(payload, inventory, userId, data) {
 }
 
 export function inventoryCommand(payload, userId, command, execution) {
-  if (execution !== approvedExecution && (command.type.startsWith('approval.') || payload.inventory?.financeWorkflow?.enabled && approvalTargets.includes(command.type))) {
-    return financeApprovalCommand(payload, userId, command, { permits, run: (state, actor, request) => inventoryCommand(state, actor, request, approvedExecution) });
-  }
   if (command.type === 'dailyExpense.pay') return payDailyExpense(payload, userId, command, { permits, paymentAttachments });
-  if (payload.inventory?.financeWorkflow?.enabled && ['supplierPayment.save', 'supplierPayment.delete', 'refund.edit', 'refund.delete', 'refund.cancel'].includes(command.type)) throw new Error('审批模式下不能直接覆盖或删除已付款记录，请联系管理员核实账务');
   const supplierOperation = {
     'supplierPayment.save': ['supplierPurchaseView', 'supplierPaymentCreate'],
     'supplierPayment.add': ['supplierPurchaseView', 'supplierPaymentCreate'],

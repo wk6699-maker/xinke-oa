@@ -4,7 +4,6 @@
 import { inventoryScopeMarker, inventoryPermissionHierarchy, scopedInventoryPermissions, upgradeInventoryPermissions } from '../../shared/inventory-permissions.mjs';
 import type { PermissionKey } from "../types/domain";
 import { inventoryPermissions } from '../types/inventory';
-import { financeApprovalPermissions } from '../types/financeApproval';
 import { payrollPermissions } from '../types/payroll';
 import { supplierFinancialPermissions } from '../types/financialPermissions';
 import { fundsPermissions } from '../types/funds';
@@ -16,7 +15,7 @@ export const overviewPermissions: PermissionKey[] = ['financialCustomerReminders
 
 export function permissionGroupSelection(group: { id: string; name: string; permissions: PermissionKey[] }, users: { role: string; permissionGroupId?: string }[], all: PermissionKey[]): PermissionKey[] {
   if (group.name === '管理员组' || users.some(user => user.role === '管理员' && user.permissionGroupId === group.id)) return [...all];
-  const selected = upgradeFundsPermissions(group.permissions.filter(key => !financeApprovalPermissions.some(item => item.key === key))) as PermissionKey[];
+  const selected = upgradeFundsPermissions(group.permissions) as PermissionKey[];
   return selected.some(key => key !== 'fundsHistoryView' && [...fundsPermissions, ...fundsSections].some(item => item.key === key))
     ? [...new Set<PermissionKey>([...selected, 'financial', 'fundsView'])] : selected;
 }
@@ -38,8 +37,6 @@ export function updatePermissionSelection(
   enabled: boolean,
   hierarchy: PermissionHierarchy,
 ): PermissionKey[] {
-  current = current.filter(key => !financeApprovalPermissions.some(item => item.key === key));
-  if (financeApprovalPermissions.some(item => item.key === permission)) return current;
   const scopedKeys = scopedInventoryPermissions.map(item => item.key);
   const addsFinanceInventoryAccess = enabled && (permission === 'dashboard' || permission === 'financial' || supplierFinancialPermissions.some(item => item.key === permission));
   if (permission === 'inventory' || scopedKeys.includes(permission as typeof scopedKeys[number]) || addsFinanceInventoryAccess) {

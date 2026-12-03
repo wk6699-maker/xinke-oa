@@ -36,7 +36,6 @@ function attachmentPermission(payload, userId, attachmentId) {
   if (nativeInvoices.some(item => canReadAllocatedInvoice(payload.inventory, item.id, key => permits(payload, userId, key), payload))) return true;
   if (payload.inventory?.invoiceRegistry?.audit?.some(event => [event.before, event.snapshot].some(snapshot => snapshot?.invoice?.attachments?.some(file => file.id === attachmentId)) && canReadInvoiceHistory(payload.inventory, event, key => permits(payload, userId, key), payload))) return true;
   if (payload.inventory?.invoiceEntries?.some(item => item.attachments?.some(file => file.id === attachmentId))) return permits(payload, userId, 'invoiceLedgerView');
-  if (payload.inventory?.financeApprovals?.some(item => [...(item.data.attachments || []), ...(item.payment?.attachments || [])].some(file => file.id === attachmentId))) return permits(payload, userId, 'financeApprovalView');
   const supplierPayment = payload?.inventory?.documents?.some(document =>
     document.supplierPayments?.some(payment => payment.attachments?.some(file => file.id === attachmentId)),
   );

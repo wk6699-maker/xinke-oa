@@ -94,7 +94,7 @@ describe('supplier payment funds candidate', () => {
     expect(() => inventoryFundsCommand(saved.payload, 'admin', { type: 'supplierPayment.attach', operationId: 'attach', data: { id: 'purchase', version, paymentId: 'payment', attachments: [{ id: 'upload-b123.png', name: 'extra', url: '/uploads/upload-b123.png' }] } })).toThrow('受控更正');
     const { funds: _funds, ...legacy } = command();
     expect(() => inventoryFundsCommand(saved.payload, 'admin', legacy)).toThrow('原资金请求');
-    expect(() => inventoryFundsCommand(saved.payload, 'admin', { ...command(), type: 'approval.pay' })).toThrow('操作ID');
+    expect(() => inventoryFundsCommand(saved.payload, 'admin', { ...command(), type: 'refund.save' })).toThrow('操作ID');
     expect(saved.payload).toEqual(before);
   });
 });

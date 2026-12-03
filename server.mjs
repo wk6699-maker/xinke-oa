@@ -14,15 +14,13 @@ import { inventoryFundsCommand } from './server/inventory-funds-command.mjs';
 import { fundsAccountsView, saveFundsAccount } from './server/funds-accounts.mjs';
 import { fundsHistoryView, reconcileFundsHistory, revokeFundsReconciliation, protectReconciledFundsHistory, rejectSubmittedPayment } from './server/funds-history.mjs';
 import { deleteRejectedPayment } from './server/rejected-payment-delete.mjs';
-import { correctFundsTransfer, reallocateFundsEvent, transferFunds } from './server/funds-ledger.mjs';
-import { supplierPaymentCorrection } from './server/supplier-payment-correction.mjs';
-import { fundsAuditView, fundsLedgerView, fundsTransfersView } from './server/funds-report.mjs';
+import { correctFundsTransfer, transferFunds } from './server/funds-ledger.mjs';
+import { fundsLedgerView, fundsTransfersView } from './server/funds-report.mjs';
 import { borrowersView, borrowingRecordsView, borrowingOptionsView, saveBorrower, removeBorrower, saveBorrowingRecord, removeBorrowingRecord } from './server/borrowing.mjs';
 import { handleBorrowingRoutes } from './server/handlers/borrowing.mjs';
 import { deleteCustomer, protectCustomerDeletion, cleanCustomerAttachments, customerCleanupPending } from "./server/customer-lifecycle.mjs";
 import { inventoryView, customerRefundView, protectInventorySync, redactInventory, permits } from "./server/inventory.mjs";
 import { canReadAllocatedInvoice, canReadInvoiceHistory } from './server/invoice-access.mjs';
-import { financeApprovalView } from './server/finance-approvals.mjs';
 import { dailyExpensePaymentView } from './server/daily-expense-payments.mjs';
 import { existsSync } from "node:fs";
 import { createCipheriv, createDecipheriv, createHash, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
@@ -682,17 +680,14 @@ const router = createRouter({
   payrollFundsCommand,
   inventoryView,
   dailyExpensePaymentView,
-  financeApprovalView,
   customerRefundView,
   inventoryFundsCommand,
   redactInventory,
   permits,
   fundsTransfersView,
   fundsLedgerView,
-  fundsAuditView,
   fundsHistoryView,
   fundsAccountsView,
-  supplierPaymentCorrection,
   reconcileFundsHistory,
   revokeFundsReconciliation,
   rejectCustomerReceipt,
@@ -700,7 +695,6 @@ const router = createRouter({
   rejectCostPayment,
   rejectSubmittedPayment,
   deleteRejectedPayment,
-  reallocateFundsEvent,
   correctFundsTransfer,
   transferFunds,
   saveFundsAccount,

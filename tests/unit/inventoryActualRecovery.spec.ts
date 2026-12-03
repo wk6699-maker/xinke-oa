@@ -30,7 +30,7 @@ describe('actual funds recovery', () => {
     writeActualRecovery(s, 'a', command());
     expect(readActualRecovery(s, 'a', 'refund.save')).toEqual(command());
     expect(readActualRecovery(s, 'b', 'refund.save')).toBeUndefined();
-    expect(readActualRecovery(s, 'a', 'approval.pay')).toBeUndefined();
+    expect(readActualRecovery(s, 'a', 'payroll.pay')).toBeUndefined();
     expect(() => writeActualRecovery(s, 'a', command())).toThrow('未确认');
     clearActualRecovery(s, 'a', 'refund.save', 'wrong');
     expect(s.data.size).toBe(1);
@@ -44,7 +44,6 @@ describe('actual funds recovery', () => {
     { ...command(), data: { ...command().data, method: '来往顶账' } },
     { ...command(), funds: { version: 1, splits: [{ accountId: 'a', amountMinor: 5900 }] } },
     { ...command(), funds: { version: 1, splits: [{ accountId: 'a', amountMinor: 3000 }, { accountId: 'a', amountMinor: 3000 }] } },
-    { ...command(), type: 'approval.pay' as const, data: { ...command().data, id: 'approval', version: 3 } },
   ])('rejects invalid recovery without destroying evidence', c => {
     const s = storage();
     expect(() => writeActualRecovery(s, 'a', c)).toThrow('恢复信息');

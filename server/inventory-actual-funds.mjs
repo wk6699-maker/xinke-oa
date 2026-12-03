@@ -2,9 +2,8 @@ import { createHash } from 'node:crypto';
 import { inventoryCommand } from './inventory.mjs';
 import { previewFundsHistory } from './funds-history.mjs';
 import { postFundsEvent } from './funds-ledger.mjs';
-import { submitSupplierPaymentFunds } from './supplier-payment-funds.mjs';
 
-export const actualFundsTypes = ['approval.pay', 'refund.save', 'supplierRefund.save', 'dailyExpense.pay'];
+export const actualFundsTypes = ['refund.save', 'supplierRefund.save', 'dailyExpense.pay'];
 
 export function actualFundsOperation(payload, command) {
   return payload.funds?.operations?.[`inventory-actual:${command.operationId}`];
@@ -22,24 +21,9 @@ export function inventoryActualFunds(payload, userId, command) {
   if (!['银行转账', '转账', '微信支付', '支付宝', '现金'].includes(command.data.method)) throw new Error('请选择实际收付方式');
   const business = { type: command.type, data: command.data, operationId: command.operationId };
   const executed = inventoryCommand(payload, userId, business);
-  if (command.type === 'approval.pay' && executed.result.type === 'supplierPayment.add' && !actualFundsOperation(payload, command)) {
-    return submitSupplierPaymentFunds(payload, userId, command, executed, executed.result.targetId, `approval-payment-${executed.result.id}`);
-  }
   if (executed.replay && !actualFundsOperation(payload, command)) throw new Error('已有收付记录请通过历史资金核实');
   let sourceType, sourceId;
-  if (command.type === 'approval.pay') {
-    const approval = executed.result;
-    if (approval.type === 'supplierPayment.add') {
-      sourceType = 'supplierPayment';
-      sourceId = `purchase:${approval.targetId}:approval-payment-${approval.id}`;
-    } else if (approval.type === 'refund.save') {
-      sourceType = 'customerRefund';
-      sourceId = `refund:${approval.paymentResultId}`;
-    } else if (approval.type === 'dailyExpense.pay') {
-      sourceType = 'dailyExpensePayment';
-      sourceId = `expense:${approval.targetId}:${approval.paymentResultId}`;
-    } else throw new Error('不支持的审批资金来源');
-  } else if (command.type === 'dailyExpense.pay') {
+  if (command.type === 'dailyExpense.pay') {
     sourceType = 'dailyExpensePayment';
     sourceId = `expense:${command.data.id}:${executed.result.id}`;
   } else {
@@ -51,7 +35,6 @@ export function inventoryActualFunds(payload, userId, command) {
   const permissions = sourceType === 'dailyExpensePayment' ? ['dailyExpenses', 'dailyExpensePay'] : sourceType === 'supplierPayment' ? ['supplierPurchaseView', 'supplierPaymentCreate', 'inventoryCost']
     : sourceType === 'supplierRefund' ? ['supplierReturnView', 'supplierRefundCreate', 'inventoryCost']
       : ['customerRefunds', 'customerRefundCreate'];
-  if (command.type === 'approval.pay') permissions.push('financeApprovalView', 'financeApprovalPay');
   // Replay must use the original posting evidence, not display numbers assigned
   // during persistence. The command boundary still validates current evidence.
   const evidenceFingerprint = executed.replay

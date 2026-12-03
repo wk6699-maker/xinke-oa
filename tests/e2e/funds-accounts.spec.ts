@@ -954,57 +954,6 @@ test('ledger source references reopen the same filtered report on desktop and mo
   await expect(modal.getByRole('button', { name: '客户回款', exact: true })).toBeVisible();
 });
 
-test('account correction keeps original evidence and resumes exactly once after refresh', async ({ page }, testInfo) => {
-  test.setTimeout(120000);
-  const initial = (await api.request('/api/funds/accounts')).body;
-  const original = initial.accounts.find((item: { openingBalanceMinor: number }) => item.openingBalanceMinor === 12025) ?? initial.accounts[0];
-  const created = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'correction-target', version: initial.version, data: { name: 'Correction target', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: original.openingDate, openingBalanceMinor: 0, enabled: true, grants: [] } });
-  expect(created.status, JSON.stringify(created.body)).toBe(200);
-  await page.goto('http://127.0.0.1:5223');
-  await page.getByLabel(/用户名|账号/).fill('admin');
-  await page.locator('input[autocomplete="current-password"]').fill(api.password);
-  await page.getByRole('button', { name: '进入工作台' }).click();
-  const sidebar = page.locator('.app-sidebar');
-  await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
-  await page.getByRole('tab', { name: '账户流水', exact: true }).click();
-  await page.getByLabel('查看账户流水', { exact: true }).selectOption(original.id);
-  await page.locator('.funds-page-content tbody tr').filter({ has: page.getByRole('cell', { name: '12.00', exact: true }) }).getByRole('button', { name: '更正收付账户', exact: true }).click();
-  const modal = page.locator('.funds-account-modal');
-  await modal.getByLabel('账户更正原因', { exact: true }).fill('Verified wrong account');
-  await modal.getByLabel('更正账户1', { exact: true }).selectOption(created.body.result.account.id);
-  for (const width of [320, 390, 430]) {
-    await page.setViewportSize({ width, height: 844 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false);
-    await modal.getByRole('button', { name: '确认账户更正', exact: true }).scrollIntoViewIfNeeded();
-    await expect(modal.getByRole('button', { name: '确认账户更正', exact: true })).toBeInViewport();
-    await page.screenshot({ path: testInfo.outputPath(`account-correction-${width}.png`), fullPage: true });
-  }
-  const commands: unknown[] = [];
-  await page.route('**/api/funds/commands', async route => {
-    if (route.request().postDataJSON().type !== 'funds.event.reallocate') return route.continue();
-    commands.push(route.request().postDataJSON());
-    if (commands.length === 1) { const response = await route.fetch(); expect(response.ok(), await response.text()).toBe(true); await route.abort('failed'); }
-    else await route.continue();
-  });
-  await modal.getByRole('button', { name: '确认账户更正', exact: true }).click();
-  await expect(modal.getByRole('button', { name: '重试原账户更正', exact: true })).toBeVisible();
-  await expect(modal.getByLabel('账户更正原因', { exact: true })).toBeDisabled();
-  await page.reload();
-  await expect(modal.getByRole('button', { name: '重试原账户更正', exact: true })).toBeVisible();
-  await modal.getByRole('button', { name: '重试原账户更正', exact: true }).click();
-  await expect(modal).toHaveCount(0);
-  expect(commands).toHaveLength(2); expect(commands[0]).toEqual(commands[1]);
-  const report = (await api.request(`/api/funds/ledger?accountId=${created.body.result.account.id}`)).body;
-  expect(report).toMatchObject({ incomeMinor: 1200, closingMinor: 1200 });
-  expect(report.entries).toHaveLength(1);
-  const db = new DatabaseSync(api.database);
-  try {
-    const payload = JSON.parse(String(db.prepare('SELECT payload FROM app_state WHERE id = 1').get()!.payload));
-    expect(payload.payments.find((payment: { id: string }) => payment.id === 'browser-history').amount).toBe(12);
-    expect(payload.funds.events.filter((event: { type: string }) => event.type === 'accountReallocationReversal')).toHaveLength(1);
-  } finally { db.close(); }
-});
 
 test('missing historical date and method require attestation and survive a lost response', async ({ page }, testInfo) => {
   test.setTimeout(120000);
@@ -1081,7 +1030,7 @@ test('funds tabs show independent inline pages across desktop and mobile', async
   await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
   for (const width of [1440, 320, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(page.getByRole('tablist', { name: '资金账户页面' }).getByRole('tab')).toHaveText(['资金核实', '账户流水', '转账记录', '账户管理', '账目审计']);
+    await expect(page.getByRole('tablist', { name: '资金账户页面' }).getByRole('tab')).toHaveText(['资金核实', '账户流水', '转账记录', '账户管理']);
     for (const name of ['账户管理', '资金核实', '账户流水', '转账记录']) {
       const tab = page.getByRole('tab', { name, exact: true });
       await tab.click();
