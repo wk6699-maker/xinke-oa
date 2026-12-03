@@ -75,12 +75,12 @@ it('previews evidence without guessing dates, accounts or changing payload', () 
   expect(payload).toEqual(before);
   expect(preview).toEqual(previewFundsHistory(JSON.parse(JSON.stringify(payload))));
   expect(preview.affectsBalances).toBe(false);
-  expect(preview.pending).toHaveLength(4);
+  expect(preview.pending).toHaveLength(5);
   expect(preview.pending.every(item => item.accountId === null && item.status === 'pending')).toBe(true);
   expect(preview.pending.find(item => item.sourceId === 'base:fee').occurredOn).toBeNull();
   expect(preview.pending.find(item => item.sourceId === 'expense:expense').amountMinor).toBeNull();
   expect(preview.pending.find(item => item.sourceId === 'payment:receipt').amountMinor).toBe(2000);
-  expect(preview.excluded).toHaveLength(1);
+  expect(preview.excluded).toHaveLength(0);
 });
 
 it('groups merged cost payments by identity without summing repeated totals', () => {
@@ -179,5 +179,5 @@ it('flags duplicate identities and malformed money instead of coercing financial
   expect(duplicate[0].amountMinor).toBeNull();
   expect(duplicate[0].issues).toContain('duplicateSourceIdentity');
   expect(previewFundsHistory({ payments: [{ ...payment, amount: '12' }] }).pending[0].issues).toContain('amountEvidenceMissing');
-  expect(previewFundsHistory({ payments: [{ ...payment, method: ' 来往顶账 ' }] }).excluded).toHaveLength(1);
+  expect(previewFundsHistory({ payments: [{ ...payment, method: ' 来往顶账 ' }] }).excluded).toHaveLength(0);
 });

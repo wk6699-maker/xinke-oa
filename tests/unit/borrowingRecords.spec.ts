@@ -28,8 +28,8 @@ function fixture() {
       audit: [],
       operations: {},
       borrowers: [
-        { id: 'b1', name: '张三', cardLast4: '', bank: '', status: '启用', version: 1 },
-        { id: 'b2', name: '李四', cardLast4: '', bank: '', status: '停用', version: 1 },
+        { id: 'b1', name: '张三', phone: '', cardNumber: '', status: '启用', version: 1 },
+        { id: 'b2', name: '李四', phone: '', cardNumber: '', status: '停用', version: 1 },
       ],
       borrowingRecords: [],
     },
@@ -88,8 +88,8 @@ it('rejects invalid amounts, dates, accounts, borrowers and missing attachments'
   expect(() => save(payload, base({ occurredOn: tomorrow() }))).toThrow('不能晚于今天');
   expect(() => save(payload, base({ occurredOn: '2025-12-31', accountId: 'a1' }))).toThrow('不能早于资金账户期初日期');
   expect(() => save(payload, base({ accountId: 'a2' }))).toThrow('已停用');
-  expect(() => save(payload, base({ borrowerId: 'b2' }))).toThrow('借款人已停用');
-  expect(() => save(payload, base({ borrowerId: 'missing' }))).toThrow('借款人不存在');
+  expect(() => save(payload, base({ borrowerId: 'b2' }))).toThrow('借还人已停用');
+  expect(() => save(payload, base({ borrowerId: 'missing' }))).toThrow('借还人不存在');
   expect(() => save(payload, base({ attachments: [] }))).toThrow('请至少上传一份凭证');
   expect(() => save(payload, base({ occurredOn: '2026-11-31' }))).toThrow('发生日期不正确');
 });

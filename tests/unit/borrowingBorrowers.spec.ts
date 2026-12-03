@@ -26,7 +26,8 @@ function fixture() {
   };
 }
 
-function save(payload: ReturnType<typeof fixture>, userId: string, data: Record<string, unknown>, version = 1, operationId = 'op-save') {
+let operationSeq = 0;
+function save(payload: ReturnType<typeof fixture>, userId: string, data: Record<string, unknown>, version = payload.funds.version, operationId = `op-test-${++operationSeq}`) {
   return saveBorrower(payload, userId, { type: 'borrowing.borrower.save', operationId, version, data });
 }
 
@@ -36,24 +37,26 @@ it('separates browsing from editing and rejects non-editors', () => {
   expect(() => save(payload, 'viewer', { name: '张三', status: '启用' })).toThrow(/FORBIDDEN|权限/);
   expect(save(payload, 'editor', { name: '张三', status: '启用' }).result.borrower).toMatchObject({
     name: '张三',
-    cardLast4: '',
-    bank: '',
+    phone: '',
+    cardNumber: '',
     status: '启用',
     version: 1,
   });
 });
 
-it('keeps only the last four digits and rejects malformed or duplicate identities', () => {
+it('records the full card number, allows empty phone and card, and rejects duplicate identities', () => {
   const payload = fixture();
-  expect(() => save(payload, 'editor', { name: '李四', cardLast4: '12345', status: '启用' })).toThrow('末四位');
-  const first = save(payload, 'editor', { name: '王五', cardLast4: '6789', bank: '工商银行', status: '启用' });
+  const first = save(payload, 'editor', { name: '王五', phone: '13800000000', cardNumber: '6222021234567890123', status: '启用' });
   const saved = Object.assign(payload, first.payload);
-  expect(saved.funds.borrowers[0]).toMatchObject({ name: '王五', cardLast4: '6789', bank: '工商银行' });
-  expect(() => savePayload(saved, { name: '王五', cardLast4: '6789', status: '启用' }, 2)).toThrow('已存在');
+  expect(saved.funds.borrowers[0]).toMatchObject({ name: '王五', phone: '13800000000', cardNumber: '6222021234567890123' });
+  expect(() => savePayload(saved, { name: '王五', cardNumber: '6222021234567890123', status: '启用' })).toThrow('已存在');
+  const optional = save(payload, 'editor', { name: '空卡号', status: '启用' });
+  expect(optional.result.borrower).toMatchObject({ name: '空卡号', phone: '', cardNumber: '' });
+  expect(() => save(payload, 'editor', { name: '错电话', phone: 'abc', status: '启用' })).toThrow('电话格式不正确');
 });
 
-function savePayload(payload: ReturnType<typeof fixture>, data: Record<string, unknown>, version: number) {
-  return saveBorrower(payload, 'editor', { type: 'borrowing.borrower.save', operationId: `op-${version}`, version, data });
+function savePayload(payload: ReturnType<typeof fixture>, data: Record<string, unknown>, version = payload.funds.version) {
+  return saveBorrower(payload, 'editor', { type: 'borrowing.borrower.save', operationId: `op-payload-${version}`, version, data });
 }
 
 it('disables a referenced borrower and deletes an unreferenced one', () => {

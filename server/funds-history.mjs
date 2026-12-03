@@ -36,7 +36,6 @@ export function previewFundsHistory(payload, { includePosted = false, omitRecord
     const key = JSON.stringify([sourceType, sourceId]);
     const fingerprint = createHash('sha256').update(JSON.stringify(evidence, omitRecordNumbers ? (key, value) => key === 'recordNumber' ? undefined : value : undefined)).digest('hex');
     if (!includePosted && activePosted(sourceType, sourceId)) return;
-    if (typeof facts.method === 'string' && facts.method.trim() === '来往顶账') { excluded.push({ key, sourceType, sourceId, reason: 'nonCashOffset' }); return; }
     if (typeof sourceId !== 'string' || !sourceId || sourceId.includes('undefined')) issues.push('sourceIdentityMissing');
     if (!Number.isSafeInteger(facts.amountMinor) || facts.amountMinor <= 0) issues.push('amountEvidenceMissing');
     if (!validDate(facts.occurredOn)) issues.push('dateEvidenceMissing');
@@ -293,7 +292,7 @@ function historicalFacts(item, supplement) {
     }
     if (Object.hasOwn(supplement, 'method')) {
       if (typeof item.method === 'string' && item.method.trim()) throw new Error('已有收付方式不能通过补充证据覆盖');
-      if (typeof supplement.method !== 'string' || !supplement.method.trim() || supplement.method.length > 100 || supplement.method.trim() === '来往顶账') throw new Error('补充实际收付方式不正确');
+      if (typeof supplement.method !== 'string' || !supplement.method.trim() || supplement.method.length > 100) throw new Error('补充实际收付方式不正确');
       facts.method = supplement.method.trim();
     }
   }

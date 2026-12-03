@@ -15,6 +15,8 @@ export default function AppTopBar({
   title,
   inventoryActive,
   inventoryView,
+  financialActive,
+  borrowingActive,
   session,
   accountMenuOpen,
   onAccountMenuEnter,
@@ -34,6 +36,8 @@ export default function AppTopBar({
   title: string;
   inventoryActive: boolean;
   inventoryView: string;
+  financialActive: boolean;
+  borrowingActive: boolean;
   session: { name: string; username: string; role: string };
   accountMenuOpen: boolean;
   onAccountMenuEnter: () => void;
@@ -65,6 +69,8 @@ export default function AppTopBar({
         <div className="page-title-with-tools"><h2>
           {title}
         </h2>
+        {financialActive && <div id="financial-page-tools" />}
+        {borrowingActive && <div id="borrowing-page-tools" />}
         {inventoryActive && inventoryView === 'products' && <div id="product-page-tools" />}
         {inventoryActive && inventoryView === 'suppliers' && <div id="supplier-page-tools" />}
         {inventoryActive && inventoryView === 'purchase' && <div id="purchase-page-tools" />}

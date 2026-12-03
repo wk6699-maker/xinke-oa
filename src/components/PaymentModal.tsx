@@ -146,20 +146,19 @@ export default function PaymentModal({
         <label>
           收款方式
           {legacyPaymentPending.current ? <>
-            <PaymentAccountSelect preserveSavedMethod={!!editingPaymentId && formPayment.method !== "来往顶账"} label="收款方式" accounts={receiptAccounts} value={formPayment.method} disabled={!!legacyPaymentPending.current} onChange={method => setFormPayment({ ...formPayment, method })} />
+            <PaymentAccountSelect preserveSavedMethod={!!editingPaymentId} label="收款方式" accounts={receiptAccounts} value={formPayment.method} disabled={!!legacyPaymentPending.current} onChange={method => setFormPayment({ ...formPayment, method })} />
           </> : <select
             required
-            value={formPayment.method === '来往顶账' ? '来往顶账' : receiptSplits[0]?.accountId || ''}
+            value={receiptSplits[0]?.accountId || ''}
             onChange={(e) => {
               const account = receiptAccounts?.accounts.find(item => item.id === e.target.value);
               setReceiptSplits([{ accountId: account?.id || '', amount: '' }]);
-              setFormPayment({ ...formPayment, method: account ? ({ bank: '银行转账', cash: '现金', wechat: '微信支付', alipay: '支付宝' }[account.kind]) : e.target.value === '来往顶账' ? '来往顶账' : '' });
+              setFormPayment({ ...formPayment, method: account ? ({ bank: '银行转账', cash: '现金', wechat: '微信支付', alipay: '支付宝' }[account.kind]) : '' });
             }}
           >
             <option value="">请选择账户</option>
             {<>
                 {receiptAccounts?.accounts.filter(account => account.enabled && account.effectiveRights?.includes('post')).map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
-                {(!editingPaymentId || payments.find(payment => payment.id === editingPaymentId)?.method === '来往顶账') && <option value="来往顶账">来往顶账</option>}
               </>}
           </select>}
           {!editingPaymentId && receiptAccountError && <span role="alert">{receiptAccountError}</span>}

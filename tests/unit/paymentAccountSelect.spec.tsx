@@ -32,9 +32,10 @@ it('allows disabled historical accounts only for reconciliation', () => {
   expect(render({ right: 'reconcile' })).not.toContain('公司基本户');
 });
 
-it('retains the non-cash offset option where explicitly allowed', () => {
-  expect(render({ allowOffset: true, value: '来往顶账' })).toContain('value="offset" selected="">来往顶账');
-  expect(render()).not.toContain('来往顶账');
+it('never offers the removed non-cash offset method', () => {
+  const html = render({ value: '来往顶账' });
+  expect(html).not.toContain('来往顶账');
+  expect(html).not.toContain('value="offset"');
 });
 
 it('keeps pending historical methods visible without requiring a new selection', () => {

@@ -4,7 +4,7 @@ import BorrowingLedger from '../../src/components/BorrowingLedger';
 import { borrowingSummary, emptyBorrowingFilters } from '../../src/services/borrowingQuery';
 import type { BorrowingAccount, Borrower, BorrowingRecord } from '../../src/services/borrowingApi';
 
-const borrowers: Borrower[] = [{ id: 'b1', name: '张三', cardLast4: '1234', bank: '', status: '启用' }];
+const borrowers: Borrower[] = [{ id: 'b1', name: '张三', phone: '', cardNumber: '1234', status: '启用' }];
 const accounts: BorrowingAccount[] = [{ id: 'a1', name: '基本户', kind: '银行', enabled: true, openingDate: '2026-01-01' }];
 const records: BorrowingRecord[] = [
   {
@@ -28,7 +28,10 @@ const baseProps = {
   onSort: noop,
   onExport: noop,
   onRegister: noop,
-  onOpenRoster: noop,
+  tab: 'records' as const,
+  borrowersPanel: null,
+  onTab: noop,
+  onAddBorrower: noop,
 };
 
 it('renders the fixed column order, summary and pending hint', () => {
@@ -41,8 +44,6 @@ it('renders the fixed column order, summary and pending hint', () => {
       pageCount={1}
       summary={{ ...borrowingSummary(records), pendingCount: 2 }}
       canEdit
-      onOpenRoster={noop}
-      onRegister={noop}
     />,
   );
   const columns = ['单据号', '类型', '借款人', '金额（元）', '资金账户', '发生日期', '核实状态', '外部单据号', '备注'];
@@ -53,7 +54,29 @@ it('renders the fixed column order, summary and pending hint', () => {
   expect(html).toContain('有 2 笔记录待核实');
   expect(html).toContain('张三');
   expect(html).toContain('JK-20261120-00001');
-  expect(html).toContain('登记借款');
+  expect(html).toContain('登记记录');
+});
+
+it('keeps date inputs inside the filter popover and orders the top row', () => {
+  const html = renderToStaticMarkup(
+    <BorrowingLedger
+      {...baseProps}
+      records={records}
+      totalCount={1}
+      page={1}
+      pageCount={1}
+      summary={borrowingSummary(records)}
+      canEdit
+    />,
+  );
+  const labels = ['筛选', '关键字', '核实状态', '导出'];
+  const positions = labels.map(label => html.indexOf(label));
+  expect(positions.every((position, index) => position > -1 && (index === 0 || position > positions[index - 1]))).toBe(true);
+  expect(html).not.toContain('开始日期');
+  expect(html).not.toContain('结束日期');
+  const summaryAt = html.indexOf('借出未收回');
+  expect(summaryAt).toBeGreaterThan(html.indexOf('核实状态'));
+  expect(summaryAt).toBeLessThan(html.indexOf('金额（元）'));
 });
 
 it('shows an empty state with the viewer hint when nothing matches', () => {
@@ -72,6 +95,65 @@ it('shows an empty state with the viewer hint when nothing matches', () => {
   expect(html).toContain('暂无借款记录');
   expect(html).toContain('只有查看权限');
   expect(html).not.toContain('<button type="button" class="btn btn-primary"');
-  expect(html).not.toContain('借款人员');
-  expect(html).not.toContain('登记借款</button>');
+  expect(html).not.toContain('登记记录');
+  expect(html).not.toContain('添加借还人');
+});
+
+it('renders both tabs and keeps the summary on the records tab only', () => {
+  const html = renderToStaticMarkup(
+    <BorrowingLedger
+      {...baseProps}
+      records={records}
+      totalCount={1}
+      page={1}
+      pageCount={1}
+      summary={borrowingSummary(records)}
+      canEdit
+    />,
+  );
+  expect(html).toContain('借款还款记录');
+  expect(html).toContain('借还人管理');
+  expect(html).toContain('aria-label="借款还款管理页签"');
+  expect(html).toContain('借出未收回');
+  expect(html).toContain('登记记录');
+  expect(html).not.toContain('添加借还人');
+  expect(html).not.toContain('借还人名册占位');
+});
+
+it('swaps the records body for the borrower panel and hides the summary on the roster tab', () => {
+  const html = renderToStaticMarkup(
+    <BorrowingLedger
+      {...baseProps}
+      tab="borrowers"
+      borrowersPanel={<div>借还人名册占位</div>}
+      records={records}
+      totalCount={1}
+      page={1}
+      pageCount={1}
+      summary={borrowingSummary(records)}
+      canEdit
+    />,
+  );
+  expect(html).toContain('借还人名册占位');
+  expect(html).toContain('添加借还人');
+  expect(html).not.toContain('登记记录');
+  expect(html).not.toContain('借出未收回');
+});
+
+it('hides the add button on the roster tab for viewers', () => {
+  const html = renderToStaticMarkup(
+    <BorrowingLedger
+      {...baseProps}
+      tab="borrowers"
+      borrowersPanel={<div>借还人名册占位</div>}
+      records={[]}
+      totalCount={0}
+      page={1}
+      pageCount={1}
+      summary={borrowingSummary([])}
+      canEdit={false}
+    />,
+  );
+  expect(html).not.toContain('添加借还人');
+  expect(html).not.toContain('登记记录');
 });

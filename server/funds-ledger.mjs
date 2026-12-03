@@ -84,7 +84,7 @@ export function postFundsEvent(payload, userId, command, source) {
   }
   const total = amount(source.amountMinor);
   const occurredOn = date(source.occurredOn);
-  if (!['in', 'out'].includes(source.direction) || typeof source.method !== 'string' || !source.method || source.method === '来往顶账') fail('实际收付方式或方向不正确');
+  if (!['in', 'out'].includes(source.direction) || typeof source.method !== 'string' || !source.method) fail('实际收付方式或方向不正确');
   if (!Array.isArray(source.allocations) || !source.allocations.length || source.allocations.some(item => !item || typeof item.sourceId !== 'string' || !item.sourceId)) fail('业务分配不正确');
   if (new Set(source.allocations.map(item => item.sourceId)).size !== source.allocations.length) fail('业务分配来源重复');
   if (source.allocations.reduce((sum, item) => sum + BigInt(amount(item.amountMinor)), 0n) !== BigInt(total)) fail('业务分配金额与实际收付总额不一致');

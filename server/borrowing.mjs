@@ -4,7 +4,7 @@ import { hasAnyPermission, requireAnyPermission } from './access.mjs';
 const fingerprint = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const forbidden = message => Object.assign(new Error(message), { status: 403 });
 
-const BORROWER_DATA_FIELDS = ['id', 'version', 'name', 'cardLast4', 'bank', 'status'];
+const BORROWER_DATA_FIELDS = ['id', 'version', 'name', 'phone', 'cardNumber', 'status'];
 const STATUSES = ['启用', '停用'];
 
 function fundsState(payload) {
@@ -31,18 +31,18 @@ function text(value, label, required = false, limit = 100) {
 }
 
 function borrowerData(data) {
-  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('借款人员数据不正确');
-  if (Object.keys(data).some(key => !BORROWER_DATA_FIELDS.includes(key))) throw new Error('借款人员数据包含不支持字段');
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('借还人数据不正确');
+  if (Object.keys(data).some(key => !BORROWER_DATA_FIELDS.includes(key))) throw new Error('借还人数据包含不支持字段');
   const name = text(data.name, '姓名', true, 50);
-  const cardLast4 = text(data.cardLast4, '银行卡号末四位', false, 4);
-  if (cardLast4 && !/^\d{4}$/.test(cardLast4)) throw new Error('银行卡号只允许填写末四位');
-  const bank = text(data.bank, '开户行', false, 50);
-  if (!STATUSES.includes(data.status)) throw new Error('借款人员状态不正确');
-  return { name, cardLast4, bank, status: data.status };
+  const phone = text(data.phone, '电话', false, 20);
+  if (phone && !/^[0-9+\-() ]{3,20}$/.test(phone)) throw new Error('电话格式不正确');
+  const cardNumber = text(data.cardNumber, '银行卡号', false, 30);
+  if (!STATUSES.includes(data.status)) throw new Error('借还人状态不正确');
+  return { name, phone, cardNumber, status: data.status };
 }
 
 function identityKey(borrower) {
-  return `${borrower.name}::${borrower.cardLast4 || ''}`;
+  return `${borrower.name}::${borrower.cardNumber || borrower.cardLast4 || ''}`;
 }
 
 export function borrowingState(payload) {
@@ -50,15 +50,22 @@ export function borrowingState(payload) {
   return { borrowers: structuredClone(borrowingCollections(funds).borrowers) };
 }
 
+function normalizeBorrower(borrower) {
+  const next = { ...borrower, phone: borrower.phone ?? '', cardNumber: borrower.cardNumber ?? borrower.cardLast4 ?? '' };
+  delete next.cardLast4;
+  delete next.bank;
+  return next;
+}
+
 export function borrowersView(payload, userId) {
-  if (!hasAnyPermission(payload, userId, ['borrowingView', 'borrowingEdit'])) throw forbidden('无权查看借款人员');
+  if (!hasAnyPermission(payload, userId, ['borrowingView', 'borrowingEdit'])) throw forbidden('无权查看借还人');
   const funds = fundsState(payload);
-  return { borrowers: structuredClone(borrowingCollections(funds).borrowers), version: funds?.version ?? 0 };
+  return { borrowers: structuredClone(borrowingCollections(funds).borrowers.map(normalizeBorrower)), version: funds?.version ?? 0 };
 }
 
 export function saveBorrower(payload, userId, command) {
   requireAnyPermission(payload, userId, ['borrowingEdit']);
-  if (!command || command.type !== 'borrowing.borrower.save') throw new Error('借款人员命令不正确');
+  if (!command || command.type !== 'borrowing.borrower.save') throw new Error('借还人命令不正确');
   if (typeof command.operationId !== 'string' || !command.operationId.trim() || command.operationId.length > 200) throw new Error('操作编号不正确');
   const current = baseFunds(payload);
   const { borrowers } = borrowingCollections(current);
@@ -72,11 +79,11 @@ export function saveBorrower(payload, userId, command) {
   if (command.version !== current.version || current.version === Number.MAX_SAFE_INTEGER) throw new Error('资金数据版本已变化，请刷新后重试');
   const data = borrowerData(command.data);
   const before = command.data.id ? borrowers.find(item => item.id === command.data.id) : null;
-  if (command.data.id && !before) throw new Error('借款人员不存在');
-  if (before && (command.data.version !== before.version || before.version === Number.MAX_SAFE_INTEGER)) throw new Error('借款人员版本已变化，请刷新后重试');
-  if (!before && command.data.version != null) throw new Error('新增借款人不能指定版本');
+  if (command.data.id && !before) throw new Error('借还人不存在');
+  if (before && (command.data.version !== before.version || before.version === Number.MAX_SAFE_INTEGER)) throw new Error('借还人版本已变化，请刷新后重试');
+  if (!before && command.data.version != null) throw new Error('新增借还人不能指定版本');
   const sameIdentity = borrowers.some(item => item.id !== before?.id && identityKey(item) === identityKey({ ...data }));
-  if (sameIdentity) throw new Error('同一姓名与银行卡号末四位的借款人已存在');
+  if (sameIdentity) throw new Error('同一姓名与银行卡号的借还人已存在');
   const now = new Date().toISOString();
   const borrower = {
     ...data,
@@ -98,7 +105,7 @@ export function saveBorrower(payload, userId, command) {
 
 export function removeBorrower(payload, userId, command) {
   requireAnyPermission(payload, userId, ['borrowingEdit']);
-  if (!command || command.type !== 'borrowing.borrower.remove') throw new Error('借款人员命令不正确');
+  if (!command || command.type !== 'borrowing.borrower.remove') throw new Error('借还人命令不正确');
   if (typeof command.operationId !== 'string' || !command.operationId.trim() || command.operationId.length > 200) throw new Error('操作编号不正确');
   const current = baseFunds(payload);
   const { borrowers, records } = borrowingCollections(current);
@@ -111,15 +118,15 @@ export function removeBorrower(payload, userId, command) {
   }
   if (command.version !== current.version || current.version === Number.MAX_SAFE_INTEGER) throw new Error('资金数据版本已变化，请刷新后重试');
   const before = borrowers.find(item => item.id === command.borrowerId);
-  if (!before) throw new Error('借款人员不存在');
-  if (command.borrowerVersion !== before.version) throw new Error('借款人员版本已变化，请刷新后重试');
+  if (!before) throw new Error('借还人不存在');
+  if (command.borrowerVersion !== before.version) throw new Error('借还人版本已变化，请刷新后重试');
   const referenced = records.some(record => record && record.borrowerId === before.id && record.status !== 'deleted');
   const now = new Date().toISOString();
   const next = structuredClone(current);
   next.audit = Array.isArray(next.audit) ? next.audit : [];
   let action;
   if (referenced) {
-    if (before.status === '停用') throw new Error('借款人已停用');
+    if (before.status === '停用') throw new Error('借还人已停用');
     const borrower = { ...before, status: '停用', version: before.version + 1, updatedBy: userId, updatedAt: now };
     next.borrowers = borrowers.map(item => item.id === before.id ? borrower : item);
     action = 'disabled';
@@ -154,8 +161,8 @@ function recordData(data, payload) {
   if (!account.enabled) throw new Error('所选资金账户已停用');
   if (occurredOn < account.openingDate) throw new Error('发生日期不能早于资金账户期初日期');
   const borrower = borrowingCollections(fundsState(payload)).borrowers.find(item => item.id === data.borrowerId);
-  if (!borrower) throw new Error('借款人不存在');
-  if (borrower.status !== '启用') throw new Error('借款人已停用，不能新增借款记录');
+  if (!borrower) throw new Error('借还人不存在');
+  if (borrower.status !== '启用') throw new Error('借还人已停用，不能新增借款记录');
   if (!Array.isArray(data.attachments) || data.attachments.length === 0) throw new Error('请至少上传一份凭证');
   const attachments = data.attachments.map(item => {
     if (!item || typeof item.id !== 'string' || !item.id || typeof item.url !== 'string' || !item.url) throw new Error('附件格式不正确');
@@ -165,8 +172,7 @@ function recordData(data, payload) {
     type: data.type,
     borrowerId: borrower.id,
     borrowerName: borrower.name,
-    borrowerCardLast4: borrower.cardLast4 || '',
-    borrowerBank: borrower.bank || '',
+    borrowerCardNumber: borrower.cardNumber || borrower.cardLast4 || '',
     amountMinor: data.amountMinor,
     accountId: account.id,
     occurredOn,
@@ -183,7 +189,7 @@ function fundsAccountStateSafe(payload) {
 }
 
 export function borrowingOptionsView(payload, userId) {
-  if (!hasAnyPermission(payload, userId, ['borrowingView', 'borrowingEdit'])) throw forbidden('无权查看借款人员');
+  if (!hasAnyPermission(payload, userId, ['borrowingView', 'borrowingEdit'])) throw forbidden('无权查看借还人');
   const funds = fundsState(payload);
   return {
     borrowers: structuredClone(borrowingCollections(funds).borrowers),

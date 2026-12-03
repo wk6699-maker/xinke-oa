@@ -27,8 +27,8 @@
 </section>
 ```
 
-- 页面标题由顶栏渲染（`src/services/pageTitles.ts`），页面内**不要**再写 `<h1>` 或 `.page-header`。
-- `.page-header`、`.page-subtitle`、`.page-error` 没有样式定义，禁止使用。
+- 页面标题由顶栏渲染（`src/services/pageTitles.ts`），页面内**不要**再写 `<h1>` 或 `.page-header`。例外只有一处：`.page-toolbar` 里可以用 `<h3>` 标出**当前板块名**（如借款页的 `.borrowing-section-title`），与顶栏标题同名是预期——顶栏答「你在哪」，板块名答「这一块是什么。」
+- 板块名的 `<h3>` 只能出现在 `.page-toolbar` 内；页面其他位置的 `<h1>`、`.page-header`、`.page-subtitle`、`.page-error` 一律禁止（`scripts/check-ui.mjs` 会拦）。
 
 ## 3. 公共组件（`src/components/ui/`）
 
@@ -65,4 +65,4 @@
 
 - `node scripts/check-ui.mjs`：检查 tsx 中的 `.btn`/`.ledger-*`、组件 CSS 中的按钮样式定义，以及 `tokens.css` 必含令牌。
 - 遗留：其他页面（`FundsAccounts.css`、`InventoryPanel.css` 等）仍有裸 hex 与自造类，属历史债；新增或改动某个页面时，随之迁到令牌与公共组件，不要求一次性全量重写。
-- 已改造样板：借还台账（`BorrowingPage.tsx`、`BorrowingLedger.tsx`、`BorrowerRosterDialog.tsx`）。
+- 已改造样板：借还台账（`BorrowingPage.tsx`、`BorrowingLedger.tsx`、`BorrowerPanel.tsx`）；页签行紧跟顶行，页签内联面板取代弹窗。

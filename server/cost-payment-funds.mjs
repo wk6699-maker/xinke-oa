@@ -21,7 +21,7 @@ export function payCustomerCostsWithFunds(payload, userId, command, requirePermi
   if (!command.funds) return executed;
   const { funds } = command;
   if (!funds || typeof funds !== 'object' || Array.isArray(funds) || Object.keys(funds).some(key => !['version', 'method', 'splits'].includes(key))) fail('付款资金分配格式不正确');
-  if (!['银行转账', '微信支付', '支付宝', '现金'].includes(funds.method)) fail('请选择实际付款方式，抵账不登记现金支出');
+  if (!['银行转账', '微信支付', '支付宝', '现金'].includes(funds.method)) fail('请选择实际付款方式');
   if (command.amount !== undefined && (!Number.isSafeInteger(Math.round(command.amount * 100)) || Math.abs(command.amount * 100 - Math.round(command.amount * 100)) > 0.000001)) fail('付款金额只允许两位小数');
   let next = executed.payload;
   if (!executed.replay) {

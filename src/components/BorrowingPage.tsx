@@ -1,7 +1,8 @@
 // 借款还款管理主页（#02 记录保存 + #03 筛选/统计/导出）。
-import { useEffect, useMemo, useState } from "react";
-import BorrowerRosterDialog from "./BorrowerRosterDialog";
-import BorrowingLedger from "./BorrowingLedger";
+import { useEffect, useMemo, useRef, useState } from "react";
+import "./BorrowingPage.css";
+import BorrowerPanel, { type BorrowerPanelHandle } from "./BorrowerPanel";
+import BorrowingLedger, { type BorrowingTab } from "./BorrowingLedger";
 import { Modal } from "./Common";
 import { downloadCsv } from "../services/csvExport";
 import { uploadAttachment } from "../services/attachments";
@@ -47,7 +48,8 @@ const emptyForm = () => ({
 });
 
 export default function BorrowingPage({ canEdit, canExport, apiFetch }: { canEdit: boolean; canExport: boolean; apiFetch: ApiFetch }) {
-  const [rosterOpen, setRosterOpen] = useState(false);
+  const [tab, setTab] = useState<BorrowingTab>("records");
+  const addBorrowerRef = useRef<BorrowerPanelHandle>(null);
   const [list, setList] = useState<BorrowingRecordsList | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -111,7 +113,7 @@ export default function BorrowingPage({ canEdit, canExport, apiFetch }: { canEdi
   const save = async () => {
     const amountMinor = Math.round(Number(form.amount) * 100);
     if (!Number.isFinite(amountMinor) || amountMinor <= 0) return setError("金额须为正数（精确到分）");
-    if (!form.borrowerId) return setError("请选择借款人");
+    if (!form.borrowerId) return setError("请选择借还人");
     if (!form.accountId) return setError("请选择资金账户");
     if (!form.attachments.length) return setError("请至少上传一份凭证");
     setSaving(true);
@@ -188,6 +190,18 @@ export default function BorrowingPage({ canEdit, canExport, apiFetch }: { canEdi
           canEdit={canEdit}
           canExport={canExport}
           loading={loading}
+          tab={tab}
+          borrowersPanel={(
+            <BorrowerPanel
+              ref={addBorrowerRef}
+              apiFetch={apiFetch}
+              canEdit={canEdit}
+              onChange={() => { void load(); }}
+              initialList={{ borrowers: list?.borrowers ?? [], version: list?.version ?? 0 }}
+            />
+          )}
+          onTab={setTab}
+          onAddBorrower={() => addBorrowerRef.current?.openCreate()}
           onFilters={updateFilters}
           onPageSize={size => {
             setPageSize(size);
@@ -197,19 +211,9 @@ export default function BorrowingPage({ canEdit, canExport, apiFetch }: { canEdi
           onSort={toggleSort}
           onExport={() => downloadCsv(borrowingCsvRows(sorted, list?.borrowers || [], list?.accounts || []), borrowingCsvFilename())}
           onRegister={openForm}
-          onOpenRoster={() => setRosterOpen(true)}
           onDelete={remove}
         />
       </div>
-      <BorrowerRosterDialog
-        open={rosterOpen}
-        apiFetch={apiFetch}
-        canEdit={canEdit}
-        onClose={() => {
-          setRosterOpen(false);
-          void load();
-        }}
-      />
       {formOpen && (
         <Modal title="登记借款" onClose={() => { if (!saving) setFormOpen(false); }}>
           <div className="form-grid borrowing-form">
@@ -220,7 +224,7 @@ export default function BorrowingPage({ canEdit, canExport, apiFetch }: { canEdi
               </select>
             </label>
             <label>
-              借款人
+              借还人
               <select value={form.borrowerId} onChange={event => setForm(currentForm => ({ ...currentForm, borrowerId: event.target.value }))}>
                 <option value="">请选择</option>
                 {(list?.borrowers || []).filter(item => item.status === "启用").map(item => <option key={item.id} value={item.id}>{item.name}</option>)}

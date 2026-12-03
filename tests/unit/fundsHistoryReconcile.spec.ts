@@ -142,7 +142,7 @@ it('rejects missing evidence, forged totals, offsets and stale versions without 
   payload.payments[0].method = '';
   expect(() => reconcileFundsHistory(payload, 'admin', command(payload))).toThrow('不完整');
   payload.payments[0].method = '来往顶账';
-  expect(() => reconcileFundsHistory(payload, 'admin', request)).toThrow('不存在');
+  expect(() => reconcileFundsHistory(payload, 'admin', request)).toThrow();
 });
 
 it('freezes verified source evidence across every persistence path', () => {

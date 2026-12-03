@@ -22,7 +22,7 @@ export function receiveCustomerPaymentWithFunds(payload, userId, command, requir
     || !Number.isSafeInteger(Math.round(payment.amount * 100)) || Math.abs(payment.amount * 100 - Math.round(payment.amount * 100)) > 0.000001) fail('收款信息不正确，金额须为正数且只允许两位小数');
   if (!funds || typeof funds !== 'object' || Array.isArray(funds)
     || Object.keys(funds).some(key => !['version', 'splits'].includes(key))) fail('请选择收款资金账户');
-  if (!['银行转账', '微信支付', '支付宝', '现金'].includes(payment.method)) fail('请选择实际收款方式，来往顶账不登记现金收入');
+  if (!['银行转账', '微信支付', '支付宝', '现金'].includes(payment.method)) fail('请选择实际收款方式');
   if (!Array.isArray(payment.attachments) || payment.attachments.some(file => !file || typeof file.id !== 'string'
     || !file.id || file.url !== `/uploads/${encodeURIComponent(file.id)}` || typeof file.name !== 'string' || !file.name.trim())) fail('收款附件不正确');
   const sourceId = `payment:${payment.id}`;

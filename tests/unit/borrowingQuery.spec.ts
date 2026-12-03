@@ -11,8 +11,8 @@ import type { Borrower } from '../../src/types/domain';
 import type { BorrowingAccount, BorrowingRecord } from '../../src/services/borrowingApi';
 
 const borrowers: Borrower[] = [
-  { id: 'b1', name: '张三', cardLast4: '1234', bank: '工商银行', status: '启用' },
-  { id: 'b2', name: '李四', cardLast4: '', bank: '', status: '启用' },
+  { id: 'b1', name: '张三', phone: '', cardNumber: '1234', status: '启用' },
+  { id: 'b2', name: '李四', phone: '', cardNumber: '', status: '启用' },
 ];
 const accounts: BorrowingAccount[] = [
   { id: 'a1', name: '基本户', kind: '银行', enabled: true, openingDate: '2026-01-01' },

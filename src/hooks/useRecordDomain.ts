@@ -786,7 +786,7 @@ export function useRecordDomain({
       return;
     }
     let funds: CustomerReceiptCommand['funds'] | undefined;
-    if (!legacyPaymentPending.current && formPayment.method !== '来往顶账') {
+    if (!legacyPaymentPending.current) {
       try {
         const amountMinor = fundsDecimalToMinor(formPayment.amount);
         const available = receiptAccounts?.accounts.filter(account => account.enabled && account.effectiveRights?.includes('post')) || [];

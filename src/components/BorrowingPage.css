@@ -3,6 +3,71 @@
   margin-top: var(--ui-space-1);
 }
 
+/* 顶行：板块名、筛选、搜索框、状态同一行，窄屏再换行；板块名由本页给出，对应 docs/ui-guidelines.md 的口径。 */
+.borrowing-page .page-toolbar {
+  flex-wrap: wrap;
+}
+
+.borrowing-section-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ui-ink);
+  white-space: nowrap;
+}
+
+/* 页签行：两个页签并排、不横向滚动；右侧按钮随页签出现。 */
+.borrowing-tabs-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  padding: 0 22px;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.borrowing-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  margin-bottom: -1px;
+}
+
+.borrowing-tab {
+  appearance: none;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  padding: 8px 16px;
+  color: var(--ui-muted);
+  font: inherit;
+  font-size: var(--ui-font-label);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.borrowing-tab:hover {
+  color: var(--ui-ink);
+}
+
+.borrowing-tab[aria-selected="true"] {
+  border-color: var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-ink);
+  font-weight: 600;
+}
+
+.borrowing-tab:focus-visible {
+  outline: 2px solid var(--ui-border-strong);
+  outline-offset: 2px;
+}
+
+.borrowing-tab-panel {
+  padding-top: var(--ui-space-2);
+}
+
 .borrowing-alert {
   margin: 0 22px 12px;
 }
@@ -24,20 +89,73 @@
   min-width: 900px;
 }
 
-/* 借款人员名册弹窗的搜索框与 5 列表格：姓名/卡号末四位/开户行/状态/操作。 */
-.borrower-roster-search {
+/* 借还人名册：卡片网格展示，新增与编辑走弹窗（#05）。 */
+.borrower-cards {
   display: grid;
-  gap: 6px;
-  margin: 0 0 12px;
-  max-width: 280px;
-  font-size: var(--ui-font-label);
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0 22px 6px;
+  list-style: none;
+}
+
+.borrower-card {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 14px 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  background: var(--ui-surface);
+}
+
+.borrower-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.borrower-card-head strong {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ui-ink);
+}
+
+.borrower-status {
+  font-size: var(--ui-font-meta);
   color: var(--ui-ink-soft);
 }
 
-.borrower-roster-table .record-grid-head,
-.borrower-roster-table .record-grid {
-  grid-template-columns: 1.2fr 1fr 1.4fr 0.7fr 120px;
-  min-width: 620px;
+.borrower-status.off {
+  color: var(--ui-muted);
+}
+
+.borrower-card-meta {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: var(--ui-font-meta);
+}
+
+.borrower-card-meta div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.borrower-card-meta dt {
+  color: var(--ui-muted);
+}
+
+.borrower-card-meta dd {
+  margin: 0;
+  color: var(--ui-ink);
+}
+
+.borrower-card-actions {
+  display: flex;
+  gap: 12px;
 }
 
 .borrowing-attachments {
@@ -60,15 +178,4 @@
   .borrowing-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-
-.borrower-roster-search {
-  display: grid;
-  gap: var(--ui-space-1);
-  margin-bottom: 10px;
-  font-size: var(--ui-font-meta);
-}
-
-.borrower-roster-search input {
-  width: 100%;
 }

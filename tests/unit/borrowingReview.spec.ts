@@ -39,7 +39,7 @@ function fixture() {
       accounts: [{ id: 'a1', name: '基本户', kind: 'bank', currency: 'CNY', enabled: true, version: 1, grants: [], openingDate: '2026-01-01', openingBalanceMinor: 1000000 }],
       events: [],
       entries: [],
-      borrowers: [{ id: 'b1', name: '张三', cardLast4: '6789', bank: '工商银行', status: '启用', version: 1 }],
+      borrowers: [{ id: 'b1', name: '张三', phone: '', cardNumber: '6789', status: '启用', version: 1 }],
       borrowingRecords: [record],
       operations: {},
       audit: [],

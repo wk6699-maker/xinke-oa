@@ -112,7 +112,6 @@
 .funds-page-toolbar > span { display: inline-flex; flex: 0 0 auto; align-items: center; gap: var(--ui-space-2); }
 .funds-page-toolbar button { flex-shrink: 0; white-space: nowrap; }
 .app-shell .funds-page-toolbar button:disabled { display: inline-flex !important; visibility: visible !important; }
-.funds-page-toolbar > span:has(> select[aria-label="问题类型"]) { display: contents; }
 .funds-page-toolbar select[aria-label="问题类型"] { width: 180px; max-width: 100%; min-width: 0; }
 @media (max-width: 540px) {
   .funds-page-toolbar { position: relative; }

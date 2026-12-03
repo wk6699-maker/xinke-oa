@@ -16,8 +16,7 @@ export type BorrowingRecord = {
   type: BorrowingRecordType;
   borrowerId: string;
   borrowerName?: string;
-  borrowerCardLast4?: string;
-  borrowerBank?: string;
+  borrowerCardNumber?: string;
   amountMinor: number;
   accountId: string;
   occurredOn: string;
@@ -57,8 +56,8 @@ export type SaveBorrowerInput = {
   id?: string;
   borrowerVersion?: number;
   name: string;
-  cardLast4: string;
-  bank: string;
+  phone: string;
+  cardNumber: string;
   status: "启用" | "停用";
 };
 export type SaveBorrowerResult = { version: number; borrower: Borrower };
@@ -104,8 +103,8 @@ async function command<T>(apiFetch: ApiFetch, body: Record<string, unknown>): Pr
 export function saveBorrowerCommand(apiFetch: ApiFetch, input: SaveBorrowerInput): Promise<SaveBorrowerResult> {
   const data: Record<string, unknown> = {
     name: input.name,
-    cardLast4: input.cardLast4,
-    bank: input.bank,
+    phone: input.phone,
+    cardNumber: input.cardNumber,
     status: input.status,
   };
   if (input.id) {

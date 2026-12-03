@@ -1943,6 +1943,7 @@ function AppContent() {
           mobileNavOpen={mobileNavOpen} onToggleMobileNav={() => setMobileNavOpen((current) => !current)}
           eyebrow={pageTitleEyebrow(active)} title={pageTitleFor(active, { selected: Boolean(selected), financialView, inventoryView, inventoryTabs })}
           inventoryActive={active === 'inventory'} inventoryView={inventoryView}
+          financialActive={active === 'financial' && financialView === 'funds'} borrowingActive={active === 'borrowing'}
           session={session}
           accountMenuOpen={accountMenuOpen}
           onAccountMenuEnter={handleAccountMenuEnter} onAccountMenuLeave={handleAccountMenuLeave}

@@ -267,7 +267,7 @@ export const allPermissions: { key: PermissionKey; label: string }[] = [
   { key: "infoDelete", label: "删除资料" },
   { key: "companyExpenses", label: "公司台账管理" },
   { key: "borrowingView", label: "借款还款管理" },
-  { key: "borrowingEdit", label: "新增/修改借款还款与借款人" },
+  { key: "borrowingEdit", label: "新增/修改借款还款与借还人" },
   ...payrollPermissions,
   ...inventoryPermissions.filter(item => item.key === 'inventory' || scopedInventoryPermissions.some(scoped => scoped.key === item.key)),
   { key: "dailyExpenses", label: "日常费用管理" },

@@ -66,7 +66,7 @@ describe('funds ledger candidate transitions', () => {
     expect(fundsBalanceMinor(restored, 'b')).toBe(30000);
     expect(fundsBalanceMinor(restored, 'a') + fundsBalanceMinor(restored, 'b')).toBe(150000);
     const before = structuredClone(restored);
-    expect(() => postFundsEvent(restored, 'admin', { ...post(), operationId: 'offset', version: 3, splits: [{ accountId: 'a', amountMinor: 50000 }] }, { ...source(), id: 'offset', method: '来往顶账', amountMinor: 50000, allocations: [{ sourceId: 'fee', amountMinor: 50000 }] })).toThrow();
+    expect(() => postFundsEvent(restored, 'admin', { ...post(), operationId: 'offset', version: 3, splits: [{ accountId: 'a', amountMinor: 50000 }] }, { ...source(), id: 'offset', method: '', amountMinor: 50000, allocations: [{ sourceId: 'fee', amountMinor: 50000 }] })).toThrow();
     expect(restored).toEqual(before);
   });
 
@@ -143,7 +143,7 @@ describe('funds ledger candidate transitions', () => {
   it('rejects mismatched allocations, stale source, offset method and nonboolean history', () => {
     for (const changed of [
       { allocations: [{ sourceId: 'fee', amountMinor: 299 }] },
-      { version: 2 }, { method: '来往顶账' }, { historical: 'false' },
+      { version: 2 }, { method: '' }, { historical: 'false' },
     ]) expect(() => postFundsEvent(fixture(), 'admin', post(), { ...source(), ...changed })).toThrow();
     expect(() => postFundsEvent(fixture(), 'admin', { ...post(), splits: [{ accountId: 'a', amountMinor: 299 }] }, source())).toThrow('分配金额');
   });

@@ -32,7 +32,7 @@ function fixture() {
       events: [],
       audit: [],
       operations: {},
-      borrowers: [{ id: 'b1', name: '张三', cardLast4: '', bank: '', status: '启用', version: 1, createdAt: '', updatedAt: '' }],
+      borrowers: [{ id: 'b1', name: '张三', phone: '', cardNumber: '', status: '启用', version: 1, createdAt: '', updatedAt: '' }],
       borrowingRecords: [],
     },
   };

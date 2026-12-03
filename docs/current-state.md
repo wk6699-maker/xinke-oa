@@ -12,15 +12,15 @@
 | --- | --- | --- |
 | `src/App.tsx` | 3000 行（`PER_FILE_LIMITS` 硬上限 3000） | `npm run check:size` |
 | `server.mjs` | 762 行（#20 后路由表与业务 handler 全部外提，已低于 1200 行上限，不再豁免） | 同上 |
-| ESLint | 0 error / 141 warning | `npm run lint` |
+| ESLint | 0 error / 142 warning | `npm run lint` |
 | `tsc --noEmit` | 0 error | `npm run gate` |
-| 单元测试 | 173 文件 / 936 项全通过（本机 gate 91.46s） | `npm run test:unit` |
+| 单元测试 | 173 文件 / 936 项全通过（本机 gate 118.95s） | `npm run test:unit` |
 | 规模检查 | OK（扫描 278 个文件，豁免 0 个，全局上限 1200 行、App.tsx 目标上限 3000 行） | `npm run check:size` |
 | import 边界 | OK（扫描 262 个文件，src 根仅 App/main） | `npm run check:boundaries` |
 | 构建 | 通过（24.13s，主 chunk 425.89KB / gzip 120.16KB） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |
 
-已知 warning：141 条（`exhaustive-deps` 与 `no-unused-vars` 为主，多来自把域逻辑搬进 hooks 后依赖数组变长），属后续收尾要清理的范围；`lint` 以 0 error 为通过门槛。
+已知 warning：142 条（`exhaustive-deps` 与 `no-unused-vars` 为主，多来自把域逻辑搬进 hooks 后依赖数组变长），属后续收尾要清理的范围；`lint` 以 0 error 为通过门槛。
 
 ## 结构事实
 
@@ -28,7 +28,7 @@
 - 分层方向：`shared(0) < types(1) < services(2) < hooks(3) < components(4) < App/main(5)`，低层不得依赖高层；`server.mjs` 与 `server/` 不得依赖 `src/`。
 - `src/App.tsx` 现为 **3000 行**（起点 8966；第一刀外提 5 个零闭包块（`src/services/apiClient.ts`、`src/services/attachments.ts`、`src/services/formatters.ts`、`src/components/AttachmentPanel.tsx`、`src/components/RegionManagerModal.tsx`）；第二刀已落地 2A/2B/2C：`src/services/appStateRegistry.ts`（`APP_COLLECTIONS` 21 集合 + 快照与密码脱敏）、`src/services/appStateSnapshot.ts`（`getDataSnapshot`/`applyServerData` 收口）、`src/hooks/useAppState.ts`（21 个集合 state 合并为单一 hook），集合 state 不再有第二份源头；2D 客户域已落地：`src/hooks/useClientDomain.ts` 接管客户目录、分组/子组、地区目录、客户资料草稿与附件，`src/services/regionDefaults.ts` 收口默认地区，附件收集统一到 `src/services/attachments.ts` 的 `collectPendingAttachments`；第三刀 `src/hooks/useRecordDomain.ts` 接管记录与回款两域的 state/refs/附件与保存、冲销函数（含未确认回款恢复）；第三刀续 `src/hooks/useCostDomain.ts`、`src/hooks/useDailyExpenseDomain.ts`、`src/hooks/useTypeRegistryDomain.ts` 接管成本记录、日常费用与类型名册三域（#18），App 只保留解构装配；`accountPaymentMethod` 下沉到 `src/services/paymentMethods.ts`，解除 hooks 对 components 的依赖；第三刀收口（#19）已外提 28 个页面与弹窗组件（概览页 `OverviewPage.tsx`、公司台账页 `CompanyExpensePage.tsx`、权限管理页 `PermissionAdminPage.tsx`、客户目录页 `CustomerDirectoryPanel.tsx`、日常费用页 `DailyExpensesPage.tsx`、定时邮件页 `EmailSchedulePage.tsx`、顶栏 `AppTopBar.tsx`、客户详情四个 tab、11 个纯 props 弹窗等），App 由 8966 → 4039；批 6a 把权限管理域下沉到 `src/hooks/usePermissionAdminDomain.ts`（App 4039 → 3769）；批 6b 把模块级启动数据与本地存储读取整体抽到 `src/services/appBootstrap.ts`（种子数据、地区目录、`readStored`/`readSession`/`readNavigationState`/`readInitialCollections`、存储键常量与权限常量，App 3769 → 3197）；批 6c 继续把客户目录过滤/排序（`useClientDirectoryFilters`）、页面标题映射（`src/services/pageTitles.ts`）、定时邮件域（`useEmailDomain`）、公司信息搜索分页（`useCompanyInfoSearch`）、toast（`useToastNotice`）、用户排序（`src/services/userSort.ts`）与侧栏客户分组树（`src/components/ClientGroupTree.tsx`）外提，App 压缩到 **3000 行**；`check-size.mjs` 不再豁免 App，改为 `PER_FILE_LIMITS` 的 3000 行硬上限，ESLint 的 `max-lines` 覆盖同步改为 3000 行。方案见 [app-decomposition-research.md](app-decomposition-research.md)。
 - `server.mjs` 现为 **762 行**：`createServer` 入口只保留 OPTIONS 预检与路由表装配（`server/router.mjs` 表驱动分派），业务 handler 全部在 `server/handlers/*.mjs`（auth、email、company-info、clients、payroll、catalog、inventory-routes、funds-routes、customer-receipts、cost-payments、state、state-write、uploads），横切层在 `server/{config,http,session,access,static,uploads}.mjs`；`readState`/`writeState`/`getPool`/`initDatabase` 仍留在 `server.mjs`（B8）。方案见 [server-layering-research.md](server-layering-research.md)。
-- 借款还款管理（`#01`–`#07`，提交 `35da260`/`b9ad126`/`f27226a`/`20f17cc`/`011e7b9`）：资金域新增 `funds.borrowers`（借款人名册，姓名 + 卡号末四位唯一）与 `funds.borrowingRecords`（借出/收回/借入/归还，状态 `pending`/`verified`/`rejected`）；服务端命令在 `server/borrowing.mjs`（名册与记录保存、驳回后续保存回待核实、编号 `JK`/`HS-YYYYMMDD-00001` 由 `server/record-numbering.mjs` 生成）、HTTP 入口在 `server/handlers/borrowing.mjs` 并经 `server/router.mjs` 登记 `/api/borrowing/borrowers`、`/api/borrowing/records`、`/api/borrowing/options`、`/api/borrowing/commands`；资金核实来源新增 `borrowing`（`server/funds-source.mjs` 标签「借款·借出/收回/借入/归还」、`server/funds-history.mjs` 预览/核实/驳回/撤销全链路，撤销会回退记录状态；证据指纹改用稳定字段白名单）；前端在 `src/components/BorrowingPage.tsx`（页面 + 登记表单 + 名册弹窗 + 筛选/搜索/分页/导出）、`src/components/BorrowingLedger.tsx`、`src/services/borrowingQuery.ts`、`src/services/borrowingApi.ts`；权限 `borrowingView`/`borrowingEdit`（种子权限组与历史用户回补）；导航白名单含 `borrowing`；E2E 全链路扩在 `tests/e2e/funds-accounts.spec.ts`。
+- 借款还款管理（`#01`–`#07`，提交 `35da260`/`b9ad126`/`f27226a`/`20f17cc`/`011e7b9`）：资金域新增 `funds.borrowers`（借款人名册，姓名 + 卡号末四位唯一）与 `funds.borrowingRecords`（借出/收回/借入/归还，状态 `pending`/`verified`/`rejected`）；服务端命令在 `server/borrowing.mjs`（名册与记录保存、驳回后续保存回待核实、编号 `JK`/`HS-YYYYMMDD-00001` 由 `server/record-numbering.mjs` 生成）、HTTP 入口在 `server/handlers/borrowing.mjs` 并经 `server/router.mjs` 登记 `/api/borrowing/borrowers`、`/api/borrowing/records`、`/api/borrowing/options`、`/api/borrowing/commands`；资金核实来源新增 `borrowing`（`server/funds-source.mjs` 标签「借款·借出/收回/借入/归还」、`server/funds-history.mjs` 预览/核实/驳回/撤销全链路，撤销会回退记录状态；证据指纹改用稳定字段白名单）；前端在 `src/components/BorrowingPage.tsx`（页面 + 登记表单 + 借还人页签，工具栏已上移顶栏）、`src/components/BorrowingLedger.tsx`（顶行与页签行）、`src/components/BorrowerPanel.tsx`（借还人名册）、`src/services/borrowingQuery.ts`、`src/services/borrowingApi.ts`；权限 `borrowingView`/`borrowingEdit`（种子权限组与历史用户回补）；导航白名单含 `borrowing`；E2E 全链路扩在 `tests/e2e/funds-accounts.spec.ts`。
 - 单体包管理器：npm（`packageManager: npm@11.17.0`）。`pnpm-lock.yaml` 与 `pnpm-workspace.yaml` 已删除，部署脚本只上传 `package.json` + `package-lock.json`。
 
 ## 命令
@@ -38,7 +38,7 @@
 | `npm run dev` | 启动开发入口（`dev.mjs`） |
 | `npm run dev:vite` | 只起 Vite |
 | `npm run api` | 只起 API（`server.mjs`） |
-| `npm run test:unit` | 单元测试（171 文件 / 931 项） |
+| `npm run test:unit` | 单元测试（173 文件 / 936 项） |
 | `npm run test:e2e` / `npm run gate:e2e` | Playwright E2E；发布前必跑，**不**属于 `gate` |
 | `npm run lint` | ESLint（0 error 为通过） |
 | `npm run check:size` | 文件规模检查（1200 行上限、豁免只降不升） |
