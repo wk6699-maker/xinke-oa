@@ -23,13 +23,13 @@ describe("serverStateSync", () => {
     const local = state({ feeTypes: ['unsaved'] });
     const version = { current: 1 as number | null };
     const baseline = { current: original as StoredData | null };
-    const apiFetch = vi.fn<ApiFetch>(async () => jsonResponse({ error: '已入账收付不可直接修改或删除，请使用受控更正' }, 400));
+    const apiFetch = vi.fn<ApiFetch>(async () => jsonResponse({ error: '已入账收付不可直接修改或删除，请先撤销核实后再修改' }, 400));
     const onRejected = vi.fn();
     const onFailure = vi.fn();
     const apply = vi.fn();
     const wait = vi.fn();
     expect(await persistStateSnapshot({ apiFetch, version, baseline, initial: local, getLocal: () => local, apply, onRejected, onFailure, wait })).toBe(false);
-    expect(onFailure).toHaveBeenCalledWith('已入账收付不可直接修改或删除，请使用受控更正');
+    expect(onFailure).toHaveBeenCalledWith('已入账收付不可直接修改或删除，请先撤销核实后再修改');
     expect(apiFetch).toHaveBeenCalledTimes(1);
     expect(onRejected).toHaveBeenCalledWith(local);
     expect(wait).not.toHaveBeenCalled();

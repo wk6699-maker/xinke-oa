@@ -56,6 +56,17 @@ describe('business record numbers', () => {
   it('rejects cost payment sequence overflow instead of producing a fifth digit', () => {
     expect(() => assignRecordNumbers({ recordNumbering: { counters: { 'costPayment-FK-20261124': 9999 }, assigned: {} } }, { costs: [{ id: 'c', paymentRecords: [{ id: 'new' }] }] }, now)).toThrow('四位编号已用完');
   });
+  it('numbers a borrowing record that arrived without one', () => {
+    const current = { funds: { borrowingRecords: [{ id: 'b1', type: '借出', occurredOn: '2026-11-20' }] } };
+    const next = { funds: { borrowingRecords: [{ id: 'b1', type: '借出', occurredOn: '2026-11-20' }] } };
+    assignRecordNumbers(current, next, now);
+    expect(next.funds.borrowingRecords[0].recordNumber).toBe('JK-20261120-00001');
+  });
+  it('keeps numbers out of other collections that already existed without one', () => {
+    const current = { records: [{ id: 'r1' }] };
+    const next = assignRecordNumbers(current, { records: [{ id: 'r1' }] }, now);
+    expect(next.records[0].recordNumber).toBeUndefined();
+  });
   it('uses different identities for lines from different documents', () => {
     const next = assignRecordNumbers({}, { inventory: { documents: [{ id: 'a', lines: [{ id: 'line' }] }, { id: 'b', lines: [{ id: 'line' }] }] } }, now);
     expect(next.inventory.documents[0].lines[0].recordNumber).not.toBe(next.inventory.documents[1].lines[0].recordNumber);

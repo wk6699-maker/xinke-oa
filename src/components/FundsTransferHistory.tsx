@@ -1,7 +1,8 @@
 /**
- * 内部转账记录：按日期筛选并导出资金账户间的转账记录，支持冲销与更正登记。
+ * 内部资金划转：按日期筛选并导出资金账户间的资金划转，支持冲销与更正登记。
  */
 import { downloadCsv } from '../services/csvExport';
+import { randomUUID } from '../services/uuid';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { History } from 'lucide-react';
@@ -17,9 +18,9 @@ type Replacement = { fromAccountId: string; toAccountId: string; amountMinor: nu
 type Command = { type: 'funds.transfer.correct'; operationId: string; version: number; eventId: string; eventVersion: number; reason: string; replacement?: Replacement };
 async function request(command?: Command): Promise<List> {
   const response = await fetch(command ? '/api/funds/commands' : '/api/funds/transfers', { credentials: 'include', method: command ? 'POST' : 'GET', headers: { 'content-type': 'application/json' }, body: command ? JSON.stringify(command) : undefined });
-  if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('转账记录接口不可用');
+  if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('资金划转接口不可用');
   const data = await response.json();
-  if (!response.ok) throw Object.assign(new Error(data.error || '转账记录请求失败'), { status: response.status });
+  if (!response.ok) throw Object.assign(new Error(data.error || '资金划转请求失败'), { status: response.status });
   return data;
 }
 
@@ -71,7 +72,7 @@ export function FundsTransferHistory({ userId, accounts, onSaved, embedded = fal
     lock.current = true; setBusy(true); setError('');
     try {
       if (!pending.current) {
-        const command: Command = { type: 'funds.transfer.correct', operationId: crypto.randomUUID(), version: data.version, eventId: selected.id, eventVersion: selected.version, reason: reason.trim(), ...(replace ? { replacement: { ...replacement, amountMinor: Number(fundsDecimalToMinor(amount)), feeMinor: Number(fundsDecimalToMinor(fee)) } } : {}) };
+        const command: Command = { type: 'funds.transfer.correct', operationId: randomUUID(), version: data.version, eventId: selected.id, eventVersion: selected.version, reason: reason.trim(), ...(replace ? { replacement: { ...replacement, amountMinor: Number(fundsDecimalToMinor(amount)), feeMinor: Number(fundsDecimalToMinor(fee)) } } : {}) };
         sessionStorage.setItem(key, JSON.stringify(command)); pending.current = command;
       }
       await request(pending.current);
@@ -95,13 +96,13 @@ export function FundsTransferHistory({ userId, accounts, onSaved, embedded = fal
     downloadCsv(rows, 'funds-transfers.csv');
   };
   const exportButton = <ToolbarExport onExport={download} disabled={!data || !filtered.length} />;
-  const filterButton = <RecordFilter centered title="筛选转账记录" open={filterOpen} active={Boolean(from || to)} onOpenChange={setFilterOpen}><label>开始日期<input type="date" value={from} max={to || undefined} onChange={event => setFrom(event.target.value)} /></label><label>结束日期<input type="date" value={to} min={from || undefined} onChange={event => setTo(event.target.value)} /></label></RecordFilter>;
+  const filterButton = <RecordFilter centered title="筛选资金划转" open={filterOpen} active={Boolean(from || to)} onOpenChange={setFilterOpen}><label>开始日期<input type="date" value={from} max={to || undefined} onChange={event => setFrom(event.target.value)} /></label><label>结束日期<input type="date" value={to} min={from || undefined} onChange={event => setTo(event.target.value)} /></label></RecordFilter>;
   const content = <>
       {filterSlot && (!embedded || active) && createPortal(filterButton, filterSlot)}
 {clearSlot && (!embedded || active) && createPortal(<ToolbarClear filtered={Boolean(from || to || query)} onClear={() => { setFrom(''); setTo(''); onClearQuery?.(); setFilterOpen(false); }} />, clearSlot)}
       {exportSlot && (!embedded || active) && createPortal(exportButton, exportSlot)}
 
-      {!data && !error && <p role="status">正在读取转账记录…</p>}
+      {!data && !error && <p role="status">正在读取资金划转…</p>}
       {error && <p role="alert" className="red">{error}</p>}
       {selected ? <form onSubmit={event => { void submit(event); }}><fieldset className="funds-account-fields" disabled={busy || uncertain}>
         <label className="funds-full">更正原因<input required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label>
@@ -115,11 +116,11 @@ export function FundsTransferHistory({ userId, accounts, onSaved, embedded = fal
           <label className="funds-full">更正备注<input maxLength={500} value={replacement.note} onChange={event => setReplacement({ ...replacement, note: event.target.value })} /></label>
         </>}
       </fieldset>{uncertain && <p role="status">更正结果尚未确认，请重试原请求，勿重复操作。</p>}<div className="form-actions"><button type="button" className="secondary-btn" disabled={busy || uncertain} onClick={() => setSelected(null)}>返回记录</button><button type="submit" className="primary-btn" disabled={busy || !data}>{busy ? '正在提交' : uncertain ? '重试原更正请求' : '确认冲销更正'}</button></div></form> : <>
-        <ScrollableRecords><table><thead><tr><th>日期</th><th>转出账户</th><th>转入账户</th><th>金额（元）</th><th>手续费（元）</th><th>备注 / 更正原因</th><th>状态</th><th>操作</th></tr></thead><tbody>{filtered.slice((current - 1) * pageSize, current * pageSize).map(item => <tr key={item.id}><td>{item.occurredOn}</td><td>{accounts.find(account => account.id === item.fromAccountId)?.name}</td><td>{accounts.find(account => account.id === item.toAccountId)?.name}</td><td>{money(item.amountMinor)}</td><td>{money(item.feeMinor)}</td><td>{item.note}{item.correctionReason && <p>{item.correctionReason}</p>}</td><td>{item.corrected ? '已冲销' : '已入账'}</td><td>{item.canCorrect && <button type="button" className="secondary-btn" onClick={() => choose(item)}>冲销更正</button>}</td></tr>)}</tbody></table>{data && !filtered.length && <p className="empty">暂无转账记录</p>}</ScrollableRecords>
+        <ScrollableRecords><table><thead><tr><th>日期</th><th>转出账户</th><th>转入账户</th><th>金额（元）</th><th>手续费（元）</th><th>备注 / 更正原因</th><th>状态</th><th>操作</th></tr></thead><tbody>{filtered.slice((current - 1) * pageSize, current * pageSize).map(item => <tr key={item.id}><td>{item.occurredOn}</td><td>{accounts.find(account => account.id === item.fromAccountId)?.name}</td><td>{accounts.find(account => account.id === item.toAccountId)?.name}</td><td>{money(item.amountMinor)}</td><td>{money(item.feeMinor)}</td><td>{item.note}{item.correctionReason && <p>{item.correctionReason}</p>}</td><td>{item.corrected ? '已冲销' : '已入账'}</td><td>{item.canCorrect && <button type="button" className="secondary-btn" onClick={() => choose(item)}>冲销更正</button>}</td></tr>)}</tbody></table>{data && !filtered.length && <p className="empty">暂无资金划转</p>}</ScrollableRecords>
         {data && <DashboardPagination page={current} pageCount={pages} pageSize={pageSize} total={filtered.length} onPageChange={setPage} onPageSizeChange={setPageSize} />}
       </>}
   </>;
-  if (embedded) return <section className="funds-page-content" aria-label="转账记录">{content}</section>;
+  if (embedded) return <section className="funds-page-content" aria-label="资金划转">{content}</section>;
   return <>
     <button type="button" className="secondary-btn" disabled={invalidJournal || busy || uncertain} onClick={() => { setError(''); setOpen(true); }}><History size={15} />内部转账</button>
     {invalidJournal && <p role="alert" className="red">{error}</p>}

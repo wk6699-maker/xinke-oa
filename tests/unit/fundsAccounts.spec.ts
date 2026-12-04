@@ -114,7 +114,7 @@ describe('funds account candidate transitions', () => {
     const saved = saveFundsAccount(payload, 'admin', command);
     saved.payload.funds.entries.push({ accountId: saved.result.account.id });
     const edit = { ...command, operationId: 'disable', version: 2, data: { ...command.data, id: saved.result.account.id, version: 1, enabled: false, reason: 'No longer used' } };
-    expect(() => saveFundsAccount(saved.payload, 'admin', { ...edit, data: { ...edit.data, openingBalanceMinor: 0 } })).toThrow('受控更正');
+    expect(() => saveFundsAccount(saved.payload, 'admin', { ...edit, data: { ...edit.data, openingBalanceMinor: 0 } })).toThrow('不可直接修改');
     expect(() => saveFundsAccount(saved.payload, 'admin', { ...edit, data: { ...edit.data, reason: '' } })).toThrow('原因');
     const disabled = saveFundsAccount(saved.payload, 'admin', edit);
     expect(disabled.payload.funds.accounts).toHaveLength(1);

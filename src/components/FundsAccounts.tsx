@@ -2,8 +2,8 @@
  * 资金账户管理页：列出并筛选资金账户，支持新增、修改账户与查看账户流水，并展示各资金板块入口。
  */
 import { downloadCsv } from '../services/csvExport';
-import { createPortal } from 'react-dom';
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { randomUUID } from '../services/uuid';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Edit3, History, Plus, Search } from 'lucide-react';
 import { DashboardPagination, Modal, ScrollableRecords } from './Common';
 import { InputNumber, ToolbarClear, ToolbarExport } from './ui';
@@ -49,10 +49,6 @@ export function FundsAccounts({ session, users, permissions = [], onOpenSource }
   const canManageAccounts = admin || hasFundsPermission(permissions, 'fundsAccountsView');
   const sections = fundsSections.filter(section => admin || hasFundsPermission(permissions, section.key));
   const journalKey = `yunqiao-funds-account:${encodeURIComponent(session.id)}`;
-  const [toolsTarget, setToolsTarget] = useState<HTMLElement | null>(null);
-  useLayoutEffect(() => {
-    setToolsTarget(document.getElementById('financial-page-tools'));
-  }, []);
   const [data, setData] = useState<FundsAccountsData | null>(null);
   const [error, setError] = useState('');
   const [ledgerFilterSlot, setLedgerFilterSlot] = useState<HTMLSpanElement | null>(null);
@@ -109,7 +105,7 @@ export function FundsAccounts({ session, users, permissions = [], onOpenSource }
       if (!pending.current) {
         const minor = fundsDecimalToMinor(form.openingBalance);
         const { openingBalance, ...values } = form;
-        const command: Command = { type: 'funds.account.save', operationId: crypto.randomUUID(), version: data.version, data: { ...values, openingBalanceMinor: Number(minor) } };
+        const command: Command = { type: 'funds.account.save', operationId: randomUUID(), version: data.version, data: { ...values, openingBalanceMinor: Number(minor) } };
         sessionStorage.setItem(journalKey, JSON.stringify(command));
         pending.current = command;
       }
@@ -140,11 +136,12 @@ export function FundsAccounts({ session, users, permissions = [], onOpenSource }
     const rows = [['账户名称', '类别', '归属', '开户人或保管人', '银行或平台', '末四位', '期初日期', '期初余额（元）', '状态', '效验'], ...filtered.map(account => [account.name, kinds[account.kind], account.ownership === 'corporate' ? '对公' : '对私', account.custodian, account.institution || '', account.last4 || '', account.openingDate, money(account.openingBalanceMinor), account.enabled ? '启用' : '停用', account.effectiveRights?.includes('post') ? '可登记收支' : '仅查看'])];
     downloadCsv(rows, 'funds-accounts.csv');
   };
-  const toolbar = <div key={view} className="inventory-toolbar funds-page-toolbar">{view === 'ledger' && <span key="ledger-filter" ref={setLedgerFilterSlot} />}{(view === 'transfers' || view === 'history') && <span key="page-filter" ref={setPageFilterSlot} />}<div className="search-wrap"><Search size={16} /><input aria-label="搜索资金账户" placeholder="搜索账户、来源编号、日期、收付方式" value={query} onChange={event => setQuery(event.target.value)} /></div>{view === 'ledger' && data && <select className="funds-ledger-account-select" aria-label="查看账户流水" value={ledgerAccountId} onChange={event => setLedgerAccountId(event.target.value)}><option value="">请选择账户</option>{data.accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}</select>}{(view === 'ledger' || view === 'transfers') && <span key="clear" ref={setLedgerClearSlot} />}{view === 'ledger' && <span key="ledger-export" ref={setLedgerExportSlot} />}{view !== 'ledger' && <span key="page-export" ref={setPageExportSlot} />}{view === 'accounts' && <select aria-label="资金账户状态" value={status} onChange={event => setStatus(event.target.value)}><option value="">全部状态</option><option value="true">启用</option><option value="false">停用</option></select>}{view === 'accounts' && <ToolbarExport onExport={exportAccounts} disabled={!filtered.length} canExport={admin || hasFundsPermission(permissions, 'fundsExport')} />}{view === 'accounts' && canManageAccounts && <button type="button" className="primary-btn" disabled={!data || journalError || busy || unconfirmed} onClick={() => { setError(''); setForm(blank()); }}><Plus size={15} />新增账户</button>}</div>;
+  const toolbar = <div key={view} className="inventory-toolbar funds-page-toolbar">{view === 'ledger' && <span key="ledger-filter" ref={setLedgerFilterSlot} />}{(view === 'transfers' || view === 'history') && <span key="page-filter" ref={setPageFilterSlot} />}<div className="search-wrap"><Search size={16} /><input aria-label="搜索资金账户" placeholder="搜索账户、来源编号、日期、收付方式" value={query} onChange={event => setQuery(event.target.value)} /></div>{view === 'ledger' && data && <select className="funds-ledger-account-select" aria-label="查看账户流水" value={ledgerAccountId} onChange={event => setLedgerAccountId(event.target.value)}><option value="">请选择账户</option>{data.accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}</select>}{(view === 'ledger' || view === 'transfers') && <span key="clear" ref={setLedgerClearSlot} />}{view === 'ledger' && <span key="ledger-export" ref={setLedgerExportSlot} />}{view !== 'ledger' && <span key="page-export" ref={setPageExportSlot} />}{view === 'accounts' && <select aria-label="资金账户状态" value={status} onChange={event => setStatus(event.target.value)}><option value="">全部状态</option><option value="true">启用</option><option value="false">停用</option></select>}{view === 'accounts' && (query || status) && <ToolbarClear filtered onClear={() => { setQuery(''); setStatus(''); }} />}{view === 'accounts' && <ToolbarExport onExport={exportAccounts} disabled={!filtered.length} canExport={admin || hasFundsPermission(permissions, 'fundsExport')} />}</div>;
   return <section className="inventory-page funds-accounts" aria-label="资金账户管理">
-    {toolsTarget ? createPortal(toolbar, toolsTarget) : toolbar}
-    <div className="funds-tabs-row"><div role="tablist" aria-label="资金账户页面" className="funds-page-tabs">{sections.map(section => ({ key: section.view, label: section.label })).map(tab => <button key={tab.key} id={`funds-tab-${tab.key}`} type="button" role="tab" aria-selected={view === tab.key} aria-controls={`funds-panel-${tab.key}`} disabled={busy || unconfirmed || historyLocked || transferLocked} onClick={() => setView(tab.key)}>{tab.label}</button>)}</div><div className="funds-page-actions">{data && view === 'transfers' && <FundsTransfer showTrigger key={session.id} userId={session.id} accounts={data} onSaved={() => { setTransferRevision(value => value + 1); void request<FundsAccountsData>('/api/funds/accounts').then(setData).catch(cause => setError((cause as Error).message)); }} />}</div></div>
-    <div className="funds-statistics-slot" ref={setStatisticsSlot}>{view === 'history' && historySummary && <dl className="funds-ledger-summary funds-history-summary"><div><dt>待核实记录</dt><dd>{historySummary.pending} 笔</dd></div></dl>}</div>
+    <section className="financial-record-panel">
+    <div className="supplier-accounting-header"><h3>资金账户管理</h3>{toolbar}</div>
+    <div className="funds-tabs-row"><div role="tablist" aria-label="资金账户页面" className="funds-page-tabs">{sections.map(section => ({ key: section.view, label: section.label })).map(tab => <button key={tab.key} id={`funds-tab-${tab.key}`} type="button" role="tab" aria-selected={view === tab.key} aria-controls={`funds-panel-${tab.key}`} disabled={busy || unconfirmed || historyLocked || transferLocked} onClick={() => setView(tab.key)}>{tab.label}</button>)}</div><div className="funds-page-actions">{view === 'accounts' && canManageAccounts && <button type="button" className="primary-btn" disabled={!data || journalError || busy || unconfirmed} onClick={() => { setError(''); setForm(blank()); }}><Plus size={15} />新增账户</button>}{data && view === 'transfers' && <FundsTransfer showTrigger key={session.id} userId={session.id} accounts={data} onSaved={() => { setTransferRevision(value => value + 1); void request<FundsAccountsData>('/api/funds/accounts').then(setData).catch(cause => setError((cause as Error).message)); }} />}</div></div>
+    <div className="funds-statistics-slot" ref={setStatisticsSlot}>{view === 'history' && historySummary && <dl className="funds-ledger-summary funds-history-summary"><div><dt>待核实记录</dt><dd>{historySummary.pending} 笔</dd></div><div><dt>非现金抵账</dt><dd>{historySummary.excluded} 笔</dd></div></dl>}</div>
     {view === 'transfers' && <div role="tabpanel" id="funds-panel-transfers" aria-labelledby="funds-tab-transfers" hidden={view !== 'transfers'}>{data && <FundsTransferHistory clearSlot={ledgerClearSlot} onClearQuery={() => setQuery('')} embedded active={view === 'transfers'} query={query} filterSlot={pageFilterSlot} exportSlot={pageExportSlot} revision={transferRevision} onLockedChange={setTransferLocked} key={session.id} userId={session.id} accounts={data.accounts} onSaved={() => { void request<FundsAccountsData>('/api/funds/accounts').then(setData).catch(cause => setError((cause as Error).message)); }} />}</div>}
     {!view && <p role="status">暂无可访问的资金账户板块</p>}
     {error && <p role="alert" className="red">{error}</p>}
@@ -194,5 +191,5 @@ export function FundsAccounts({ session, users, permissions = [], onOpenSource }
       {error && form.id && !unconfirmed && !busy && <button type="button" className="secondary-btn" onClick={() => { const latest = data?.accounts.find(account => account.id === form.id); if (latest) { setForm(accountForm(latest)); setError('已重新读取账户，请重新填写变更原因。'); } }}>放弃未保存修改并读取最新账户</button>}
       <div className="form-actions"><button type="button" className="secondary-btn" disabled={busy || unconfirmed} onClick={close}>取消</button><button type="submit" className="primary-btn" disabled={busy || !data}>{busy ? '正在保存' : unconfirmed ? '重试保存' : '保存账户'}</button></div>
     </form></Modal>}
-  </section>;
+  </section></section>;
 }

@@ -186,3 +186,11 @@ it('rejects attestation overwrites, invalid dates, offsets, missing amount and u
   expect(before.funds.entries).toEqual([]);
   expect(payload.funds.entries).toEqual([]);
 });
+
+it('allows revoking a verified reconciliation without tripping the reconciliation guard', () => {
+  const payload = fixture();
+  const verified = reconcileFundsHistory(payload, 'accountant', command(payload)).payload;
+  const event = verified.funds.events[0];
+  const revoked = revokeFundsReconciliation(verified, 'accountant', { type: 'funds.reconcile.revoke', operationId: 'revoke-guard', version: verified.funds.version, eventId: event.id, eventVersion: event.version, reason: '重新核对' }).payload;
+  expect(() => protectReconciledFundsHistory(verified, revoked)).not.toThrow();
+});

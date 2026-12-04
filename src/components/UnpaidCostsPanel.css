@@ -2,7 +2,15 @@
 .clients-profit-analysis .unpaid-costs-panel > .panel-head { min-height: 64px; height: auto; padding: 10px 0; flex-wrap: wrap; gap: var(--ui-space-3); align-items: center; }
 .clients-profit-analysis .unpaid-costs-panel .panel-collapse-head { justify-content: flex-start; text-align: left; }
 .unpaid-costs-panel > .panel-head > .panel-collapse-head { flex: 0 0 auto; width: auto; }
-.unpaid-costs-panel > .panel-head > .financial-toolbar { flex: 0 1 auto; min-width: 0; margin: 0; }
+.unpaid-costs-panel > .panel-head > .unpaid-costs-title {
+  flex: 0 0 auto;
+  margin: 0;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ui-ink);
+}
+.unpaid-costs-panel > .panel-head > .financial-toolbar { flex: 1 1 auto; min-width: 0; margin: 0; }
 .unpaid-costs-panel > .panel-head { overflow: visible; justify-content: flex-start; }
 .clients-profit-analysis .unpaid-costs-panel { overflow: visible; }
 .clients-profit-analysis .unpaid-costs-panel.is-collapsed > .panel-head { min-height: 56px; height: 56px; padding-top: var(--ui-space-2); padding-bottom: var(--ui-space-2); }
@@ -17,10 +25,10 @@
 .unpaid-cost-search svg { flex-shrink: 0; }
 .unpaid-cost-toolbar .unpaid-cost-search input { width: 100%; min-width: 0; height: 100%; border: 0; padding: 0; outline: 0; box-shadow: none; background: transparent; font-size: var(--ui-font-body); }
 .unpaid-cost-unknown { color: var(--ui-muted); font-size: var(--ui-font-body); }
-.unpaid-cost-table { overflow-x: auto; max-width: 100%; border: 1px solid var(--ui-border, var(--ui-border)); border-radius: 6px; -webkit-overflow-scrolling: touch; }
+.unpaid-cost-table { overflow-x: auto; max-width: 100%; margin: 12px 14px; -webkit-overflow-scrolling: touch; }
 .unpaid-cost-table table { border-collapse: collapse; width: 100%; min-width: 1100px; font-size: var(--ui-font-body); }
 .unpaid-cost-table td, .unpaid-cost-table th { padding: 12px 10px; border-bottom: 1px solid #e7eeeb; text-align: left; vertical-align: top; }
-.unpaid-cost-table th { background: var(--ui-surface-muted, var(--ui-surface-muted)); color: var(--ui-ink-soft, var(--ui-ink-soft)); font-size: var(--ui-font-meta); font-weight: 600; white-space: nowrap; }
+.unpaid-cost-table th { background: transparent; color: var(--ui-ink-soft, var(--ui-ink-soft)); font-size: var(--ui-font-meta); font-weight: 600; white-space: nowrap; }
 .unpaid-cost-table td { max-width: 220px; overflow-wrap: anywhere; }
 .unpaid-cost-link { padding: 0; border: 0; background: transparent; color: var(--ui-brand, var(--ui-brand)); font: inherit; text-align: left; cursor: pointer; }
 .unpaid-cost-link:hover { text-decoration: underline; }

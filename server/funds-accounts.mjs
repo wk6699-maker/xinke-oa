@@ -114,7 +114,7 @@ export function saveFundsAccount(payload, userId, command) {
   if (!before && command.data.version != null) throw new Error('新增账户不能指定账户版本');
   if (current.accounts.some(account => account.id !== before?.id && account.name === data.name)) throw new Error('资金账户名称已存在');
   if (before && current.entries.some(entry => entry.accountId === before.id) &&
-    ['openingDate', 'openingBalanceMinor', 'kind', 'ownership', 'currency'].some(key => before[key] !== data[key])) throw new Error('账户已有分录，期初及账户属性须通过受控更正');
+    ['openingDate', 'openingBalanceMinor', 'kind', 'ownership', 'currency'].some(key => before[key] !== data[key])) throw new Error('账户已有分录，期初及账户属性不可直接修改');
   const reason = before ? text(command.data.reason, '账户变更原因', true, 500) : '';
   const now = new Date().toISOString();
   const account = { ...data, id: before?.id || randomUUID(), version: (before?.version || 0) + 1,

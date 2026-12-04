@@ -12,9 +12,9 @@ export function payCustomerCostsWithFunds(payload, userId, command, requirePermi
   const paymentId = command.action ? command.paymentId : command.operationId;
   const sourceId = `cost:${paymentId}`;
   const posted = activeFundsEvent(payload, 'costPayment', sourceId);
-  if (posted && command.action) fail('已入账付款不可直接修改或删除，请使用受控更正');
+  if (posted && command.action) fail('已入账付款不可直接修改或删除，请先撤销核实后再修改');
   if (posted && !command.funds) fail('已入账付款须使用原资金请求重试');
-  if (command.funds && command.action) fail('历史付款修改不能作为新增资金支出，请使用历史核实或受控更正');
+  if (command.funds && command.action) fail('历史付款修改不能作为新增资金支出，请使用历史核实或先撤销核实');
   const existing = (payload.costs || []).some(cost => cost.paymentRecords?.some(record => record.id === paymentId));
   if (command.funds && existing && !posted) fail('已有付款记录请通过历史资金核实，不能作为新增付款入账');
   const executed = payCustomerCosts(payload, userId, command, requirePermission);

@@ -224,6 +224,12 @@ export function rejectSubmittedPayment(payload, userId, command) {
   return { payload: next, replay: false };
 }
 
+function borrowingRecordOf(payload, sourceId) {
+  if (!sourceId.startsWith('borrowing:')) return null;
+  const id = sourceId.slice('borrowing:'.length);
+  return (payload.funds?.borrowingRecords || []).find(record => record.id === id) || null;
+}
+
 export function fundsHistoryView(payload, userId) {
   const user = historyActor(payload, userId);
   const preview = previewFundsHistory(payload);
@@ -245,7 +251,7 @@ export function fundsHistoryView(payload, userId) {
     return { ...item, ...(source ? { source } : {}), accountIds, counterpartyName: source?.counterpartyName || '', note: source?.note || '', ...(attachments.length ? { attachments } : {}) };
   }
   const posted = fundsAccountState(payload).events || [];
-  const verified = previewFundsHistory(payload, { includePosted: true }).pending
+  const verifiedPostings = previewFundsHistory(payload, { includePosted: true }).pending
     .filter(item => canReview(payload, user, item.sourceType))
     .flatMap(item => {
       // Use the same active-event rules as revoke/reconciliation commands. A
@@ -259,10 +265,18 @@ export function fundsHistoryView(payload, userId) {
         ? [{ ...item, status: 'verified', eventId: event.id, eventVersion: event.version, occurredOn: event.occurredOn || item.occurredOn, method: event.method || item.method, issues: [] }]
         : [];
     });
+  // A borrowing record can be verified before (or without) a posted funds event
+  // (seeded, restored or hand-edited state). Its own status is authoritative,
+  // so surface it in the verified list instead of leaving it "pending".
+  const verifiedBorrowing = previewFundsHistory(payload, { includePosted: true }).pending
+    .filter(item => item.sourceType === 'borrowing' && borrowingRecordOf(payload, item.sourceId)?.status === 'verified' && !activeFundsEvent(payload, item.sourceType, item.sourceId))
+    .map(item => ({ ...item, status: 'verified', issues: [] }));
+  const verified = [...verifiedPostings, ...verifiedBorrowing];
   return {
     ...preview, version: fundsAccountState(payload).version,
     verified: verified.map(withSource),
     pending: preview.pending.filter(item => canReview(payload, user, item.sourceType)
+      && !(item.sourceType === 'borrowing' && borrowingRecordOf(payload, item.sourceId)?.status === 'verified')
       && Number.isSafeInteger(item.amountMinor) && item.amountMinor > 0
       && (validDate(item.occurredOn) || item.issues.includes('dateEvidenceMissing') && item.sourceType === 'customerReceipt' && item.sourceId.startsWith('payment:'))
       && (typeof item.method === 'string' && Boolean(item.method.trim()) || item.sourceType === 'borrowing' || item.issues.includes('methodEvidenceMissing') && item.sourceType === 'customerReceipt' && item.sourceId.startsWith('payment:'))
@@ -413,16 +427,26 @@ export function protectReconciledFundsHistory(current, next, approvedReplacement
     protectReconciledFundsHistory(next, next);
   }
   const revoked = new Set(events.filter(event => event.type === 'fundsReconciliationReversal').map(event => event.reversesEventId));
+  const revokedNext = new Set((next?.funds?.events || []).filter(event => event.type === 'fundsReconciliationReversal').map(event => event.reversesEventId));
   const verified = events.filter(event => event.evidenceFingerprint && !replaced.has(event.id) && !revoked.has(event.id) && event.id !== approvedReplacementEventId);
   if (!verified.length) return;
   const candidates = new Map(previewFundsHistory(next, { includePosted: true }).pending.map(item => [item.key, item]));
   // New rows receive server-owned display numbers after posting. Older events
   // therefore hash evidence without those numbers; never relax business fields.
   const unnumbered = new Map(previewFundsHistory(next, { includePosted: true, omitRecordNumbers: true }).pending.map(item => [item.key, item]));
+  const currentCandidates = new Map(previewFundsHistory(current, { includePosted: true }).pending.map(item => [item.key, item]));
+  const currentUnnumbered = new Map(previewFundsHistory(current, { includePosted: true, omitRecordNumbers: true }).pending.map(item => [item.key, item]));
   for (const event of verified) {
+    if (revokedNext.has(event.id)) continue;
     const key = JSON.stringify([event.sourceType, event.sourceId]);
     const candidate = candidates.get(key);
-    if (!candidate || candidate.fingerprint !== event.evidenceFingerprint && unnumbered.get(key)?.fingerprint !== event.evidenceFingerprint) throw Object.assign(new Error(event.historical ? '已核实入账的历史收付不可直接修改或删除，请使用受控更正' : '已入账收付不可直接修改或删除，请使用受控更正'), { status: 400 });
+    if (!candidate) {
+      // Rows the preview never surfaced before are legacy inconsistencies, not edits:
+      // only a row that used to be visible and is now gone counts as tampering.
+      if (!currentCandidates.has(key) && !currentUnnumbered.has(key)) continue;
+      throw Object.assign(new Error(event.historical ? '已核实入账的历史收付不可直接修改或删除，请先撤销核实后再修改' : '已入账收付不可直接修改或删除，请先撤销核实后再修改'), { status: 400 });
+    }
+    if (candidate.fingerprint !== event.evidenceFingerprint && unnumbered.get(key)?.fingerprint !== event.evidenceFingerprint) throw Object.assign(new Error(event.historical ? '已核实入账的历史收付不可直接修改或删除，请先撤销核实后再修改' : '已入账收付不可直接修改或删除，请先撤销核实后再修改'), { status: 400 });
   }
 }
 

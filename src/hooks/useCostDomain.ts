@@ -2,6 +2,7 @@
  * 客户成本域：成本弹窗与表单、成本付款命令、发票来源与供应商选择、附件上传，以及成本删除。
  */
 import { useRef, useState } from "react";
+import { randomUUID } from '../services/uuid';
 import type { ChangeEvent, Dispatch, MutableRefObject, RefObject, SetStateAction } from "react";
 import { invoiceRequirement } from "../../shared/invoice-model.mjs";
 import type {
@@ -327,9 +328,9 @@ export function useCostDomain({
         if (rejectedCostPayment && !getCanEditCostPayment()) throw new Error('当前角色没有修改成本付款权限');
         const account = receiptAccounts?.accounts.find(item => item.id === costAccountId && item.enabled && item.effectiveRights?.includes('post'));
         if (!account || !receiptAccounts) throw new Error(receiptAccountError || '请选择付款账户');
-        const cost = { ...(costModal !== 'new' && costModal ? costModal : {}), id: costModal !== 'new' && costModal ? costModal.id : crypto.randomUUID(), ...details };
+        const cost = { ...(costModal !== 'new' && costModal ? costModal : {}), id: costModal !== 'new' && costModal ? costModal.id : randomUUID(), ...details };
         const paymentAmount = rejectedCostPayment?.totalAmount ?? amount;
-        const command = { operationId: crypto.randomUUID(), costIds: rejectedCostPayment?.costIds || [cost.id], amount: paymentAmount, paymentDate: rejectedCostPayment?.paymentDate || formCost.createdAt.slice(0, 10), attachments, cost, ...(costModal !== 'new' && costModal ? { expectedCost: costModal } : {}), ...(rejectedCostPayment ? { paymentId: rejectedCostPayment.id, reviewVersion: rejectedCostPayment.paymentReview?.version } : {}), funds: { version: receiptAccounts.version, method: accountPaymentMethod(account), splits: [{ accountId: account.id, amountMinor: Math.round(paymentAmount * 100) }] } };
+        const command = { operationId: randomUUID(), costIds: rejectedCostPayment?.costIds || [cost.id], amount: paymentAmount, paymentDate: rejectedCostPayment?.paymentDate || formCost.createdAt.slice(0, 10), attachments, cost, ...(costModal !== 'new' && costModal ? { expectedCost: costModal } : {}), ...(rejectedCostPayment ? { paymentId: rejectedCostPayment.id, reviewVersion: rejectedCostPayment.paymentReview?.version } : {}), funds: { version: receiptAccounts.version, method: accountPaymentMethod(account), splits: [{ accountId: account.id, amountMinor: Math.round(paymentAmount * 100) }] } };
         sessionStorage.setItem(`yunqiao-paid-cost:${session?.id}`, JSON.stringify(command));
         costSaveRequest.current = command;
         await getServerSync().payCosts(command);

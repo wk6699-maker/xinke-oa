@@ -34,7 +34,7 @@ export function submitCostPaymentForReview(payload, userId, command, requirePerm
   if (Object.keys(command).some(key => !['operationId', 'costIds', 'amount', 'paymentDate', 'attachments', 'action', 'paymentId', 'expectedUpdatedAt', 'funds', 'reviewVersion'].includes(key))) fail('付款请求字段不正确');
   const id = command.action ? command.paymentId : command.operationId;
   const review = own(payload.funds?.costPaymentReviews, id);
-  if (posted(payload, id)) fail('已入账付款不可直接修改或删除，请使用受控更正');
+  if (posted(payload, id)) fail('已入账付款不可直接修改或删除，请先撤销核实后再修改');
   if (command.action === 'delete') {
     if (review) fail('已提交核实的付款不能删除，请更正后重新提交');
     return payCustomerCosts(payload, userId, command, requirePermission);

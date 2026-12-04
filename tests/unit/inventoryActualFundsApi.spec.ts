@@ -48,7 +48,7 @@ it('supplier refund and funds roll back together and concurrent retries receive 
     const doc = saved.documents.find(item => item.id === returned.id);
     const deleted = await api.command({ type: 'supplierRefund.delete', data: { id: returned.id, version: doc.version, refundId: results[0].body.result.id } });
     expect(deleted.status).toBe(400);
-    expect(deleted.body.error).toContain('受控更正');
+    expect(deleted.body.error).toContain('先撤销核实');
     expect((await api.request('/api/inventory')).body).toEqual(saved);
   } finally { await api.close(); }
 }, 30000);

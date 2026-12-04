@@ -2,6 +2,7 @@
  * 内部转账弹窗：登记资金账户之间的转账金额、手续费、实际日期与备注。
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { randomUUID } from '../services/uuid';
 import { ArrowLeftRight } from 'lucide-react';
 import { Modal } from './Common';
 import { InputNumber } from './ui';
@@ -27,7 +28,7 @@ export function FundsTransfer({ userId, accounts, onSaved, showTrigger = true }:
       if (!raw) return;
       const saved = JSON.parse(raw) as Command;
       const data = saved?.data;
-      if (saved?.type !== 'funds.transfer' || typeof saved.operationId !== 'string' || !saved.operationId || !Number.isSafeInteger(saved.version) || !data || !Number.isSafeInteger(data.amountMinor) || data.amountMinor <= 0 || !Number.isSafeInteger(data.feeMinor) || data.feeMinor < 0 || ['fromAccountId', 'toAccountId', 'occurredOn', 'note'].some(field => typeof data[field as keyof typeof data] !== 'string')) throw new Error('未确认转账记录格式异常，请先核对，勿重复转账');
+      if (saved?.type !== 'funds.transfer' || typeof saved.operationId !== 'string' || !saved.operationId || !Number.isSafeInteger(saved.version) || !data || !Number.isSafeInteger(data.amountMinor) || data.amountMinor <= 0 || !Number.isSafeInteger(data.feeMinor) || data.feeMinor < 0 || ['fromAccountId', 'toAccountId', 'occurredOn', 'note'].some(field => typeof data[field as keyof typeof data] !== 'string')) throw new Error('未确认资金划转格式异常，请先核对，勿重复转账');
       pending.current = saved;
       setUncertain(true);
       setForm({ fromAccountId: data.fromAccountId, toAccountId: data.toAccountId, occurredOn: data.occurredOn, note: data.note, amount: fundsMinorToDecimal(data.amountMinor), fee: fundsMinorToDecimal(data.feeMinor) });
@@ -43,7 +44,7 @@ export function FundsTransfer({ userId, accounts, onSaved, showTrigger = true }:
     try {
       if (!pending.current) {
         const { amount, fee, ...data } = form;
-        const command: Command = { type: 'funds.transfer', operationId: crypto.randomUUID(), version: accounts.version, data: { ...data, amountMinor: Number(fundsDecimalToMinor(amount)), feeMinor: Number(fundsDecimalToMinor(fee)) } };
+        const command: Command = { type: 'funds.transfer', operationId: randomUUID(), version: accounts.version, data: { ...data, amountMinor: Number(fundsDecimalToMinor(amount)), feeMinor: Number(fundsDecimalToMinor(fee)) } };
         sessionStorage.setItem(key, JSON.stringify(command));
         pending.current = command;
       }

@@ -2,6 +2,7 @@
  * 日常费用付款弹窗：按费用单据登记付款金额、日期、方式、账户和付款凭证，并显示已登记与未登记金额。
  */
 import { useEffect, useRef, useState } from 'react';
+import { randomUUID } from '../services/uuid';
 import { Check, Paperclip, X } from 'lucide-react';
 import type { DailyExpense } from '../types/domain';
 import type { InventoryAttachment } from '../types/inventory';
@@ -60,7 +61,7 @@ export function DailyExpensePayment({ expense, onClose, onSaved }: { expense: Da
       const data = { id: context.id, fingerprint: context.fingerprint, amount, date, method, note, attachments };
       if (context.enabled) {
         const signature = JSON.stringify(data);
-        if (pending.current?.signature !== signature) pending.current = { signature, operationId: crypto.randomUUID() };
+        if (pending.current?.signature !== signature) pending.current = { signature, operationId: randomUUID() };
         await request('/api/inventory/commands', { type: 'dailyExpense.pay', data, operationId: pending.current.operationId });
         pending.current = undefined; onClose(); onSaved(); window.dispatchEvent(new Event('finance-approval-changed'));
       } else { setFunding({ type: 'dailyExpense.pay', data, amountMinor, accountId }); onClose(); }

@@ -2,6 +2,7 @@
  * 采购付款登记：为采购单登记付款金额、日期、方式与附件，并选择资金账户入账。
  */
 import { useEffect, useRef, useState } from 'react';
+import { randomUUID } from '../services/uuid';
 import { Check, Paperclip, Trash2, X } from 'lucide-react';
 import type { InventoryAttachment, InventoryDocument } from '../types/inventory';
 import type { FundsAccountsData } from '../types/funds';
@@ -82,7 +83,7 @@ export function SupplierPaymentFunds({ purchase, onClose, onSaved }: { purchase:
         if (!account) throw new Error('请选择有登记权限的启用账户');
         const allocations = [{ accountId: account.id, amountMinor }];
         if (amountMinor <= 0) throw new Error('付款金额必须大于零');
-        const command: SupplierPaymentCommand = { type: 'supplierPayment.add', operationId: crypto.randomUUID(), data: { id: purchase.id, version: purchase.version, amount, date, method: accountPaymentMethod(available.find(account => account.id === allocations[0]?.accountId)!), note, attachments }, funds: { version: accounts.version, splits: allocations } };
+        const command: SupplierPaymentCommand = { type: 'supplierPayment.add', operationId: randomUUID(), data: { id: purchase.id, version: purchase.version, amount, date, method: accountPaymentMethod(available.find(account => account.id === allocations[0]?.accountId)!), note, attachments }, funds: { version: accounts.version, splits: allocations } };
         writeSupplierPaymentRecovery(sessionStorage, userId, command);
         pendingRef.current = command; setPending(command);
       }

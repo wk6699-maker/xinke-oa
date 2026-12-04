@@ -103,4 +103,19 @@ describe('rejected payment deletion', () => {
     expect(deleted.payload.funds.version).toBe(6);
     expect(payload.dailyExpenses[0].paymentRecords).toHaveLength(2);
   });
+
+  it('deletes a rejected borrowing record and refuses stale versions', () => {
+    const payload = {
+      users: [{ id: 'admin', name: 'Admin', role: '管理员', status: '正常' }],
+      funds: { schemaVersion: 1, version: 5, accounts: [], entries: [], events: [], audit: [], operations: {}, borrowers: [{ id: 'b1', name: '李伟', phone: '', cardNumber: '', status: '启用', version: 1 }], borrowingRecords: [{ id: 'r1', version: 1, type: '借出', borrowerId: 'b1', borrowerName: '李伟', amountMinor: 150000, accountId: 'a', occurredOn: '2026-11-23', note: '部分归还', status: 'rejected' }] },
+    };
+    const view = fundsHistoryView(payload, 'admin').pending.find(item => item.sourceId === 'borrowing:r1');
+    expect(view.canDeleteRejected).toBe(true);
+    const command = { type: 'funds.payment.delete', operationId: 'delete-borrowing', sourceType: 'borrowing', sourceId: 'borrowing:r1', reviewVersion: 1, version: 5 };
+    expect(() => deleteRejectedPayment(payload, 'admin', { ...command, reviewVersion: 2 })).toThrow('已变化');
+    const deleted = deleteRejectedPayment(payload, 'admin', command);
+    expect(deleted.payload.funds.borrowingRecords).toEqual([]);
+    expect(deleted.payload.funds.version).toBe(6);
+    expect(payload.funds.borrowingRecords).toHaveLength(1);
+  });
 });

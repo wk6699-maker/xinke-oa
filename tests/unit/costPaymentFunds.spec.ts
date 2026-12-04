@@ -51,7 +51,7 @@ describe('atomic cost payment funds candidate', () => {
 
   it('protects posted sources against direct edits, deletes and generic sync', () => {
     const result = payCustomerCostsWithFunds(fixture(), 'admin', command(), allow).payload;
-    for (const action of ['edit', 'delete']) expect(() => payCustomerCostsWithFunds(result, 'admin', { ...command(), action, paymentId: 'cost-payment' }, allow)).toThrow('受控更正');
+    for (const action of ['edit', 'delete']) expect(() => payCustomerCostsWithFunds(result, 'admin', { ...command(), action, paymentId: 'cost-payment' }, allow)).toThrow('先撤销核实');
     const changed = structuredClone(result);
     changed.costs[0].paymentRecords[0].amount = 29;
     expect(() => protectReconciledFundsHistory(result, changed)).toThrow('不可直接修改');

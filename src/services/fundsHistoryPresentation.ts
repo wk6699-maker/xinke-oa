@@ -52,6 +52,5 @@ export function displaySourceNumber(item: { sourceType: string; sourceId: string
   const parts = item.sourceId.split(':');
   if (parts[0] === 'purchase' && /^\d{13}$/.test(parts[1] || '')) return parts[1];
 
-  const internalId = parts.at(-1) || item.sourceId;
-  return `${fundsSourceLabels[item.sourceType] || item.sourceType} · ${internalId.slice(0, 8)}`;
+  return '-';
 }

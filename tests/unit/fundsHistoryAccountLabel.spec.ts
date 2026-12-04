@@ -44,11 +44,11 @@ it('keeps refund identifiers private when no business number exists', () => {
 
 it('uses legacy purchase business numbers only in the recognized format', () => {
   expect(displaySourceNumber({ sourceType: 'supplierPayment', sourceId: 'purchase:2026112400007:payment-id' })).toBe('2026112400007');
-  expect(displaySourceNumber({ sourceType: 'supplierPayment', sourceId: 'purchase:20261124:payment-id' })).toBe('供应商付款 · payment-');
+  expect(displaySourceNumber({ sourceType: 'supplierPayment', sourceId: 'purchase:20261124:payment-id' })).toBe('-');
 });
 
-it('falls back to a short labeled reference for other sources', () => {
-  expect(displaySourceNumber({ sourceType: 'payrollPayment', sourceId: 'payroll:abcdefghijkl' })).toBe('工资发放 · abcdefgh');
-  expect(displaySourceNumber({ sourceType: 'futureSource', sourceId: 'short' })).toBe('futureSource · short');
+it('returns no identifier for other sources without a business number', () => {
+  expect(displaySourceNumber({ sourceType: 'payrollPayment', sourceId: 'payroll:abcdefghijkl' })).toBe('-');
+  expect(displaySourceNumber({ sourceType: 'futureSource', sourceId: 'short' })).toBe('-');
   expect(displaySourceNumber({ sourceType: 'costPayment', sourceId: 'cost:internal', recordNumber: 'FK202611250001' })).toBe('FK202611250001');
 });

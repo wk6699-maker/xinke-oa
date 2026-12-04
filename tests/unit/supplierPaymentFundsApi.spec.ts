@@ -58,7 +58,7 @@ it('submits purchase payment for manual verification with rollback, concurrent r
     expect((await api.command(legacy)).status).toBe(400);
     const deleted = await api.command({ type: 'supplierPayment.delete', data: { id: doc.id, version: doc.version, paymentId: command.operationId } });
     expect(deleted.status, JSON.stringify(deleted.body)).toBe(400);
-    expect(deleted.body.error).toContain('受控更正');
+    expect(deleted.body.error).toContain('先撤销核实');
     expect((await api.request('/api/state')).body).toEqual(snapshot);
     expect((await api.request('/api/inventory')).body).toEqual(inventorySaved);
     const login = await api.request('/api/auth/login', { identifier: 'operator', password: api.password });

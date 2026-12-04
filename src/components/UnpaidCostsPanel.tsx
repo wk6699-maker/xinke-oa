@@ -2,7 +2,9 @@
  * 客户成本付款管理：按客户成本汇总付款情况，支持筛选、批量或单笔登记付款及付款凭证维护。
  */
 import { useEffect, useRef, useState } from "react";
-import { ToolbarClear } from "./ui";
+import { randomUUID } from '../services/uuid';
+import { ToolbarClear, ToolbarExport } from "./ui";
+import { downloadCsv } from "../services/csvExport";
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
 import { ArrowDown, ArrowUp, Check, ChevronDown, Edit3, Eye, Filter, Paperclip, Plus, Trash2, Upload } from "lucide-react";
 import type { Attachment, Client, CostItem, CostPaymentRecord } from "../types/domain";
@@ -126,6 +128,22 @@ export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, use
   const selectedSupplier = selected[0]?.supplier?.trim();
   const payable = (cost: CostItem) => canPay && costPaymentStatus(cost) === "unpaid" && cost.amount > 0 && !!cost.supplier?.trim();
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  const exportCostPayments = () => downloadCsv([
+    ['客户名称', '时间', '费用单据', '供应商', '费用类型', '成本费用', '付款状态', '已付款金额', '未付款金额', '备注', '操作员'],
+    ...rows.map(cost => [
+      company(cost.clientId),
+      cost.createdAt.slice(0, 10),
+      cost.docId,
+      cost.supplier || '未设置',
+      cost.costType || '未设置',
+      cost.amount.toFixed(2),
+      costPaymentStatus(cost) === 'paid' ? '已付款' : costPaymentStatus(cost) === 'unpaid' ? '未付款' : '未设置',
+      paidAmount(cost).toFixed(2),
+      remainingAmount(cost).toFixed(2),
+      cost.note || '',
+      cost.operatorName || cost.operatorId || '',
+    ]),
+  ], '客户零星付款管理.csv');
   const currentPage = Math.min(page, pageCount);
   const visibleRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const paymentCosts = costs.filter(cost => payIds?.includes(cost.id));
@@ -136,7 +154,7 @@ export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, use
     setPayIds(ids); setError(""); uploaded.current = [];
     setEditingPayment(null); setSavedAttachments([]);
     setMethod(''); setSplits([{ accountId: '', amount: '' }]);
-    operationId.current = crypto.randomUUID();
+    operationId.current = randomUUID();
     setPaymentDate(new Date().toLocaleDateString("sv-SE"));
     setPaymentAmount((costs.filter(cost => ids.includes(cost.id)).reduce((sum, cost) => sum + Math.round(remainingAmount(cost) * 100), 0) / 100).toFixed(2));
   };
@@ -155,7 +173,7 @@ export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, use
   const deletePayment = async (record: CostPaymentRecord) => {
     if (!canDeletePayment || locked.current || pendingRef.current || journalError || !confirm(record.costIds.length > 1 ? "确定删除这笔合并付款记录？关联成本的付款记录将同步删除。" : "确定删除这笔付款记录？")) return;
     locked.current = true; setSaving(true); setError('');
-    try { await submitCommand({ operationId: crypto.randomUUID(), costIds: record.costIds, action: 'delete', paymentId: record.id, expectedUpdatedAt: record.updatedAt || record.createdAt, paymentDate: record.paymentDate, attachments: [] }); }
+    try { await submitCommand({ operationId: randomUUID(), costIds: record.costIds, action: 'delete', paymentId: record.id, expectedUpdatedAt: record.updatedAt || record.createdAt, paymentDate: record.paymentDate, attachments: [] }); }
     catch (failure) { setError(failure instanceof Error ? failure.message : '删除失败'); }
     finally { locked.current = false; setSaving(false); }
   };
@@ -244,8 +262,9 @@ export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, use
   return <>{!modalOnly && <section className={`panel dashboard-panel unpaid-costs-panel ${collapsed ? "is-collapsed" : ""}`}>
     <div className="panel-head">
       <button className="panel-collapse-head" aria-label="客户零星付款管理" onClick={() => setCollapsed(value => !value)} aria-expanded={!collapsed}>
-        <div><h3>客户零星付款管理</h3><span>按客户成本汇总付款情况 · 共 {rows.length} 条</span></div><ChevronDown size={17} />
+        <ChevronDown size={17} />
       </button>
+      <h3 className="unpaid-costs-title">客户零星付款管理</h3>
       <FinancialToolbar standalone={false}>
         <div className="dashboard-filter-wrap" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFilterOpen(false); }}>
           <button type="button" className="secondary-btn small dashboard-filter-btn" aria-expanded={filterOpen} onClick={() => setFilterOpen(open => !open)}><Filter size={14} />筛选</button>
@@ -260,6 +279,7 @@ export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, use
         <select aria-label="筛选成本付款状态" value={status} onChange={event => { setStatus(event.target.value); setAmountFilter(''); setPage(1); setSelectedIds([]); }}>
           <option value="">全部状态</option><option value="paid">已付款</option><option value="unpaid">未付款</option><option value="unknown">未设置</option>
         </select>
+        <ToolbarExport className="secondary-btn small" onExport={exportCostPayments} disabled={!rows.length} />
         <ToolbarClear filtered={!!(search.trim() || status || start || end || amountFilter)} onClear={() => { setSearch(""); setStatus(""); setAmountFilter(''); setStart(""); setEnd(""); setFilterOpen(false); resetSelection(); }} />
       </FinancialToolbar>
     </div>

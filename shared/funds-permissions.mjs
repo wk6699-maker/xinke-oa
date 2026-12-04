@@ -2,7 +2,7 @@ export const fundsSectionMarker = 'fundsSectionPermissions';
 export const fundsSections = [
   { key: 'fundsHistoryView', label: '资金核实', view: 'history' },
   { key: 'fundsLedgerView', label: '账户流水', view: 'ledger' },
-  { key: 'fundsTransfersView', label: '转账记录', view: 'transfers' },
+  { key: 'fundsTransfersView', label: '资金划转', view: 'transfers' },
   { key: 'fundsAccountsView', label: '账户管理', view: 'accounts' },
 ];
 

@@ -2,6 +2,7 @@
  * 客户退款管理：按客户、退款状态和日期筛选退货单的应退金额，登记退款明细并上传附件。
  */
 import { useEffect, useRef, useState } from 'react';
+import { randomUUID } from '../services/uuid';
 import { ToolbarClear } from "./ui";
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
 import { Eye, Filter, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react';
@@ -88,7 +89,7 @@ export function CustomerRefundManagement({ sourceId, onChanged }: { sourceId?: s
     if (locked.current) return false;
     locked.current = true; setBusy(true); setError('');
     const signature = JSON.stringify({ type, data: values });
-    if (retry.current?.signature !== signature) retry.current = { signature, operationId: crypto.randomUUID() };
+    if (retry.current?.signature !== signature) retry.current = { signature, operationId: randomUUID() };
     try {
       const response = await request<{ approvalRequested?: boolean }>('/api/inventory/commands', { type, data: values, operationId: retry.current.operationId });
       if (response.approvalRequested) { window.dispatchEvent(new Event('finance-approval-changed')); window.alert('退款申请已提交，审核审批完成后由出纳登记退款；本次尚未记账。'); }
@@ -129,8 +130,8 @@ export function CustomerRefundManagement({ sourceId, onChanged }: { sourceId?: s
           {filterOpen && <div className="dashboard-filter-dropdown"><strong>退货日期</strong><div className="form-grid"><label>开始日期<input type="date" aria-label="开始日期" value={start} max={end || undefined} onChange={event => setStart(event.target.value)} /></label><label>结束日期<input type="date" aria-label="结束日期" value={end} min={start || undefined} onChange={event => setEnd(event.target.value)} /></label></div><div className="modal-actions"><button type="button" className="primary-btn" onClick={() => setFilterOpen(false)}>确定</button></div></div>}
         </div>
         <input type="search" aria-label="搜索客户退款" placeholder="搜索客户或单据" value={search} onChange={event => setSearch(event.target.value)} />
-        <select aria-label="客户筛选" value={clientId} onChange={event => setClientId(event.target.value)}><option value="">全部客户</option>{data.clients.map(item => <option key={item.id} value={item.id}>{item.company}</option>)}</select>
         <select aria-label="退款状态筛选" value={status} onChange={event => setStatus(event.target.value)}><option value="">全部状态</option>{Object.entries(statusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
+        <select aria-label="客户筛选" value={clientId} onChange={event => setClientId(event.target.value)}><option value="">全部客户</option>{data.clients.map(item => <option key={item.id} value={item.id}>{item.company}</option>)}</select>
         <ToolbarClear filtered={!!(search || status || clientId || start || end || sourceFilter)} onClear={() => { setSearch(''); setStatus(''); setClientId(''); setStart(''); setEnd(''); setSourceFilter(''); setFilterOpen(false); }} />
       </FinancialToolbar>
       </div>

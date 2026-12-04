@@ -2,6 +2,7 @@
  * 日常支出域：支出弹窗与表单、付款登记、附件上传、导出与删除，以及列表的筛选与日期排序。
  */
 import { useEffect, useRef, useState } from "react";
+import { randomUUID } from '../services/uuid';
 import type { ChangeEvent, Dispatch, MutableRefObject, SetStateAction, RefObject } from "react";
 import { dailyExpenseRevision } from "../../shared/daily-expense-model.mjs";
 import type { Attachment, AuditAction, DailyExpense, PendingAttachment } from "../types/domain";
@@ -281,7 +282,7 @@ export function useDailyExpenseDomain({
       };
       const data = { ...details, ...(dailyExpenseModal && dailyExpenseModal !== 'new' ? { id: dailyExpenseModal.id, revision: dailyExpenseRevision(dailyExpenseModal) } : {}) };
       const signature = JSON.stringify(data);
-      if (dailyExpenseRequest.current?.signature !== signature) dailyExpenseRequest.current = { signature, operationId: crypto.randomUUID() };
+      if (dailyExpenseRequest.current?.signature !== signature) dailyExpenseRequest.current = { signature, operationId: randomUUID() };
       const response = await apiFetch('/api/inventory/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'dailyExpense.save', operationId: dailyExpenseRequest.current.operationId, data }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error === 'FORBIDDEN' ? '没有日常费用登记或付款权限' : result.error || '保存日常费用失败');

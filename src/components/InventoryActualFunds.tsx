@@ -2,6 +2,7 @@
  * 实际资金收付弹窗：为采购、费用等单据选择资金账户并分配收付金额，确认后登记资金流水。
  */
 import { useEffect, useRef, useState } from 'react';
+import { randomUUID } from '../services/uuid';
 import { Check, Plus, Trash2, X } from 'lucide-react';
 import type { FundsAccountsData } from '../types/funds';
 import { clearActualRecovery, readActualRecovery, writeActualRecovery, type ActualFundsCommand, type ActualFundsTarget } from '../services/inventoryActualRecovery';
@@ -62,7 +63,7 @@ export function InventoryActualFunds({ scope, target, onClose, onSaved }: { scop
         });
         if (!Number.isSafeInteger(target.amountMinor) || target.amountMinor <= 0 || allocations.reduce((sum, s) => sum + BigInt(s.amountMinor), 0n) !== BigInt(target.amountMinor)) throw new Error('账户分配合计必须等于本次收付金额');
         const method = accountPaymentMethod(available.find(account => account.id === allocations[0]?.accountId)!);
-        const command: ActualFundsCommand = { type: scope, data: { ...target.data, method }, operationId: crypto.randomUUID(), funds: { version: accounts.version, splits: allocations } };
+        const command: ActualFundsCommand = { type: scope, data: { ...target.data, method }, operationId: randomUUID(), funds: { version: accounts.version, splits: allocations } };
         writeActualRecovery(sessionStorage, userId, command);
         original.current = command; setPending(command);
       }

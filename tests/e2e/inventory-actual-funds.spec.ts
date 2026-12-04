@@ -17,7 +17,7 @@ test('customer refund resumes the same payment and mirrored receipt after refres
     return command('document.confirm', { id: draft.id, version: draft.version });
   };
   const accounts = (await api.request('/api/funds/accounts')).body;
-  const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-customer-refund-account', version: accounts.version, data: { name: 'Customer refund cash', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, enabled: true, grants: [] } });
+  const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-customer-refund-account', version: accounts.version, data: { name: 'Customer refund cash', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, enabled: true, grants: [{ userId: 'admin', rights: ['view', 'post', 'reconcile', 'export'] }] } });
   expect(account.status, JSON.stringify(account.body)).toBe(200);
   const product = await command('product.save', { name: 'Customer refund product', unit: 'piece' });
   await confirm({ kind: 'opening', lines: [{ productId: product.id, quantity: '1', unitPrice: '100' }] });
@@ -34,7 +34,7 @@ test('customer refund resumes the same payment and mirrored receipt after refres
   const form = page.getByRole('dialog', { name: '客户退款明细', exact: true });
   await form.getByLabel('退款金额', { exact: true }).fill('40');
   await form.getByLabel('退款日期', { exact: true }).fill('2026-11-15');
-  await form.getByLabel('退款方式', { exact: true }).fill('现金');
+  await form.getByLabel('退款方式', { exact: true }).selectOption(account.body.result.account.id);
   await form.getByRole('button', { name: '保存退款', exact: true }).click();
   const modal = page.getByRole('dialog', { name: '确认资金收付', exact: true });
   await modal.getByLabel('收付账户1', { exact: true }).selectOption(account.body.result.account.id);
@@ -88,7 +88,7 @@ test('daily expense actual payment recovers after refresh without a second debit
   state.payload.dailyExpenses = [{ id: 'browser-daily', docId: 'DAY-BROWSER', amount: 100, reimburser: '日常报销', type: '办公费', date: '2026-11-15', attachments: [] }];
   expect((await api.request('/api/state', { payload: state.payload }, 'PUT', { 'if-match': String(state.version) })).status).toBe(200);
   const accounts = (await api.request('/api/funds/accounts')).body;
-  const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-daily-account', version: accounts.version, data: { name: 'Browser daily cash', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, enabled: true, grants: [] } });
+  const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-daily-account', version: accounts.version, data: { name: 'Browser daily cash', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, enabled: true, grants: [{ userId: 'admin', rights: ['view', 'post', 'reconcile', 'export'] }] } });
   expect(account.status, JSON.stringify(account.body)).toBe(200);
   await page.goto('http://127.0.0.1:5229');
   await page.getByLabel(/用户名|账号/).fill('admin');
@@ -101,7 +101,7 @@ test('daily expense actual payment recovers after refresh without a second debit
   const form = page.getByRole('dialog', { name: '日常费用付款', exact: true });
   await form.getByLabel('付款金额', { exact: true }).fill('60');
   await form.getByLabel('付款日期', { exact: true }).fill('2026-11-15');
-  await form.getByLabel('日常费用付款方式', { exact: true }).selectOption('现金');
+  await form.getByLabel('日常费用付款方式', { exact: true }).selectOption(account.body.result.account.id);
   await form.locator('input[type="file"]').setInputFiles({ name: 'proof.txt', mimeType: 'text/plain', buffer: Buffer.from('proof') });
   await expect(form.getByRole('button', { name: '选择付款账户', exact: true })).toBeEnabled();
   await form.getByRole('button', { name: '选择付款账户', exact: true }).click();
@@ -157,7 +157,7 @@ test.afterAll(async () => {
 test('supplier refund confirms accounts and resumes exactly once after lost response and refresh', async ({ page }, testInfo) => {
   test.setTimeout(120000);
   const accounts = (await api.request('/api/funds/accounts')).body;
-  const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-refund-account', version: accounts.version, data: { name: 'Browser refund cash', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, enabled: true, grants: [] } });
+  const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-refund-account', version: accounts.version, data: { name: 'Browser refund cash', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, enabled: true, grants: [{ userId: 'admin', rights: ['view', 'post', 'reconcile', 'export'] }] } });
   expect(account.status, JSON.stringify(account.body)).toBe(200);
   const product = await api.command({ type: 'product.save', data: { name: 'Refund browser product', unit: 'piece' } });
   expect(product.status, JSON.stringify(product.body)).toBe(200);
@@ -185,9 +185,9 @@ test('supplier refund confirms accounts and resumes exactly once after lost resp
   const row = page.locator('tr').filter({ hasText: returned.id });
   await row.getByRole('button', { name: '登记供应商退款到账', exact: true }).click();
   const form = page.getByRole('dialog', { name: '登记供应商退款到账', exact: true });
-  await form.getByLabel('金额', { exact: true }).fill('60');
-  await form.getByLabel('日期', { exact: true }).fill('2026-11-03');
-  await form.getByLabel('方式', { exact: true }).fill('现金');
+  await form.getByLabel('本次付款金额', { exact: true }).fill('60');
+  await form.getByLabel('付款日期', { exact: true }).fill('2026-11-03');
+  await form.getByLabel('付款方式', { exact: true }).selectOption(account.body.result.account.id);
   await form.getByRole('button', { name: '登记', exact: true }).click();
   const modal = page.getByRole('dialog', { name: '确认资金收付', exact: true });
   await modal.getByLabel('收付账户1', { exact: true }).selectOption(account.body.result.account.id);
@@ -231,7 +231,7 @@ test('salary actual issue preserves the original debit across a lost response an
   state.payload.permissionGroups[0].permissions.push('payroll', 'payrollApprove');
   expect((await api.request('/api/state', { payload: state.payload }, 'PUT', { 'if-match': String(state.version) })).status).toBe(200);
   const accounts = (await api.request('/api/funds/accounts')).body;
-  const createdAccount = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-salary-account', version: accounts.version, data: { name: 'Browser salary cash', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, enabled: true, grants: [] } });
+  const createdAccount = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-salary-account', version: accounts.version, data: { name: 'Browser salary cash', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, enabled: true, grants: [{ userId: 'admin', rights: ['view', 'post', 'reconcile', 'export'] }] } });
   expect(createdAccount.status, JSON.stringify(createdAccount.body)).toBe(200);
   const account = createdAccount.body.result.account;
   await api.request('/api/payroll/commands', { type: 'employeeCreate', name: '仓管' });
@@ -240,6 +240,7 @@ test('salary actual issue preserves the original debit across a lost response an
   const submitted = await api.request('/api/payroll/commands', { type: 'submit', id: saved.body.result.id, version: saved.body.result.version });
   const login = await api.request('/api/auth/login', { identifier: 'operator', password: api.password });
   const cookie = login.response.headers.get('set-cookie')!.split(';')[0];
+  expect(submitted.status, JSON.stringify(submitted.body)).toBe(200);
   const approved = await api.request('/api/payroll/commands', { type: 'approve', id: saved.body.result.id, version: submitted.body.result.version }, 'POST', { cookie });
   expect(approved.status, JSON.stringify(approved.body)).toBe(200);
   await page.goto('http://127.0.0.1:5229');
@@ -253,7 +254,7 @@ test('salary actual issue preserves the original debit across a lost response an
   await row.getByRole('button', { name: /发放/ }).click();
   const form = page.locator('.modal').filter({ has: page.getByRole('heading', { name: '登记工资发放', exact: true }) });
   await form.getByLabel('发放日期', { exact: true }).fill('2026-11-15');
-  await form.getByLabel('发放方式', { exact: true }).selectOption('现金');
+  await form.getByLabel('付款账户', { exact: true }).selectOption(account.id);
   await form.getByRole('button', { name: '确认已发放', exact: true }).click();
   const modal = page.getByRole('dialog', { name: '确认资金收付', exact: true });
   await modal.getByLabel('收付账户1', { exact: true }).selectOption(account.id);

@@ -42,7 +42,10 @@ export function assignRecordNumbers(current, next, now = new Date()) {
     }
     const scope = JSON.parse(key)[0];
     let number = registry.assigned[key] || before?.recordNumber;
-    if (!number && !before) {
+    // A borrowing record that arrived without a number (imported, restored or
+    // hand-edited state) gets one on the next write. Other collections keep the
+    // legacy behaviour: only brand-new rows are numbered.
+    if (!number && (!before || scope === 'borrowing')) {
       const costPayment = scope === 'costPayment';
       const entryDate = scope === 'borrowing' && typeof row?.occurredOn === 'string' ? row.occurredOn.replaceAll('-', '') : date;
       const bucket = costPayment ? `costPayment-FK-${date}` : `${prefix}-${entryDate}`;

@@ -2,6 +2,7 @@
  * 客户档案的标签页域：费用单据与回款弹窗、附件上传、增删操作、回款保存与未确认回款恢复。
  */
 import { useEffect, useRef, useState } from "react";
+import { randomUUID } from '../services/uuid';
 import type { ChangeEvent, Dispatch, MutableRefObject, RefObject, SetStateAction } from "react";
 import { invoiceRequirement } from "../../shared/invoice-model.mjs";
 import type {
@@ -568,7 +569,7 @@ export function useRecordDomain({
       setPaymentModal(true);
       return;
     }
-    paymentDraftId.current = crypto.randomUUID();
+    paymentDraftId.current = randomUUID();
     setReceiptSplits([{ accountId: '', amount: '' }]);
     attachmentUploadGeneration.current += 1;
     paymentNewUploadIds.current.clear();
@@ -800,11 +801,11 @@ export function useRecordDomain({
     paymentSaveRunning.current = true;
     try {
       const attachments = [...savedPaymentAttachments];
-      const id = editingPaymentId || paymentDraftId.current || crypto.randomUUID();
+      const id = editingPaymentId || paymentDraftId.current || randomUUID();
       paymentDraftId.current = id;
       if (funds) {
         if (!session?.id) throw new Error('登录状态已变更');
-        const command: CustomerReceiptCommand = { operationId: editingPaymentId ? crypto.randomUUID() : id, ...(editingPaymentId ? { reviewVersion: editingPayment?.receiptReview?.version || 0 } : {}), payment: { id, clientId, docId: record.docId, paymentDate: formPayment.paymentDate, expectedPaymentDate: formPayment.expectedPaymentDate, method: formPayment.method, amount, note: formPayment.note.trim(), attachments }, funds };
+        const command: CustomerReceiptCommand = { operationId: editingPaymentId ? randomUUID() : id, ...(editingPaymentId ? { reviewVersion: editingPayment?.receiptReview?.version || 0 } : {}), payment: { id, clientId, docId: record.docId, paymentDate: formPayment.paymentDate, expectedPaymentDate: formPayment.expectedPaymentDate, method: formPayment.method, amount, note: formPayment.note.trim(), attachments }, funds };
         writeCustomerReceiptRecovery(window.sessionStorage, session.id, command);
         receiptPending.current = command; setReceiptRecoveryPending(true);
         paymentNewUploadIds.current.clear();

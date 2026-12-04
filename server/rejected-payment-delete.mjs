@@ -16,6 +16,7 @@ const deletePermissions = {
   costPayment: 'costPaymentDelete',
   payrollPayment: 'payrollDelete',
   dailyExpensePayment: 'dailyExpensePay',
+  borrowing: 'borrowingEdit',
 };
 
 // `funds.payment.delete` covers everything except customer receipts.
@@ -23,6 +24,7 @@ const commandPermissions = {
   costPayment: deletePermissions.costPayment,
   payrollPayment: deletePermissions.payrollPayment,
   dailyExpensePayment: deletePermissions.dailyExpensePayment,
+  borrowing: deletePermissions.borrowing,
 };
 
 function account(payload, userId, sourceType) {
@@ -77,6 +79,15 @@ function deleteSubmittedPayment(payload, userId, command, reviewVersion) {
   account(payload, userId, command.sourceType);
   if (activeFundsEvent(payload, command.sourceType, command.sourceId)) fail('已入账付款不能删除');
   const next = structuredClone(payload);
+  if (command.sourceType === 'borrowing') {
+    const recordId = command.sourceId.slice('borrowing:'.length);
+    const record = (payload.funds?.borrowingRecords || []).find(item => item.id === recordId);
+    if (!record || record.status !== 'rejected' || (record.version || 1) !== reviewVersion || payload.funds.version !== command.version) fail('借款记录状态已变化，请刷新');
+    const user = payload.users.find(item => item.id === userId);
+    next.funds = { ...next.funds, borrowingRecords: next.funds.borrowingRecords.filter(item => item.id !== recordId), version: next.funds.version + 1 };
+    next.auditLogs = [{ id: `rejected-delete-${recordId}`, userId: user.id, username: user.username, action: 'delete', entity: '借款记录', entityId: recordId, summary: `删除已驳回的借款记录：${record.borrowerName}，金额 ${record.amountMinor}`, createdAt: new Date().toISOString() }, ...(next.auditLogs || [])];
+    return next;
+  }
   if (command.sourceType === 'payrollPayment') {
     const recordId = command.sourceId.slice('payroll:'.length);
     const record = (payload.payroll?.records || []).find(item => item.id === recordId);

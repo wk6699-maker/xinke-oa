@@ -263,7 +263,7 @@ function normalizeIncomingPayload(currentPayload, incomingPayload, userId) {
     if (!sameValue(before?.paymentRecords || [], expense.paymentRecords || [])) throw Object.assign(new Error('日常费用付款须通过登记付款保存'), { status: 400 });
     if (before?.paymentRecords?.length && ['amount', 'docId', 'reimburser'].some(key => !sameValue(before[key], expense[key]))) throw Object.assign(new Error('已付款费用的金额、单据及报销人不可直接修改'), { status: 400 });
   }
-  if ((current.dailyExpenses || []).some(item => item.paymentRecords?.length && !(next.dailyExpenses || []).some(expense => expense.id === item.id))) throw Object.assign(new Error('已付款费用不可直接删除，请走受控更正'), { status: 400 });
+  if ((current.dailyExpenses || []).some(item => item.paymentRecords?.length && !(next.dailyExpenses || []).some(expense => expense.id === item.id))) throw Object.assign(new Error('已付款费用不可直接删除，请先撤销核实'), { status: 400 });
   if (changed("companyInfoEntries"))
     requireArrayChangePermission(current, next, "companyInfoEntries", userId, {
       create: ["companyInfoCreate"],
