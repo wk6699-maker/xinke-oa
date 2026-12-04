@@ -86,8 +86,8 @@ describe('borrowing ledger query', () => {
   it('builds CSV rows with the page column order and Chinese headers', () => {
     const records = [record({ id: 'r1', type: '归还', borrowerId: 'b2', amountMinor: 20500, occurredOn: '2026-11-20', status: 'verified', externalDocNumber: 'JD-1', note: '已结清', recordNumber: 'JK-20261120-00001' })];
     const rows = borrowingCsvRows(records, borrowers, accounts);
-    expect(rows[0]).toEqual(['单据号', '类型', '借款人', '金额（元）', '资金账户', '发生日期', '核实状态', '外部单据号', '备注']);
-    expect(rows[1]).toEqual(['JK-20261120-00001', '归还', '李四', '205.00', '基本户', '2026-11-20', '已核实', 'JD-1', '已结清']);
+    expect(rows[0]).toEqual(['单据号', '类型', '借款人', '金额（元）', '资金账户', '发生日期', '核实状态', '备注']);
+    expect(rows[1]).toEqual(['JK-20261120-00001', '归还', '李四', '205.00', '基本户', '2026-11-20', '已核实', '已结清']);
     expect(rows[1][0]).toBe('JK-20261120-00001');
     expect(borrowingCsvFilename(new Date(2026, 10, 29))).toBe('借款还款记录-20261129.csv');
   });

@@ -1,6 +1,8 @@
 // 借款还款管理主页（#02 记录保存 + #03 筛选/统计/导出）。
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Paperclip, X } from "lucide-react";
 import "./BorrowingPage.css";
+import "./borrow-entity.css";
 import BorrowerPanel, { type BorrowerPanelHandle } from "./BorrowerPanel";
 import BorrowingLedger, { type BorrowingTab } from "./BorrowingLedger";
 import { Modal } from "./Common";
@@ -42,7 +44,6 @@ const emptyForm = () => ({
   amount: "",
   accountId: "",
   occurredOn: todayValue(),
-  externalDocNumber: "",
   note: "",
   attachments: [] as BorrowingAttachment[],
 });
@@ -59,6 +60,7 @@ export default function BorrowingPage({ canEdit, canExport, apiFetch }: { canEdi
   const [sortKey, setSortKey] = useState<BorrowingSortKey>("occurredOn");
   const [direction, setDirection] = useState<SortDirection>("desc");
   const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<BorrowingRecord | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [form, setForm] = useState(emptyForm);
@@ -105,9 +107,31 @@ export default function BorrowingPage({ canEdit, canExport, apiFetch }: { canEdi
   const openForm = () => {
     const first = list?.borrowers.find(item => item.status === "启用");
     const account = list?.accounts.find(item => item.enabled);
+    setEditing(null);
     setForm({ ...emptyForm(), occurredOn: list?.today || todayValue(), borrowerId: first?.id || "", accountId: account?.id || "" });
     setError("");
     setFormOpen(true);
+  };
+
+  const openEdit = (record: BorrowingRecord) => {
+    setEditing(record);
+    setForm({
+      type: record.type,
+      borrowerId: record.borrowerId,
+      amount: (record.amountMinor / 100).toFixed(2),
+      accountId: record.accountId,
+      occurredOn: record.occurredOn,
+      note: record.note || "",
+      attachments: record.attachments || [],
+    });
+    setError("");
+    setFormOpen(true);
+  };
+
+  const closeForm = () => {
+    if (saving) return;
+    setFormOpen(false);
+    setEditing(null);
   };
 
   const save = async () => {
@@ -124,17 +148,18 @@ export default function BorrowingPage({ canEdit, canExport, apiFetch }: { canEdi
       await saveRecordCommand(apiFetch, {
         version: fresh.version,
         data: {
+          ...(editing ? { id: editing.id, version: editing.version } : {}),
           type: form.type,
           borrowerId: form.borrowerId,
           amountMinor,
           accountId: form.accountId,
           occurredOn: form.occurredOn,
-          externalDocNumber: form.externalDocNumber.trim(),
           note: form.note.trim(),
           attachments: form.attachments,
         },
       });
       setFormOpen(false);
+      setEditing(null);
       await load();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "保存借款记录失败");
@@ -211,11 +236,12 @@ export default function BorrowingPage({ canEdit, canExport, apiFetch }: { canEdi
           onSort={toggleSort}
           onExport={() => downloadCsv(borrowingCsvRows(sorted, list?.borrowers || [], list?.accounts || []), borrowingCsvFilename())}
           onRegister={openForm}
+          onEdit={openEdit}
           onDelete={remove}
         />
       </div>
       {formOpen && (
-        <Modal title="登记借款" onClose={() => { if (!saving) setFormOpen(false); }}>
+        <Modal title={editing ? "编辑借款" : "登记借款"} onClose={closeForm}>
           <div className="form-grid borrowing-form">
             <label>
               类型
@@ -227,7 +253,7 @@ export default function BorrowingPage({ canEdit, canExport, apiFetch }: { canEdi
               借还人
               <select value={form.borrowerId} onChange={event => setForm(currentForm => ({ ...currentForm, borrowerId: event.target.value }))}>
                 <option value="">请选择</option>
-                {(list?.borrowers || []).filter(item => item.status === "启用").map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                {(list?.borrowers || []).filter(item => item.status === "启用" || item.id === editing?.borrowerId).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
             </label>
             <label>
@@ -245,32 +271,32 @@ export default function BorrowingPage({ canEdit, canExport, apiFetch }: { canEdi
               发生日期
               <input type="date" value={form.occurredOn} max={list?.today || todayValue()} onChange={event => setForm(currentForm => ({ ...currentForm, occurredOn: event.target.value }))} />
             </label>
-            <label>
-              外部借条号
-              <input value={form.externalDocNumber} maxLength={100} onChange={event => setForm(currentForm => ({ ...currentForm, externalDocNumber: event.target.value }))} />
-            </label>
             <label className="form-grid-wide">
               备注
               <textarea value={form.note} maxLength={500} onChange={event => setForm(currentForm => ({ ...currentForm, note: event.target.value }))} />
             </label>
-            <label className="form-grid-wide">
-              凭证（至少一份）
-              <input type="file" multiple aria-label="借款凭证" disabled={uploading || saving} onChange={event => { void addFiles(event.target.files); event.target.value = ""; }} />
+            <label className="secondary-btn attachment-upload-btn form-grid-wide">
+              <Paperclip size={15} />
+              借款凭证（至少一份）
+              <input hidden type="file" multiple aria-label="借款凭证" disabled={uploading || saving} onChange={event => { void addFiles(event.target.files); event.target.value = ""; }} />
             </label>
-            {form.attachments.length > 0 && (
-              <ul className="borrowing-attachments form-grid-wide">
-                {form.attachments.map(file => (
-                  <li key={file.id}>
-                    <a href={file.url} target="_blank" rel="noreferrer">{file.name || file.id}</a>
-                    {!saving && <button type="button" className="text-btn" onClick={() => setForm(currentForm => ({ ...currentForm, attachments: currentForm.attachments.filter(item => item.id !== file.id) }))}>移除</button>}
-                  </li>
-                ))}
-              </ul>
-            )}
+            <div className="record-attachments form-grid-wide" aria-label="借款凭证列表">
+              {form.attachments.map(file => (
+                <span key={file.id}>
+                  <a href={file.url} target="_blank" rel="noreferrer">{file.name || file.id}</a>
+                  {!saving && (
+                    <button type="button" title="移除凭证" aria-label={`移除${file.name || file.id}`} onClick={() => setForm(currentForm => ({ ...currentForm, attachments: currentForm.attachments.filter(item => item.id !== file.id) }))}>
+                      <X size={13} />
+                    </button>
+                  )}
+                </span>
+              ))}
+              {!form.attachments.length && <span className="attachment-empty">{uploading ? "上传中…" : "暂无附件"}</span>}
+            </div>
             {uploading && <p role="status" className="form-grid-wide">正在上传附件…</p>}
             {error && <p role="alert" className="inline-alert form-grid-wide">{error}</p>}
             <div className="modal-actions form-grid-wide">
-              <button type="button" className="secondary-btn" disabled={saving || uploading} onClick={() => setFormOpen(false)}>取消</button>
+              <button type="button" className="secondary-btn" disabled={saving || uploading} onClick={closeForm}>取消</button>
               <button type="button" className="primary-btn" disabled={saving || uploading} onClick={() => { void save(); }}>
                 {saving ? "正在保存…" : "保存"}
               </button>

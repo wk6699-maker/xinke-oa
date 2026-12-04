@@ -2,13 +2,15 @@
  * 发票台账管理页：按期间和分类展示客户开票与采购收票明细及登记金额，支持登记、更正与作废发票。
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Ban, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { randomUUID } from '../services/uuid';
+import { Ban, Download, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { ToolbarClear } from "./ui";
 import RecordFilter from './RecordFilter';
 import { DashboardPagination, Modal, ScrollableRecords } from './Common';
 import type { InventoryAttachment, InventoryData, InventoryDocument, InventoryLine } from '../types/inventory';
 import { invoiceStockTotals, invoiceLineTotals, invoiceProductTotals, invoiceTypes, invoiceRequired } from '../../shared/invoice-ledger.mjs';
 import './InvoiceLedger.css';
+import { downloadCsv } from '../services/csvExport';
 import { InventorySearchPicker } from './PurchaseProductPicker';
 import { InvoiceVerificationIssues } from './InvoiceVerificationIssues';
 import { AllocatedInvoiceDialog } from './AllocatedInvoiceDialog';
@@ -90,7 +92,7 @@ export function InvoiceLedger({ onAddClient, onOpenSource, onOpenClient }: { onA
     commandLocked.current = true;
     setBusy(true); setError('');
     const fingerprint = JSON.stringify({ type, data: payload });
-    const operationId = pendingCommands.current.get(fingerprint) || crypto.randomUUID();
+    const operationId = pendingCommands.current.get(fingerprint) || randomUUID();
     pendingCommands.current.set(fingerprint, operationId);
     let sending: InvoiceCorrectionCommand | undefined;
     try {
@@ -164,6 +166,47 @@ const rows = documents.filter(doc => ((tab === 'purchase' && doc.kind === 'purch
   const pages = Math.max(1, Math.ceil(count / size));
   const current = Math.min(page, pages);
   const slice = <T,>(items: T[]) => items.slice((current - 1) * size, current * size);
+  const exportLedger = () => {
+    if (tab === 'products') {
+      const header = ['商品名称', '型号', '单位', '实物库存', '已收票数量', '已开票数量', '待开票数量', '发票剩余数量', '未占用数量'];
+      const body = slice(products).map(item => {
+        const total = invoiceProductTotals({ ...data, documents: scopedDocuments, invoiceEntries: entries.filter(entry => inDate(entry.date) && categoryMatches(entry.kind, entryType(entry))) }, item.id);
+        return [item.name, item.specification || '-', item.unit, String(data.balances.find(balance => balance.productId === item.id)?.quantity || 0), String(total.received), String(total.issued), String(total.pending), String(total.remaining), String(total.available)];
+      });
+      downloadCsv([header, ...body], '发票台账-商品余量.csv');
+      return;
+    }
+    if (isHistory) {
+      const header = ['日期', '类型', '票种', '往来单位', ...(tab === 'dispatchHistory' ? ['客户费用单据', '商品出库单据'] : ['单据']), '商品 / 型号', '发票号码', '数量', '金额', '备注', '操作员', '状态'];
+      const body = slice([...filteredEntries].reverse()).map(entry => {
+        const related = invoiceCustomerDocuments(data, entry);
+        return [
+          entry.date,
+          entry.kind === 'purchase' ? '采购收票' : '客户开票',
+          statuses[entryType(entry) || 'unknown'] || '-',
+          entry.partyName || documents.find(doc => doc.id === entry.documentId)?.supplierName || data.clients.find(client => client.id === entry.clientId)?.company || '-',
+          ...(tab === 'dispatchHistory' ? [related.feeDocumentId || '-', related.dispatchNumber || '-'] : [entry.documentId]),
+          `${entry.productName || product(entry.productId)?.name || '-'} / ${product(entry.productId)?.specification || '-'}`,
+          entry.number,
+          String(entry.quantity ?? '-'),
+          money(entry.amount),
+          entry.note || '-',
+          data.operators?.find(user => user.id === entry.createdBy)?.name || entry.createdBy,
+          entry.voidedAt ? '已作废' : '有效',
+        ];
+      });
+      downloadCsv([header, ...body], '发票台账-开票记录.csv');
+      return;
+    }
+    const header = ['单据', '日期', '供应商', '商品名称', '型号', '单据数量', '发票状态', '已登记数量', '待登记数量', '已收票金额'];
+    const body = slice(documentRows).map(row => {
+      if (!('document' in row) || !row.document || !('line' in row) || !row.line) return ['-', '-', '-', '-', '-', '-', '-', '-', '-', '-'];
+      const document_ = row.document;
+      const line = row.line;
+      return [recordNumber(document_), document_.date, document_.kind === 'purchase' ? document_.supplierName || '-' : '-', line.productName || product(line.productId)?.name || '-', product(line.productId)?.specification || '-', String(line.quantity), '-', '-', '-', '-'];
+    });
+    downloadCsv([header, ...body], '发票台账.csv');
+  };
   const open = (row?: Selection) => {
     if (row) {
       const source = businessInvoiceSource(data, { sourceType: row.document.kind === 'purchase' ? 'purchaseLine' : 'dispatchLine', sourceId: row.line.id || '', documentId: row.document.id });
@@ -194,7 +237,7 @@ const rows = documents.filter(doc => ((tab === 'purchase' && doc.kind === 'purch
     event.preventDefault();
     setBusy(true); setError('');
     try {
-      const result = await request<{ result: InventoryData['suppliers'][number] }>('/api/inventory/commands', { type: 'supplier.save', data: supplier, operationId: crypto.randomUUID() });
+      const result = await request<{ result: InventoryData['suppliers'][number] }>('/api/inventory/commands', { type: 'supplier.save', data: supplier, operationId: randomUUID() });
       await load();
       setForm(current => ({ ...current, supplierId: result.result.id, partyName: result.result.name }));
       setSupplier(null);
@@ -219,7 +262,7 @@ const rows = documents.filter(doc => ((tab === 'purchase' && doc.kind === 'purch
     {legacyEditId && entries.find(entry => entry.id === legacyEditId) && <LegacyInvoiceCorrectionDialog key={legacyEditId} entry={entries.find(entry => entry.id === legacyEditId)!} data={data} busy={busy} error={error} onClose={() => setLegacyEditId('')} onSave={payload => command('invoice.correctLegacy', payload)} onUpload={uploadFiles} />}
     {editInvoiceId && <AllocatedInvoiceDialog key={editInvoiceId} data={data} editInvoiceId={editInvoiceId} busy={busy} error={error} onClose={() => setEditInvoiceId('')} onSave={payload => command('invoice.updateAllocated', payload)} onUpload={uploadFiles} />}
     {supplier && <Modal title="添加供应商" onClose={() => { if (!busy) setSupplier(null); }}><form className="invoice-form" onSubmit={saveSupplier}>{([['name', '名称'], ['contact', '联系人'], ['phone', '电话']] as const).map(([key, label]) => <label key={key}>{label}<input required={key === 'name'} value={supplier[key]} onChange={event => setSupplier({ ...supplier, [key]: event.target.value })} /></label>)}{error && <p role="alert">{error}</p>}<footer><button disabled={busy}>保存</button></footer></form></Modal>}
-    <div className="inventory-toolbar"><h3>发票台账管理</h3><RecordFilter title="筛选统计时间" open={filterOpen} onOpenChange={setFilterOpen}><label>开始日期<input aria-label="开始日期" type="date" value={start} max={end || undefined} onChange={e => setStart(e.target.value)} /></label><label>结束日期<input aria-label="结束日期" type="date" value={end} min={start || undefined} onChange={e => setEnd(e.target.value)} /></label></RecordFilter><input aria-label="搜索发票台账管理" placeholder="商品、型号、单位、单号、发票号码、备注" value={query} onChange={e => setQuery(e.target.value)} /><select aria-label="发票分类" value={category} onChange={e => setCategory(e.target.value)}><option value="">全部发票分类</option><option value="dispatch">客户开票</option><option value="purchase">采购收票</option>{Object.entries(invoiceTypes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>{(query || start || end || category) && <ToolbarClear filtered={true} onClear={() => { setQuery(''); setStart(''); setEnd(''); setCategory('');  setFilterOpen(false); }} />}{canCreate && <button type="button" className="primary-btn" onClick={() => open()}><Plus size={14} />独立登记发票</button>}{canCreate && <button type="button" className="secondary-btn" disabled={busy} onClick={() => { setError(''); setAllocationOpen(true); }}><Plus size={14} />多业务登记发票</button>}</div>
+    <section className="financial-record-panel"><div className="supplier-accounting-header"><h3>发票台账管理</h3><RecordFilter title="筛选统计时间" open={filterOpen} onOpenChange={setFilterOpen}><label>开始日期<input aria-label="开始日期" type="date" value={start} max={end || undefined} onChange={e => setStart(e.target.value)} /></label><label>结束日期<input aria-label="结束日期" type="date" value={end} min={start || undefined} onChange={e => setEnd(e.target.value)} /></label></RecordFilter><input aria-label="搜索发票台账管理" placeholder="商品、型号、单位、单号、发票号码、备注" value={query} onChange={e => setQuery(e.target.value)} /><select aria-label="发票分类" value={category} onChange={e => setCategory(e.target.value)}><option value="">全部发票分类</option><option value="dispatch">客户开票</option><option value="purchase">采购收票</option>{Object.entries(invoiceTypes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select><button type="button" className="secondary-btn" aria-label="导出发票台账" onClick={exportLedger} disabled={!count}><Download size={15} />导出</button>{(query || start || end || category) && <ToolbarClear filtered={true} onClear={() => { setQuery(''); setStart(''); setEnd(''); setCategory('');  setFilterOpen(false); }} />}{canCreate && <button type="button" className="primary-btn" onClick={() => open()}><Plus size={14} />独立登记发票</button>}{canCreate && <button type="button" className="secondary-btn" disabled={busy} onClick={() => { setError(''); setAllocationOpen(true); }}><Plus size={14} />多业务登记发票</button>}</div>
     <div className="invoice-statistics" aria-label="发票统计"><div><span>采购收票金额</span><strong>{money(sumAmount("purchase"))}</strong></div><div><span>独立登记金额</span><strong>{money(validEntries.filter(entry => entry.standalone).reduce((sum, entry) => sum + Math.round(entry.amount * 100), 0) / 100)}</strong></div><div><span>客户开票金额</span><strong>{money(sumAmount("dispatch"))}</strong></div><div><span>有效登记笔数</span><strong>{validInvoiceCount}</strong></div><div title="商品已收票数量减已开票数量，不包含独立登记"><span>库存剩余发票数量</span><strong>{stockLabel("remaining")}</strong></div><div title="库存剩余发票数量减待开票数量，不包含独立登记"><span>库存可用发票数量</span><strong>{stockLabel("available")}</strong></div></div>
     <div className="invoice-tabs" role="tablist" aria-label="发票台账管理分类">{[['products', '商品余量'], ['purchase', '采购收票'], ['dispatch', '客户开票'], ['purchaseHistory', '采购收票记录'], ['dispatchHistory', '客户开票记录']].map(([key, label]) => <button key={key} role="tab" aria-selected={tab === key} onClick={() => { setTab(key); }}>{label}</button>)}</div>
     <InvoiceVerificationIssues model={data.invoiceModel} entries={entries} onLocate={entry => { setTab(entry.kind === 'purchase' ? 'purchaseHistory' : 'dispatchHistory'); setQuery(entry.number || entry.id); setStart(''); setEnd(''); setCategory('');  setPage(1); }} />
@@ -244,6 +287,6 @@ const rows = documents.filter(doc => ((tab === 'purchase' && doc.kind === 'purch
       const pending = pendingVoid.current;
       if (await command(pending.type, pending.payload)) { pendingVoid.current = null; setVoidId(''); }
     }}><label>作废原因<input required maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label>{error && <p role="alert">{error}</p>}<footer><button disabled={busy}>确认作废</button></footer></form></Modal>}
-  </section>;
+  </section></section>;
 }
 

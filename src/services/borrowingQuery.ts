@@ -95,7 +95,7 @@ export function borrowingCsvRows(
   const borrowerName = (id: string) => borrowers.find(item => item.id === id)?.name || "";
   const accountName = (id: string) => accounts.find(item => item.id === id)?.name || "";
   return [
-    ["单据号", "类型", "借款人", "金额（元）", "资金账户", "发生日期", "核实状态", "外部单据号", "备注"],
+    ["单据号", "类型", "借款人", "金额（元）", "资金账户", "发生日期", "核实状态", "备注"],
     ...records.map(record => [
       record.recordNumber || "",
       record.type,
@@ -104,7 +104,6 @@ export function borrowingCsvRows(
       accountName(record.accountId),
       record.occurredOn,
       statusLabel(record.status),
-      record.externalDocNumber || "",
       record.note || "",
     ]),
   ];

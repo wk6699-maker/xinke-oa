@@ -28,6 +28,8 @@ const baseProps = {
   onSort: noop,
   onExport: noop,
   onRegister: noop,
+  onEdit: noop,
+  onDelete: noop,
   tab: 'records' as const,
   borrowersPanel: null,
   onTab: noop,
@@ -46,7 +48,7 @@ it('renders the fixed column order, summary and pending hint', () => {
       canEdit
     />,
   );
-  const columns = ['单据号', '类型', '借款人', '金额（元）', '资金账户', '发生日期', '核实状态', '外部单据号', '备注'];
+  const columns = ['单据号', '类型', '借款人', '金额（元）', '资金账户', '发生日期', '核实状态', '备注'];
   const positions = columns.map(label => html.indexOf(`>${label}<`));
   expect(positions.every((position, index) => position > -1 && (index === 0 || position > positions[index - 1]))).toBe(true);
   expect(html).toContain('借出未收回');
@@ -135,8 +137,8 @@ it('swaps the records body for the borrower panel and hides the summary on the r
     />,
   );
   expect(html).toContain('借还人名册占位');
-  expect(html).toContain('添加借还人');
-  expect(html).not.toContain('登记记录');
+  expect(html).toContain('> 借还人</button>');
+  expect(html).not.toContain('> 登记记录</button>');
   expect(html).not.toContain('借出未收回');
 });
 
@@ -156,4 +158,33 @@ it('hides the add button on the roster tab for viewers', () => {
   );
   expect(html).not.toContain('添加借还人');
   expect(html).not.toContain('登记记录');
+});
+
+it('offers edit and delete on rejected records only', () => {
+  const rejected: BorrowingRecord[] = [{ ...records[0], id: 'r2', version: 2, status: 'rejected', recordNumber: 'JK-20261120-00002' }];
+  const html = renderToStaticMarkup(
+    <BorrowingLedger
+      {...baseProps}
+      records={rejected}
+      totalCount={1}
+      page={1}
+      pageCount={1}
+      summary={borrowingSummary(rejected)}
+      canEdit
+    />,
+  );
+  expect(html).toContain('编辑借款记录 JK-20261120-00002');
+  expect(html).toContain('删除借款记录 JK-20261120-00002');
+});
+
+it('shows no record actions for a verified row or a viewer', () => {
+  const verified = renderToStaticMarkup(
+    <BorrowingLedger {...baseProps} records={records} totalCount={1} page={1} pageCount={1} summary={borrowingSummary(records)} canEdit />,
+  );
+  expect(verified).not.toContain('编辑借款记录');
+  expect(verified).not.toContain('删除借款记录');
+  const viewer = renderToStaticMarkup(
+    <BorrowingLedger {...baseProps} records={records} totalCount={1} page={1} pageCount={1} summary={borrowingSummary(records)} canEdit={false} />,
+  );
+  expect(viewer).not.toContain('编辑借款记录');
 });

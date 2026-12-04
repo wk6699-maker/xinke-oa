@@ -23,8 +23,12 @@
   .invoice-statistics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .invoice-ledger .inventory-toolbar { position: relative; }
 }
-.invoice-ledger .inventory-toolbar { flex-wrap: wrap; gap: var(--ui-space-3); }
-.invoice-ledger .inventory-toolbar h3 { margin: 0; font-size: 18px; }
+.invoice-ledger .supplier-accounting-header { flex-wrap: wrap; }
+.invoice-ledger .supplier-accounting-header h3 { margin: 0; font-size: 14px; }
+.invoice-ledger .supplier-accounting-header .search-wrap { flex: 1 1 0; min-width: 110px; }
+.invoice-ledger .supplier-accounting-header .search-wrap input { width: 100%; }
+.invoice-ledger .supplier-accounting-header select { flex-shrink: 0; }
+.invoice-ledger .supplier-accounting-header button { display: inline-flex; align-items: center; gap: var(--ui-space-1); flex-shrink: 0; }
 .invoice-tabs { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); padding-block: 12px; border-bottom: 1px solid var(--ui-border); }
 .invoice-tabs [aria-selected="true"] { color: var(--ui-brand-link); border-bottom: 2px solid var(--ui-brand-link); }
 .invoice-ledger table { width: 100%; white-space: nowrap; }

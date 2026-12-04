@@ -2,6 +2,7 @@
  * 进销存管理面板：统一处理商品与采购、出库、退货、盘点、付款及发票等单据，按视图切换各业务板块。
  */
 import { recordNumber } from '../services/recordNumber';
+import { randomUUID } from '../services/uuid';
 import { matchesPurchaseSearch } from '../services/purchaseSearch';
 import { createInventoryLineKeywords } from '../services/inventoryLineSearch';
 import { dispatchModeKeywords, dispatchModeLabel } from '../services/dispatchMode';
@@ -203,7 +204,7 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
   }, [sourceId, sourceAsList, Boolean(data)]);
   async function command<T = InventoryDocument>(type: string, payload: unknown): Promise<T | null> {
     const fingerprint = JSON.stringify({ type, data: payload });
-    const operationId = pendingCommand?.fingerprint === fingerprint ? pendingCommand.operationId : crypto.randomUUID();
+    const operationId = pendingCommand?.fingerprint === fingerprint ? pendingCommand.operationId : randomUUID();
     setPendingCommand({ fingerprint, operationId }); setBusy(true); setError('');
     try {
       const result = await request<{ result: T; approvalRequested?: boolean }>('/api/inventory/commands', { type, data: payload, operationId });

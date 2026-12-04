@@ -21,7 +21,7 @@ export function ToolbarFilter({
   label,
   children,
 }: {
-  label: string;
+  label?: string;
   children: ReactNode;
 }) {
   return (

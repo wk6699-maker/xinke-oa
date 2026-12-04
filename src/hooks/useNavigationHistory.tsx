@@ -2,6 +2,7 @@
  * 页面导航历史：按路由快照登记各页界面状态，提供前进后退与滚动位置恢复，并持久化到 sessionStorage；业务数据、凭据与表单内容不入历史。
  */
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { randomUUID } from '../services/uuid';
 
 type Values = Record<string, unknown>;
 type Binding = { read: () => Values; restore: (values: Values) => void };
@@ -103,7 +104,7 @@ export class NavigationHistory {
     if (this.restoring) return;
     if (this.current?.route === route) { this.capture(); this.persist(); return; }
     this.cancelScroll?.();
-    const entry: Entry = { id: crypto.randomUUID(), route, values: {}, scroll: emptyScroll() };
+    const entry: Entry = { id: randomUUID(), route, values: {}, scroll: emptyScroll() };
     // Keep the previous committed snapshot intact: children may already have unmounted.
     this.entries = this.entries.slice(0, this.index + 1);
     this.entries.push(entry); this.index++;

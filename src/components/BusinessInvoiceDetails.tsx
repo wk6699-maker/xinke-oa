@@ -2,6 +2,7 @@
  * 业务发票明细视图：查看某条客户费用或采购记录关联的发票和已登记金额，并从该记录发起开票或收票登记。
  */
 import { useEffect, useRef, useState } from 'react';
+import { randomUUID } from '../services/uuid';
 import { ChevronRight, FileText, Paperclip } from 'lucide-react';
 import { Modal } from './Common';
 import { AllocatedInvoiceDialog } from './AllocatedInvoiceDialog';
@@ -41,7 +42,7 @@ export function BusinessInvoiceDetails({ source, onClose }: { source: BusinessIn
   const registered = allocations.filter(item => activeIds.has(item.invoiceId)).reduce((sum, item) => sum + item.amountMinor, 0);
   async function save(payload: unknown) {
     const key = JSON.stringify(payload);
-    const operationId = operations.current.get(key) || crypto.randomUUID();
+    const operationId = operations.current.get(key) || randomUUID();
     operations.current.set(key, operationId);
     setBusy(true); setError('');
     try {

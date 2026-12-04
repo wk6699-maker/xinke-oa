@@ -39,3 +39,63 @@
 .audit-log:not(.is-collapsed) .audit-page-numbers button {
   font-size: var(--ui-font-body);
 }
+
+/* Migrated from src/App.css, which nothing imported: these rules never applied.
+   Kept so the permission panel's collapse buttons and the client/financial
+   group stacking actually render. */
+.permission-group-clients > .permission-subitems {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 5px;
+}
+.permission-group-clients > .permission-subitems > label {
+  display: flex;
+  grid-column: 1;
+  width: 100%;
+}
+.permission-group-financial > .permission-subitems {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 5px;
+}
+.permission-group-financial > .permission-subitems > * {
+  width: 100%;
+}
+.permission-client-subitems {
+  display: flex !important;
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+  align-items: stretch;
+}
+.permission-client-subitems > * {
+  width: 100%;
+}
+.permission-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.permission-group-head > label {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.permission-collapse-btn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--ui-border-tint);
+  border-radius: 4px;
+  color: var(--ui-brand);
+  background: var(--ui-success-soft);
+  line-height: 1;
+}
+.permission-collapse-btn:hover {
+  color: var(--ui-surface);
+  background: var(--ui-brand);
+}

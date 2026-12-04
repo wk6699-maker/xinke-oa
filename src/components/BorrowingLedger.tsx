@@ -1,18 +1,17 @@
 // 借款还款列表（纯展示）：顶行、页签行、记录表格与借还人面板插槽都由 props 驱动，便于静态渲染测试。
 import { Plus } from "lucide-react";
-import { useLayoutEffect, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useState, type ReactNode } from "react";
 import type { Borrower } from "../types/domain";
 import type { BorrowingAccount, BorrowingRecord, BorrowingRecordStatus } from "../services/borrowingApi";
 import {
   BORROWING_PAGE_SIZES,
-  BORROWING_STATUS_LABELS,
   type BorrowingFilters,
   type BorrowingSortKey,
   type BorrowingSummary,
   type SortDirection,
 } from "../services/borrowingQuery";
 import { DataTable, EmptyState, PageSearch, PageToolbar, Pagination, ToolbarClear, ToolbarExport, ToolbarFilter } from "./ui";
+import { borrowingRecordToEntity, fundEntityAmountLabel } from "../services/fundEntity";
 import RecordFilter from "./RecordFilter";
 import type { DataTableColumn } from "./ui";
 
@@ -26,7 +25,6 @@ const COLUMNS: DataTableColumn[] = [
   { key: "accountId", label: "资金账户" },
   { key: "occurredOn", label: "发生日期", sortable: true },
   { key: "status", label: "核实状态", sortable: true },
-  { key: "externalDocNumber", label: "外部单据号" },
   { key: "note", label: "备注" },
   { key: "actions", label: "操作" },
 ];
@@ -58,6 +56,7 @@ export default function BorrowingLedger({
   onSort,
   onExport,
   onRegister,
+  onEdit,
   onDelete,
 }: {
   records: readonly BorrowingRecord[];
@@ -84,13 +83,10 @@ export default function BorrowingLedger({
   onSort: (key: BorrowingSortKey) => void;
   onExport: () => void;
   onRegister: () => void;
+  onEdit: (record: BorrowingRecord) => void;
   onDelete: (record: BorrowingRecord) => void;
 }) {
   const [filterOpen, setFilterOpen] = useState(false);
-  const [toolsTarget, setToolsTarget] = useState<HTMLElement | null>(null);
-  useLayoutEffect(() => {
-    setToolsTarget(document.getElementById("borrowing-page-tools"));
-  }, []);
   const borrowerName = (id: string) => borrowers.find(item => item.id === id)?.name || "-";
   const accountName = (id: string) => accounts.find(item => item.id === id)?.name || "-";
   const resetFilters = () => onFilters({ start: "", end: "", status: "all", keyword: "" });
@@ -98,22 +94,27 @@ export default function BorrowingLedger({
   const filtered = Boolean(filters.start || filters.end || filters.keyword || filters.status !== "all");
 
   const renderCell = (record: BorrowingRecord, key: string): ReactNode => {
+    const entity = borrowingRecordToEntity(record);
     switch (key) {
-      case "recordNumber": return record.recordNumber || "待编号";
-      case "type": return record.type;
-      case "borrowerName": return record.borrowerName || borrowerName(record.borrowerId);
-      case "amountMinor": return money(record.amountMinor);
+      case "recordNumber": return entity.number === "-" ? "待编号" : entity.number;
+      case "type": return entity.sourceLabel;
+      case "borrowerName": return entity.counterparty || borrowerName(record.borrowerId);
+      case "amountMinor": return fundEntityAmountLabel(entity.amountMinor);
       case "accountId": return accountName(record.accountId);
-      case "occurredOn": return record.occurredOn;
-      case "status": return BORROWING_STATUS_LABELS[record.status] || record.status;
-      case "externalDocNumber": return record.externalDocNumber || "-";
+      case "occurredOn": return entity.occurredOn;
+      case "status": return entity.statusLabel;
       case "note": return record.note || "-";
       case "actions":
         return canEdit && record.status === "rejected"
           ? (
-              <button type="button" className="text-btn danger" aria-label={`删除借款记录 ${record.recordNumber || record.id}`} onClick={() => onDelete(record)}>
-                删除
-              </button>
+              <>
+                <button type="button" className="text-btn" aria-label={`编辑借款记录 ${record.recordNumber || record.id}`} onClick={() => onEdit(record)}>
+                  编辑
+                </button>
+                <button type="button" className="text-btn danger" aria-label={`删除借款记录 ${record.recordNumber || record.id}`} onClick={() => onDelete(record)}>
+                  删除
+                </button>
+              </>
             )
           : "-";
       default: return null;
@@ -147,7 +148,7 @@ export default function BorrowingLedger({
           placeholder="单据号、借还人、账户、备注"
           onChange={keyword => onFilters({ ...filters, keyword })}
         />
-        <ToolbarFilter label="状态">
+        <ToolbarFilter>
           <select value={filters.status} aria-label="核实状态" onChange={event => onFilters({ ...filters, status: event.target.value as BorrowingRecordStatus | "all" })}>
             <option value="all">全部</option>
             <option value="pending">待核实</option>
@@ -161,7 +162,6 @@ export default function BorrowingLedger({
 
   return (
     <>
-      {toolsTarget ? createPortal(toolbar, toolsTarget) : toolbar}
       <div className="borrowing-tabs-row">
         <div className="borrowing-tabs" role="tablist" aria-label="借款还款管理页签">
           <button
@@ -187,16 +187,19 @@ export default function BorrowingLedger({
             借还人管理
           </button>
         </div>
+        {toolbar}
         {canEdit && (
-          tab === "records" ? (
-            <button type="button" className="primary-btn" onClick={onRegister}>
-              <Plus size={14} /> 登记记录
-            </button>
-          ) : (
-            <button type="button" className="primary-btn" onClick={onAddBorrower}>
-              <Plus size={14} /> 添加借还人
-            </button>
-          )
+          <span className="borrowing-tab-actions">
+            {tab === "records" ? (
+              <button type="button" className="primary-btn" onClick={onRegister}>
+                <Plus size={14} /> 登记记录
+              </button>
+            ) : (
+              <button type="button" className="primary-btn" onClick={onAddBorrower}>
+                <Plus size={14} /> 借还人
+              </button>
+            )}
+          </span>
         )}
       </div>
       {tab === "borrowers" ? (

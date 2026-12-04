@@ -54,17 +54,11 @@
   #movement-page-tools { width: 100%; flex-basis: 100%; }
   .topbar:has(:where(#movement-page-tools)) { align-items: flex-start; }
 }
-#financial-page-tools, #product-page-tools, #purchase-page-tools { min-width: 0; flex: 1 1 300px; }
-.topbar:has(:where(#financial-page-tools, #product-page-tools, #purchase-page-tools)) { height: auto; min-height: 86px; padding-block: 16px; gap: var(--ui-space-4); }
-.topbar:has(:where(#financial-page-tools, #product-page-tools, #purchase-page-tools)) .top-actions { flex-shrink: 0; }
+#product-page-tools, #purchase-page-tools { min-width: 0; flex: 1 1 300px; }
+.topbar:has(:where(#product-page-tools, #purchase-page-tools)) { height: auto; min-height: 86px; padding-block: 16px; gap: var(--ui-space-4); }
+.topbar:has(:where(#product-page-tools, #purchase-page-tools)) .top-actions { flex-shrink: 0; }
 .inventory-page .supplier-accounting-header:has(+ #supplier-accounting-details):empty { margin: 0; }
-.topbar:has(:where(#financial-page-tools, #product-page-tools, #purchase-page-tools)) > div:not(.top-actions) { min-width: 0; flex: 1; }
-#borrowing-page-tools { min-width: 0; flex: 1 1 320px; }
-.topbar:has(:where(#borrowing-page-tools)) { height: auto; min-height: 86px; padding-block: 16px; gap: var(--ui-space-4); }
-.topbar:has(:where(#borrowing-page-tools)) > div:not(.top-actions) { min-width: 0; flex: 1; }
-.topbar:has(:where(#borrowing-page-tools)) .top-actions { flex-shrink: 0; }
-#borrowing-page-tools .page-toolbar { margin: 0; padding: 0; flex-wrap: wrap; gap: var(--ui-space-2); }
-#financial-page-tools .inventory-toolbar { margin: 0; padding: 0; flex-wrap: wrap; gap: var(--ui-space-2); }
+.topbar:has(:where(#product-page-tools, #purchase-page-tools)) > div:not(.top-actions) { min-width: 0; flex: 1; }
 .financial-toolbar.inventory-toolbar { margin: 0; gap: var(--ui-space-2); }
 .inventory-toolbar.financial-toolbar .inventory-view-tabs { flex: 0 0 auto; margin: 0; }
 .inventory-toolbar.financial-toolbar .search-wrap { flex: 1 1 180px; max-width: 320px; }
@@ -87,14 +81,12 @@
 .financial-toolbar button:disabled { opacity: .5; cursor: default; }
 .financial-toolbar .dashboard-filter-btn { margin: 0; }
 @media (max-width: 600px) {
-  #financial-page-tools, #product-page-tools, #purchase-page-tools { width: 100%; flex-basis: 100%; }
-  #borrowing-page-tools { width: 100%; flex-basis: 100%; }
-  .topbar:has(:where(#borrowing-page-tools)) { align-items: flex-start; }
+  #product-page-tools, #purchase-page-tools { width: 100%; flex-basis: 100%; }
   #product-page-tools .financial-toolbar { flex-wrap: wrap; }
   #supplier-page-tools { width: 100%; flex-basis: 100%; }
   #supplier-page-tools .financial-toolbar { flex-wrap: wrap; }
   .topbar:has(:where(#supplier-page-tools)) { align-items: flex-start; }
-  .topbar:has(:where(#financial-page-tools, #product-page-tools, #purchase-page-tools)) { align-items: flex-start; }
+  .topbar:has(:where(#product-page-tools, #purchase-page-tools)) { align-items: flex-start; }
   .financial-toolbar .dashboard-filter-dropdown { left: 0; transform: none; max-width: calc(100vw - 48px); }
 }
 .inventory-summary h2 { margin: 0 0 20px; font-size: 18px; }
@@ -279,4 +271,14 @@
 .inventory-detail-notes .fee-note-cell {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* 客户退款管理：标题与筛选/搜索/状态/客户 同排，布局与资金账户页一致 */
+.customer-refund-page .supplier-accounting-header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-3); }
+.customer-refund-page .supplier-accounting-header .financial-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-3); flex: 1; }
+.customer-refund-page .supplier-accounting-header input[type="search"] { flex: 1 1 220px; min-width: 160px; }
+
+/* Migrated from src/App.css (never imported): keeps the header action aligned. */
+.supplier-accounting-header .dashboard-filter-btn {
+  margin-top: 0;
 }

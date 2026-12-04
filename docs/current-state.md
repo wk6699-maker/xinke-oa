@@ -6,21 +6,21 @@
 
 ## 基线数字
 
-采集日期：2026-12-02（批 4 前端治理：`ui/InputNumber` 统一金额输入、资金账户「效验」导出、剩余导出迁移到 `ToolbarExport`；`tests/inventory-fixture.mjs` 种子回退后 gate 全绿；构建为同日 `npm run build` 输出；批 5 资金域新增「账目审计」视图：按账户/期间展示期初、收支、内部转账、期末余额与分类汇总、异常清单，支持 CSV 与打印/PDF 导出；`shared/funds-permissions.mjs` 增第五板块 `fundsAuditView`，服务端新增 `/api/funds/audit` 复用账户流水报表；232 验收见「已知未完成」末条；**2026-12-04 已整体移除**（页签、`fundsAuditView` 权限、`/api/funds/audit` 路由与两组测试一并删除，能力并入「账户流水」的时间筛选与导出）。
+采集日期：2026-12-04（当日 gate 采集：ESLint 0 error / 139 warning、tsc 0 error、161 文件 892 项 79.99s 起、同日新增 `src/services/fundEntity.ts` 统一单据实体投影（编号回退、状态文案、金额格式），借款列表与资金核实表的编号/状态/导出状态都改走它；本轮末次采集 162 文件 898 项 56.67s、check-size 272、check-boundaries 256、check-ui 通过；同日账户流水与资金核实的「来源编号」列移到「实际日期」之后、资金核实表支持删除已驳回的借款记录（复用 `funds.payment.delete`），同行补充「编辑」按钮，已驳回借款可回填字段后再保存并回到待核实；同日借款记录缺单号时会在下一次写入自动补发 JK/HS 单号（`server/record-numbering.mjs` 只对 `borrowing` 范围放行补号）；同日资金账户页工具行单行化、账户管理补齐清除筛选与非现金抵账统计、新增 `src/services/uuid.ts` 兼容非安全上下文、撤销核实弹窗去掉技术 ID 与失效文案指针、`protectReconciledFundsHistory` 修正撤销自拦截与历史数据不一致误报；此前批 4 前端治理：`ui/InputNumber` 统一金额输入、资金账户「效验」导出、剩余导出迁移到 `ToolbarExport`；`tests/inventory-fixture.mjs` 种子回退后 gate 全绿；构建为同日 `npm run build` 输出；批 5 资金域新增「账目审计」视图：按账户/期间展示期初、收支、内部转账、期末余额与分类汇总、异常清单，支持 CSV 与打印/PDF 导出；`shared/funds-permissions.mjs` 增第五板块 `fundsAuditView`，服务端新增 `/api/funds/audit` 复用账户流水报表；232 验收见「已知未完成」末条；**2026-12-04 已整体移除**（页签、`fundsAuditView` 权限、`/api/funds/audit` 路由与两组测试一并删除，能力并入「账户流水」的时间筛选与导出）。
 
 | 项目 | 数值 | 命令 |
 | --- | --- | --- |
 | `src/App.tsx` | 3000 行（`PER_FILE_LIMITS` 硬上限 3000） | `npm run check:size` |
 | `server.mjs` | 762 行（#20 后路由表与业务 handler 全部外提，已低于 1200 行上限，不再豁免） | 同上 |
-| ESLint | 0 error / 141 warning | `npm run lint` |
+| ESLint | 0 error / 139 warning | `npm run lint` |
 | `tsc --noEmit` | 0 error | `npm run gate` |
-| 单元测试 | 161 文件 / 886 项全通过（本机 gate 279.94s，unit 段） | `npm run test:unit` |
-| 规模检查 | OK（扫描 270 个文件，豁免 0 个，全局上限 1200 行、App.tsx 目标上限 3000 行） | `npm run check:size` |
-| import 边界 | OK（扫描 254 个文件，src 根仅 App/main） | `npm run check:boundaries` |
+| 单元测试 | 162 文件 / 898 项全通过（本机 gate 77.77s，unit 段） | `npm run test:unit` |
+| 规模检查 | OK（扫描 272 个文件，豁免 0 个，全局上限 1200 行、App.tsx 目标上限 3000 行） | `npm run check:size` |
+| import 边界 | OK（扫描 256 个文件，src 根仅 App/main） | `npm run check:boundaries` |
 | 构建 | 通过（24.13s，主 chunk 425.89KB / gzip 120.16KB） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |
 
-已知 warning：141 条（`exhaustive-deps` 与 `no-unused-vars` 为主，多来自把域逻辑搬进 hooks 后依赖数组变长），属后续收尾要清理的范围；`lint` 以 0 error 为通过门槛。
+已知 warning：139 条（`exhaustive-deps` 与 `no-unused-vars` 为主，多来自把域逻辑搬进 hooks 后依赖数组变长），属后续收尾要清理的范围；`lint` 以 0 error 为通过门槛。
 
 ## 结构事实
 
@@ -38,7 +38,7 @@
 | `npm run dev` | 启动开发入口（`dev.mjs`） |
 | `npm run dev:vite` | 只起 Vite |
 | `npm run api` | 只起 API（`server.mjs`） |
-| `npm run test:unit` | 单元测试（173 文件 / 936 项） |
+| `npm run test:unit` | 单元测试（161 文件 / 888 项） |
 | `npm run test:e2e` / `npm run gate:e2e` | Playwright E2E；发布前必跑，**不**属于 `gate` |
 | `npm run lint` | ESLint（0 error 为通过） |
 | `npm run check:size` | 文件规模检查（1200 行上限、豁免只降不升） |

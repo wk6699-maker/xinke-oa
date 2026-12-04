@@ -45,7 +45,7 @@ export type SaveBorrowingRecordInput = {
     amountMinor: number;
     accountId: string;
     occurredOn: string;
-    externalDocNumber: string;
+    externalDocNumber?: string;
     note: string;
     attachments: BorrowingAttachment[];
   };

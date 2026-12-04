@@ -1,5 +1,6 @@
 /** 应用装配层：页面路由分发、导航与权限接线、页面渲染；集合状态在 useAppState，领域命令在 services/hooks；上限 3000 行。 */
 import { lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { randomUUID } from './services/uuid';
 import { invoiceTypes } from '../shared/invoice-ledger.mjs';
 import { NavigationHistoryProvider, navigationRoute, useNavigationHistory, useNavigationSnapshot } from './hooks/useNavigationHistory';
 import { DashboardPagination, Modal, ScrollableRecords } from "./components/Common";
@@ -13,7 +14,6 @@ import { CustomerRefundManagement } from "./components/CustomerRefundManagement"
 import { DeferredModule } from './components/DeferredModule';
 import { BusinessInvoiceDetails } from './components/BusinessInvoiceDetails';
 import { scopedInventoryPermissions, upgradeInventoryPermissions } from '../shared/inventory-permissions.mjs';
-import { fundsSections } from './types/funds';
 import { supplierFinancialPermissions } from './types/financialPermissions';
 import { PaymentAccountSelect, accountPaymentMethod } from './components/PaymentAccountSelect';
 import type { FundsAccountsData, FundsSource } from './types/funds';
@@ -142,7 +142,6 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
-
 const FundsAccounts = lazy(() => import('./components/FundsAccounts').then(module => ({ default: module.FundsAccounts })));
 const InvoiceLedger = lazy(() => import('./components/InvoiceLedger').then(module => ({ default: module.InvoiceLedger })));
 const PayrollPanel = lazy(() => import('./components/PayrollPanel').then(module => ({ default: module.PayrollPanel })));
@@ -876,7 +875,7 @@ function AppContent() {
     if (companyInfoForm.password && companyInfoForm.password !== companyInfoPasswordConfirm) return notify("两次密码输入不一致");
     if (!editingCompanyInfoId && companyInfoForm.password !== companyInfoPasswordConfirm) return notify("请确认密码");
     const { password, ...fields } = companyInfoForm;
-    const entry = { id: editingCompanyInfoId || crypto.randomUUID(), ...fields, password: "", name };
+    const entry = { id: editingCompanyInfoId || randomUUID(), ...fields, password: "", name };
     if (password) pendingCompanyInfoPasswords.current.set(entry.id, password);
     const next = editingCompanyInfoId
       ? companyInfoEntries.map((item) => item.id === editingCompanyInfoId ? entry : item)
@@ -1571,7 +1570,6 @@ function AppContent() {
     previousClientsExpanded.current = clientsExpanded;
   }, [active, clientsExpanded]);
 
-
   useEffect(() => {
     const permissionClasses = [
       "no-permission-dashboard",
@@ -1863,6 +1861,7 @@ function AppContent() {
 
   function openFundsBusiness(source: FundsSource, target: FundsSource['records'][number]) {
     const denied = () => { throw new Error('来源记录不存在或无业务页面查看权限'); };
+    if (source.type === 'borrowing') { if (!canAccess('borrowingView')) return denied(); setCompanyExpensesExpanded(true); setActive('borrowing'); return; }
     if (source.type === 'payrollPayment') {
       if (!canAccess('payroll')) return denied();
       setFundsSourceFocus({ type: source.type, id: target.id }); setActive('payroll'); return;
@@ -1943,7 +1942,6 @@ function AppContent() {
           mobileNavOpen={mobileNavOpen} onToggleMobileNav={() => setMobileNavOpen((current) => !current)}
           eyebrow={pageTitleEyebrow(active)} title={pageTitleFor(active, { selected: Boolean(selected), financialView, inventoryView, inventoryTabs })}
           inventoryActive={active === 'inventory'} inventoryView={inventoryView}
-          financialActive={active === 'financial' && financialView === 'funds'} borrowingActive={active === 'borrowing'}
           session={session}
           accountMenuOpen={accountMenuOpen}
           onAccountMenuEnter={handleAccountMenuEnter} onAccountMenuLeave={handleAccountMenuLeave}

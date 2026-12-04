@@ -1383,3 +1383,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .app-shell .payment-editor .modal-actions {
   flex-wrap: wrap;
 }
+/* .inventory-page button (0,1,1) would otherwise repaint primary buttons as
+   secondary: restore the brand fill for primary actions inside inventory pages. */
+.app-shell .inventory-page button.primary-btn,
+.app-shell .inventory-dialog button.primary-btn {
+  border-color: var(--ui-brand-dark);
+  background: var(--ui-brand);
+  color: var(--ui-surface);
+}

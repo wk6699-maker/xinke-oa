@@ -3,9 +3,39 @@
   margin-top: var(--ui-space-1);
 }
 
-/* 顶行：板块名、筛选、搜索框、状态同一行，窄屏再换行；板块名由本页给出，对应 docs/ui-guidelines.md 的口径。 */
+/* 筛选行：与页签同一行，位于「借还人管理」之后；窄屏再换行。 */
 .borrowing-page .page-toolbar {
-  flex-wrap: wrap;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+  margin: 0;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+}
+
+.borrowing-page .page-toolbar > .toolbar-filters {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.borrowing-page .page-toolbar .search-wrap {
+  flex: 1 1 0;
+  min-width: 110px;
+}
+
+.borrowing-page .borrowing-tabs-row button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .borrowing-page .borrowing-tabs-row,
+  .borrowing-page .page-toolbar,
+  .borrowing-page .page-toolbar > .toolbar-filters {
+    flex-wrap: wrap;
+  }
 }
 
 .borrowing-section-title {
@@ -19,7 +49,7 @@
 /* 页签行：两个页签并排、不横向滚动；右侧按钮随页签出现。 */
 .borrowing-tabs-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--ui-space-2);
@@ -89,74 +119,7 @@
   min-width: 900px;
 }
 
-/* 借还人名册：卡片网格展示，新增与编辑走弹窗（#05）。 */
-.borrower-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 12px;
-  margin: 0;
-  padding: 0 22px 6px;
-  list-style: none;
-}
-
-.borrower-card {
-  display: grid;
-  gap: 10px;
-  align-content: start;
-  padding: 14px 16px;
-  border: 1px solid var(--ui-border);
-  border-radius: 10px;
-  background: var(--ui-surface);
-}
-
-.borrower-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.borrower-card-head strong {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ui-ink);
-}
-
-.borrower-status {
-  font-size: var(--ui-font-meta);
-  color: var(--ui-ink-soft);
-}
-
-.borrower-status.off {
-  color: var(--ui-muted);
-}
-
-.borrower-card-meta {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  font-size: var(--ui-font-meta);
-}
-
-.borrower-card-meta div {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.borrower-card-meta dt {
-  color: var(--ui-muted);
-}
-
-.borrower-card-meta dd {
-  margin: 0;
-  color: var(--ui-ink);
-}
-
-.borrower-card-actions {
-  display: flex;
-  gap: 12px;
-}
+/* 借还人名册的卡片样式已抽到 borrow-entity.css（借款记录、借还人、流水三处共用）。 */
 
 .borrowing-attachments {
   margin: 0;
