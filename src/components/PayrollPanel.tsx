@@ -110,6 +110,7 @@ export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, on
       <input aria-label="搜索员工" placeholder="搜索员工" value={search} onChange={e => setSearch(e.target.value)} />
       <select aria-label="工资状态" value={status} onChange={e => setStatus(e.target.value)}><option value="">全部状态</option>{Object.entries(statuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
       <ToolbarClear filtered={!!(month || search || status)} onClear={() => { setMonth(''); setSearch(''); setStatus(''); }} />
+      {canAccess('payrollExport') && <ToolbarExport label="导出 CSV" disabled={loading} canExport={!!filtered.length} onExport={exportCsv} />}
       <div className="toolbar-actions">
         {allowed('payrollEdit') && <><input ref={importInput} type="file" accept=".xlsx" aria-label="导入工资文件" hidden onChange={async e => {
           const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
@@ -118,7 +119,6 @@ export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, on
           catch (reason) { setError(reason instanceof Error ? reason.message : '读取失败'); }
           finally { setBusy(false); }
         }} /><button className="small-btn" disabled={busy || loading} onClick={() => importInput.current?.click()}><Upload size={15} />导入</button><button className="small-btn" disabled={busy} onClick={() => { void downloadPayrollTemplate().catch(() => setError('模板下载失败')); }}>下载模板</button></>}
-        {canAccess('payrollExport') && <ToolbarExport label="导出 CSV" disabled={loading} canExport={!!filtered.length} onExport={exportCsv} />}
         {allowed('payrollEdit') && <button className="primary small-btn" disabled={loading} onClick={() => { setError(''); setForm({ ...zero, employeeId: '', month: month || localDate().slice(0, 7), note: '', accountId: '', method: '', paymentDate: localDate() }); }}><Plus size={15} />登记工资</button>}
       </div>
     </div>

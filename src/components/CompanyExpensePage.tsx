@@ -1,11 +1,17 @@
 /**
- * 公司费用统计页：按时间范围、费用类型和报销人筛选并汇总日常费用记录，支持排序和搜索。
+ * 公司费用统计页：按时间范围、费用类型和报销人筛选并汇总日常费用记录，支持排序和搜索；
+ * 有工资权限时提供「工资记录」页签，按月区间与状态汇总工资费用。
  */
+import { useState } from "react";
 import { Banknote, ChevronDown, Search } from "lucide-react";
 import { ToolbarClear } from "./ui";
 import type { DailyExpense } from "../types/domain";
 import { DashboardPagination } from "./Common";
 import { ExpensesPage } from "./ModulePages";
+import { CompanyPayrollSummary } from "./CompanyPayrollSummary";
+import "./CompanyExpensePage.css";
+
+type ExpenseTab = "daily" | "payroll";
 
 export type CompanyExpenseFilterState = {
   startDate: string;
@@ -34,6 +40,8 @@ export default function CompanyExpensePage({
   onPageChange,
   onPageSizeChange,
   formatMoney,
+  canViewPayroll,
+  apiFetch,
 }: {
   collapsed: boolean;
   onToggleCollapse: () => void;
@@ -54,7 +62,10 @@ export default function CompanyExpensePage({
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
   formatMoney: (value: number) => string;
+  canViewPayroll: boolean;
+  apiFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 }) {
+  const [tab, setTab] = useState<ExpenseTab>("daily");
   return (
     <ExpensesPage>
       <section
@@ -72,23 +83,50 @@ export default function CompanyExpensePage({
             <div>
               <h3>费用统计</h3>
               <span>
-                按时间、费用类型和报销人汇总日常费用 · 共{" "}
-                {rows.length} 条
+                {tab === "payroll"
+                  ? "按月份与状态汇总工资费用 · 已审批与已发放计入"
+                  : `按时间、费用类型和报销人汇总日常费用 · 共 ${rows.length} 条`}
               </span>
             </div>
             <ChevronDown size={17} />
           </button>
-          <label className="daily-expense-search company-expense-search" aria-label="搜索费用统计">
-            <Search size={15} />
-            <input
-              value={search}
-              onChange={(event) => onSearchChange(event.target.value)}
-              placeholder="搜索单据、类型、报销人"
-            />
-          </label>
+          {tab === "daily" && (
+            <label className="daily-expense-search company-expense-search" aria-label="搜索费用统计">
+              <Search size={15} />
+              <input
+                value={search}
+                onChange={(event) => onSearchChange(event.target.value)}
+                placeholder="搜索单据、类型、报销人"
+              />
+            </label>
+          )}
           <Banknote size={18} aria-hidden="true" />
         </div>
+        {canViewPayroll && (
+          <div className="company-expense-tabs" role="tablist" aria-label="费用统计页签">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "daily"}
+              onClick={() => setTab("daily")}
+            >
+              日常费用
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "payroll"}
+              onClick={() => setTab("payroll")}
+            >
+              工资记录
+            </button>
+          </div>
+        )}
         <div className="profit-analysis-body company-expense-analysis-body">
+          {tab === "payroll" ? (
+            <CompanyPayrollSummary apiFetch={apiFetch} formatMoney={formatMoney} />
+          ) : (
+            <>
           <div
             className="profit-filter-bar company-expense-filter-bar"
             aria-label="费用统计筛选条件"
@@ -224,6 +262,8 @@ export default function CompanyExpensePage({
               onPageChange={onPageChange}
               onPageSizeChange={onPageSizeChange}
             />
+          )}
+            </>
           )}
         </div>
       </section>

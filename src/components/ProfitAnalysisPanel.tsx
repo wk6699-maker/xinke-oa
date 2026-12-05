@@ -31,7 +31,7 @@ export type ProfitFilters = {
 
 export function ProfitAnalysisPanel({
   collapsed, onToggleCollapsed, search, onSearchChange, arrearsOnly,
-  onToggleArrearsOnly, zeroCostOnly, onToggleZeroCostOnly, filters, onFiltersChange, employees, clients,
+  onToggleArrearsOnly, zeroCostOnly, onToggleZeroCostOnly, filters, onFiltersChange, employees, clients: _clients,
   feeTypes, customerTypes, rows, totalRows, summary, page, pageSize,
   pageCount, onPageChange, onPageSizeChange, onReset, formatMoney,
   onOpenClient, exportRows,

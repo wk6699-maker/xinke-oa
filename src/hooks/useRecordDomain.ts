@@ -1,7 +1,7 @@
 /**
  * 客户档案的标签页域：费用单据与回款弹窗、附件上传、增删操作、回款保存与未确认回款恢复。
  */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { randomUUID } from '../services/uuid';
 import type { ChangeEvent, Dispatch, MutableRefObject, RefObject, SetStateAction } from "react";
 import { invoiceRequirement } from "../../shared/invoice-model.mjs";
@@ -205,7 +205,7 @@ export function useRecordDomain({
   const [paymentSaving, setPaymentSaving] = useState(false);
   const [paymentError, setPaymentError] = useState('');
 
-  const notify = (message: string) => callbacks.current.notify(message);
+  const notify = useCallback((message: string) => callbacks.current.notify(message), [callbacks]);
   const recordAudit = (
     action: AuditAction,
     entity: string,
@@ -227,7 +227,7 @@ export function useRecordDomain({
     setReceiptAccounts(null);
     paymentDraftId.current = null;
     setPaymentModal(false);
-  }, [session?.id]);
+  }, [session?.id, setReceiptAccounts, setReceiptRecoveryPending]);
   useEffect(() => {
     if (!session?.id) { paymentRecoverySession.current = null; return; }
     if (!isServerHydrated() || paymentRecoverySession.current === session.id) return;
@@ -280,7 +280,7 @@ export function useRecordDomain({
       paymentSaveUnconfirmed.current = true;
       notify('未确认回款恢复信息无法读取，请核实原回款，勿重复新建');
     }
-  }, [session?.id, isServerHydrated, clients, records, canViewClients, canViewPayment, canEditPaymentRecord, canCreatePayment]);
+  }, [session?.id, isServerHydrated, clients, records, canViewClients, canViewPayment, canEditPaymentRecord, canCreatePayment, notify, setActive, setReceiptRecoveryPending, setReceiptSplits, setSelectedId]);
 
   function openRecord(record: RecordItem | "new") {
     attachmentUploadGeneration.current += 1;

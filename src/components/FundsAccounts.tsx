@@ -77,7 +77,7 @@ export function FundsAccounts({ session, users, permissions = [], onOpenSource }
   const pending = useRef<Command | null>(null);
   const locked = useRef(false);
   const navigation = useNavigationSnapshot('funds-accounts', { view: [selectedView, setView], query: [query, setQuery], status: [status, setStatus], page: [page, setPage], pageSize: [pageSize, setPageSize], ledgerAccountId: [ledgerAccountId, setLedgerAccountId] });
-  useEffect(() => { if (!navigation.restoring) setPage(1); }, [query, status, pageSize]);
+  useEffect(() => { if (!navigation.restoring) setPage(1); }, [query, status, pageSize, navigation.restoring]);
   useEffect(() => {
     let active = true;
     void request<FundsAccountsData>('/api/funds/accounts').then(value => { if (active) setData(value); }).catch(cause => { if (active) setError((cause as Error).message); });
@@ -104,7 +104,7 @@ export function FundsAccounts({ session, users, permissions = [], onOpenSource }
     try {
       if (!pending.current) {
         const minor = fundsDecimalToMinor(form.openingBalance);
-        const { openingBalance, ...values } = form;
+        const { openingBalance: _openingBalance, ...values } = form;
         const command: Command = { type: 'funds.account.save', operationId: randomUUID(), version: data.version, data: { ...values, openingBalanceMinor: Number(minor) } };
         sessionStorage.setItem(journalKey, JSON.stringify(command));
         pending.current = command;

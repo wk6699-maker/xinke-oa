@@ -10,7 +10,7 @@
 .funds-tabs-row > .funds-page-actions { margin-left: auto; flex-shrink: 0; }
 .funds-tabs-row > .funds-page-actions:empty { display: none; }
 .funds-page-tabs { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); min-width: 0; padding-block: 12px; border-bottom: 1px solid var(--ui-border); margin-bottom: var(--ui-space-4); }
-.funds-page-tabs [role="tab"] { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--ui-border-soft-2); border-radius: 5px; background: var(--ui-surface); color: var(--ui-brand-deep); cursor: pointer; }
+.funds-page-tabs [role="tab"] { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--ui-border-soft-2); border-radius: 5px; background: var(--ui-surface); color: var(--ui-brand-deep); font-size: var(--ui-font-label); cursor: pointer; }
 .funds-page-tabs [aria-selected="true"] { color: var(--ui-brand-link); border-bottom: 2px solid var(--ui-brand-link); }
 .funds-page-tabs [role="tab"]:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: -2px; }
 .funds-page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { updateFundsAccountPermissionSelection as toggle } from '../../src/components/FundsPermissionGroup';
+import { updateFundsAccountPermissionSelection as toggle } from '../../src/services/fundsPermissions';
 import { fundsPermissions } from '../../src/types/funds';
 import { fundsAccountsView, requireFundsAccount, saveFundsAccount } from '../../server/funds-accounts.mjs';
 

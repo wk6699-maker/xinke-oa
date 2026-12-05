@@ -86,7 +86,6 @@ export function useCostDomain({
   receiptAccounts,
   receiptAccountError,
   setReceiptAccountRevision,
-  setSelectedId,
   attachmentUploadGeneration,
   callbacks,
 }: CostDomainDeps) {
@@ -175,7 +174,6 @@ export function useCostDomain({
       });
       setSavedCostAttachments([]);
     } else {
-      const record = getSelectedRecords().find((item) => item.docId === cost.docId);
       setFormCost({
         invoiceStatus: cost.invoiceRequirement?.status === 'required' ? cost.invoiceRequirement.invoiceType || 'required' : cost.invoiceRequirement?.status || "unknown",
         invoiceSupplierId: cost.invoiceSupplierId || "",

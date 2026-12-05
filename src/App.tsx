@@ -1,24 +1,19 @@
 /** 应用装配层：页面路由分发、导航与权限接线、页面渲染；集合状态在 useAppState，领域命令在 services/hooks；上限 3000 行。 */
-import { lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { randomUUID } from './services/uuid';
 import { invoiceTypes } from '../shared/invoice-ledger.mjs';
 import { NavigationHistoryProvider, navigationRoute, useNavigationHistory, useNavigationSnapshot } from './hooks/useNavigationHistory';
-import { DashboardPagination, Modal, ScrollableRecords } from "./components/Common";
+import { DashboardPagination, Modal } from "./components/Common";
 import { AppSidebar } from "./components/AppSidebar";
 import { inventoryTabs } from './services/inventoryNavigation';
 import { InventorySearchPicker } from './components/PurchaseProductPicker';
-import { DashboardFinanceSummary } from './components/DashboardFinanceSummary';
-import { DashboardOperatingSummary } from './components/DashboardOperatingSummary';
 import type { SettlementJump } from './components/SupplierSettlementDetails';
 import { CustomerRefundManagement } from "./components/CustomerRefundManagement";
 import { DeferredModule } from './components/DeferredModule';
 import { BusinessInvoiceDetails } from './components/BusinessInvoiceDetails';
-import { scopedInventoryPermissions, upgradeInventoryPermissions } from '../shared/inventory-permissions.mjs';
-import { supplierFinancialPermissions } from './types/financialPermissions';
 import { PaymentAccountSelect, accountPaymentMethod } from './components/PaymentAccountSelect';
 import type { FundsAccountsData, FundsSource } from './types/funds';
-import { inventoryPermissions } from './types/inventory';
-import { ClientManagementPage, FeeDetailPage, PermissionManagementPage, ExpensesPage, RecentClientsPanel, CustomerDetailHeader, ClientListToolbar, CostRecordRow } from "./components/ModulePages";
+import { ClientManagementPage, FeeDetailPage, RecentClientsPanel, CustomerDetailHeader, ClientListToolbar, CostRecordRow } from "./components/ModulePages";
 import { costRemainingAmount, costPaymentStatus } from './services/costPaymentSummary';
 import { CompanyInfoPanel } from "./components/CompanyInfoPanel";
 import CompanyInfoEditModal from "./components/CompanyInfoEditModal";
@@ -64,7 +59,7 @@ import { useRecordIndexes } from "./hooks/useRecordIndexes";
 import { calculateFeeSettlement } from "./services/feeSettlement";
 import { useCustomerInfoModule } from "./hooks/useCustomerInfoModule";
 import { usePagination } from "./hooks/usePagination";
-import { permissionGroupSelection, updatePermissionSelection } from "./services/permissions";
+import { updatePermissionSelection } from "./services/permissions";
 import { usePermissionAdminDomain } from "./hooks/usePermissionAdminDomain";
 import {
   allPermissions,
@@ -105,13 +100,11 @@ import { sortUsersByAdminFirst } from "./services/userSort";
 import { useEmailDomain } from "./hooks/useEmailDomain";
 import ClientGroupTree from "./components/ClientGroupTree";
 import { applyServerSnapshot } from "./services/appStateSnapshot";
-import type { CollectionValues } from "./services/appStateRegistry";
 import { withoutCompanyInfoPasswords, withPendingCompanyInfoPasswords, withoutUserPasswords, withPendingUserPasswords } from "./services/userCredentials";
-import type { Role, RegionCatalog, ClientGroup, ClientSubgroup, Client, RecordItem, CostItem, CompanyInfoEntry, EmailSchedule, EmailServiceStatus, AuditAction, SupplierDetails, PermissionKey, PermissionGroup, User, StoredData } from "./types/domain";
-import { defaultCity, defaultProvince } from './services/regionDefaults';
+import type { ClientGroup, Client, RecordItem, CostItem, CompanyInfoEntry, EmailServiceStatus, AuditAction, PermissionKey, User, StoredData } from "./types/domain";
 import { apiFetch } from './services/apiClient';
 import { MAX_ATTACHMENT_SIZE, isSupportedAttachment, normalizeAttachments, uploadAttachment } from './services/attachments';
-import { compareTextLength, formatClientCreatedAt, isPasswordValid, money, sortClientsByNameLength, sortTextValues, toLocalDateTimeInputValue } from './services/formatters';
+import { formatClientCreatedAt, money, sortTextValues, toLocalDateTimeInputValue } from './services/formatters';
 import { AttachmentPanel } from "./components/AttachmentPanel";
 import { RegionManagerModal } from "./components/RegionManagerModal";
 import DailyExpenseTypeManagerModal from "./components/DailyExpenseTypeManagerModal";
@@ -126,19 +119,12 @@ import RecordModal from "./components/RecordModal";
 import DailyExpenseModal from "./components/DailyExpenseModal";
 import PaymentModal from "./components/PaymentModal";
 import {
-  Banknote,
   Check,
-  ChevronDown,
   CircleDollarSign,
-  Edit3,
   ExternalLink,
   FileText,
-  Filter,
   Plus,
-  Search,
-  Settings,
   ShieldCheck,
-  Trash2,
   Eye,
   EyeOff,
 } from "lucide-react";
@@ -252,14 +238,14 @@ function AppContent() {
   const {
     feeTypeModalOpen, setFeeTypeModalOpen, employeeModalOpen, setEmployeeModalOpen,
     costTypeModalOpen, setCostTypeModalOpen, supplierModalOpen, setSupplierModalOpen,
-    supplierManagerSearch, setSupplierManagerSearch, supplierManagerPage, setSupplierManagerPage,
+    supplierManagerSearch, setSupplierManagerSearch, setSupplierManagerPage,
     supplierManagerPageSize, setSupplierManagerPageSize, feeTypeName, setFeeTypeName,
     editingFeeType, setEditingFeeType, employeeName, setEmployeeName,
     editingEmployee, setEditingEmployee, costTypeName, setCostTypeName,
     editingCostType, setEditingCostType, supplierName, setSupplierName,
     supplierContact, setSupplierContact, supplierPhone, setSupplierPhone,
     editingSupplier, setEditingSupplier, dailyExpenseTypeName, setDailyExpenseTypeName,
-    editingDailyExpenseType, setEditingDailyExpenseType, dailyExpenseTypeManagerOpen, setDailyExpenseTypeManagerOpen,
+    editingDailyExpenseType, setEditingDailyExpenseType, dailyExpenseTypeManagerOpen,
     reimburserName, setReimburserName, editingReimburser, setEditingReimburser,
     reimburserManagerOpen, setReimburserManagerOpen, reimburserManagerScope, setReimburserManagerScope,
     closeDailyExpenseTypeManager, closeReimburserManager, addFeeType, saveFeeTypeEdit,
@@ -332,26 +318,13 @@ function AppContent() {
     formCost, setFormCost, pendingCostAttachments, savedCostAttachments,
     setSavedCostAttachments, costSaving, openCostModal, closeCostModal,
     handleCostAttachments, removePendingCostAttachment, removeSavedCostAttachment, saveCost,
-    removeCost, costAmountForRecord,
+    removeCost,
   } = useCostDomain({
     costs, suppliers, reimbursers, costTypes, session,
     costAccountId, setCostAccountId, receiptAccounts, receiptAccountError,
     setReceiptAccountRevision, setSelectedId, attachmentUploadGeneration,
     callbacks: costDomainCallbacks,
   });
-  useEffect(() => {
-    if (!costModal) return;
-    let active = true;
-    setInvoiceSuppliers([]);
-    apiFetch('/api/customer-invoice-suppliers')
-      .then(response => {
-        if (!response.ok) throw new Error('无法加载收票供应商');
-        return response.json();
-      })
-      .then(items => { if (active) setInvoiceSuppliers(items); })
-      .catch(() => { if (active) notify('无法加载收票供应商，请关闭后重试'); });
-    return () => { active = false; };
-  }, [costModal]);
   const dailyExpenseDomainCallbacks = useRef<DailyExpenseDomainCallbacks>({
     notify: () => {},
     recordAudit: () => {},
@@ -402,6 +375,19 @@ function AppContent() {
   const [pendingCostId, setPendingCostId] = useState<string | null>(null);
   const infoAttachmentInput = useRef<HTMLInputElement>(null);
   const { toast, notify } = useToastNotice();
+  useEffect(() => {
+    if (!costModal) return;
+    let active = true;
+    setInvoiceSuppliers([]);
+    apiFetch('/api/customer-invoice-suppliers')
+      .then(response => {
+        if (!response.ok) throw new Error('无法加载收票供应商');
+        return response.json();
+      })
+      .then(items => { if (active) setInvoiceSuppliers(items); })
+      .catch(() => { if (active) notify('无法加载收票供应商，请关闭后重试'); });
+    return () => { active = false; };
+  }, [costModal, notify, setInvoiceSuppliers]);
   const { canViewCostPaymentStatistics, canCreateCostPayment, canEditCostPayment, canDeleteCostPayment, sessionPermissionGroup, canAccess, canManageClientGroups, canManageClientProvince, canManageClientCity, canManageClientDistrict, canCreateClient, canEditClient, canDeleteClient, canViewDashboard, canViewClients, canViewClientProfitAnalysis, canViewRecentClients, canViewCompanyExpenses, canViewDailyExpenses, canViewCompanyInfo, canCreateCompanyInfo, canEditCompanyInfo, canDeleteCompanyInfo, canViewCompanyInfoPassword, canManageDailyExpenseTypes, canManageDailyExpenseReimbursers, canCreateDailyExpense, canEditDailyExpense, canDeleteDailyExpense, canViewUsers, canViewFee, canViewPayment, canViewInfo, canManageFeeTypes, canManageEmployees, canManageCostTypes, canManageCostReimbursers, canManageCostSuppliers, canManageActiveReimbursers, canCreateFee, canEditFee, canEditFeePayment, canDeleteFee, canCreatePayment, canEditPaymentRecord, canDeletePayment, canViewCost, canCreateCost, canEditCost, canDeleteCost, canCreateInfo, canEditInfoRecord, canDeleteInfo } = usePermissionModule(session, permissionGroups, reimburserManagerScope);
   const recordDomainCallbacks = useRef<RecordDomainCallbacks>({
     notify: () => {},
@@ -452,7 +438,7 @@ function AppContent() {
     setInventorySourceAsList(false);
     updateInventorySourceId(value);
   };
-  const [fundsSourceFocus, setFundsSourceFocus] = useState<{ type: string; id: string } | null>(null);
+  const [fundsSourceFocus, setFundsSourceFocus] = useState<{ type: string; id: string; keyword?: string } | null>(null);
   const [inventoryView, setInventoryView] = useState(navigation.inventoryView);
   const [inventoryExpanded, setInventoryExpanded] = useState(navigation.active === 'inventory');
   const clientDomainCallbacks = useRef<ClientDomainCallbacks>({
@@ -477,18 +463,14 @@ function AppContent() {
     formClient, setFormClient,
     groupName, setGroupName,
     editingGroupId, setEditingGroupId,
-    subgroupName, setSubgroupName,
-    subgroupParentId, setSubgroupParentId,
-    editingSubgroupId, setEditingSubgroupId,
     canManageRegionLevel,
     regionLevelLabels,
     saveClient, removeClient,
     openClient, addGroup, saveGroupEdit, openGroupManager, removeGroup,
-    openSubgroupEditor, saveSubgroup, moveSubgroup, removeSubgroup,
     openRegionManager, getManagedRegionItems, updateRegionManagerParent,
     saveRegionCategory, removeRegionCategory,
-    customerInfoModal, setCustomerInfoModal,
-    editingCustomerInfoId, setEditingCustomerInfoId,
+    customerInfoModal,
+    editingCustomerInfoId,
     formCustomerInfo, setFormCustomerInfo,
     infoAttachments, setInfoAttachments,
     infoPendingAttachments, setInfoPendingAttachments,
@@ -579,16 +561,12 @@ function AppContent() {
   const selectedRecords = feeModule.entries;
   const filteredDetailFeeRecords = feeModule.filtered;
   const costModule = useCostModule(detailCosts, detailRecords, selected?.id, costRecordSelection);
-  const selectedCosts = costModule.clientCosts;
   const selectedCostRecords = costModule.selectedRecords;
   const selectedCostItems = costModule.selectedCosts;
   const costRecordKey = selectedRecords.map((record) => record.docId).join("|");
   const selectedCustomerInfos = useCustomerInfoModule(customerInfos, selected?.id);
   const selectedPayments = usePaymentModule(detailPayments, selected?.id).entries;
-  const selectedCostRows = useMemo(
-    () => selectedCostRecords.flatMap(renderCostRows),
-    [selectedCostRecords, selectedCostItems, canEditCost, canDeleteCost, canCreateCost, canViewInventory, pendingCostId],
-  );
+  const selectedCostRows = selectedCostRecords.flatMap(renderCostRows);
   const { pageCount: detailFeePageCount, entries: detailFeePageEntries } = usePagination(filteredDetailFeeRecords, detailFeePage, detailFeePageSize);
   const { pageCount: detailPaymentPageCount, entries: detailPaymentPageEntries } = usePagination(selectedPayments, detailPaymentPage, detailPaymentPageSize);
   const { pageCount: detailCostPageCount, entries: detailCostPageEntries } = usePagination(selectedCostRows, detailCostPage, detailCostPageSize);
@@ -596,7 +574,7 @@ function AppContent() {
   useEffect(() => {
     if (pageSnapshot.restoring) return;
     setCostRecordSelection("");
-  }, [selected?.id, costRecordKey]);
+  }, [selected?.id, costRecordKey, pageSnapshot.restoring]);
   useEffect(() => {
     if (!pendingCostRecordSelection || selected?.id !== pendingCostRecordSelection.clientId) return;
     if (!selectedRecords.some((record) => record.docId === pendingCostRecordSelection.docId)) return;
@@ -604,8 +582,8 @@ function AppContent() {
     setCostRecordSelection(pendingCostRecordSelection.docId);
     setPendingCostId(pendingCostRecordSelection.costId);
     setPendingCostRecordSelection(null);
-  }, [pendingCostRecordSelection, selected?.id, selectedRecords]);
-  const paidFor = (record: RecordItem) => calculateFeeSettlement(record, paymentsByDocId.get(record.docId) || []).received;
+  }, [pendingCostRecordSelection, selected?.id, selectedRecords, setRecordTab]);
+  const paidFor = useCallback((record: RecordItem) => calculateFeeSettlement(record, paymentsByDocId.get(record.docId) || []).received, [paymentsByDocId]);
   const refundedFor = (record: RecordItem) => (paymentsByDocId.get(record.docId) || []).filter(item => item.clientId === record.clientId && item.amount < 0).reduce((sum, item) => sum - item.amount, 0);
   const dashboardRecords = useMemo(
     () => records.filter((record) => {
@@ -635,14 +613,14 @@ function AppContent() {
       total: dashboardRecords.reduce((s, r) => s + r.fee, 0),
       paid: dashboardRecords.reduce((s, r) => s + paidFor(r), 0),
     }),
-    [dashboardRecords, payments],
+    [dashboardRecords, paidFor],
   );
   const reminderRecords = useMemo(
     () =>
       records
         .filter((record) => !record.reversed && record.fee > paidFor(record))
         .sort((a, b) => (a.paymentDate || '9999-12-31').localeCompare(b.paymentDate || '9999-12-31') || (a.docId || a.id).localeCompare(b.docId || b.id)),
-    [records, payments],
+    [records, paidFor],
   );
   const latestClients = useMemo(
     () =>
@@ -733,8 +711,6 @@ function AppContent() {
         .sort((left, right) => right.startDate.localeCompare(left.startDate)),
     [
       records,
-      costs,
-      payments,
       clientsById,
       paymentsByDocId,
       costsByDocId,
@@ -761,7 +737,7 @@ function AppContent() {
   useEffect(() => {
     if (pageSnapshot.restoring) return;
     setProfitAnalysisPage(1);
-  }, [profitFilters, profitSearch, profitArrearsOnly, profitZeroCostOnly]);
+  }, [profitFilters, profitSearch, profitArrearsOnly, profitZeroCostOnly, pageSnapshot.restoring]);
   useEffect(() => {
     setProfitAnalysisPage((current) =>
       Math.min(current, profitAnalysisPageCount),
@@ -818,7 +794,7 @@ function AppContent() {
   useEffect(() => {
     if (pageSnapshot.restoring) return;
     setCompanyExpensePage(1);
-  }, [companyExpenseFilters]);
+  }, [companyExpenseFilters, pageSnapshot.restoring]);
   useEffect(() => {
     setCompanyExpensePage((current) =>
       Math.min(current, companyExpensePageCount),
@@ -928,7 +904,6 @@ function AppContent() {
     confirmPassword, setConfirmPassword,
     permissionGroupModal, setPermissionGroupModal,
     permissionRolesCollapsed, setPermissionRolesCollapsed,
-    permissionAddRoleCollapsed, setPermissionAddRoleCollapsed,
     permissionChecksCollapsed, setPermissionChecksCollapsed,
     permissionSaveConfirmOpen, setPermissionSaveConfirmOpen,
     formUser, setFormUser,
@@ -1084,7 +1059,7 @@ function AppContent() {
       setSavedCostAttachments(command.attachments);
       notify('有成本保存结果尚未确认，请点击保存成本费用重试原请求');
     } catch { notify('成本保存恢复信息异常，请先核对记录，勿重复登记'); }
-  }, [serverHydrated, session?.id]);
+  }, [serverHydrated, session?.id, costSaveRequest, notify, setCostModal, setFormCost, setSavedCostAttachments]);
   useEffect(() => {
     if (!paymentModal && !costModal) return;
     let active = true;
@@ -1263,7 +1238,7 @@ function AppContent() {
         ? migrated
         : current;
     });
-  }, [clientGroups, clientSubgroups]);
+  }, [clientGroups, clientSubgroups, setClients]);
 
   useEffect(() => {
     setDirectoryCollapsedGroups((current) => [
@@ -1369,15 +1344,15 @@ function AppContent() {
       );
       window.removeEventListener("storage", syncActivity);
     };
-  }, [session?.id]);
+  }, [session?.id, session, notify]);
 
   useEffect(() => {
     if (session?.mustChangePassword) setPasswordModal(true);
-  }, [session?.id, session?.mustChangePassword]);
+  }, [session?.id, session?.mustChangePassword, setPasswordModal]);
 
   useEffect(() => {
     if (userModal === "new") setMustChangeOnFirstLogin(true);
-  }, [userModal]);
+  }, [userModal, setMustChangeOnFirstLogin]);
 
   useEffect(() => {
     setAuditPage((current) =>
@@ -1401,11 +1376,11 @@ function AppContent() {
   useEffect(() => {
     if (pageSnapshot.restoring) return;
     setClientPage(1);
-  }, [search, regionFilters, clientPageSize]);
+  }, [search, regionFilters, clientPageSize, pageSnapshot.restoring, setClientPage]);
 
   useEffect(() => {
     setClientPage((current) => Math.min(current, clientPageCount));
-  }, [clientPageCount]);
+  }, [clientPageCount, setClientPage]);
 
   useEffect(() => {
     if (pageSnapshot.restoring) return;
@@ -1413,19 +1388,19 @@ function AppContent() {
     setDetailPaymentPage(1);
     setDetailCostPage(1);
     setDetailInfoPage(1);
-  }, [selected?.id, feeRecordSearch]);
+  }, [selected?.id, feeRecordSearch, pageSnapshot.restoring]);
 
   const focusedPaymentIds = selectedPayments.map(item => item.id).join('|');
   useEffect(() => {
     if (pageSnapshot.restoring || fundsSourceFocus?.type !== 'customerReceipt' && fundsSourceFocus?.type !== 'customerRefund') return;
     const index = selectedPayments.findIndex(item => item.id === fundsSourceFocus.id);
     if (index >= 0) setDetailPaymentPage(Math.floor(index / detailPaymentPageSize) + 1);
-  }, [fundsSourceFocus?.type, fundsSourceFocus?.id, focusedPaymentIds, detailPaymentPageSize, selected?.id, feeRecordSearch]);
+  }, [fundsSourceFocus?.type, fundsSourceFocus?.id, focusedPaymentIds, detailPaymentPageSize, selected?.id, feeRecordSearch, pageSnapshot.restoring, selectedPayments]);
 
   useEffect(() => {
     if (pageSnapshot.restoring) return;
     setFeeRecordSearch("");
-  }, [selected?.id]);
+  }, [selected?.id, pageSnapshot.restoring]);
 
   useEffect(() => {
     setDetailFeePage((current) => Math.min(current, detailFeePageCount));
@@ -1438,7 +1413,7 @@ function AppContent() {
   useEffect(() => {
     if (pageSnapshot.restoring) return;
     setDetailCostPage(1);
-  }, [costRecordSelection]);
+  }, [costRecordSelection, pageSnapshot.restoring]);
   useEffect(() => {
     setDetailCostPage((current) => Math.min(current, detailCostPageCount));
   }, [detailCostPageCount]);
@@ -1455,7 +1430,7 @@ function AppContent() {
       (recordTab === "info" && !canViewInfo)
     )
       setRecordTab(preferredRecordTab);
-  }, [session, serverHydrated, recordTab, canViewFee, canViewPayment, canViewCost, canViewInfo, preferredRecordTab]);
+  }, [session, serverHydrated, recordTab, canViewFee, canViewPayment, canViewCost, canViewInfo, preferredRecordTab, setRecordTab]);
 
   useEffect(() => {
     if (!session) return;
@@ -1498,6 +1473,7 @@ function AppContent() {
                 : canAccess('payroll') || canAccess('payrollOwn') ? 'payroll' : "users",
       );
   }, [
+    session,
     session?.id,
     session?.permissionGroupId,
     permissionGroups,
@@ -1511,13 +1487,15 @@ function AppContent() {
     canViewCompanyExpenses,
     canViewDailyExpenses,
     canViewUsers,
+    canViewCompanyInfo,
+    canAccess,
   ]);
 
   useEffect(() => {
     if (!session) return;
     setClientsExpanded(false);
     setCompanyExpensesExpanded(false);
-  }, [session?.id]);
+  }, [session?.id, session]);
 
   // 认证恢复完成后重置导航折叠状态，避免刷新时沿用旧页面状态。
   useEffect(() => {
@@ -1525,7 +1503,7 @@ function AppContent() {
       setClientsExpanded(false);
       setCompanyExpensesExpanded(false);
     }
-  }, [authChecking, session?.id]);
+  }, [authChecking, session?.id, session]);
 
   useEffect(() => {
     if (!paymentModal || !formPayment.docId) return;
@@ -1543,6 +1521,7 @@ function AppContent() {
     formPayment.docId,
     selectedRecords,
     formPayment.expectedPaymentDate,
+    setFormPayment,
   ]);
 
   useEffect(() => {
@@ -1568,7 +1547,7 @@ function AppContent() {
       setExpandedSubgroups([]);
     }
     previousClientsExpanded.current = clientsExpanded;
-  }, [active, clientsExpanded]);
+  }, [active, clientsExpanded, pageSnapshot.restoring]);
 
   useEffect(() => {
     const permissionClasses = [
@@ -1598,6 +1577,7 @@ function AppContent() {
       );
   }, [
     session?.id,
+    session,
     canViewDashboard,
     canViewClients,
     canViewUsers,
@@ -1861,7 +1841,7 @@ function AppContent() {
 
   function openFundsBusiness(source: FundsSource, target: FundsSource['records'][number]) {
     const denied = () => { throw new Error('来源记录不存在或无业务页面查看权限'); };
-    if (source.type === 'borrowing') { if (!canAccess('borrowingView')) return denied(); setCompanyExpensesExpanded(true); setActive('borrowing'); return; }
+    if (source.type === 'borrowing') { if (!canAccess('borrowingView')) return denied(); setCompanyExpensesExpanded(true); setFundsSourceFocus({ type: source.type, id: target.id, keyword: target.sourceNumber || target.id }); setActive('borrowing'); return; }
     if (source.type === 'payrollPayment') {
       if (!canAccess('payroll')) return denied();
       setFundsSourceFocus({ type: source.type, id: target.id }); setActive('payroll'); return;
@@ -2007,7 +1987,7 @@ function AppContent() {
             formatMoney={money}
           />
         )}
-        {active === "borrowing" && canAccess('borrowingView') && <BorrowingPage canEdit={canAccess('borrowingEdit')} canExport={canAccess('fundsExport')} apiFetch={apiFetch} />}
+        {active === "borrowing" && canAccess('borrowingView') && <BorrowingPage canEdit={canAccess('borrowingEdit')} canExport={canAccess('fundsExport')} apiFetch={apiFetch} initialKeyword={fundsSourceFocus?.type === 'borrowing' ? fundsSourceFocus.keyword : undefined} />}
         {active === "companyExpenses" && canViewCompanyExpenses && (
           <CompanyExpensePage
             collapsed={companyExpenseCollapsed}
@@ -2029,6 +2009,8 @@ function AppContent() {
             onPageChange={setCompanyExpensePage}
             onPageSizeChange={setCompanyExpensePageSize}
             formatMoney={money}
+            canViewPayroll={canAccess('payroll')}
+            apiFetch={apiFetch}
           />
         )}
         {active === 'payroll' && (canAccess('payroll') || canAccess('payrollOwn')) && <DeferredModule name="工资管理"><PayrollPanel key={`${session.id}:${payrollPermissions.map(permission => canAccess(permission.key) ? '1' : '0').join('')}`} sourceId={fundsSourceFocus?.type === 'payrollPayment' ? fundsSourceFocus.id : undefined} onClearSource={() => setFundsSourceFocus(null)} apiFetch={apiFetch} canAccess={canAccess} userId={session.id} readOnly={session.role === '查看者'} onChanged={() => { void serverSync.pollNow(); }} /></DeferredModule>}

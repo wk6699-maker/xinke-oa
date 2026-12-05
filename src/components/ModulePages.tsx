@@ -444,7 +444,7 @@ export function CostRecordGroup({ record, costs, formatMoney, canCreate, onCreat
   const navigation = useNavigationSnapshot(`cost-group-${record.id}`, { expanded: [expanded, setExpanded] });
   useEffect(() => {
     if (!navigation.restoring && targetCostId) setExpanded(true);
-  }, [targetCostId]);
+  }, [targetCostId, navigation.restoring]);
   useEffect(() => {
     if (navigation.restoring || !expanded || !targetCostId) return;
     let target: HTMLElement | null = null;
@@ -461,7 +461,7 @@ export function CostRecordGroup({ record, costs, formatMoney, canCreate, onCreat
       clearTimeout(timer);
       target?.classList.remove("cost-record-target");
     };
-  }, [expanded, targetCostId]);
+  }, [expanded, targetCostId, navigation.restoring]);
   const total = costs.reduce((sum, cost) => sum + cost.amount, 0);
   const profit = calculateCostProfit(record.fee, total);
   return <div className="cost-record-group">

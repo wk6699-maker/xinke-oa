@@ -122,9 +122,7 @@ export default function BorrowingLedger({
   };
 
   const toolbar = (
-      <PageToolbar
-        actions={<ToolbarExport onExport={onExport} disabled={!totalCount} canExport={canExport} />}
-      >
+      <PageToolbar>
         <RecordFilter
           centered
           title="筛选借款记录"
@@ -157,6 +155,7 @@ export default function BorrowingLedger({
           </select>
         </ToolbarFilter>
         <ToolbarClear filtered={filtered} onClear={resetFilters} />
+        <ToolbarExport onExport={onExport} disabled={!totalCount} canExport={canExport} />
       </PageToolbar>
   );
 

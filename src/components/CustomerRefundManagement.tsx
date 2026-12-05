@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { randomUUID } from '../services/uuid';
 import { ToolbarClear } from "./ui";
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
-import { Eye, Filter, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Eye, Filter, Paperclip, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { DashboardPagination, ScrollableRecords } from './Common';
 import { FinancialToolbar } from './FinancialToolbar';
 import type { InventoryAttachment, InventoryData } from '../types/inventory';
@@ -39,7 +39,6 @@ export function CustomerRefundManagement({ sourceId, onChanged }: { sourceId?: s
   const retry = useRef<{ signature: string; operationId: string } | null>(null);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
-  const [clientId, setClientId] = useState('');
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [filterOpen, setFilterOpen] = useState(false);
@@ -54,9 +53,9 @@ export function CustomerRefundManagement({ sourceId, onChanged }: { sourceId?: s
       formRef.current?.scrollIntoView({ block: 'nearest' });
       formRef.current?.querySelector('input')?.focus({ preventScroll: true });
     }
-  }, [form?.id, Boolean(form)]);
+  }, [form]);
   const navigation = useNavigationSnapshot('customer-refunds', {
-    search: [search, setSearch], status: [status, setStatus], clientId: [clientId, setClientId],
+    search: [search, setSearch], status: [status, setStatus],
     start: [start, setStart], end: [end, setEnd], sourceFilter: [sourceFilter, setSourceFilter],
     page: [page, setPage], pageSize: [pageSize, setPageSize],
   });
@@ -69,15 +68,15 @@ export function CustomerRefundManagement({ sourceId, onChanged }: { sourceId?: s
   useEffect(() => {
     if (navigation.restoring) return;
     setSourceFilter(sourceId || ''); setSelected(sourceId || null); setForm(null); setDeleting(null); setPage(1);
-  }, [sourceId]);
-  useEffect(() => { if (!navigation.restoring) setPage(1); }, [search, status, clientId, start, end, pageSize, sourceFilter]);
+  }, [sourceId, navigation.restoring]);
+  useEffect(() => { if (!navigation.restoring) setPage(1); }, [search, status, start, end, pageSize, sourceFilter, navigation.restoring]);
 
   const can = (key: CustomerRefundPermission) => Boolean(data?.permissions.includes(key));
   const client = (id?: string) => data?.clients.find(item => item.id === id)?.company || id || '未记录';
   const operator = (id?: string) => data?.operators.find(item => item.id === id)?.name || '未记录';
   const document = data?.documents.find(item => item.id === selected);
   const history = (data?.refunds || []).filter(item => item.sourceId ? item.sourceId === selected : item.clientId === document?.clientId && item.docId === document?.feeDocId).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
-  const filtered = (data?.documents || []).filter(item => (!sourceFilter || item.id === sourceFilter) && (!clientId || item.clientId === clientId)
+  const filtered = (data?.documents || []).filter(item => (!sourceFilter || item.id === sourceFilter)
     && (!status || item.refundStatus === status) && (!start || item.date >= start) && (!end || item.date <= end)
     && (!search.trim() || `${client(item.clientId)} ${item.id} ${item.feeDocId} ${item.note || ''}`.toLowerCase().includes(search.trim().toLowerCase())))
     .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
@@ -129,10 +128,9 @@ export function CustomerRefundManagement({ sourceId, onChanged }: { sourceId?: s
           <button type="button" className="secondary-btn small dashboard-filter-btn" aria-expanded={filterOpen} onClick={() => setFilterOpen(!filterOpen)}><Filter size={14} />筛选</button>
           {filterOpen && <div className="dashboard-filter-dropdown"><strong>退货日期</strong><div className="form-grid"><label>开始日期<input type="date" aria-label="开始日期" value={start} max={end || undefined} onChange={event => setStart(event.target.value)} /></label><label>结束日期<input type="date" aria-label="结束日期" value={end} min={start || undefined} onChange={event => setEnd(event.target.value)} /></label></div><div className="modal-actions"><button type="button" className="primary-btn" onClick={() => setFilterOpen(false)}>确定</button></div></div>}
         </div>
-        <input type="search" aria-label="搜索客户退款" placeholder="搜索客户或单据" value={search} onChange={event => setSearch(event.target.value)} />
+        <div className="search-wrap"><Search size={16} /><input type="search" aria-label="搜索客户退款" placeholder="搜索客户或单据" value={search} onChange={event => setSearch(event.target.value)} /></div>
         <select aria-label="退款状态筛选" value={status} onChange={event => setStatus(event.target.value)}><option value="">全部状态</option>{Object.entries(statusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
-        <select aria-label="客户筛选" value={clientId} onChange={event => setClientId(event.target.value)}><option value="">全部客户</option>{data.clients.map(item => <option key={item.id} value={item.id}>{item.company}</option>)}</select>
-        <ToolbarClear filtered={!!(search || status || clientId || start || end || sourceFilter)} onClear={() => { setSearch(''); setStatus(''); setClientId(''); setStart(''); setEnd(''); setSourceFilter(''); setFilterOpen(false); }} />
+        <ToolbarClear filtered={!!(search || status || start || end || sourceFilter)} onClear={() => { setSearch(''); setStatus(''); setStart(''); setEnd(''); setSourceFilter(''); setFilterOpen(false); }} />
       </FinancialToolbar>
       </div>
       <ScrollableRecords className="inventory-table-wrap"><table><thead><tr>{['退货日期', '客户', '退货单据', '费用单据', '应退金额', '已退款', '待退款', '退款状态', '操作'].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>

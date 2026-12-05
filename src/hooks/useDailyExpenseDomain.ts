@@ -109,7 +109,6 @@ export function useDailyExpenseDomain({
   const getDailyExpenseOperations = () => callbacks.current.getDailyExpenseOperations();
   const getServerSync = () => callbacks.current.getServerSync();
   const getCanViewDailyExpenses = () => callbacks.current.getCanViewDailyExpenses();
-  const isPageRestoring = () => callbacks.current.isPageRestoring();
   const getFundsSourceFocus = () => callbacks.current.getFundsSourceFocus();
   const collectPendingAttachments = (
     event: ChangeEvent<HTMLInputElement>,
@@ -350,9 +349,9 @@ export function useDailyExpenseDomain({
     setDailyExpensePage((current) => Math.min(current, dailyExpensePageCount));
   }, [dailyExpensePageCount]);
   useEffect(() => {
-    if (isPageRestoring()) return;
+    if (callbacks.current.isPageRestoring()) return;
     setDailyExpensePage(1);
-  }, [dailyExpenseSearch, dailyExpenseDateDescending, dailyExpenseFilters]);
+  }, [dailyExpenseSearch, dailyExpenseDateDescending, dailyExpenseFilters, callbacks]);
 
   return {
     dailyExpenseAttachmentInput,

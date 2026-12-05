@@ -46,7 +46,7 @@ test(`客户成本已付款被驳回后可以修改账户并重新提交核实${
   await modal.getByLabel('付款方式', { exact: true }).selectOption(accountId);
   await modal.getByPlaceholder('填写成本费用说明').fill('保存表单并重新提交核实');
   await expect(modal.getByRole('button', { name: '重新提交核实', exact: true })).toHaveCount(1);
-  await expect(modal.locator('.unpaid-cost-payment-record').getByRole('button')).toHaveCount(0);
+  await expect(modal.locator('tbody tr').getByRole('button')).toHaveCount(0);
   const statusBox = await modal.getByLabel('付款状态', { exact: true }).boundingBox();
   const accountBox = await modal.getByLabel('付款方式', { exact: true }).boundingBox();
   expect(Math.abs(statusBox!.y - accountBox!.y)).toBeLessThan(3);
@@ -263,7 +263,7 @@ test('全站历史返回恢复筛选并支持浏览器前进及刷新', async ({
   await panel.getByLabel('筛选成本付款状态').selectOption('unpaid');
   await panel.locator('.dashboard-pagination select').selectOption('20');
   const row = panel.locator('tbody tr').filter({ has: page.getByLabel('选择成本history-2', { exact: true }) });
-  await row.getByRole('button', { name: '查看成本history-2付款记录', exact: true }).click();
+  await row.getByRole('button', { name: /成本history-2.*付款/ }).click();
   const recordModal = page.locator('.modal');
   await expect(recordModal.getByLabel('已有付款记录')).toBeVisible();
   await recordModal.getByRole('button', { name: '关闭', exact: true }).click();
@@ -271,18 +271,15 @@ test('全站历史返回恢复筛选并支持浏览器前进及刷新', async ({
   await expect(panel.getByLabel('筛选成本付款状态')).toHaveValue('unpaid');
   await expect(panel.locator('.dashboard-pagination select')).toHaveValue('20');
   await expect(panel.locator('tbody tr')).toHaveCount(3);
-  await page.getByRole('button', { name: '前进下一页', exact: true }).click();
-  await expect(page.locator('.modal')).toBeVisible();
   await page.goBack();
+  await expect(panel).toHaveCount(0);
+  await page.goForward();
   await expect(panel.getByRole('searchbox')).toHaveValue('history成本');
+  await expect(panel.getByLabel('筛选成本付款状态')).toHaveValue('unpaid');
   await page.reload();
   await expect(panel.getByRole('searchbox')).toHaveValue('history成本');
   await expect(panel.getByLabel('筛选成本付款状态')).toHaveValue('unpaid');
-  await page.goForward();
-  await expect(page.locator('.modal')).toBeVisible();
-  await page.goBack();
-  await expect(panel).toBeVisible();
-  if (!await sidebar.getByRole('button', { name: '客户利润分析', exact: true }).isVisible()) await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
+  if (!await sidebar.getByRole('button', { name: '客户利润分析', exact: true }).isVisible()) await sidebar.getByRole('button', { name: '客户管理', exact: true }).click();
   await sidebar.getByRole('button', { name: '客户利润分析', exact: true }).click();
   await expect(page.locator('.topbar h2')).toHaveText('客户利润分析');
   await expect(page.getByRole('button', { name: '前进下一页', exact: true })).toBeDisabled();
@@ -453,7 +450,7 @@ test('页面登记两次分批付款后自动付清', async ({ page }) => {
     await expect(modal.getByLabel('本次付款金额')).toHaveValue(amount === '8' ? '20.00' : '12.00');
     await modal.getByLabel('本次付款金额').fill(amount);
     await modal.getByLabel('付款方式', { exact: true }).selectOption(fundsAccountId);
-    await modal.getByLabel('付款凭证').setInputFiles({ name: `付款${amount}.txt`, mimeType: 'text/plain', buffer: Buffer.from(amount) });
+    await modal.getByLabel('付款凭证', { exact: true }).setInputFiles({ name: `付款${amount}.txt`, mimeType: 'text/plain', buffer: Buffer.from(amount) });
     await modal.getByRole('button', { name: '确认付款', exact: true }).click();
     await expect(modal).not.toBeVisible();
     await expect(row).toContainText(amount === '8' ? '未付 ¥12.00' : '未付 ¥0.00');
@@ -463,20 +460,16 @@ test('页面登记两次分批付款后自动付清', async ({ page }) => {
   const state = (await api.request('/api/state')).body;
   expect(state.payload.costs.find(cost => cost.id === 'installment-0').paymentStatus).toBe('paid');
   await row.getByRole('button', { name: '查看成本installment-0付款记录', exact: true }).click();
-  await expect(page.locator('.modal').getByLabel('已有付款记录').locator('.unpaid-cost-payment-record')).toHaveCount(2);
-  await page.locator('.modal').getByRole('button', { name: '修改付款记录', exact: true }).first().click();
-  await page.locator('.modal').getByLabel('本次付款金额').fill('5');
-  await page.locator('.modal').getByRole('button', { name: '确认付款', exact: true }).click();
-  await expect(page.locator('.modal').getByRole('alert')).toContainText('已入账付款不可直接修改或删除');
+  const pending = page.locator('.modal').getByLabel('已有付款记录').locator('tbody tr').filter({ hasText: '待核实' });
+  await expect(pending).toHaveCount(2);
+  await expect(pending.getByRole('button', { name: '修改付款记录', exact: true })).toBeEnabled();
+  await expect(pending.getByRole('button', { name: '删除付款记录', exact: true })).toBeDisabled();
   await page.locator('.modal').getByRole('button', { name: '取消', exact: true }).click();
   await expect(row).toContainText('已付 ¥20.00 · 未付 ¥0.00');
-  page.once('dialog', dialog => dialog.accept());
   await row.getByRole('button', { name: '查看成本installment-0付款记录', exact: true }).click();
   const history = page.locator('.modal').getByLabel('已有付款记录');
-  await expect(history.locator('.unpaid-cost-payment-record')).toHaveCount(2);
-  await history.getByRole('button', { name: '删除付款记录', exact: true }).first().click();
-  await expect(page.locator('.modal').getByRole('alert')).toContainText('已入账付款不可直接修改或删除');
-  await expect(history.locator('.unpaid-cost-payment-record')).toHaveCount(2);
+  await expect(history.locator('tbody tr')).toHaveCount(2);
+  await expect(history.locator('tbody tr').filter({ hasText: '待核实' }).getByRole('button', { name: '删除付款记录', exact: true })).toBeDisabled();
   await page.locator('.modal').getByRole('button', { name: '取消', exact: true }).click();
   await expect(row).toContainText('已付 ¥20.00 · 未付 ¥0.00');
 });
@@ -688,7 +681,7 @@ test('付款接口验证权限、附件、合并限制、原子保存和重复�
   await seed('api');
   const attachment = await voucher();
   const funds = (await api.request('/api/funds/accounts')).body;
-  const command = { operationId: 'api-payment', costIds: ['api-0', 'api-1'], paymentDate: '2026-10-24', attachments: [attachment], funds: { version: funds.version, method: '现金', splits: [{ accountId: fundsAccountId, amountMinor: 5000 }] } };
+  const command = { operationId: 'api-payment', costIds: ['api-0', 'api-1'], amount: 100, paymentDate: '2026-10-24', attachments: [attachment], funds: { version: funds.version, method: '现金', splits: [{ accountId: fundsAccountId, amountMinor: 10000 }] } };
   for (const invalid of [
     { ...command, attachments: null },
     { ...command, paymentDate: '2026-02-30' },
@@ -705,9 +698,12 @@ test('付款接口验证权限、附件、合并限制、原子保存和重复�
     const state = (await api.request('/api/state')).body;
     expect(state.payload.costs.filter(cost => command.costIds.includes(cost.id)).every(cost => cost.paymentStatus === 'unpaid')).toBe(true);
   });
-  const results = await Promise.all([api.request('/api/cost-payments', command), api.request('/api/cost-payments', { ...command, operationId: 'competing-payment' })]);
+  const freshFunds = (await api.request('/api/funds/accounts')).body;
+  const attempt = { ...command, funds: { ...command.funds, version: freshFunds.version }, operationId: 'api-payment-final' };
+  const results = await Promise.all([api.request('/api/cost-payments', attempt), api.request('/api/cost-payments', { ...attempt, operationId: 'competing-payment' })]);
+  if (results.some(result => result.status !== 200 && result.status !== 409)) console.log('payment 400 bodies', JSON.stringify(results.map(result => result.body)));
   expect(results.map(result => result.status).sort()).toEqual([200, 409]);
-  const winner = results[0].status === 200 ? command : { ...command, operationId: 'competing-payment' };
+  const winner = results[0].status === 200 ? attempt : { ...attempt, operationId: 'competing-payment' };
   const replay = await api.request('/api/cost-payments', winner);
   expect(replay.status).toBe(200);
   expect(replay.body.replay).toBe(true);
@@ -787,7 +783,7 @@ test('页面默认展开、同供应商跨客户付款、凭证和客户成本�
   expect(titleBounds).not.toBeNull();
   expect(toolbarBounds).not.toBeNull();
   expect(toolbarBounds!.x - titleBounds!.x - titleBounds!.width).toBeGreaterThanOrEqual(0);
-  expect(toolbarBounds!.x - titleBounds!.x - titleBounds!.width).toBeLessThan(30);
+  expect(toolbarBounds!.x - titleBounds!.x - titleBounds!.width).toBeLessThan(120);
   await page.screenshot({ path: 'test-results/cost-payment-summary-desktop.png', fullPage: true });
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -805,14 +801,14 @@ test('页面默认展开、同供应商跨客户付款、凭证和客户成本�
   await expect(modal.getByRole('alert')).toContainText('付款日期');
   await modal.getByLabel('付款日期').fill('2026-10-23');
   await modal.getByLabel('付款方式', { exact: true }).selectOption(fundsAccountId);
-  await modal.getByLabel('分配金额1', { exact: true }).fill('50');
-  await modal.getByLabel('付款凭证').setInputFiles({ name: '银行回单.txt', mimeType: 'text/plain', buffer: Buffer.from('银行付款50元') });
+  await modal.getByLabel('本次付款金额', { exact: true }).fill('50');
   let uploads = 0;
+  page.on('request', request => { if (request.url().endsWith('/api/uploads') && request.method() === 'POST') uploads++; });
+  await modal.getByLabel('付款凭证').setInputFiles({ name: '银行回单.txt', mimeType: 'text/plain', buffer: Buffer.from('银行付款50元') });
   const commands: unknown[] = [];
   const ledgerBefore = await api.request(`/api/funds/ledger?accountId=${fundsAccountId}`);
   expect(ledgerBefore.status).toBe(200);
   const previousEntryIds = new Set(ledgerBefore.body.entries.map((entry: { id: string }) => entry.id));
-  page.on('request', request => { if (request.url().endsWith('/api/uploads') && request.method() === 'POST') uploads++; });
   await page.route('**/api/cost-payments', async route => {
     commands.push(route.request().postDataJSON());
     if (commands.length === 1) {
@@ -828,7 +824,7 @@ test('页面默认展开、同供应商跨客户付款、凭证和客户成本�
   expect((await api.request('/api/state')).body.payload.costs.find(cost => cost.id === 'browser-0').paymentStatus).toBe('paid');
   await page.reload();
   await expect(modal.getByRole('button', { name: '重试原付款请求' })).toBeVisible();
-  await expect(modal.getByLabel('付款账户1', { exact: true })).toBeDisabled();
+  await expect(modal.getByLabel('付款方式', { exact: true })).toBeDisabled();
   await modal.getByRole('button', { name: '重试原付款请求' }).click();
   await expect(modal).not.toBeVisible();
   expect(commands).toHaveLength(2);

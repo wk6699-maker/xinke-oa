@@ -17,7 +17,7 @@ export function PermissionTree({ options, hierarchy, selected, onChange }: {
   const [collapsed, setCollapsed] = useState<string[]>(topLevelGroups);
   const topLevelGroupSignature = topLevelGroups.join(",");
   useEffect(() => {
-    setCollapsed(topLevelGroups);
+    setCollapsed(topLevelGroupSignature ? topLevelGroupSignature.split(",") : []);
     // Reset defaults when the permission catalog changes, while keeping nested groups expanded.
   }, [topLevelGroupSignature]);
   const toggle = (key: string) => setCollapsed((current) => current.includes(key) ? current.filter((item) => item !== key) : [...current, key]);

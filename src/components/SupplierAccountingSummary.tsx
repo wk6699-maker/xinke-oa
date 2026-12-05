@@ -3,7 +3,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
-import { ChevronDown, ChevronRight, Filter } from 'lucide-react';
+import { ChevronDown, ChevronRight, Filter, Search } from 'lucide-react';
 import { DashboardPagination, ScrollableRecords } from './Common';
 import { supplierAccounting } from '../services/supplierAccounting';
 import { FinancialToolbar } from './FinancialToolbar';
@@ -24,7 +24,7 @@ export function SupplierAccountingSummary({ data, onDocuments, standalone = fals
     search: [search, setSearch], expanded: [expanded, setExpanded], start: [start, setStart], end: [end, setEnd],
     page: [page, setPage], pageSize: [pageSize, setPageSize],
   });
-  useEffect(() => { if (!navigation.restoring) setPage(1); }, [search, start, end, pageSize]);
+  useEffect(() => { if (!navigation.restoring) setPage(1); }, [search, start, end, pageSize, navigation.restoring]);
   const suppliers = data.suppliers.filter(item => item.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
   const supplierIds = new Set(suppliers.map(item => item.id));
   const documents = data.documents.filter(item => (!search.trim() || (item.supplierId && supplierIds.has(item.supplierId))) && (!start || item.date >= start) && (!end || item.date <= end));
@@ -35,7 +35,7 @@ export function SupplierAccountingSummary({ data, onDocuments, standalone = fals
   })).filter(item => item.totals.purchases || item.totals.returns);
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const currentPage = Math.min(page, pageCount);
-  useEffect(() => { if (!navigation.restoring) setPage(current => Math.min(current, pageCount)); }, [pageCount]);
+  useEffect(() => { if (!navigation.restoring) setPage(current => Math.min(current, pageCount)); }, [pageCount, navigation.restoring]);
   const visibleRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const countLink = (supplier: typeof rows[number], kind: 'purchase' | 'supplierReturn', count: number) => count > 0
     ? <button type="button" className="inventory-count-link" aria-label={`${supplier.name}的${kind === 'purchase' ? '采购单' : '退货单'}，${count}笔`} onClick={() => onDocuments(supplier.id, kind, false, start, end)}>{count}</button>
@@ -60,7 +60,7 @@ export function SupplierAccountingSummary({ data, onDocuments, standalone = fals
           </div>
         </div>}
       </div>
-      <input type="search" aria-label="搜索统计供应商" placeholder="搜索供应商名称" value={search} onChange={event => setSearch(event.target.value)} />
+      <div className="search-wrap"><Search size={16} /><input type="search" aria-label="搜索统计供应商" placeholder="搜索供应商名称" value={search} onChange={event => setSearch(event.target.value)} /></div>
       <ToolbarClear filtered={Boolean(search.trim() || start || end)} onClear={() => { setStart(''); setEnd(''); setSearch(''); setFilterOpen(false); }} />
     </FinancialToolbar>}
     </div>

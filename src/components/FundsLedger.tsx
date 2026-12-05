@@ -33,7 +33,7 @@ async function load(accountId: string, from: string, to: string, exporting = fal
   if (!response.ok) throw new Error(data.error || '资金流水读取失败');
   return data;
 }
-export function FundsLedger({ account, accounts, onClose, onOpenSource, embedded = false, userId, statisticsSlot, filterSlot, exportSlot, clearSlot, onClearQuery, query = '' }: { account?: FundsAccount; userId: string; accounts: FundsAccount[]; onSaved: () => void; onClose: () => void; onOpenSource?: (source: FundsSource, record: FundsSource['records'][number]) => void; embedded?: boolean; statisticsSlot?: HTMLElement | null; filterSlot?: HTMLElement | null; exportSlot?: HTMLElement | null; clearSlot?: HTMLElement | null; onClearQuery?: () => void; query?: string }) {
+export function FundsLedger({ account, accounts, onClose, onOpenSource, embedded = false, userId: _userId, statisticsSlot, filterSlot, exportSlot, clearSlot, onClearQuery, query = '' }: { account?: FundsAccount; userId: string; accounts: FundsAccount[]; onSaved: () => void; onClose: () => void; onOpenSource?: (source: FundsSource, record: FundsSource['records'][number]) => void; embedded?: boolean; statisticsSlot?: HTMLElement | null; filterSlot?: HTMLElement | null; exportSlot?: HTMLElement | null; clearSlot?: HTMLElement | null; onClearQuery?: () => void; query?: string }) {
   const accountId = account?.id || '';
   const accountName = account?.name || '全部账户';
   const canExport = account ? account.effectiveRights?.includes('export') : accounts.length > 0 && accounts.every(item => item.effectiveRights?.includes('export'));
@@ -55,7 +55,7 @@ export function FundsLedger({ account, accounts, onClose, onOpenSource, embedded
     setReport(null); setError(''); if (!navigation.restoring) setPage(1);
     void load(accountId, from, to, false, controller.signal).then(setReport).catch(cause => { if (!controller.signal.aborted) setError((cause as Error).message); });
     return () => controller.abort();
-  }, [accountId, from, to]);
+  }, [accountId, from, to, navigation.restoring]);
   async function openSource(entryId: string) {
     setOpeningSource(true); setError(''); setSource(null);
     try {

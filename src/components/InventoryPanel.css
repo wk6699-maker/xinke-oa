@@ -61,7 +61,7 @@
 .topbar:has(:where(#product-page-tools, #purchase-page-tools)) > div:not(.top-actions) { min-width: 0; flex: 1; }
 .financial-toolbar.inventory-toolbar { margin: 0; gap: var(--ui-space-2); }
 .inventory-toolbar.financial-toolbar .inventory-view-tabs { flex: 0 0 auto; margin: 0; }
-.inventory-toolbar.financial-toolbar .search-wrap { flex: 1 1 180px; max-width: 320px; }
+.inventory-toolbar.financial-toolbar .search-wrap { flex: 0 1 280px; min-width: 110px; max-width: 280px; }
 #product-page-tools .financial-toolbar { flex-wrap: wrap; }
 #product-page-tools .financial-toolbar .search-wrap { flex: 1 1 140px; min-width: 140px; max-width: 180px; }
 #product-page-tools select { flex-shrink: 0; }
@@ -127,7 +127,9 @@
 @media (max-width: 760px) { #purchase-page-tools { width: 100%; flex-basis: 100%; } #purchase-page-tools .financial-toolbar { flex-wrap: wrap; } #purchase-page-tools .search-wrap { flex-basis: 100%; } }
 .supplier-accounting-header { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ui-space-3) var(--ui-space-5); margin: 16px 0 12px; }
 .supplier-accounting-header h3 { margin: 0; }
-.supplier-accounting-header .inventory-toolbar { margin: 0; min-width: 0; }
+.supplier-accounting-header .inventory-toolbar { margin: 0; min-width: 0; flex-wrap: nowrap; }
+.supplier-accounting-header .inventory-toolbar button,
+.supplier-accounting-header .inventory-toolbar select { flex-shrink: 0; white-space: nowrap; }
 .supplier-accounting-header button.text-btn { border: 0; padding: var(--ui-space-1); background: transparent; color: var(--ui-brand, var(--ui-success)); font-size: var(--ui-font-body); font-weight: 600; }
 .supplier-accounting-header button.text-btn:hover { color: var(--ui-brand); text-decoration: underline; }
 .supplier-date-filter { position: relative; }
@@ -275,8 +277,8 @@
 
 /* 客户退款管理：标题与筛选/搜索/状态/客户 同排，布局与资金账户页一致 */
 .customer-refund-page .supplier-accounting-header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-3); }
-.customer-refund-page .supplier-accounting-header .financial-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-3); flex: 1; }
-.customer-refund-page .supplier-accounting-header input[type="search"] { flex: 1 1 220px; min-width: 160px; }
+.customer-refund-page .supplier-accounting-header .financial-toolbar { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--ui-space-2); flex: 1; }
+.customer-refund-page .supplier-accounting-header input[type="search"] { flex: 1 1 220px; min-width: 110px; }
 
 /* Migrated from src/App.css (never imported): keeps the header action aligned. */
 .supplier-accounting-header .dashboard-filter-btn {

@@ -3,7 +3,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
-import { ChevronDown, ChevronRight, Filter } from 'lucide-react';
+import { ChevronDown, ChevronRight, Filter, Search } from 'lucide-react';
 import { DashboardPagination, ScrollableRecords } from './Common';
 import { FinancialToolbar } from './FinancialToolbar';
 import { ToolbarClear, ToolbarExport } from './ui';
@@ -57,8 +57,8 @@ export function SupplierSettlementDetails({ kind, rows, suppliers, jump, canExpo
     setOffsetOnly(!!jump.offsetOnly);
     setAmountFilter(jump.amountFilter || '');
     setSearch(''); setStatus(''); setStart(jump.start); setEnd(jump.end); setPage(1);
-  }, [jump, kind]);
-  useEffect(() => { if (!navigation.restoring) setPage(1); }, [search, status, start, end, supplierId, unknown, offsetOnly, amountFilter, pageSize]);
+  }, [jump, kind, navigation.restoring]);
+  useEffect(() => { if (!navigation.restoring) setPage(1); }, [search, status, start, end, supplierId, unknown, offsetOnly, amountFilter, pageSize, navigation.restoring]);
   const filtered = rows.filter(row => (!supplierId || suppliers.get(row.id) === supplierId)
     && (!offsetOnly || (row.settlementAmounts?.offset ?? 0) > 0)
     && (!amountFilter || (amountFilter === 'paid' ? (row.settlementAmounts?.paid ?? 0) !== 0 : (row.settlementAmounts?.remaining ?? 0) > 0))
@@ -87,7 +87,7 @@ export function SupplierSettlementDetails({ kind, rows, suppliers, jump, canExpo
           </div><div className="modal-actions"><button type="button" className="primary-btn" onClick={() => setFilterOpen(false)}>确定</button></div>
           </div>}
         </div>
-        <input type="search" aria-label="搜索进销存" placeholder="搜索供应商或单据" value={search} onChange={event => setSearch(event.target.value)} />
+        <div className="search-wrap"><Search size={16} /><input type="search" aria-label="搜索进销存" placeholder="搜索供应商或单据" value={search} onChange={event => setSearch(event.target.value)} /></div>
         <select aria-label="状态筛选" value={status} onChange={event => setStatus(event.target.value)}><option value="">全部状态</option>{[...new Set(rows.map(row => row.status).filter(Boolean))].map(value => <option key={value}>{value}</option>)}</select>
         <ToolbarClear filtered={Boolean(search.trim() || status || start || end || supplierId || unknown || offsetOnly || amountFilter)} onClear={() => { setSearch(''); setStatus(''); setStart(''); setEnd(''); setSupplierId(''); setUnknown(false); setOffsetOnly(false); setAmountFilter(''); setFilterOpen(false); }} />
         <ToolbarExport onExport={exportRows} canExport={canExport} />

@@ -60,18 +60,22 @@
 .borrowing-tabs {
   display: flex;
   flex-wrap: nowrap;
-  gap: 4px;
-  margin-bottom: -1px;
+  gap: var(--ui-space-2);
+  padding-block: 12px;
+  margin-bottom: 0;
 }
 
 .borrowing-tab {
   appearance: none;
-  border: 1px solid transparent;
-  border-bottom: 0;
-  border-radius: 8px 8px 0 0;
-  background: transparent;
-  padding: 8px 16px;
-  color: var(--ui-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--ui-border-soft-2);
+  border-radius: 5px;
+  background: var(--ui-surface);
+  padding: 7px 10px;
+  color: var(--ui-brand-deep);
   font: inherit;
   font-size: var(--ui-font-label);
   white-space: nowrap;
@@ -79,14 +83,12 @@
 }
 
 .borrowing-tab:hover {
-  color: var(--ui-ink);
+  color: var(--ui-brand-link);
 }
 
 .borrowing-tab[aria-selected="true"] {
-  border-color: var(--ui-border);
-  background: var(--ui-surface);
-  color: var(--ui-ink);
-  font-weight: 600;
+  color: var(--ui-brand-link);
+  border-bottom: 2px solid var(--ui-brand-link);
 }
 
 .borrowing-tab:focus-visible {

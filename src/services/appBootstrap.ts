@@ -1,6 +1,6 @@
 // App 启动数据与本地存储读取：从 App.tsx 模块级整体搬出（#19 批 6b）。
 // 只做读取/迁移，不含任何 React 依赖。
-import type { AuditLog, Client, ClientGroup, ClientSubgroup, CompanyInfoEntry, CostItem, CustomerInfo, DailyExpense, EmailSchedule, PaymentItem, PermissionGroup, PermissionKey, RecordItem, RegionCatalog, Role, StoredData, SupplierDetails, User } from "../types/domain";
+import type { Client, ClientGroup, ClientSubgroup, EmailSchedule, PermissionGroup, PermissionKey, RecordItem, RegionCatalog, StoredData, SupplierDetails, User } from "../types/domain";
 import type { CollectionValues } from "./appStateRegistry";
 import { normalizeAttachments } from "./attachments";
 import { sortTextValues } from "./formatters";

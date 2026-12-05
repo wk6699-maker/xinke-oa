@@ -6,7 +6,7 @@ import { randomUUID } from '../services/uuid';
 import { ToolbarClear, ToolbarExport } from "./ui";
 import { downloadCsv } from "../services/csvExport";
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
-import { ArrowDown, ArrowUp, Check, ChevronDown, Edit3, Eye, Filter, Paperclip, Plus, Trash2, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, Edit3, Eye, Filter, Paperclip, Plus, Search, Trash2, Upload } from "lucide-react";
 import type { Attachment, Client, CostItem, CostPaymentRecord } from "../types/domain";
 import type { CostPaymentCommand } from '../types/costPayment';
 import type { FundsAccountsData } from '../types/funds';
@@ -82,10 +82,11 @@ export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, use
     setSearch(''); setStart(incomingUnknownFilter.start); setEnd(incomingUnknownFilter.end);
     setCollapsed(false); setFilterOpen(false); setPage(1); setSelectedIds([]);
     onUnknownFilterConsumed?.();
-  }, [incomingUnknownFilter, navigation.restoring]);
+  }, [incomingUnknownFilter, navigation.restoring, onUnknownFilterConsumed]);
   const uploaded = useRef<Attachment[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
   const operationId = useRef("");
+  const handledInitialCostRef = useRef<string | null>(null);
   const canSave = pending?.action === 'delete' ? canDeletePayment : pending?.action === 'edit' || editingPayment ? canEditPayment : canPay;
   const formLocked = saving || uploading || !!pending;
   useEffect(() => {
@@ -167,9 +168,17 @@ export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, use
     setSplits([{ accountId: record.paymentReview?.accountId || '', amount: record.totalAmount.toFixed(2) }]);
     setPaymentDate(record.paymentDate); setPaymentAmount(record.totalAmount.toFixed(2));
   };
+  const payableRef = useRef(payable);
+  const openPaymentRef = useRef(openPayment);
+  payableRef.current = payable;
+  openPaymentRef.current = openPayment;
   useEffect(() => {
-    if (initialCostId && canPay && costs.some(cost => cost.id === initialCostId && payable(cost))) openPayment([initialCostId]);
-  }, [initialCostId]);
+    if (!initialCostId || !canPay) return;
+    if (handledInitialCostRef.current === initialCostId) return;
+    if (!costs.some(cost => cost.id === initialCostId && payableRef.current(cost))) return;
+    handledInitialCostRef.current = initialCostId;
+    openPaymentRef.current([initialCostId]);
+  }, [initialCostId, canPay, costs]);
   const deletePayment = async (record: CostPaymentRecord) => {
     if (!canDeletePayment || locked.current || pendingRef.current || journalError || !confirm(record.costIds.length > 1 ? "确定删除这笔合并付款记录？关联成本的付款记录将同步删除。" : "确定删除这笔付款记录？")) return;
     locked.current = true; setSaving(true); setError('');
@@ -275,12 +284,12 @@ export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, use
             </div><div className="modal-actions"><button type="button" className="primary-btn" onClick={() => setFilterOpen(false)}>确定</button></div>
           </div>}
         </div>
-        <input type="search" aria-label="搜索成本付款" placeholder="搜索客户、供应商、单据或备注" value={search} onChange={event => { setSearch(event.target.value); resetSelection(); }} />
+        <div className="search-wrap"><Search size={16} /><input type="search" aria-label="搜索成本付款" placeholder="搜索客户、供应商、单据或备注" value={search} onChange={event => { setSearch(event.target.value); resetSelection(); }} /></div>
         <select aria-label="筛选成本付款状态" value={status} onChange={event => { setStatus(event.target.value); setAmountFilter(''); setPage(1); setSelectedIds([]); }}>
           <option value="">全部状态</option><option value="paid">已付款</option><option value="unpaid">未付款</option><option value="unknown">未设置</option>
         </select>
-        <ToolbarExport className="secondary-btn small" onExport={exportCostPayments} disabled={!rows.length} />
         <ToolbarClear filtered={!!(search.trim() || status || start || end || amountFilter)} onClear={() => { setSearch(""); setStatus(""); setAmountFilter(''); setStart(""); setEnd(""); setFilterOpen(false); resetSelection(); }} />
+        <ToolbarExport className="secondary-btn small" onExport={exportCostPayments} disabled={!rows.length} />
       </FinancialToolbar>
     </div>
       {amountFilter && <p role="status">当前仅显示有{amountFilter === 'paid' ? '已付款' : '未付款'}金额的成本词条（含分批付款）。</p>}
@@ -302,7 +311,7 @@ export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, use
             <td><button type="button" className="unpaid-cost-link" onClick={() => onOpenClient(cost.clientId)}>{company(cost.clientId)}</button></td><td style={{ whiteSpace: 'nowrap' }}>{Number.isFinite(Date.parse(cost.createdAt)) ? cost.createdAt.slice(0, 10) : '-'}</td><td><button type="button" className="unpaid-cost-link" onClick={() => onOpenClient(cost.clientId, cost.docId, cost.id)}>{cost.docId}</button></td><td>{cost.supplier || "未设置"}</td><td>{cost.costType || "未设置"}</td><td>{formatMoney(cost.amount)}</td>
             <td>{costPaymentStatus(cost) === "paid" ? "已付款" : costPaymentStatus(cost) === "unpaid" ? cost.paymentRecords?.length ? null : "未付款" : "未设置"}{!!cost.paymentRecords?.length && <small>已付 {formatMoney(paidAmount(cost))} · 未付 {formatMoney(remainingAmount(cost))}</small>}</td><td>{cost.note || "无备注"}</td>
             <td>{cost.operatorName || cost.operatorId || "未记录"}</td>
-            <td>{payable(cost) ? <button className="icon-btn" title="登记付款" aria-label={`登记成本${cost.id}付款`} onClick={() => openPayment([cost.id])}><Plus size={16} /></button> : !!cost.paymentRecords?.length ? <button className="icon-btn" title="查看付款记录" aria-label={`查看成本${cost.id}付款记录`} onClick={() => openPayment([cost.id])}><Eye size={16} /></button> : cost.paymentStatus === 'paid' && !cost.sourceId && onEditCost && <button className="secondary-btn" onClick={() => onEditCost(cost)}>选择付款账户</button>}</td>
+            <td>{payable(cost) ? <button className="icon-btn" title="登记付款" aria-label={`登记成本${cost.id}付款`} onClick={() => openPayment([cost.id])}><Plus size={16} /></button> : cost.paymentRecords?.length ? <button className="icon-btn" title="查看付款记录" aria-label={`查看成本${cost.id}付款记录`} onClick={() => openPayment([cost.id])}><Eye size={16} /></button> : cost.paymentStatus === 'paid' && !cost.sourceId && onEditCost && <button className="secondary-btn" onClick={() => onEditCost(cost)}>选择付款账户</button>}</td>
           </tr>)}</tbody></table>
         {!rows.length && <div className="empty">暂无匹配的成本词条</div>}
       </ScrollableRecords>

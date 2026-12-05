@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
-
 /* 设计令牌统一在 ./tokens.css 定义（单一来源，见 docs/ui-guidelines.md）。 */
 
 html { background: var(--ui-bg); }
@@ -996,7 +994,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   }
 }
 
-.daily-expenses-page { margin-top: 25px; border: 1px solid var(--ui-border); border-radius: 9px; background: var(--ui-surface); overflow: hidden; }
+.daily-expenses-page { margin-top: 0; border: 1px solid var(--ui-border); border-radius: 9px; background: var(--ui-surface); overflow: hidden; }
 .daily-expenses-head { margin: 0; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .company-expense-analysis-head { align-items: center; }
 .company-expense-analysis-head .panel-collapse-head { flex: 0 0 auto; }
@@ -1004,7 +1002,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .company-expense-analysis-head > svg { margin-left: auto; }
 .daily-expenses-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .daily-expenses-title h3 { margin: 0; }
-.daily-expenses-title .daily-expense-filter-select { box-sizing: border-box; width: 132px; max-width: 100%; min-width: 0; height: 34px; padding: 0 8px; border: 1px solid var(--ui-border-soft); border-radius: 6px; color: #263f3b; background: var(--ui-surface); font-size: 12px; }
+.daily-expenses-title .daily-expense-filter-select { box-sizing: border-box; width: 124px; max-width: 100%; min-width: 0; height: 34px; padding: 0 8px; border: 1px solid var(--ui-border-soft); border-radius: 6px; color: #263f3b; background: var(--ui-surface); font-size: 12px; }
 .daily-expenses-title > span { flex-basis: 100%; }
 .daily-expenses-head .toolbar-actions { flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .daily-expenses-head button:not(.table-sort-button) { box-sizing: border-box; min-height: 34px; height: 34px; white-space: nowrap; }
@@ -1043,7 +1041,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .daily-expense-attachments { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px 7px; min-width: 0; text-align: center; }
 .daily-expense-attachments a { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-brand); text-decoration: underline; cursor: pointer; }
 .daily-expense-attachments span { color: var(--ui-muted); }
-.company-info-page { margin-top: 25px; }
+.company-info-page { margin-top: 0; }
 .company-info-form { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) auto; gap: 10px; padding: 14px 21px; border-bottom: 1px solid var(--ui-brand-soft); }
 .company-info-form input { min-width: 0; height: 34px; border: 1px solid var(--ui-border); border-radius: 5px; padding: 0 9px; color: var(--ui-ink-strong); background: var(--ui-surface); font-size: 12px; }
 .company-info-form .primary-btn { min-height: 34px; white-space: nowrap; }
@@ -1390,4 +1388,27 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   border-color: var(--ui-brand-dark);
   background: var(--ui-brand);
   color: var(--ui-surface);
+}
+
+/* 弹窗底部按钮统一右下角：取消在左、主操作在右 */
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 2026-12-05 追加：进销存与公司台账各二级板块统一白卡外壳，对齐「资金账户管理」页观感 */
+.inventory-page:not(:has(.financial-record-panel)) {
+  margin-top: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: 9px;
+  background: var(--ui-surface);
+  overflow: hidden;
+}
+.payroll-page {
+  margin-top: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: 9px;
+  background: var(--ui-surface);
+  overflow: hidden;
 }

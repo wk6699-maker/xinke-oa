@@ -49,7 +49,7 @@ const permissionFor = (kind: string) => inventoryDocumentPermission(kind, 'save'
 const confirmPermission = (kind: string) => inventoryDocumentPermission(kind, 'confirm');
 function parseSerialInput(value: string) {
   const seen = new Set<string>();
-  return value.split(/[,，；;\/\r\n]+/).map(serial => ({ serial: serial.trim(), mac: '' })).filter(item => {
+  return value.split(/[,，；;/\r\n]+/).map(serial => ({ serial: serial.trim(), mac: '' })).filter(item => {
     if (!item.serial || seen.has(item.serial)) return false;
     seen.add(item.serial);
     return true;
@@ -64,14 +64,12 @@ async function request<T>(url: string, body?: unknown): Promise<T> {
   return result;
 }
 
-export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsumed, onCustomerRefund, employees, onChanged, onClient, onAddClient, sourceId, sourceAsList = false, view, onFinancialSettlement, onViewChange: setView }: { incomingSettlementJump?: SettlementJump | null; onSettlementJumpConsumed?: () => void; onCustomerRefund?: (id: string) => void; employees: string[]; onFinancialSettlement?: (kind: 'purchase' | 'supplierReturn') => void; onAddClient?: (name: string, onCreated: (client: InventoryData['clients'][number]) => void, onClose: () => void) => void; sourceId?: string; sourceAsList?: boolean; view: string; onViewChange: (view: string) => void; onChanged: () => void; onClient: (clientId: string, docId: string) => void }) {
+export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsumed, onCustomerRefund: _onCustomerRefund, employees, onChanged, onClient, onAddClient, sourceId, sourceAsList = false, view, onFinancialSettlement, onViewChange: setView }: { incomingSettlementJump?: SettlementJump | null; onSettlementJumpConsumed?: () => void; onCustomerRefund?: (id: string) => void; employees: string[]; onFinancialSettlement?: (kind: 'purchase' | 'supplierReturn') => void; onAddClient?: (name: string, onCreated: (client: InventoryData['clients'][number]) => void, onClose: () => void) => void; sourceId?: string; sourceAsList?: boolean; view: string; onViewChange: (view: string) => void; onChanged: () => void; onClient: (clientId: string, docId: string) => void }) {
   const isFinancial = ['financial', 'financialPurchase', 'financialReturns'].includes(view);
   const isReturnsView = ['customerReturns', 'supplierReturns', 'returns'].includes(view);
   const [returnPartyId, setReturnPartyId] = useState('');
   const [returnRefundStatus, setReturnRefundStatus] = useState('');
   const [returnFilterOpen, setReturnFilterOpen] = useState(false);
-  useEffect(() => { if (navigation.restoring) return; setReturnPartyId(''); setReturnRefundStatus(''); setReturnFilterOpen(false); }, [view]);
-  useEffect(() => { if (!navigation.restoring) setPage(1); }, [returnPartyId, returnRefundStatus]);
   const [data, setData] = useState<InventoryData | null>(null);
   const lineKeywords = useMemo(() => createInventoryLineKeywords(data?.products || [], data?.devices || []), [data?.products, data?.devices]);
   const [search, setSearch] = useState('');
@@ -83,8 +81,6 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
   const [manageFilterOpen, setManageFilterOpen] = useState(false);
   const [profitKind, setProfitKind] = useState('');
   const [profitFilterOpen, setProfitFilterOpen] = useState(false);
-  useEffect(() => { if (navigation.restoring) return; setProfitKind(''); setProfitFilterOpen(false); }, [view]);
-  useEffect(() => { if (!navigation.restoring) setPage(1); }, [profitKind]);
   const [supplierDocuments, setSupplierDocuments] = useState<{ supplierId: string; kind: 'purchase' | 'supplierReturn'; unknownPayments?: boolean } | null>(null);
   const [documentStatistics, setDocumentStatistics] = useState<{ kind: string; statuses: string[]; label: string } | null>(null);
   const [stockFilter, setStockFilter] = useState<'pending' | 'warning' | 'positive' | 'zero' | null>(null);
@@ -92,8 +88,6 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
   const [movementProductId, setMovementProductId] = useState('');
   const [movementKind, setMovementKind] = useState('');
   const [movementFilterOpen, setMovementFilterOpen] = useState(false);
-  useEffect(() => { if (navigation.restoring) return; setMovementKind(''); setMovementFilterOpen(false); }, [view]);
-  useEffect(() => { if (!navigation.restoring) setPage(1); }, [movementKind]);
   const [deviceProductId, setDeviceProductId] = useState('');
   const [deviceBucket, setDeviceBucket] = useState('');
   const [start, setStart] = useState('');
@@ -127,6 +121,12 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
     purchaseSupplierId: [purchaseSupplierId, setPurchaseSupplierId], purchasePaymentFilter: [purchasePaymentFilter, setPurchasePaymentFilter],
     dispatchClientId: [dispatchClientId, setDispatchClientId], stockProductId: [stockProductId, setStockProductId],
   });
+  useEffect(() => { if (navigation.restoring) return; setReturnPartyId(''); setReturnRefundStatus(''); setReturnFilterOpen(false); }, [view, navigation.restoring]);
+  useEffect(() => { if (!navigation.restoring) setPage(1); }, [returnPartyId, returnRefundStatus, navigation.restoring]);
+  useEffect(() => { if (navigation.restoring) return; setProfitKind(''); setProfitFilterOpen(false); }, [view, navigation.restoring]);
+  useEffect(() => { if (!navigation.restoring) setPage(1); }, [profitKind, navigation.restoring]);
+  useEffect(() => { if (navigation.restoring) return; setMovementKind(''); setMovementFilterOpen(false); }, [view, navigation.restoring]);
+  useEffect(() => { if (!navigation.restoring) setPage(1); }, [movementKind, navigation.restoring]);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [categoryEdit, setCategoryEdit] = useState<Partial<ProductCategory> | null>(null);
   const [categoryDelete, setCategoryDelete] = useState<ProductCategory | null>(null);
@@ -165,25 +165,25 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
   const load = useCallback(async () => { try { setData(await request<InventoryData>('/api/inventory')); } catch (cause) { setError((cause as Error).message); } }, []);
   useEffect(() => { if (data) setDetail(current => current ? data.documents.find(item => item.id === current.id) || null : null); }, [data]);
   useEffect(() => { void load(); const interval = window.setInterval(() => { void load(); }, 15000); return () => clearInterval(interval); }, [load]);
-  useEffect(() => { if (!navigation.restoring) setPage(1); }, [view, search, status, category, returnKind, manageKind, start, end, pageSize, stockFilter, deviceProductId, movementProductId, purchaseSupplierId, purchasePaymentFilter]);
-  useEffect(() => { if (navigation.restoring) return; setStart(''); setEnd(''); setStockFilterOpen(false); if (view !== 'movements') setMovementProductId(''); }, [view]);
-  useEffect(() => { if (!navigation.restoring && view !== 'purchase') { setPurchaseSupplierId(''); setPurchasePaymentFilter(''); setPurchaseFilterOpen(false); } }, [view]);
-  useEffect(() => { if (navigation.restoring) return; setCategory(''); setSettlementJump(null); setReturnKind(''); setManageKind(''); }, [view]);
+  useEffect(() => { if (!navigation.restoring) setPage(1); }, [view, search, status, category, returnKind, manageKind, start, end, pageSize, stockFilter, deviceProductId, movementProductId, purchaseSupplierId, purchasePaymentFilter, navigation.restoring]);
+  useEffect(() => { if (navigation.restoring) return; setStart(''); setEnd(''); setStockFilterOpen(false); if (view !== 'movements') setMovementProductId(''); }, [view, navigation.restoring]);
+  useEffect(() => { if (!navigation.restoring && view !== 'purchase') { setPurchaseSupplierId(''); setPurchasePaymentFilter(''); setPurchaseFilterOpen(false); } }, [view, navigation.restoring]);
+  useEffect(() => { if (navigation.restoring) return; setCategory(''); setSettlementJump(null); setReturnKind(''); setManageKind(''); }, [view, navigation.restoring]);
   useEffect(() => {
     if (!incomingSettlementJump || navigation.restoring) return;
     setSettlementJump(incomingSettlementJump);
     onSettlementJumpConsumed?.();
-  }, [incomingSettlementJump, navigation.restoring]);
-  useEffect(() => { if (!navigation.restoring && view !== 'stock') setStockFilter(null); }, [view]);
-  useEffect(() => { if (navigation.restoring) return; if (view !== 'stock') setStockProductId(''); if (view !== 'products') setProductMissingModel(false); }, [view]);
-  useEffect(() => { if (!navigation.restoring) setPage(1); }, [productMissingModel, productSort, stockProductId]);
-  useEffect(() => { if (!navigation.restoring) setPage(1); }, [supplierSort]);
-  useEffect(() => { if (!navigation.restoring) setPage(1); }, [dispatchClientId]);
-  useEffect(() => { if (navigation.restoring) return; setDispatchClientId(''); setDispatchFilterOpen(false); }, [view]);
-  useEffect(() => { if (!navigation.restoring && view === 'suppliers') setStatus(''); }, [view]);
-  useEffect(() => { if (!navigation.restoring && view !== 'devices') { setDeviceProductId(''); setDeviceBucket(''); } }, [view]);
-  useEffect(() => { if (!navigation.restoring) setSupplierDocuments(current => current && view === (current.kind === 'purchase' ? 'purchase' : 'supplierReturns') ? current : null); }, [view]);
-  useEffect(() => { if (!navigation.restoring) setDocumentStatistics(current => current && view === (current.kind === 'customerReturn' ? 'customerReturns' : current.kind === 'supplierReturn' ? 'supplierReturns' : current.kind) ? current : null); }, [view]);
+  }, [incomingSettlementJump, navigation.restoring, onSettlementJumpConsumed]);
+  useEffect(() => { if (!navigation.restoring && view !== 'stock') setStockFilter(null); }, [view, navigation.restoring]);
+  useEffect(() => { if (navigation.restoring) return; if (view !== 'stock') setStockProductId(''); if (view !== 'products') setProductMissingModel(false); }, [view, navigation.restoring]);
+  useEffect(() => { if (!navigation.restoring) setPage(1); }, [productMissingModel, productSort, stockProductId, navigation.restoring]);
+  useEffect(() => { if (!navigation.restoring) setPage(1); }, [supplierSort, navigation.restoring]);
+  useEffect(() => { if (!navigation.restoring) setPage(1); }, [dispatchClientId, navigation.restoring]);
+  useEffect(() => { if (navigation.restoring) return; setDispatchClientId(''); setDispatchFilterOpen(false); }, [view, navigation.restoring]);
+  useEffect(() => { if (!navigation.restoring && view === 'suppliers') setStatus(''); }, [view, navigation.restoring]);
+  useEffect(() => { if (!navigation.restoring && view !== 'devices') { setDeviceProductId(''); setDeviceBucket(''); } }, [view, navigation.restoring]);
+  useEffect(() => { if (!navigation.restoring) setSupplierDocuments(current => current && view === (current.kind === 'purchase' ? 'purchase' : 'supplierReturns') ? current : null); }, [view, navigation.restoring]);
+  useEffect(() => { if (!navigation.restoring) setDocumentStatistics(current => current && view === (current.kind === 'customerReturn' ? 'customerReturns' : current.kind === 'supplierReturn' ? 'supplierReturns' : current.kind) ? current : null); }, [view, navigation.restoring]);
   useEffect(() => { setSupplierFromDraft(false); }, [draft?.id, draft?.kind]);
   useEffect(() => { setProductTargetLine(null); }, [draft?.id, draft?.kind]);
   useEffect(() => { setSupplierPayment(null); }, [view, sourceId]);
@@ -191,7 +191,7 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
   useEffect(() => { setPurchaseInvoiceId(''); }, [view, sourceId]);
   useEffect(() => { setPurchaseInvoiceStatuses({}); }, [purchaseInvoiceId]);
   useEffect(() => { setPaymentDelete(null); }, [supplierPayment?.id]);
-  useEffect(() => { if (!navigation.restoring) { setSearch(''); setStatus(''); } setDetail(null); setDraft(null); setProduct(null); setProductImportOpen(false); setOpeningImportOpen(false); setCategoriesOpen(false); setCategoryEdit(null); setCategoryDelete(null); setSupplier(null); setRefund(null); setDecision(null); setError(''); }, [view, sourceId]);
+  useEffect(() => { if (!navigation.restoring) { setSearch(''); setStatus(''); } setDetail(null); setDraft(null); setProduct(null); setProductImportOpen(false); setOpeningImportOpen(false); setCategoriesOpen(false); setCategoryEdit(null); setCategoryDelete(null); setSupplier(null); setRefund(null); setDecision(null); setError(''); }, [view, sourceId, navigation.restoring]);
   useEffect(() => {
     if (!sourceId || !data) return;
     if (sourceAsList) {
@@ -201,7 +201,7 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
         setSupplierDocuments(null); setDocumentStatistics(null);
       }
     } else setDetail(data.documents.find(item => item.id === sourceId) || null);
-  }, [sourceId, sourceAsList, Boolean(data)]);
+  }, [sourceId, sourceAsList, navigation.restoring, data]);
   async function command<T = InventoryDocument>(type: string, payload: unknown): Promise<T | null> {
     const fingerprint = JSON.stringify({ type, data: payload });
     const operationId = pendingCommand?.fingerprint === fingerprint ? pendingCommand.operationId : randomUUID();
@@ -364,7 +364,7 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
     <div key={label}><dt>{label}</dt><dd><button type="button" className="inventory-count-link" aria-label={`${label}，${value}`} onClick={() => openSummaryView(target, filter)}>{value}</button></dd></div>;
   if (!isFinancial && !can(inventoryPagePermission(view))) return <section className="inventory-page"><p role="status">无权查看此进销存页面</p></section>;
   if (isFinancial && !can('inventoryCost')) return <section className="inventory-page"><p role="status">无权查看供应商财务数据</p></section>;
-  if (view === 'summary' && !detail && !sourceId) return <section className="inventory-page inventory-summary"><dl className="inventory-statistics">{[
+  if (view === 'summary' && !detail && !sourceId) return <section className="inventory-page inventory-summary"><div className="supplier-accounting-header"><h3>统计概览</h3></div><dl className="inventory-statistics">{[
     ['可售库存', data.balances.reduce((sum, item) => sum + item.sellable, 0)],
     ...(can('inventoryCost') ? [['库存价值', money(data.balances.reduce((sum, item) => sum + (item.value || 0), 0))]] : []),
   ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>).reduce<React.ReactNode[]>((result, item, index) => index === 0 ? [summaryLink('商品种类', data.products.length, 'products'), summaryLink('供应商', data.suppliers.length, 'suppliers'), summaryLink('库存数量', data.balances.reduce((sum, balance) => sum + balance.quantity, 0), 'stock'), item, summaryLink('待处理库存', data.balances.reduce((sum, balance) => sum + balance.pending, 0), 'stock', 'pending'), summaryLink('待确认草稿', data.documents.filter(document => document.status === 'draft').length, 'drafts'), summaryLink('库存预警商品', data.products.filter(product => product.enabled && (data.balances.find(balance => balance.productId === product.id)?.sellable || 0) <= product.warning).length, 'stock', 'warning')] : [...result, item], [])}</dl><h3>单据统计</h3><ScrollableRecords className="inventory-table-wrap"><table><thead><tr><th>业务</th><th>草稿</th><th>已确认</th><th>已取消 / 撤销</th></tr></thead><tbody>{['purchase', 'dispatch', 'customerReturn', 'supplierReturn'].map(kind => <tr key={kind}><td>{kinds[kind]}</td><td>{documentCount(kind, ['draft'], '草稿')}</td><td>{documentCount(kind, ['confirmed'], '已确认')}</td><td>{documentCount(kind, ['cancelled', 'reversed'], '已取消 / 撤销')}</td></tr>)}</tbody></table></ScrollableRecords></section>;
@@ -617,24 +617,26 @@ return <label key={line.id || index}>{name(line.productId)}{data.products.find(p
         <ToolbarExport onExport={exportRows} canExport={can('inventoryExport')} disabled={busy} />
       </div>
       {view === 'stock' && <dl className="inventory-stock-totals" aria-label="库存汇总"><div><dt>商品种类</dt><dd>{filtered.length}</dd></div><div><dt>可售数量</dt><dd>{Number(stockTotals.sellable.toFixed(3))}</dd></div><div><dt>待处理数量</dt><dd><button type="button" className="inventory-count-link" aria-label="筛选待处理库存" onClick={() => { setStockFilter('pending'); setPage(1); }}>{Number(stockTotals.pending.toFixed(3))}</button></dd></div>{can('inventoryCost') && <div><dt>库存价值</dt><dd>{money(stockTotals.value)}</dd></div>}<div><dt>预警商品数</dt><dd><button type="button" className="inventory-count-link" aria-label="筛选预警商品" onClick={() => { setStockFilter('warning'); setPage(1); }}>{stockTotals.warning}</button></dd></div></dl>}
-    </> : view === 'suppliers' ? <FinancialToolbar standalone targetId="supplier-page-tools" label="供应商筛选">
+    </> : view === 'suppliers' ? <div className="supplier-accounting-header"><h3>供应商</h3><FinancialToolbar standalone={false} label="供应商筛选">
       <label className="search-wrap"><Search size={16} /><input placeholder="搜索供应商、联系人、电话" aria-label="搜索进销存" value={search} onChange={event => setSearch(event.target.value)} /></label>
       <select aria-label="供应商排序" value={supplierSort} onChange={event => setSupplierSort(event.target.value)}><option value="name-asc">名称正序</option><option value="name-desc">名称倒序</option></select>
       <ToolbarClear filtered={Boolean(search.trim() || supplierSort !== 'name-asc')} onClear={() => { setSearch(''); setSupplierSort('name-asc'); }} />
       {can('inventorySupplierManage') && <button type="button" disabled={busy} onClick={() => { setError(''); setSupplier({ name: '', contact: '', phone: '' }); }}><Plus size={16} />新增供应商</button>}
       <ToolbarExport onExport={exportRows} canExport={can('inventoryExport')} disabled={busy} />
-    </FinancialToolbar> : view === 'products' ? <>
-      <FinancialToolbar standalone targetId="product-page-tools" label="商品管理筛选">
+    </FinancialToolbar></div> : view === 'products' ? <>
+      <div className="supplier-accounting-header"><h3>商品管理</h3>
+      <FinancialToolbar standalone={false} label="商品管理筛选">
         <label className="search-wrap"><Search size={16} /><input placeholder="搜索商品编号、名称、型号" aria-label="搜索进销存" value={search} onChange={event => setSearch(event.target.value)} /></label>
         <select aria-label="商品分类筛选" value={category} onChange={event => setCategory(event.target.value)}><option value="">全部分类</option>{categories.map(item => <option key={item.id} value={item.name}>{item.name}</option>)}</select>
         <select aria-label="状态筛选" value={status} onChange={event => setStatus(event.target.value)}><option value="">全部状态</option><option value="enabled">启用</option><option value="disabled">停用</option></select>
         <select aria-label="商品排序" value={productSort} onChange={event => setProductSort(event.target.value)}><option value="code-desc">编号倒序</option><option value="code-asc">编号正序</option><option value="name-asc">名称正序</option><option value="name-desc">名称倒序</option>{can('inventorySalePrice') && <><option value="price-asc">销售价从低到高</option><option value="price-desc">销售价从高到低</option></>}</select>
         <ToolbarClear filtered={Boolean(search.trim() || category || status || productMissingModel)} onClear={() => { setSearch(''); setCategory(''); setStatus(''); setProductMissingModel(false); }} />
         <ToolbarExport onExport={exportRows} canExport={can('inventoryExport')} disabled={busy} />
-      </FinancialToolbar>
+      </FinancialToolbar></div>
       <dl className="inventory-stock-totals" aria-label="商品统计">{[['商品总数', data.products.length, ''], ['启用', data.products.filter(item => item.enabled).length, 'enabled'], ['停用', data.products.filter(item => !item.enabled).length, 'disabled'], ['未设置型号', data.products.filter(item => !item.specification?.trim()).length, 'missing']].map(([label, count, filter]) => <div key={label}><dt>{label}</dt><dd><button type="button" className="inventory-count-link" aria-label={`筛选${label}`} onClick={() => { setSearch(''); setCategory(''); setStatus(filter === 'missing' ? '' : String(filter)); setProductMissingModel(filter === 'missing'); }}>{count}</button></dd></div>)}</dl>
     </> : view === 'purchase' ? <>
-      <FinancialToolbar standalone targetId="purchase-page-tools" label="采购入库筛选">
+      <div className="supplier-accounting-header"><h3>采购入库</h3>
+      <FinancialToolbar standalone={false} label="采购入库筛选">
         <div className="dashboard-filter-wrap" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setPurchaseFilterOpen(false); }}><button type="button" className="secondary-btn small dashboard-filter-btn" aria-expanded={purchaseFilterOpen} onClick={() => setPurchaseFilterOpen(open => !open)}><Filter size={14} />筛选</button>{purchaseFilterOpen && <div className="dashboard-filter-dropdown"><strong>筛选采购时间</strong><div className="form-grid"><label>开始时间<input type="date" aria-label="采购开始日期" value={start} onChange={event => setStart(event.target.value)} /></label><label>结束时间<input type="date" aria-label="采购结束日期" min={start || undefined} value={end} onChange={event => setEnd(event.target.value)} /></label></div><div className="modal-actions"><button type="button" className="primary-btn" onClick={() => setPurchaseFilterOpen(false)}>确定</button></div></div>}</div>
         <label className="search-wrap"><Search size={16} /><input placeholder="搜索单号、商品、供应商" aria-label="搜索进销存" value={search} onChange={event => setSearch(event.target.value)} /></label>
         <select aria-label="采购供应商筛选" value={purchaseSupplierId} onChange={event => setPurchaseSupplierId(event.target.value)}><option value="">全部供应商</option>{data.suppliers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
@@ -642,8 +644,8 @@ return <label key={line.id || index}>{name(line.productId)}{data.products.find(p
         <ToolbarClear filtered={Boolean(search.trim() || purchaseSupplierId || purchasePaymentFilter || start || end)} onClear={() => { setSearch(''); setStart(''); setEnd(''); setPurchaseSupplierId(''); setPurchasePaymentFilter(''); }} />
         <ToolbarExport onExport={exportRows} canExport={can('inventoryExport')} disabled={busy} />
         {can(permissionFor('purchase')) && <button type="button" onClick={() => newDocument('purchase')}><Plus size={16} />采购入库</button>}
-      </FinancialToolbar>
-    </> : view === 'dispatch' ? <FinancialToolbar standalone targetId="dispatch-page-tools" label="商品出库筛选">
+      </FinancialToolbar></div>
+    </> : view === 'dispatch' ? <div className="supplier-accounting-header"><h3>商品出库</h3><FinancialToolbar standalone={false} label="商品出库筛选">
       <div className="dashboard-filter-wrap" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setDispatchFilterOpen(false); }}>
         <button type="button" className="secondary-btn small dashboard-filter-btn" aria-expanded={dispatchFilterOpen} onClick={() => setDispatchFilterOpen(open => !open)}><Filter size={14} />筛选</button>
         {dispatchFilterOpen && <div className="dashboard-filter-dropdown"><strong>筛选出库时间</strong><div className="form-grid"><label>开始时间<input type="date" aria-label="出库开始日期" value={start} onChange={event => setStart(event.target.value)} /></label><label>结束时间<input type="date" aria-label="出库结束日期" min={start || undefined} value={end} onChange={event => setEnd(event.target.value)} /></label></div><div className="modal-actions"><button type="button" className="primary-btn" onClick={() => setDispatchFilterOpen(false)}>确定</button></div></div>}
@@ -654,7 +656,7 @@ return <label key={line.id || index}>{name(line.productId)}{data.products.find(p
       <ToolbarClear filtered={Boolean(search.trim() || dispatchClientId || status || start || end)} onClear={() => { setSearch(''); setDispatchClientId(''); setStatus(''); setStart(''); setEnd(''); setDispatchFilterOpen(false); }} />
       <ToolbarExport onExport={exportRows} canExport={can('inventoryExport')} disabled={busy} />
       {can(permissionFor('dispatch')) && <button type="button" onClick={() => newDocument('dispatch')}><Plus size={16} />商品出库</button>}
-</FinancialToolbar> : isReturnsView ? <FinancialToolbar standalone={false} label="退货管理筛选">
+</FinancialToolbar></div> : isReturnsView ? <div className="supplier-accounting-header"><h3>退货管理</h3><FinancialToolbar standalone={false} label="退货管理筛选">
       <div className="inventory-view-tabs" role="tablist" aria-label="退货管理类型">
         <button type="button" role="tab" aria-selected={view === 'customerReturns'} className={view === 'customerReturns' ? 'active' : ''} onClick={() => setView('customerReturns')}>客户退货</button>
         <button type="button" role="tab" aria-selected={view === 'supplierReturns'} className={view === 'supplierReturns' ? 'active' : ''} onClick={() => setView('supplierReturns')}>供应商退货</button>
@@ -670,7 +672,7 @@ return <label key={line.id || index}>{name(line.productId)}{data.products.find(p
       <ToolbarClear filtered={Boolean(search.trim() || returnPartyId || returnRefundStatus || status || start || end)} onClear={() => { setSearch(''); setReturnPartyId(''); setReturnRefundStatus(''); setStatus(''); setStart(''); setEnd(''); setReturnFilterOpen(false); }} />
       <ToolbarExport onExport={exportRows} canExport={can('inventoryExport')} disabled={busy} />
       {(view === 'customerReturns' || view === 'supplierReturns') && can(permissionFor(view === 'customerReturns' ? 'customerReturn' : 'supplierReturn')) && <button className="return-add-button" onClick={() => newDocument(view === 'customerReturns' ? 'customerReturn' : 'supplierReturn')}><Plus size={16} />添加{view === 'customerReturns' ? '客户退货' : '供应商退货'}</button>}
-    </FinancialToolbar> : view === 'profitLoss' ? <FinancialToolbar standalone targetId="profit-loss-page-tools" label="库存损益筛选">
+    </FinancialToolbar></div> : view === 'profitLoss' ? <div className="supplier-accounting-header"><h3>库存损益</h3><FinancialToolbar standalone={false} label="库存损益筛选">
       <div className="dashboard-filter-wrap" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setProfitFilterOpen(false); }}>
         <button type="button" className="secondary-btn small dashboard-filter-btn" aria-expanded={profitFilterOpen} onClick={() => setProfitFilterOpen(open => !open)}><Filter size={14} />筛选</button>
         {profitFilterOpen && <div className="dashboard-filter-dropdown"><strong>筛选业务日期</strong><div className="form-grid"><label>开始日期<input aria-label="库存损益开始日期" type="date" value={start} onChange={event => setStart(event.target.value)} /></label><label>结束日期<input aria-label="库存损益结束日期" type="date" min={start || undefined} value={end} onChange={event => setEnd(event.target.value)} /></label></div><div className="modal-actions"><button type="button" className="primary-btn" onClick={() => setProfitFilterOpen(false)}>确定</button></div></div>}
@@ -679,7 +681,7 @@ return <label key={line.id || index}>{name(line.productId)}{data.products.find(p
       <select aria-label="库存损益业务筛选" value={profitKind} onChange={event => setProfitKind(event.target.value)}><option value="">全部业务</option>{['count', 'scrap', 'supplierReturn'].map(kind => <option key={kind} value={kind}>{kinds[kind]}</option>)}</select>
       <ToolbarClear filtered={Boolean(search.trim() || profitKind || start || end)} onClear={() => { setSearch(''); setProfitKind(''); setStatus(''); setStart(''); setEnd(''); setProfitFilterOpen(false); }} />
       <ToolbarExport onExport={exportRows} canExport={can('inventoryExport')} disabled={busy} />
-    </FinancialToolbar> : view === 'manage' ? <FinancialToolbar standalone targetId="manage-page-tools" label="期初与盘点筛选">
+    </FinancialToolbar></div> : view === 'manage' ? <div className="supplier-accounting-header"><h3>期初与盘点</h3><FinancialToolbar standalone={false} label="期初与盘点筛选">
       <div className="dashboard-filter-wrap" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setManageFilterOpen(false); }}>
         <button type="button" className="secondary-btn small dashboard-filter-btn" aria-expanded={manageFilterOpen} onClick={() => setManageFilterOpen(open => !open)}><Filter size={14} />筛选</button>
         {manageFilterOpen && <div className="dashboard-filter-dropdown"><strong>筛选单据日期</strong><div className="form-grid"><label>开始日期<input aria-label="期初盘点开始日期" type="date" value={start} onChange={event => setStart(event.target.value)} /></label><label>结束日期<input aria-label="期初盘点结束日期" type="date" min={start || undefined} value={end} onChange={event => setEnd(event.target.value)} /></label></div><div className="modal-actions"><button type="button" className="primary-btn" onClick={() => setManageFilterOpen(false)}>确定</button></div></div>}
@@ -689,7 +691,7 @@ return <label key={line.id || index}>{name(line.productId)}{data.products.find(p
       <select aria-label="状态筛选" value={status} onChange={event => setStatus(event.target.value)}><option value="">全部状态</option>{['draft', 'confirmed', 'reversed', 'cancelled'].map(key => <option key={key} value={key}>{statuses[key]}</option>)}</select>
       <ToolbarClear filtered={Boolean(search.trim() || manageKind || status || start || end)} onClear={() => { setSearch(''); setManageKind(''); setStatus(''); setStart(''); setEnd(''); setManageFilterOpen(false); }} />
       <ToolbarExport onExport={exportRows} canExport={can('inventoryExport')} disabled={busy} />
-    </FinancialToolbar> : view === 'movements' ? <FinancialToolbar standalone targetId="movement-page-tools" label="库存流水筛选">
+    </FinancialToolbar></div> : view === 'movements' ? <div className="supplier-accounting-header"><h3>库存流水</h3><FinancialToolbar standalone={false} label="库存流水筛选">
       <div className="dashboard-filter-wrap" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMovementFilterOpen(false); }}>
         <button type="button" className="secondary-btn small dashboard-filter-btn" aria-expanded={movementFilterOpen} onClick={() => setMovementFilterOpen(open => !open)}><Filter size={14} />筛选</button>
         {movementFilterOpen && <div className="dashboard-filter-dropdown"><strong>筛选确认时间</strong><div className="form-grid"><label>开始日期<input aria-label="库存流水开始日期" type="date" value={start} onChange={event => setStart(event.target.value)} /></label><label>结束日期<input aria-label="库存流水结束日期" type="date" min={start || undefined} value={end} onChange={event => setEnd(event.target.value)} /></label></div><div className="modal-actions"><button type="button" className="primary-btn" onClick={() => setMovementFilterOpen(false)}>确定</button></div></div>}
@@ -698,7 +700,7 @@ return <label key={line.id || index}>{name(line.productId)}{data.products.find(p
       <select aria-label="库存流水业务类型筛选" value={movementKind} onChange={event => setMovementKind(event.target.value)}><option value="">全部业务类型</option>{Object.entries(kinds).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
       <ToolbarClear filtered={Boolean(search.trim() || movementKind || movementProductId || start || end)} onClear={() => { setSearch(''); setMovementKind(''); setMovementProductId(''); setStart(''); setEnd(''); setMovementFilterOpen(false); }} />
       <ToolbarExport onExport={exportRows} canExport={can('inventoryExport')} disabled={busy} />
-    </FinancialToolbar> : <div className="inventory-toolbar">
+    </FinancialToolbar></div> : <div className="inventory-toolbar">
       <label className="search-wrap"><Search size={16} /><input placeholder="搜索" aria-label="搜索进销存" value={search} onChange={e => setSearch(e.target.value)} /></label>
       {view === 'products' && <select aria-label="商品分类筛选" value={category} onChange={event => setCategory(event.target.value)}><option value="">全部分类</option>{categories.map(item => <option key={item.id} value={item.name}>{item.name}</option>)}</select>}{<select aria-label="状态筛选" value={status} onChange={e => setStatus(e.target.value)}><option value="">全部状态</option>{[...new Set(rows.flatMap(item => item.status ? [item.status] : []))].map(key => <option key={key} value={key}>{statuses[key] || (key === 'enabled' ? '启用' : '停用')}</option>)}</select>}<input aria-label="开始日期" type="date" value={start} onChange={e => setStart(e.target.value)} /><input aria-label="结束日期" type="date" value={end} onChange={e => setEnd(e.target.value)} /><ToolbarClear filtered={Boolean(search.trim() || category || status || start || end)} onClear={() => { setSearch(''); setCategory(''); setStatus(''); setStart(''); setEnd(''); }} /><ToolbarExport onExport={exportRows} canExport={can('inventoryExport')} disabled={busy} /></div>}
     <div className={`inventory-commands ${view === 'customerReturns' || view === 'supplierReturns' ? 'return-commands' : ''}`}>

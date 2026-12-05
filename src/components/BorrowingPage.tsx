@@ -1,5 +1,5 @@
 // 借款还款管理主页（#02 记录保存 + #03 筛选/统计/导出）。
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Paperclip, X } from "lucide-react";
 import "./BorrowingPage.css";
 import "./borrow-entity.css";
@@ -48,13 +48,13 @@ const emptyForm = () => ({
   attachments: [] as BorrowingAttachment[],
 });
 
-export default function BorrowingPage({ canEdit, canExport, apiFetch }: { canEdit: boolean; canExport: boolean; apiFetch: ApiFetch }) {
+export default function BorrowingPage({ canEdit, canExport, apiFetch, initialKeyword }: { canEdit: boolean; canExport: boolean; apiFetch: ApiFetch; initialKeyword?: string }) {
   const [tab, setTab] = useState<BorrowingTab>("records");
   const addBorrowerRef = useRef<BorrowerPanelHandle>(null);
   const [list, setList] = useState<BorrowingRecordsList | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [filters, setFilters] = useState<BorrowingFilters>(emptyBorrowingFilters);
+  const [filters, setFilters] = useState<BorrowingFilters>(() => initialKeyword ? { ...emptyBorrowingFilters, keyword: initialKeyword } : emptyBorrowingFilters);
   const [pageSize, setPageSize] = useState<(typeof BORROWING_PAGE_SIZES)[number]>(20);
   const [page, setPage] = useState(1);
   const [sortKey, setSortKey] = useState<BorrowingSortKey>("occurredOn");
@@ -65,7 +65,7 @@ export default function BorrowingPage({ canEdit, canExport, apiFetch }: { canEdi
   const [uploading, setUploading] = useState(false);
   const [form, setForm] = useState(emptyForm);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       setList(await fetchBorrowingRecords(apiFetch));
@@ -75,11 +75,18 @@ export default function BorrowingPage({ canEdit, canExport, apiFetch }: { canEdi
     } finally {
       setLoading(false);
     }
-  };
+  }, [apiFetch]);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
+
+  useEffect(() => {
+    if (initialKeyword === undefined) return;
+    setTab("records");
+    setFilters((current) => ({ ...current, keyword: initialKeyword }));
+    setPage(1);
+  }, [initialKeyword]);
 
   const filtered = useMemo(
     () => filterBorrowingRecords(list?.records || [], filters, list?.borrowers || [], list?.accounts || []),

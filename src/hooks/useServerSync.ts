@@ -3,7 +3,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { randomUUID } from '../services/uuid';
-import type { Attachment, PaymentItem, StoredData } from "../types/domain";
+import type { PaymentItem, StoredData } from "../types/domain";
 import type { CostPaymentCommand } from '../types/costPayment';
 import type { CustomerReceiptCommand } from '../types/customerReceipt';
 import { matchesPayment, syncCompletedPaymentInfo, upsertPaymentItems } from '../services/paymentChanges';

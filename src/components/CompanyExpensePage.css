@@ -1,0 +1,43 @@
+/* 费用统计页的二级页签：与资金页页签同一套尺寸与选中样式。 */
+.company-expense-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+  padding: 12px 16px 0;
+}
+
+.company-expense-tabs [role="tab"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--ui-border-soft-2);
+  border-radius: 5px;
+  background: var(--ui-surface);
+  color: var(--ui-brand-deep);
+  font: inherit;
+  font-size: var(--ui-font-label);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.company-expense-tabs [role="tab"]:hover {
+  color: var(--ui-brand-link);
+}
+
+.company-expense-tabs [aria-selected="true"] {
+  color: var(--ui-brand-link);
+  border-bottom: 2px solid var(--ui-brand-link);
+}
+
+.company-expense-tabs [role="tab"]:focus-visible {
+  outline: 2px solid var(--ui-brand);
+  outline-offset: -2px;
+}
+
+.company-expense-error {
+  margin: 12px 16px 0;
+  color: #b42318;
+  font-size: 12px;
+}

@@ -23,14 +23,16 @@
   .invoice-statistics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .invoice-ledger .inventory-toolbar { position: relative; }
 }
-.invoice-ledger .supplier-accounting-header { flex-wrap: wrap; }
+.invoice-ledger .supplier-accounting-header { flex-wrap: wrap; gap: 8px; }
 .invoice-ledger .supplier-accounting-header h3 { margin: 0; font-size: 14px; }
-.invoice-ledger .supplier-accounting-header .search-wrap { flex: 1 1 0; min-width: 110px; }
+.invoice-ledger .supplier-accounting-header .search-wrap { flex: 0 1 280px; min-width: 110px; max-width: 280px; }
 .invoice-ledger .supplier-accounting-header .search-wrap input { width: 100%; }
 .invoice-ledger .supplier-accounting-header select { flex-shrink: 0; }
-.invoice-ledger .supplier-accounting-header button { display: inline-flex; align-items: center; gap: var(--ui-space-1); flex-shrink: 0; }
+.invoice-ledger .supplier-accounting-header button { display: inline-flex; align-items: center; gap: var(--ui-space-1); flex-shrink: 0; padding: 10px 11px; }
 .invoice-tabs { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); padding-block: 12px; border-bottom: 1px solid var(--ui-border); }
+.invoice-tabs [role="tab"] { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--ui-border-soft-2); border-radius: 5px; background: var(--ui-surface); color: var(--ui-brand-deep); font-size: var(--ui-font-label); cursor: pointer; }
 .invoice-tabs [aria-selected="true"] { color: var(--ui-brand-link); border-bottom: 2px solid var(--ui-brand-link); }
+.invoice-tabs [role="tab"]:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: -2px; }
 .invoice-ledger table { width: 100%; white-space: nowrap; }
 .invoice-ledger .invoice-document-table th:last-child,
 .invoice-ledger .invoice-document-table td:last-child { min-width: 116px; }

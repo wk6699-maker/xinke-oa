@@ -237,7 +237,7 @@ if (!commandTypes.includes(saved?.type) || typeof saved.operationId !== 'string'
       else comparison = String(a).localeCompare(String(b), 'zh-CN', { numeric: true, sensitivity: 'base' });
       return (sortDirection === 'asc' ? comparison : -comparison) || (left.index - right.index);
     }).map(entry => entry.item);
-  }, [filtered, sortDirection, sortKey]);
+  }, [filtered, sortDirection, sortKey, accounts]);
   const count = Math.max(1, Math.ceil(sorted.length / pageSize));
   const currentPage = Math.min(page, count);
   function toggleSort(key: SortKey) {
