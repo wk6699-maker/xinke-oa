@@ -4,7 +4,7 @@
 .payroll-page button:disabled, .payroll-modal button:disabled { opacity: .5; cursor: not-allowed; }
 .payroll-toolbar input, .payroll-toolbar select, .payroll-form input, .payroll-form select, .payroll-form textarea { border: 1px solid var(--ui-payroll-border); border-radius: 6px; padding: 7px 10px; background: var(--ui-surface); color: var(--ui-payroll-ink); font: inherit; min-height: 34px; }
 .payroll-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-3); }
-.payroll-toolbar h3 { margin: 0; font-size: 18px; }
+.payroll-toolbar h3 { margin: 0; color: var(--ui-ink); font-size: var(--ui-font-title); font-weight: 600; }
 .payroll-toolbar label { display: flex; align-items: center; gap: var(--ui-space-2); }
 .payroll-toolbar input, .payroll-toolbar select { width: auto; max-width: 200px; }
 .payroll-toolbar .toolbar-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--ui-space-2); }

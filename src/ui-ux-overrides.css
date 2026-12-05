@@ -104,8 +104,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   box-shadow: var(--ui-shadow-sm);
 }
 .panel-head { min-height: 64px; border-bottom-color: var(--ui-brand-soft); }
-.panel-head h3, .detail h3 { color: var(--ui-ink); font-size: 15px; }
-.panel-head span, .detail-head span, .record-head span { color: var(--ui-muted); }
+.panel-head h3, .detail h3 { color: var(--ui-ink); font-size: var(--ui-font-title); font-weight: 600; }
+.panel-head span, .detail-head span, .record-head span { color: var(--ui-muted); font-size: var(--ui-font-body); font-weight: 400; line-height: 1.5; }
 .kpi { border-color: var(--ui-border); border-radius: 9px; box-shadow: var(--ui-shadow-sm); }
 .kpi:hover { border-color: var(--ui-border-strong); box-shadow: var(--ui-shadow-md); }
 .kpi span, .kpi small { color: var(--ui-ink-soft); }
@@ -1001,7 +1001,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .company-expense-analysis-head .company-expense-search { flex: 0 0 220px; margin-left: 8px; }
 .company-expense-analysis-head > svg { margin-left: auto; }
 .daily-expenses-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
-.daily-expenses-title h3 { margin: 0; }
+.daily-expenses-title h3 { margin: 0; color: var(--ui-ink); font-size: var(--ui-font-title); font-weight: 600; }
 .daily-expenses-title .daily-expense-filter-select { box-sizing: border-box; width: 124px; max-width: 100%; min-width: 0; height: 34px; padding: 0 8px; border: 1px solid var(--ui-border-soft); border-radius: 6px; color: #263f3b; background: var(--ui-surface); font-size: 12px; }
 .daily-expenses-title > span { flex-basis: 100%; }
 .daily-expenses-head .toolbar-actions { flex-wrap: wrap; gap: 8px; margin-left: auto; }

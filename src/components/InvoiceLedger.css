@@ -24,7 +24,7 @@
   .invoice-ledger .inventory-toolbar { position: relative; }
 }
 .invoice-ledger .supplier-accounting-header { flex-wrap: wrap; gap: 8px; }
-.invoice-ledger .supplier-accounting-header h3 { margin: 0; font-size: 14px; }
+.invoice-ledger .supplier-accounting-header h3 { margin: 0; font-size: var(--ui-font-title); color: var(--ui-ink); font-weight: 600; }
 .invoice-ledger .supplier-accounting-header .search-wrap { flex: 0 1 280px; min-width: 110px; max-width: 280px; }
 .invoice-ledger .supplier-accounting-header .search-wrap input { width: 100%; }
 .invoice-ledger .supplier-accounting-header select { flex-shrink: 0; }

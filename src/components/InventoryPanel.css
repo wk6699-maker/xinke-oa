@@ -29,7 +29,7 @@
 .inventory-products-page .inventory-table-wrap th:last-child, .inventory-products-page .inventory-table-wrap td:last-child { position: sticky; right: 0; background: var(--ui-surface, var(--ui-surface)); box-shadow: -1px 0 var(--ui-border); z-index: 1; }
 .financial-record-panel { min-width: 0; background: var(--ui-surface, var(--ui-surface)); border: 1px solid var(--ui-border, var(--ui-border)); border-radius: 8px; }
 .financial-record-panel .supplier-accounting-header { min-height: 64px; margin: 0; padding: 10px 14px; gap: var(--ui-space-3); border-bottom: 1px solid var(--ui-border, var(--ui-border)); box-sizing: border-box; }
-.financial-record-panel .supplier-accounting-header h3 { font-size: 14px; flex: 0 0 auto; }
+.financial-record-panel .supplier-accounting-header h3 { font-size: var(--ui-font-title); color: var(--ui-ink); font-weight: 600; flex: 0 0 auto; }
 .financial-record-panel .inventory-table-wrap { margin: 12px 14px; }
 .financial-record-panel .inventory-pagination { padding-inline: 14px; }
 .page-title-with-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ui-space-3) var(--ui-space-5); }
@@ -126,7 +126,7 @@
 @media (max-width: 1100px) { #purchase-page-tools .financial-toolbar { flex-wrap: wrap; } }
 @media (max-width: 760px) { #purchase-page-tools { width: 100%; flex-basis: 100%; } #purchase-page-tools .financial-toolbar { flex-wrap: wrap; } #purchase-page-tools .search-wrap { flex-basis: 100%; } }
 .supplier-accounting-header { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ui-space-3) var(--ui-space-5); margin: 16px 0 12px; }
-.supplier-accounting-header h3 { margin: 0; }
+.supplier-accounting-header h3 { margin: 0; color: var(--ui-ink); font-size: var(--ui-font-title); font-weight: 600; }
 .supplier-accounting-header .inventory-toolbar { margin: 0; min-width: 0; flex-wrap: nowrap; }
 .supplier-accounting-header .inventory-toolbar button,
 .supplier-accounting-header .inventory-toolbar select { flex-shrink: 0; white-space: nowrap; }
