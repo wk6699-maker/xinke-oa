@@ -22,6 +22,20 @@ import { costInvoiceSupplierId } from "../services/costInvoiceSupplier";
 import { accountPaymentMethod } from "../services/paymentMethods";
 import { money, toLocalDateTimeInputValue } from "../services/formatters";
 
+/** 成本弹窗的表单草稿。 */
+export type CostDraft = {
+  invoiceStatus: string;
+  invoiceSupplierId: string;
+  docId: string;
+  supplier: string;
+  reimburser: string;
+  costType: string;
+  amount: string;
+  paymentStatus: "paid" | "unpaid" | "";
+  note: string;
+  createdAt: string;
+};
+
 type CostSyncPort = {
   payCosts: (command: CostPaymentCommand) => Promise<unknown>;
 };
@@ -100,15 +114,15 @@ export function useCostDomain({
   const [businessInvoiceSource, setBusinessInvoiceSource] = useState<BusinessInvoiceSource | null>(null);
   const [paymentInvoiceSources, setPaymentInvoiceSources] = useState<RecordItem[] | null>(null);
   const [invoiceSuppliers, setInvoiceSuppliers] = useState<{ id: string; name: string; archived: boolean }[]>([]);
-  const [formCost, setFormCost] = useState({
-    invoiceStatus: "unknown" as string,
+  const [formCost, setFormCost] = useState<CostDraft>({
+    invoiceStatus: "unknown",
     invoiceSupplierId: "",
     docId: "",
     supplier: "",
     reimburser: "",
     costType: "",
     amount: "",
-    paymentStatus: "unpaid" as "paid" | "unpaid" | "",
+    paymentStatus: "unpaid",
     note: "",
     createdAt: "",
   });
