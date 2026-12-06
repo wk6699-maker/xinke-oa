@@ -55,6 +55,7 @@
   .app-shell .payroll-toolbar > input { grid-column: 1 / -1; }
   .app-shell .payroll-toolbar input, .app-shell .payroll-toolbar select { width: 100%; min-width: 0; max-width: none; min-height: 40px; }
   .app-shell .payroll-toolbar .toolbar-actions { grid-column: 1 / -1; display: flex; width: 100%; margin: 0; }
+  .app-shell .payroll-toolbar > .secondary-btn { justify-self: start; width: auto; }
   .mobile-menu { display: inline-flex; flex: 0 0 44px; width: 44px; height: 44px; margin-right: 0; }
   .topbar > div:first-of-type { min-width: 0; flex: 1; }
   .topbar h2 { overflow: hidden; font-size: 19px; text-overflow: ellipsis; white-space: nowrap; }
