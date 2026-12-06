@@ -2,7 +2,7 @@
 import { lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { randomUUID } from './services/uuid';
 import { NavigationHistoryProvider, navigationRoute, useNavigationHistory, useNavigationSnapshot } from './hooks/useNavigationHistory';
-import { DashboardPagination, Modal } from "./components/Common";
+import { DashboardPagination } from "./components/Common";
 import { AppSidebar } from "./components/AppSidebar";
 import { inventoryTabs } from './services/inventoryNavigation';
 import type { SettlementJump } from './components/SupplierSettlementDetails';
@@ -102,8 +102,10 @@ import type { ClientGroup, Client, RecordItem, CostItem, CompanyInfoEntry, Email
 import { apiFetch } from './services/apiClient';
 import { MAX_ATTACHMENT_SIZE, isSupportedAttachment, normalizeAttachments, uploadAttachment } from './services/attachments';
 import { formatClientCreatedAt, money, sortTextValues, toLocalDateTimeInputValue } from './services/formatters';
-import { AttachmentPanel } from "./components/AttachmentPanel";
+
 import { CostEditModal } from "./components/modals/CostEditModal";
+import { CustomerInfoEditor } from "./components/modals/CustomerInfoEditor";
+import { PaymentInvoiceSourcePicker } from "./components/modals/PaymentInvoiceSourcePicker";
 import { RegionManagerModal } from "./components/RegionManagerModal";
 import DailyExpenseTypeManagerModal from "./components/DailyExpenseTypeManagerModal";
 import ReimburserManagerModal from "./components/ReimburserManagerModal";
@@ -2646,15 +2648,14 @@ function AppContent() {
         onSave={savePayment}
       />
       {businessInvoiceSource && canAccess('invoiceLedgerView') && <BusinessInvoiceDetails key={JSON.stringify(businessInvoiceSource)} source={businessInvoiceSource} onClose={() => setBusinessInvoiceSource(null)} />}
-      {paymentInvoiceSources && canAccess('invoiceLedgerView') && <Modal title="选择回款关联费用" onClose={() => setPaymentInvoiceSources(null)}>
-        <div className="invoice-form">
-          {!paymentInvoiceSources.length && <p role="status">暂无可查看的费用来源，请核实客户及费用单据关联。</p>}
-          {paymentInvoiceSources.map(record => <button type="button" key={record.id} onClick={() => {
-            setPaymentInvoiceSources(null);
-            setBusinessInvoiceSource({ sourceType: 'fee', sourceId: record.id, documentId: record.docId });
-          }}>{record.docId} · {record.id} · {record.feeType || '未设置费用类型'}</button>)}
-        </div>
-      </Modal>}
+      {paymentInvoiceSources && canAccess('invoiceLedgerView') && <PaymentInvoiceSourcePicker
+        sources={paymentInvoiceSources}
+        onClose={() => setPaymentInvoiceSources(null)}
+        onSelect={(source) => {
+          setPaymentInvoiceSources(null);
+          setBusinessInvoiceSource(source);
+        }}
+      />}
       {directCostPaymentId && session && <UnpaidCostsPanel
         key={`direct-payment-${directCostPaymentId}`} modalOnly initialCostId={directCostPaymentId}
         onPaymentClose={() => setDirectCostPaymentId(null)} userId={session.id} costs={costs} clients={clients}
@@ -2698,74 +2699,25 @@ function AppContent() {
         canCreateCost={canCreateCost}
         canEditCost={canEditCost}
       />
-      {customerInfoModal && (
-        <Modal
-          className="customer-info-edit"
-          title={`${editingCustomerInfoId ? "编辑" : "添加"}运维资料 · ${selected?.company ?? ""}`}
-          onClose={closeCustomerInfoModal}
-        >
-          <div className="form-grid">
-            <label>
-              名称
-              <input
-                value={formCustomerInfo.name}
-                onChange={(e) =>
-                  setFormCustomerInfo({
-                    ...formCustomerInfo,
-                    name: e.target.value,
-                  })
-                }
-                placeholder="例如：网络规划、设备配置、施工信息"
-              />
-            </label>
-            <label className="full">
-              备注
-              <textarea
-                rows={10}
-                value={formCustomerInfo.note}
-                onChange={(e) =>
-                  setFormCustomerInfo({
-                    ...formCustomerInfo,
-                    note: e.target.value,
-                  })
-                }
-                placeholder="填写运维资料备注"
-              />
-            </label>
-            <AttachmentPanel note="" inputRef={infoAttachmentInput} savedAttachments={infoAttachments} pendingAttachments={infoPendingAttachments} onChange={handleInfoAttachments}
-              onRemoveSaved={attachment => {
-                setInfoAttachments(current => current.filter(file => file.id !== attachment.id));
-                if (infoUploadIds.current.delete(attachment.id)) void apiFetch(`/api/uploads/${encodeURIComponent(attachment.id)}`, { method: "DELETE" }).catch(() => null);
-              }}
-              onRemovePending={id => {
-                infoPendingIds.current.delete(id);
-                setInfoPendingAttachments(current => {
-                  const item = current.find(file => file.id === id);
-                  if (item) URL.revokeObjectURL(item.previewUrl);
-                  return current.filter(file => file.id !== id);
-                });
-              }} />
-          </div>
-          <div className="modal-actions">
-            <button
-              className="secondary-btn"
-              onClick={closeCustomerInfoModal}
-            >
-              取消
-            </button>
-            <button
-              className="primary-btn"
-              onClick={saveCustomerInfo}
-              disabled={
-                infoPendingAttachments.length > 0 || (editingCustomerInfoId ? !canEditInfoRecord : !canCreateInfo)
-              }
-            >
-              <Check size={16} />
-              {editingCustomerInfoId ? "保存修改" : "保存运维资料"}
-            </button>
-          </div>
-        </Modal>
-      )}
+      <CustomerInfoEditor
+        open={customerInfoModal}
+        editingCustomerInfoId={editingCustomerInfoId}
+        selected={selected}
+        formCustomerInfo={formCustomerInfo}
+        setFormCustomerInfo={setFormCustomerInfo}
+        closeCustomerInfoModal={closeCustomerInfoModal}
+        saveCustomerInfo={saveCustomerInfo}
+        canEditInfoRecord={canEditInfoRecord}
+        canCreateInfo={canCreateInfo}
+        infoAttachmentInput={infoAttachmentInput}
+        infoAttachments={infoAttachments}
+        setInfoAttachments={setInfoAttachments}
+        infoPendingAttachments={infoPendingAttachments}
+        setInfoPendingAttachments={setInfoPendingAttachments}
+        infoUploadIds={infoUploadIds}
+        infoPendingIds={infoPendingIds}
+        handleInfoAttachments={handleInfoAttachments}
+      />
       <PermissionGroupModal
         open={permissionGroupModal}
         groups={permissionGroupCards}
