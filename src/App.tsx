@@ -8,15 +8,10 @@ import { inventoryTabs } from './services/inventoryNavigation';
 import type { SettlementJump } from './components/SupplierSettlementDetails';
 import { CustomerRefundManagement } from "./components/CustomerRefundManagement";
 import { DeferredModule } from './components/DeferredModule';
-import { BusinessInvoiceDetails } from './components/BusinessInvoiceDetails';
 import type { FundsAccountsData, FundsSource } from './types/funds';
 import { CostRecordRow } from "./components/ModulePages";
 import FinancialRemindersPanel from "./components/FinancialRemindersPanel";
 import CustomerDirectoryPanel from "./components/CustomerDirectoryPanel";
-import PermissionGroupModal from "./components/PermissionGroupModal";
-import PermissionSaveConfirmModal from "./components/PermissionSaveConfirmModal";
-import UserModal from "./components/UserModal";
-import PasswordModal from "./components/PasswordModal";
 import AppTopBar from "./components/AppTopBar";
 import { payrollPermissions } from './types/payroll';
 import { UnpaidCostsPanel } from "./components/UnpaidCostsPanel";
@@ -92,22 +87,8 @@ import type { ClientGroup, Client, RecordItem, CostItem, CompanyInfoEntry, Email
 import { apiFetch } from './services/apiClient';
 import { MAX_ATTACHMENT_SIZE, isSupportedAttachment, normalizeAttachments, uploadAttachment } from './services/attachments';
 import { formatClientCreatedAt, money, toLocalDateTimeInputValue } from './services/formatters';
-
-import { CostEditModal } from "./components/modals/CostEditModal";
-import { CustomerInfoEditor } from "./components/modals/CustomerInfoEditor";
-import { PaymentInvoiceSourcePicker } from "./components/modals/PaymentInvoiceSourcePicker";
 import { usePageAssembly } from "./components/PageAssembly";
-import DailyExpenseTypeManagerModal from "./components/DailyExpenseTypeManagerModal";
-import ReimburserManagerModal from "./components/ReimburserManagerModal";
-import ClientTypeManagerModal from "./components/ClientTypeManagerModal";
-import FeeTypeManagerModal from "./components/FeeTypeManagerModal";
-import EmployeeManagerModal from "./components/EmployeeManagerModal";
-import CostTypeManagerModal from "./components/CostTypeManagerModal";
-import SupplierManagerModal from "./components/SupplierManagerModal";
-import ClientFormModal from "./components/ClientFormModal";
-import RecordModal from "./components/RecordModal";
-import DailyExpenseModal from "./components/DailyExpenseModal";
-import PaymentModal from "./components/PaymentModal";
+
 import {
   Check,
   CircleDollarSign,
@@ -1530,6 +1511,25 @@ function AppContent() {
     canCreateDailyExpense, openDailyExpenseModal, dailyExpensePageEntries, canEditDailyExpense, canDeleteDailyExpense,
     dailyExpenseDateDescending, toggleDailyExpenseDateSort, dailyExpensePayment, setDailyExpensePayment, removeDailyExpense,
     dailyExpensePage, dailyExpensePageSize, dailyExpensePageCount, setDailyExpensePage, setDailyExpensePageSize,
+    // modals
+    clientModal, setClientModal, formClient, setFormClient, inventoryClientClosed, inventoryClientCreated, saveClient,
+    groupModalOpen, setGroupModalOpen, canManageClientGroups, editingGroupId, groupName, setEditingGroupId, setGroupName, removeGroup, saveGroupEdit, addGroup,
+    feeTypeModalOpen, editingFeeType, feeTypeName, removeFeeType, saveFeeTypeEdit, addFeeType,
+    employeeModalOpen, employees, editingEmployee, employeeName, removeEmployee, saveEmployeeEdit, addEmployee,
+    supplierModalOpen, suppliers, supplierDetails, editingSupplier, supplierName, supplierManagerSearch, setSupplierManagerSearch, supplierManagerPageSize, supplierManagerEntries, supplierManagerMatches, supplierManagerCurrentPage, supplierManagerPageCount, setSupplierManagerPage, setSupplierManagerPageSize, supplierContact, setSupplierContact, supplierPhone, setSupplierPhone, removeSupplier, saveSupplierEdit, addSupplier,
+    costTypeModalOpen, costTypes, editingCostType, costTypeName, removeCostType, saveCostTypeEdit, addCostType,
+    recordModal, formRecord, setFormRecord, recordDateInput, recordPaymentDateInput, recordAttachmentInput, savedAttachments, pendingAttachments, handleRecordAttachments, removeSavedAttachment, removePendingAttachment, recordSaving, closeRecordModal, saveRecord,
+    dailyExpenseTypeManagerOpen, editingDailyExpenseType, dailyExpenseTypeName, setEditingDailyExpenseType, setDailyExpenseTypeName, removeDailyExpenseListValue, saveDailyExpenseListValue, closeDailyExpenseTypeManager,
+    reimburserManagerOpen, canManageActiveReimbursers, editingReimburser, reimburserName, closeReimburserManager,
+    dailyExpenseModal, formDailyExpense, setFormDailyExpense, dailyExpenseAttachmentInput, savedDailyExpenseAttachments, pendingDailyExpenseAttachments, handleDailyExpenseAttachments, removeSavedDailyExpenseAttachment, removePendingDailyExpenseAttachment, dailyExpenseSaving, closeDailyExpenseModal, saveDailyExpense,
+    paymentModal, legacyPaymentPending, editingPaymentId, formPayment, setFormPayment, payments, receiptAccounts, receiptSplits, setReceiptSplits, receiptAccountError, paymentError, paymentSaving, receiptRecoveryPending, paymentAttachmentInput, savedPaymentAttachments, pendingPaymentAttachments, handlePaymentAttachments, removeSavedPaymentAttachment, removePendingPaymentAttachment, keepServerSavedPayment, closePaymentModal, savePayment,
+    businessInvoiceSource, paymentInvoiceSources, directCostPaymentId, costs, canCreateCostPayment, canEditCostPayment, canDeleteCostPayment,
+    costModal, formCost, setFormCost, costAccountId, setCostAccountId, costAttachmentInput, savedCostAttachments, pendingCostAttachments, handleCostAttachments, removeSavedCostAttachment, removePendingCostAttachment, setDirectCostPaymentId, closeCostModal, costSaving, costSaveRequest, saveCost, rejectedCostPayment, canEditCost,
+    customerInfoModal, editingCustomerInfoId, formCustomerInfo, setFormCustomerInfo, closeCustomerInfoModal, saveCustomerInfo, infoAttachmentInput, infoAttachments, setInfoAttachments, infoPendingAttachments, setInfoPendingAttachments, infoUploadIds, infoPendingIds, handleInfoAttachments,
+    permissionGroupModal, permissionGroupCards, permissionRolesCollapsed, setPermissionRolesCollapsed, permissionChecksCollapsed, setPermissionChecksCollapsed, permissionGroupName, editingPermissionGroupId, permissionGroupPermissions, feeSubPermissions, paymentSubPermissions, costSubPermissions, infoSubPermissions, companyExpenseSubPermissions, companyInfoSubPermissions, dailyExpenseSubPermissions, allPermissions, setPermissionEnabled, openPermissionGroupEdit, removePermissionGroup, addPermissionGroup, savePermissionGroupEdit, completePermissionGroupModal,
+    permissionSaveConfirmOpen, setPermissionSaveConfirmOpen, confirmPermissionGroupSave,
+    userModal, formUser, permissionGroups, mustChangeOnFirstLogin, setMustChangeOnFirstLogin, saveUser,
+    passwordModal, newPassword, setNewPassword, confirmPassword, setConfirmPassword, saveOwnPassword,
   });
 
   if (authChecking) return null;
@@ -1878,353 +1878,6 @@ function AppContent() {
           {toast}
         </div>
       )}
-      <ClientFormModal
-        clientModal={clientModal}
-        setClientModal={setClientModal}
-        formClient={formClient}
-        setFormClient={setFormClient}
-        regionCatalog={regionCatalog}
-        clients={clients}
-        clientGroups={clientGroups}
-        inventoryClientClosed={inventoryClientClosed}
-        inventoryClientCreated={inventoryClientCreated}
-        onSave={saveClient}
-      />
-      <ClientTypeManagerModal
-        open={groupModalOpen}
-        groups={clientGroups}
-        canManage={canManageClientGroups}
-        editingId={editingGroupId}
-        name={groupName}
-        setEditingId={setEditingGroupId}
-        setName={setGroupName}
-        onRemove={removeGroup}
-        onSaveEdit={saveGroupEdit}
-        onAdd={addGroup}
-        onClose={() => {
-          setGroupModalOpen(false);
-          setEditingGroupId(null);
-          setGroupName("");
-        }}
-        onComplete={() => {
-          setGroupModalOpen(false);
-          setEditingGroupId(null);
-          setGroupName("");
-          notify("客户类型已保存");
-        }}
-      />
-      <FeeTypeManagerModal
-        open={feeTypeModalOpen}
-        items={feeTypes}
-        canManage={canManageFeeTypes}
-        editingValue={editingFeeType}
-        editingName={feeTypeName}
-        setEditingValue={setEditingFeeType}
-        setEditingName={setFeeTypeName}
-        onRemove={removeFeeType}
-        onSaveEdit={saveFeeTypeEdit}
-        onAdd={addFeeType}
-        onClose={() => setFeeTypeModalOpen(false)}
-        onComplete={() => {
-          setFeeTypeModalOpen(false);
-          setEditingFeeType(null);
-          setFeeTypeName("");
-        }}
-      />
-      <EmployeeManagerModal
-        open={employeeModalOpen}
-        items={employees}
-        canManage={canManageEmployees}
-        editingValue={editingEmployee}
-        editingName={employeeName}
-        setEditingValue={setEditingEmployee}
-        setEditingName={setEmployeeName}
-        onRemove={removeEmployee}
-        onSaveEdit={saveEmployeeEdit}
-        onAdd={addEmployee}
-        onClose={() => setEmployeeModalOpen(false)}
-        onComplete={() => {
-          setEmployeeModalOpen(false);
-          setEditingEmployee(null);
-          setEmployeeName("");
-        }}
-      />
-      <SupplierManagerModal
-        open={supplierModalOpen}
-        suppliers={suppliers}
-        details={supplierDetails}
-        canManage={canManageCostSuppliers}
-        search={supplierManagerSearch}
-        setSearch={setSupplierManagerSearch}
-        pageSize={supplierManagerPageSize}
-        entries={supplierManagerEntries}
-        matches={supplierManagerMatches}
-        currentPage={supplierManagerCurrentPage}
-        pageCount={supplierManagerPageCount}
-        setPage={setSupplierManagerPage}
-        setPageSize={setSupplierManagerPageSize}
-        editingSupplier={editingSupplier}
-        setEditingSupplier={setEditingSupplier}
-        name={supplierName}
-        setName={setSupplierName}
-        contact={supplierContact}
-        setContact={setSupplierContact}
-        phone={supplierPhone}
-        setPhone={setSupplierPhone}
-        onRemove={removeSupplier}
-        onSaveEdit={saveSupplierEdit}
-        onAdd={addSupplier}
-        onClose={() => {
-          setSupplierModalOpen(false);
-          setEditingSupplier(null);
-          setSupplierName("");
-          setSupplierContact("");
-          setSupplierPhone("");
-        }}
-        onComplete={() => {
-          setSupplierModalOpen(false);
-          setEditingSupplier(null);
-          setSupplierName("");
-          setSupplierContact("");
-          setSupplierPhone("");
-        }}
-      />
-      <CostTypeManagerModal
-        open={costTypeModalOpen}
-        items={costTypes}
-        canManage={canManageCostTypes}
-        editingValue={editingCostType}
-        editingName={costTypeName}
-        setEditingValue={setEditingCostType}
-        setEditingName={setCostTypeName}
-        onRemove={removeCostType}
-        onSaveEdit={saveCostTypeEdit}
-        onAdd={addCostType}
-        onClose={() => setCostTypeModalOpen(false)}
-        onComplete={() => {
-          setCostTypeModalOpen(false);
-          setEditingCostType(null);
-          setCostTypeName("");
-        }}
-      />
-      <RecordModal
-        recordModal={recordModal}
-        selected={selected}
-        formRecord={formRecord}
-        setFormRecord={setFormRecord}
-        records={records}
-        feeTypes={feeTypes}
-        employees={employees}
-        recordDateInput={recordDateInput}
-        recordPaymentDateInput={recordPaymentDateInput}
-        recordAttachmentInput={recordAttachmentInput}
-        savedAttachments={savedAttachments}
-        pendingAttachments={pendingAttachments}
-        onAttachmentsChange={handleRecordAttachments}
-        onRemoveSavedAttachment={removeSavedAttachment}
-        onRemovePendingAttachment={removePendingAttachment}
-        recordSaving={recordSaving}
-        canCreateFee={canCreateFee}
-        canEditFee={canEditFee}
-        onClose={closeRecordModal}
-        onSave={saveRecord}
-      />
-      <DailyExpenseTypeManagerModal
-        open={dailyExpenseTypeManagerOpen}
-        items={dailyExpenseTypes}
-        editingValue={editingDailyExpenseType}
-        editingName={dailyExpenseTypeName}
-        setEditingValue={setEditingDailyExpenseType}
-        setEditingName={setDailyExpenseTypeName}
-        removeValue={removeDailyExpenseListValue}
-        saveValue={saveDailyExpenseListValue}
-        onClose={closeDailyExpenseTypeManager}
-      />
-      <ReimburserManagerModal
-        open={reimburserManagerOpen}
-        items={reimbursers}
-        canManage={canManageActiveReimbursers}
-        editingValue={editingReimburser}
-        editingName={reimburserName}
-        setEditingValue={setEditingReimburser}
-        setEditingName={setReimburserName}
-        removeValue={removeDailyExpenseListValue}
-        saveValue={saveDailyExpenseListValue}
-        onClose={closeReimburserManager}
-      />
-      <DailyExpenseModal
-        dailyExpenseModal={dailyExpenseModal}
-        formDailyExpense={formDailyExpense}
-        setFormDailyExpense={setFormDailyExpense}
-        dailyExpenseTypes={dailyExpenseTypes}
-        reimbursers={reimbursers}
-        dailyExpenseAttachmentInput={dailyExpenseAttachmentInput}
-        savedDailyExpenseAttachments={savedDailyExpenseAttachments}
-        pendingDailyExpenseAttachments={pendingDailyExpenseAttachments}
-        onAttachmentsChange={handleDailyExpenseAttachments}
-        onRemoveSavedAttachment={removeSavedDailyExpenseAttachment}
-        onRemovePendingAttachment={removePendingDailyExpenseAttachment}
-        dailyExpenseSaving={dailyExpenseSaving}
-        onClose={closeDailyExpenseModal}
-        onSave={saveDailyExpense}
-      />
-      <PaymentModal
-        paymentModal={paymentModal}
-        paymentSaveUnconfirmed={paymentSaveUnconfirmed}
-        legacyPaymentPending={legacyPaymentPending}
-        selected={selected}
-        editingPaymentId={editingPaymentId}
-        formPayment={formPayment}
-        setFormPayment={setFormPayment}
-        selectedRecords={selectedRecords}
-        paidFor={paidFor}
-        payments={payments}
-        receiptAccounts={receiptAccounts}
-        receiptSplits={receiptSplits}
-        setReceiptSplits={setReceiptSplits}
-        receiptAccountError={receiptAccountError}
-        paymentError={paymentError}
-        paymentSaving={paymentSaving}
-        receiptRecoveryPending={receiptRecoveryPending}
-        canEditPaymentRecord={canEditPaymentRecord}
-        canCreatePayment={canCreatePayment}
-        paymentAttachmentInput={paymentAttachmentInput}
-        savedPaymentAttachments={savedPaymentAttachments}
-        pendingPaymentAttachments={pendingPaymentAttachments}
-        onAttachmentsChange={handlePaymentAttachments}
-        onRemoveSavedAttachment={removeSavedPaymentAttachment}
-        onRemovePendingAttachment={removePendingPaymentAttachment}
-        onKeepServerSavedPayment={keepServerSavedPayment}
-        onClose={closePaymentModal}
-        onSave={savePayment}
-      />
-      {businessInvoiceSource && canAccess('invoiceLedgerView') && <BusinessInvoiceDetails key={JSON.stringify(businessInvoiceSource)} source={businessInvoiceSource} onClose={() => setBusinessInvoiceSource(null)} />}
-      {paymentInvoiceSources && canAccess('invoiceLedgerView') && <PaymentInvoiceSourcePicker
-        sources={paymentInvoiceSources}
-        onClose={() => setPaymentInvoiceSources(null)}
-        onSelect={(source) => {
-          setPaymentInvoiceSources(null);
-          setBusinessInvoiceSource(source);
-        }}
-      />}
-      {directCostPaymentId && session && <UnpaidCostsPanel
-        key={`direct-payment-${directCostPaymentId}`} modalOnly initialCostId={directCostPaymentId}
-        onPaymentClose={() => setDirectCostPaymentId(null)} userId={session.id} costs={costs} clients={clients}
-        canPay={canCreateCostPayment} canEditPayment={canEditCostPayment} canDeletePayment={canDeleteCostPayment}
-        formatMoney={money} onOpenClient={() => {}}
-        upload={async file => {
-          if (!isSupportedAttachment(file)) throw new Error('不支持的附件类型');
-          if (file.size > MAX_ATTACHMENT_SIZE) throw new Error('单个附件不能超过100 MB');
-          return uploadAttachment(file);
-        }}
-        removeUpload={async id => { await apiFetch(`/api/uploads/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null); }}
-        onPay={serverSync.payCosts}
-      />}
-      <CostEditModal
-        costModal={costModal}
-        selected={selected}
-        formCost={formCost}
-        setFormCost={setFormCost}
-        selectedRecords={selectedRecords}
-        suppliers={suppliers}
-        reimbursers={reimbursers}
-        costTypes={costTypes}
-        receiptAccounts={receiptAccounts}
-        costAccountId={costAccountId}
-        setCostAccountId={setCostAccountId}
-        receiptAccountError={receiptAccountError}
-        costAttachmentInput={costAttachmentInput}
-        savedCostAttachments={savedCostAttachments}
-        pendingCostAttachments={pendingCostAttachments}
-        handleCostAttachments={handleCostAttachments}
-        removeSavedCostAttachment={removeSavedCostAttachment}
-        removePendingCostAttachment={removePendingCostAttachment}
-        canCreateCostPayment={canCreateCostPayment}
-        setDirectCostPaymentId={setDirectCostPaymentId}
-        closeCostModal={closeCostModal}
-        costSaving={costSaving}
-        costSaveRequest={costSaveRequest}
-        saveCost={saveCost}
-        rejectedCostPayment={rejectedCostPayment}
-        canEditCostPayment={canEditCostPayment}
-        canCreateCost={canCreateCost}
-        canEditCost={canEditCost}
-      />
-      <CustomerInfoEditor
-        open={customerInfoModal}
-        editingCustomerInfoId={editingCustomerInfoId}
-        selected={selected}
-        formCustomerInfo={formCustomerInfo}
-        setFormCustomerInfo={setFormCustomerInfo}
-        closeCustomerInfoModal={closeCustomerInfoModal}
-        saveCustomerInfo={saveCustomerInfo}
-        canEditInfoRecord={canEditInfoRecord}
-        canCreateInfo={canCreateInfo}
-        infoAttachmentInput={infoAttachmentInput}
-        infoAttachments={infoAttachments}
-        setInfoAttachments={setInfoAttachments}
-        infoPendingAttachments={infoPendingAttachments}
-        setInfoPendingAttachments={setInfoPendingAttachments}
-        infoUploadIds={infoUploadIds}
-        infoPendingIds={infoPendingIds}
-        handleInfoAttachments={handleInfoAttachments}
-      />
-      <PermissionGroupModal
-        open={permissionGroupModal}
-        groups={permissionGroupCards}
-        rolesCollapsed={permissionRolesCollapsed}
-        onToggleRolesCollapsed={() => setPermissionRolesCollapsed((current) => !current)}
-        checksCollapsed={permissionChecksCollapsed}
-        onToggleChecksCollapsed={() => setPermissionChecksCollapsed((current) => !current)}
-        groupName={permissionGroupName}
-        onGroupNameChange={setPermissionGroupName}
-        editingGroupId={editingPermissionGroupId}
-        permissions={permissionGroupPermissions}
-        feeSubPermissions={feeSubPermissions}
-        paymentSubPermissions={paymentSubPermissions}
-        costSubPermissions={costSubPermissions}
-        infoSubPermissions={infoSubPermissions}
-        companyExpenseSubPermissions={companyExpenseSubPermissions}
-        companyInfoSubPermissions={companyInfoSubPermissions}
-        dailyExpenseSubPermissions={dailyExpenseSubPermissions}
-        options={allPermissions}
-        onPermissionChange={setPermissionEnabled}
-        onOpenEdit={openPermissionGroupEdit}
-        onRemoveGroup={removePermissionGroup}
-        onAddGroup={addPermissionGroup}
-        onSaveGroupEdit={savePermissionGroupEdit}
-        onComplete={completePermissionGroupModal}
-        onClose={() => {
-          setPermissionGroupModal(false);
-          setEditingPermissionGroupId(null);
-        }}
-      />
-      <PermissionSaveConfirmModal
-        open={permissionSaveConfirmOpen}
-        onClose={() => setPermissionSaveConfirmOpen(false)}
-        onConfirm={confirmPermissionGroupSave}
-      />
-      <UserModal
-        open={Boolean(userModal)}
-        isNew={userModal === "new"}
-        form={formUser}
-        onChange={setFormUser}
-        roleOptions={permissionGroups}
-        mustChangeOnFirstLogin={mustChangeOnFirstLogin}
-        onMustChangeChange={setMustChangeOnFirstLogin}
-        onSave={saveUser}
-        onClose={() => setUserModal(null)}
-      />
-      <PasswordModal
-        open={passwordModal && Boolean(session)}
-        mustChangePassword={Boolean(session?.mustChangePassword)}
-        newPassword={newPassword}
-        onNewPasswordChange={setNewPassword}
-        confirmPassword={confirmPassword}
-        onConfirmPasswordChange={setConfirmPassword}
-        onSave={saveOwnPassword}
-        onClose={() => setPasswordModal(false)}
-      />
     </div>
   );
 }
