@@ -40,6 +40,8 @@ import { useProfitAnalysis } from "./hooks/useProfitAnalysis";
 import { useDashboardSummary } from "./hooks/useDashboardSummary";
 import { useCompanyExpenseRows } from "./hooks/useCompanyExpenseRows";
 import { useAuditSearch } from "./hooks/useAuditSearch";
+import { useCollapsibleList } from "./hooks/useCollapsibleList";
+import { useDebouncedValue } from "./hooks/useDebouncedValue";
 import { permissionGroupSelection, updatePermissionSelection } from "./services/permissions";
 import { usePermissionAdminDomain } from "./hooks/usePermissionAdminDomain";
 import { resolvePageFallback } from "./services/pageAccess";
@@ -238,14 +240,14 @@ function AppContent() {
   const [accountMenuPinned, setAccountMenuPinned] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [usersSectionCollapsed, setUsersSectionCollapsed] = useState(true);
-  const [emailScheduleCollapsed, setEmailScheduleCollapsed] = useState(true);
-  const [auditLogCollapsed, setAuditLogCollapsed] = useState(false);
+  const { collapsed: emailScheduleCollapsed, setCollapsed: setEmailScheduleCollapsed } = useCollapsibleList(true);
+  const { collapsed: auditLogCollapsed, setCollapsed: setAuditLogCollapsed } = useCollapsibleList(false);
   const [auditPageSize, setAuditPageSize] = useState(10);
   const [auditPage, setAuditPage] = useState(1);
   const [auditSearch, setAuditSearch] = useState("");
-  const [recentClientsCollapsed, setRecentClientsCollapsed] = useState(true);
-  const [remindersCollapsed, setRemindersCollapsed] = useState(false);
-  const [profitAnalysisCollapsed, setProfitAnalysisCollapsed] = useState(false);
+  const { collapsed: recentClientsCollapsed, setCollapsed: setRecentClientsCollapsed } = useCollapsibleList(true);
+  const { collapsed: remindersCollapsed, setCollapsed: setRemindersCollapsed } = useCollapsibleList(false);
+  const { collapsed: profitAnalysisCollapsed, setCollapsed: setProfitAnalysisCollapsed } = useCollapsibleList(false);
   const [profitSearch, setProfitSearch] = useState("");
   const [profitArrearsOnly, setProfitArrearsOnly] = useState(false);
   const [profitZeroCostOnly, setProfitZeroCostOnly] = useState(false);
@@ -270,7 +272,7 @@ function AppContent() {
   const [detailCostPage, setDetailCostPage] = useState(1);
   const [detailInfoPageSize, setDetailInfoPageSize] = useState(10);
   const [detailInfoPage, setDetailInfoPage] = useState(1);
-  const [arrearsCollapsed, setArrearsCollapsed] = useState(true);
+  const { collapsed: arrearsCollapsed, setCollapsed: setArrearsCollapsed } = useCollapsibleList(true);
   const costDomainCallbacks = useRef<CostDomainCallbacks>({
     notify: () => {},
     recordAudit: () => {},
@@ -1396,7 +1398,8 @@ function AppContent() {
     canViewInfo,
   ]);
 
-  const auditSearchEntries = useAuditSearch({ logs: auditLogs, search: auditSearch });
+  const auditSearchDebounced = useDebouncedValue(auditSearch, 300);
+  const auditSearchEntries = useAuditSearch({ logs: auditLogs, search: auditSearchDebounced });
   const { pageCount: auditPageCount, entries: auditPageEntries } = usePagination(
     auditSearchEntries,
     auditPage,
