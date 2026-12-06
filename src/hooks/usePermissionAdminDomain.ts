@@ -8,6 +8,13 @@ import { apiFetch } from "../services/apiClient";
 import { isPasswordValid } from "../services/formatters";
 import { permissionGroupSelection } from "../services/permissions";
 
+/** 新增角色默认只勾选总览，避免点「添加角色」即创建出拥有全部权限的角色。 */
+function initialRolePermissions(all: { key: PermissionKey }[]): PermissionKey[] {
+  return all.some((item) => item.key === "dashboard")
+    ? ["dashboard"]
+    : all.slice(0, 1).map((item) => item.key);
+}
+
 export interface PermissionAdminOptions {
   users: User[];
   setUsers: Dispatch<SetStateAction<User[]>>;
@@ -65,13 +72,13 @@ export function usePermissionAdminDomain(options: PermissionAdminOptions) {
   >(null);
   const [permissionGroupPermissions, setPermissionGroupPermissions] = useState<
     PermissionKey[]
-  >(allPermissions.map((item) => item.key));
+  >(() => initialRolePermissions(allPermissions));
 
-  function addPermissionGroup() {
+  function addPermissionGroup(): boolean {
     const name = permissionGroupName.trim();
     if (!name || permissionGroups.some((group) => group.name === name)) {
       notify("请输入不重复的角色名称");
-      return;
+      return false;
     }
     const id = "pg" + Date.now();
     setPermissionGroups((current) => [
@@ -80,8 +87,9 @@ export function usePermissionAdminDomain(options: PermissionAdminOptions) {
     ]);
     recordAudit("create", "角色", `新增角色：${name}`, id);
     setPermissionGroupName("");
-    setPermissionGroupPermissions(allPermissions.map((item) => item.key));
+    setPermissionGroupPermissions(initialRolePermissions(allPermissions));
     notify("角色已添加");
+    return true;
   }
   function openPermissionGroupEdit(group: PermissionGroup) {
     setEditingPermissionGroupId(group.id);
@@ -107,8 +115,10 @@ export function usePermissionAdminDomain(options: PermissionAdminOptions) {
       savePermissionGroupEdit();
       return;
     }
+    if (permissionGroupName.trim() && !addPermissionGroup()) return;
     setPermissionGroupModal(false);
     setPermissionGroupName("");
+    setPermissionGroupPermissions(initialRolePermissions(allPermissions));
   }
   function confirmPermissionGroupSave() {
     const name = permissionGroupName.trim();
@@ -131,7 +141,7 @@ export function usePermissionAdminDomain(options: PermissionAdminOptions) {
     );
     setPermissionGroupName("");
     setEditingPermissionGroupId(null);
-    setPermissionGroupPermissions(allPermissions.map((item) => item.key));
+    setPermissionGroupPermissions(initialRolePermissions(allPermissions));
     setPermissionSaveConfirmOpen(false);
     setPermissionGroupModal(false);
     notify("角色已更新");
@@ -147,6 +157,11 @@ export function usePermissionAdminDomain(options: PermissionAdminOptions) {
       current.filter((group) => group.id !== id),
     );
     recordAudit("delete", "角色", `删除角色：${group?.name ?? id}`, id);
+    if (editingPermissionGroupId === id) {
+      setEditingPermissionGroupId(null);
+      setPermissionGroupName("");
+      setPermissionGroupPermissions(initialRolePermissions(allPermissions));
+    }
     notify("角色已删除");
   }
   function openUserEdit(user: User) {

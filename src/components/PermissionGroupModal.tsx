@@ -42,7 +42,7 @@ export default function PermissionGroupModal({
   onClose,
 }: {
   open: boolean;
-  groups: PermissionGroup[];
+  groups: (PermissionGroup & { permissionCount?: number })[];
   rolesCollapsed: boolean;
   onToggleRolesCollapsed: () => void;
   checksCollapsed: boolean;
@@ -117,7 +117,7 @@ export default function PermissionGroupModal({
                 <div>
                   <strong>{group.name}</strong>
                   <small className="group-permission-summary">
-                    {group.permissions.length} 项权限
+                    {group.permissionCount ?? group.permissions.length} 项权限
                   </small>
                 </div>
                 <div className="group-row-actions">

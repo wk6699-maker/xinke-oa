@@ -59,7 +59,7 @@ import { useRecordIndexes } from "./hooks/useRecordIndexes";
 import { calculateFeeSettlement } from "./services/feeSettlement";
 import { useCustomerInfoModule } from "./hooks/useCustomerInfoModule";
 import { usePagination } from "./hooks/usePagination";
-import { updatePermissionSelection } from "./services/permissions";
+import { permissionGroupSelection, updatePermissionSelection } from "./services/permissions";
 import { usePermissionAdminDomain } from "./hooks/usePermissionAdminDomain";
 import {
   allPermissions,
@@ -924,6 +924,18 @@ function AppContent() {
     notify,
     recordAudit,
   });
+  const permissionGroupCards = useMemo(
+    () =>
+      permissionGroups.map((group) => ({
+        ...group,
+        permissionCount: permissionGroupSelection(
+          group,
+          users,
+          allPermissions.map((item) => item.key),
+        ).length,
+      })),
+    [permissionGroups, users],
+  );
   const inventoryClientClosed = useRef<(() => void) | null>(null);
   const inventoryClientCreated = useRef<((client: Client) => void) | null>(null);
   const feeOperations = useFeeOperations({ setRecords, setPayments, setCosts, actor: session });
@@ -2381,9 +2393,7 @@ function AppContent() {
             onOpenRolePermissions={() => {
               setEditingPermissionGroupId(null);
               setPermissionGroupName("");
-              setPermissionGroupPermissions(
-                allPermissions.map((item) => item.key),
-              );
+              setPermissionGroupPermissions(["dashboard"]);
               setPermissionGroupModal(true);
             }}
             onCreateUser={() => {
@@ -2920,7 +2930,7 @@ function AppContent() {
       )}
       <PermissionGroupModal
         open={permissionGroupModal}
-        groups={permissionGroups}
+        groups={permissionGroupCards}
         rolesCollapsed={permissionRolesCollapsed}
         onToggleRolesCollapsed={() => setPermissionRolesCollapsed((current) => !current)}
         checksCollapsed={permissionChecksCollapsed}

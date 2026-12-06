@@ -437,11 +437,6 @@ export function migratePermissionGroup(group: PermissionGroup): PermissionGroup 
     )
       children.forEach((permission) => permissions.add(permission));
   });
-  // Borrowing management is new; roles that already reconcile funds keep working.
-  if (permissions.has("fundsReconcile") || permissions.has("fundsHistoryView")) {
-    permissions.add("borrowingView");
-    if (permissions.has("fundsReconcile")) permissions.add("borrowingEdit");
-  }
   // Company expenses were previously visible without a dedicated permission.
   // Existing roles with cost access retain that access until an administrator changes it.
   if (
@@ -478,6 +473,39 @@ export function migratePermissionGroup(group: PermissionGroup): PermissionGroup 
     (["companyInfoCreate", "companyInfoEdit", "companyInfoDelete"] as PermissionKey[]).some((permission) => permissions.has(permission))
   )
     permissions.add("companyExpenses");
+  // 资金核实、发票台账、工资与借款入口上线前保存的财务职责角色缺少这些权限。
+  // 只自动补齐「财务/管理员」职责组，普通销售等技术角色保持原样，避免误开资金页面。
+  const financeRole = group.name.includes("财务") || group.name.includes("管理员");
+  if (financeRole && permissions.has("financial")) {
+    const fundsEntryPermissions: PermissionKey[] = [
+      "fundsView",
+      "fundsReconcile",
+      "fundsHistoryView",
+      "fundsLedgerView",
+      "fundsTransfersView",
+      "fundsAccountsView",
+    ];
+    fundsEntryPermissions.forEach((permission) => permissions.add(permission));
+    const invoiceEntryPermissions: PermissionKey[] = [
+      "invoiceLedgerView",
+      "invoiceLedgerCreate",
+      "invoiceLedgerEdit",
+      "invoiceLedgerVoid",
+      "invoiceLedgerDelete",
+    ];
+    invoiceEntryPermissions.forEach((permission) => permissions.add(permission));
+  }
+  if (financeRole && permissions.has("companyExpenses")) {
+    permissions.add("payrollAccess");
+    permissions.add("payroll");
+    permissions.add("payrollExport");
+  }
+  // 借款入口：资金对账/资金流水的角色默认可查看，能对账的默认可编辑。
+  // 放在财务补齐之后执行，确保首次迁移与新数据库保持同一结果（幂等）。
+  if (permissions.has("fundsReconcile") || permissions.has("fundsHistoryView")) {
+    permissions.add("borrowingView");
+    if (permissions.has("fundsReconcile")) permissions.add("borrowingEdit");
+  }
   return permissions.size === group.permissions.length
     ? group
     : { ...group, permissions: [...permissions] };
