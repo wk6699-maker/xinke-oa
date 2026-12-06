@@ -10,29 +10,15 @@ import { CustomerRefundManagement } from "./components/CustomerRefundManagement"
 import { DeferredModule } from './components/DeferredModule';
 import { BusinessInvoiceDetails } from './components/BusinessInvoiceDetails';
 import type { FundsAccountsData, FundsSource } from './types/funds';
-import { ClientManagementPage, FeeDetailPage, RecentClientsPanel, CustomerDetailHeader, ClientListToolbar, CostRecordRow } from "./components/ModulePages";
-import { CompanyInfoPanel } from "./components/CompanyInfoPanel";
-import CompanyInfoEditModal from "./components/CompanyInfoEditModal";
-import AuditLogPanel from "./components/AuditLogPanel";
+import { CostRecordRow } from "./components/ModulePages";
 import FinancialRemindersPanel from "./components/FinancialRemindersPanel";
 import CustomerDirectoryPanel from "./components/CustomerDirectoryPanel";
-import DailyExpensesPage from "./components/DailyExpensesPage";
 import PermissionGroupModal from "./components/PermissionGroupModal";
 import PermissionSaveConfirmModal from "./components/PermissionSaveConfirmModal";
 import UserModal from "./components/UserModal";
 import PasswordModal from "./components/PasswordModal";
-import CustomerInfoTab from "./components/CustomerInfoTab";
-import CustomerFeeTab from "./components/CustomerFeeTab";
-import CustomerPaymentTab from "./components/CustomerPaymentTab";
-import CustomerCostTab from "./components/CustomerCostTab";
 import AppTopBar from "./components/AppTopBar";
-import OverviewPage from "./components/OverviewPage";
-import CompanyExpensePage from "./components/CompanyExpensePage"; import BorrowingPage from "./components/BorrowingPage";
-import PermissionAdminPage from "./components/PermissionAdminPage";
-import EmailSchedulePage from "./components/EmailSchedulePage";
-import { DailyExpensePayment } from './components/DailyExpensePayment';
 import { payrollPermissions } from './types/payroll';
-import { ProfitAnalysisPanel } from "./components/ProfitAnalysisPanel";
 import { UnpaidCostsPanel } from "./components/UnpaidCostsPanel";
 import { CostRecordGroup } from "./components/ModulePages";
 import { useAppState } from "./hooks/useAppState";
@@ -110,7 +96,7 @@ import { formatClientCreatedAt, money, toLocalDateTimeInputValue } from './servi
 import { CostEditModal } from "./components/modals/CostEditModal";
 import { CustomerInfoEditor } from "./components/modals/CustomerInfoEditor";
 import { PaymentInvoiceSourcePicker } from "./components/modals/PaymentInvoiceSourcePicker";
-import { RegionManagerModal } from "./components/RegionManagerModal";
+import { usePageAssembly } from "./components/PageAssembly";
 import DailyExpenseTypeManagerModal from "./components/DailyExpenseTypeManagerModal";
 import ReimburserManagerModal from "./components/ReimburserManagerModal";
 import ClientTypeManagerModal from "./components/ClientTypeManagerModal";
@@ -133,7 +119,6 @@ import {
 } from "lucide-react";
 const FundsAccounts = lazy(() => import('./components/FundsAccounts').then(module => ({ default: module.FundsAccounts })));
 const InvoiceLedger = lazy(() => import('./components/InvoiceLedger').then(module => ({ default: module.InvoiceLedger })));
-const PayrollPanel = lazy(() => import('./components/PayrollPanel').then(module => ({ default: module.PayrollPanel })));
 const InventoryPanel = lazy(() => import('./components/InventoryPanel').then(module => ({ default: module.InventoryPanel })));
 
 export default function App() {
@@ -1446,6 +1431,107 @@ function AppContent() {
     setAuditPage((current) => Math.min(current, auditPageCount));
   }, [auditPageCount]);
 
+  const regionDirectoryPanel = (
+    <CustomerDirectoryPanel
+      collapsed={clientDirectoryCollapsed}
+      onToggleCollapsed={() => setClientDirectoryCollapsed((current) => !current)}
+      search={search}
+      onSearchChange={setSearch}
+      clientCount={filteredClients.length}
+      canCreateClient={canCreateClient}
+      onCreateClient={() => openClient("new")}
+      filters={regionFilters}
+      onFiltersChange={setRegionFilters}
+      provinceOptions={regionProvinceOptions}
+      cityOptions={regionCityOptions}
+      districtOptions={regionDistrictOptions}
+      typeOptions={regionTypeOptions}
+      canManageRegionLevel={canManageRegionLevel}
+      onOpenRegionManager={openRegionManager}
+      canManageClientGroups={canManageClientGroups}
+      onOpenGroupManager={openGroupManager}
+      entries={clientPageEntries}
+      clientGroups={clientGroups}
+      canEditClient={canEditClient}
+      canDeleteClient={canDeleteClient}
+      deletingCustomer={serverSync.deletingCustomer}
+      onOpenClient={openClient}
+      onRemoveClient={removeClient}
+      onSelectClient={(client) => {
+        setSelectedId(client.id);
+        setActive("clients");
+      }}
+      page={clientPage}
+      pageSize={clientPageSize}
+      pageCount={clientPageCount}
+      onPageChange={setClientPage}
+      onPageSizeChange={setClientPageSize}
+    />
+  );
+  const sortedUsers = sortUsersByAdminFirst(users);
+  const pages = usePageAssembly({
+    active, financialView, session, canAccess, apiFetch, notify, money, formatClientCreatedAt, serverSync,
+    totals, dashboardFilterOpen, dashboardDateRange, setDashboardFilterOpen, setDashboardDateRange, updateDashboardStart, updateDashboardEnd,
+    dashboardDailyExpenses, dashboardCosts, setDashboardSettlementJump, setDashboardUnknownCostFilter,
+    canViewCost, canViewClientProfitAnalysis, canViewInventory, canViewCostPaymentStatistics,
+    recentClientsPageEntries, clients, recentClientsCollapsed, recentClientsPage, recentClientsPageSize, recentClientsPageCount,
+    setRecentClientsCollapsed, setSelectedId, setRecentClientsPage, setRecentClientsPageSize,
+    setActive, setFinancialView, setInventoryView,
+    fundsSourceFocus, setFundsSourceFocus,
+    canViewCompanyExpenses, companyExpenseCollapsed, setCompanyExpenseCollapsed,
+    companyExpenseRows, companyExpenseSearch, setCompanyExpenseSearch, companyExpenseFilters, setCompanyExpenseFilters,
+    companyExpenseTotal, companyExpenseDateDescending, setCompanyExpenseDateDescending,
+    companyExpensePageEntries, companyExpensePage, companyExpensePageSize, companyExpensePageCount,
+    setCompanyExpensePage, setCompanyExpensePageSize,
+    payrollPermissions,
+    // profit
+    profitAnalysisCollapsed, setProfitAnalysisCollapsed, profitSearch, setProfitSearch, profitArrearsOnly, setProfitArrearsOnly,
+    profitZeroCostOnly, setProfitZeroCostOnly, profitFilters, setProfitFilters,
+    profitAnalysisEmployees, profitAnalysisClients, clientGroups, feeTypes,
+    profitAnalysisPageEntries, profitAnalysisRows, profitAnalysisSummary,
+    profitAnalysisPage, profitAnalysisPageSize, profitAnalysisPageCount, setProfitAnalysisPage, setProfitAnalysisPageSize,
+    setProfitDetailScope, setFeeRecordSearch, setDetailFeePage, setDetailPaymentPage, setDetailCostPage, setRecordTab,
+    // clients
+    selected, canViewRecentClients, search, canCreateClient, setSearch, openClient, regionDirectoryPanel, pageHistory,
+    visibleRecordTab, canViewInfo, feeRecordSearch, canManageEmployees, setEditingEmployee, setEmployeeName, setEmployeeModalOpen,
+    canManageFeeTypes, setEditingFeeType, setFeeTypeName, setFeeTypeModalOpen, canCreateFee, openRecord, filteredDetailFeeRecords,
+    detailFeePageEntries, paidFor, refundedFor, setBusinessInvoiceSource, setInventorySourceId, canEditFee, canEditFeePayment, canDeleteFee,
+    openPaymentModal, removeRecord, auditLogs, users, detailFeePage, detailFeePageSize, detailFeePageCount, setDetailFeePageSize,
+    paymentSaveUnconfirmed, canCreatePayment, arrearsCollapsed, setArrearsCollapsed, selectedRecords, records, selectedPayments,
+    detailPaymentPageEntries, setPaymentInvoiceSources, canEditPaymentRecord, canDeletePayment, openPaymentEdit, removePayment,
+    detailPaymentPage, detailPaymentPageSize, detailPaymentPageCount, setDetailPaymentPageSize,
+    canManageCostReimbursers, setEditingReimburser, setReimburserName, setReimburserManagerScope, setReimburserManagerOpen,
+    canManageCostSuppliers, setEditingSupplier, setSupplierName, setSupplierModalOpen,
+    canManageCostTypes, setEditingCostType, setCostTypeName, setCostTypeModalOpen, canCreateCost, openCostModal, selectedCostRecords, selectedCostItems, costRecordSelection,
+    setCostRecordSelection, setPendingCostId, detailDocId, setPendingCostRecordSelection, detailCostPageEntries, selectedCostRows,
+    detailCostPage, detailCostPageSize, detailCostPageCount, setDetailCostPageSize,
+    canCreateInfo, openCustomerInfoModal, detailInfoPageEntries, selectedCustomerInfos, canEditInfoRecord, canDeleteInfo, openCustomerInfoEdit, removeCustomerInfo,
+    detailInfoPage, detailInfoPageSize, detailInfoPageCount, setDetailInfoPage, setDetailInfoPageSize,
+    regionManager, managedRegionItems, regionCatalog, regionLevelLabels, regionName, editingRegionName, canManageRegionLevel,
+    setRegionManager, setRegionName, setEditingRegionName, updateRegionManagerParent, removeRegionCategory, saveRegionCategory,
+    // users
+    usersSectionCollapsed, setUsersSectionCollapsed, sortedUsers, openUserEdit, resetUserPassword, toggleUserStatus, removeUser,
+    setEditingPermissionGroupId, setPermissionGroupName, setPermissionGroupPermissions, setPermissionGroupModal,
+    setFormUser, setUserModal,
+    emailScheduleCollapsed, setEmailScheduleCollapsed, emailSchedule, setEmailSchedule, emailRecipientsInput, setEmailRecipientsInput,
+    emailServiceStatus, saveEmailSchedule, openReminderDraft,
+    auditLogCollapsed, setAuditLogCollapsed, auditSearch, setAuditSearch, auditPageEntries, auditSearchEntries, auditPagination, setAuditPage,
+    canViewCompanyInfo, filteredCompanyInfoEntries, companyInfoPageEntries, companyInfoSearch, setCompanyInfoSearch,
+    companyInfoPage, companyInfoPageSize, companyInfoPageCount, setCompanyInfoPage, setCompanyInfoPageSize,
+    canCreateCompanyInfo, canEditCompanyInfo, canDeleteCompanyInfo, canViewCompanyInfoPassword,
+    revealedCompanyInfoPasswords, setRevealedCompanyInfoPasswords, pendingCompanyInfoPasswords,
+    openCompanyInfoCreate, openCompanyInfoEdit, removeCompanyInfo,
+    companyInfoModalOpen, editingCompanyInfoId, companyInfoForm, companyInfoPasswordConfirm, setCompanyInfoPasswordConfirm,
+    updateCompanyInfoField, closeCompanyInfoModal, saveCompanyInfo,
+    canViewDailyExpenses, dailyExpenseFilterOpen, setDailyExpenseFilterOpen,
+    dailyExpenseFilters, setDailyExpenseFilters, dailyExpenseSearch, setDailyExpenseSearch,
+    dailyExpenses, dailyExpenseRows, exportDailyExpenses, dailyExpenseTypes, reimbursers,
+    canManageDailyExpenseTypes, openDailyExpenseTypeManager, canManageDailyExpenseReimbursers, openDailyExpenseReimburserManager,
+    canCreateDailyExpense, openDailyExpenseModal, dailyExpensePageEntries, canEditDailyExpense, canDeleteDailyExpense,
+    dailyExpenseDateDescending, toggleDailyExpenseDateSort, dailyExpensePayment, setDailyExpensePayment, removeDailyExpense,
+    dailyExpensePage, dailyExpensePageSize, dailyExpensePageCount, setDailyExpensePage, setDailyExpensePageSize,
+  });
+
   if (authChecking) return null;
 
   if (!session)
@@ -1598,44 +1684,6 @@ function AppContent() {
       }}
     />
   );
-  const regionDirectoryPanel = (
-    <CustomerDirectoryPanel
-      collapsed={clientDirectoryCollapsed}
-      onToggleCollapsed={() => setClientDirectoryCollapsed((current) => !current)}
-      search={search}
-      onSearchChange={setSearch}
-      clientCount={filteredClients.length}
-      canCreateClient={canCreateClient}
-      onCreateClient={() => openClient("new")}
-      filters={regionFilters}
-      onFiltersChange={setRegionFilters}
-      provinceOptions={regionProvinceOptions}
-      cityOptions={regionCityOptions}
-      districtOptions={regionDistrictOptions}
-      typeOptions={regionTypeOptions}
-      canManageRegionLevel={canManageRegionLevel}
-      onOpenRegionManager={openRegionManager}
-      canManageClientGroups={canManageClientGroups}
-      onOpenGroupManager={openGroupManager}
-      entries={clientPageEntries}
-      clientGroups={clientGroups}
-      canEditClient={canEditClient}
-      canDeleteClient={canDeleteClient}
-      deletingCustomer={serverSync.deletingCustomer}
-      onOpenClient={openClient}
-      onRemoveClient={removeClient}
-      onSelectClient={(client) => {
-        setSelectedId(client.id);
-        setActive("clients");
-      }}
-      page={clientPage}
-      pageSize={clientPageSize}
-      pageCount={clientPageCount}
-      onPageChange={setClientPage}
-      onPageSizeChange={setClientPageSize}
-    />
-  );
-  const sortedUsers = sortUsersByAdminFirst(users);
   function renderCostRows(record: RecordItem) {
     const recordCosts = selectedCostItems.filter(
       (cost) => cost.docId === record.docId,
@@ -1748,175 +1796,8 @@ function AppContent() {
           onOpenPasswordModal={() => { setNewPassword(""); setConfirmPassword(""); closeAccountMenu(); setPasswordModal(true); }}
           onLogout={() => { closeAccountMenu(); logout(); }}
         />
-        {active === "dashboard" && (
-          <OverviewPage
-            sessionName={session.name}
-            totals={totals}
-            filterOpen={dashboardFilterOpen}
-            dateRange={dashboardDateRange}
-            onFilterOpenChange={setDashboardFilterOpen}
-            onStartChange={updateDashboardStart}
-            onEndChange={updateDashboardEnd}
-            onClearFilter={() => { setDashboardDateRange({ start: '', end: '' }); setDashboardFilterOpen(false); }}
-            dailyExpenses={dashboardDailyExpenses}
-            costs={dashboardCosts}
-            canViewCosts={canViewCost || canViewClientProfitAnalysis}
-            canViewPayroll={canAccess('payroll')}
-            userId={session.id}
-            canViewSupplier={canViewInventory && canAccess('inventoryCost') && (canAccess('supplierPurchaseView') || canAccess('financialSupplierAccounting'))}
-            canViewStock={canViewInventory && canAccess('inventoryCost') && canAccess('inventoryStockView')}
-            canViewPayments={canViewCostPaymentStatistics}
-            financeActions={{
-              onSupplierAmount: canAccess('supplierPurchaseView') ? metric => {
-                setDashboardSettlementJump({ kind: 'purchase', supplierId: '', unknown: false, amountFilter: metric === 'total' ? undefined : metric, start: dashboardDateRange.start, end: dashboardDateRange.end });
-                setFinancialView('supplierPurchases'); setActive('financial');
-              } : undefined,
-              onCostAmount: canViewCostPaymentStatistics ? metric => {
-                setDashboardUnknownCostFilter({ start: dashboardDateRange.start, end: dashboardDateRange.end, metric });
-                setFinancialView('customerPayments'); setActive('financial');
-              } : undefined,
-              onStockValue: () => { setInventoryView('stock'); setActive('inventory'); },
-              onSupplierOffsets: canAccess('supplierPurchaseView') ? () => {
-                setDashboardSettlementJump({ kind: 'purchase', supplierId: '', unknown: false, offsetOnly: true, start: dashboardDateRange.start, end: dashboardDateRange.end });
-                setFinancialView('supplierPurchases'); setActive('financial');
-              } : undefined,
-              onUnknownCostPayments: canViewCostPaymentStatistics ? () => {
-                setDashboardUnknownCostFilter({ start: dashboardDateRange.start, end: dashboardDateRange.end });
-                setFinancialView('customerPayments'); setActive('financial');
-              } : undefined,
-              onUnknownPayments: canAccess('supplierPurchaseView') ? () => {
-                setDashboardSettlementJump({ kind: 'purchase', supplierId: '', unknown: true, start: dashboardDateRange.start, end: dashboardDateRange.end });
-                setFinancialView('supplierPurchases'); setActive('financial');
-              } : undefined,
-            }}
-            recentClients={{
-              entries: recentClientsPageEntries,
-              totalClients: clients.length,
-              collapsed: recentClientsCollapsed,
-              page: recentClientsPage,
-              pageSize: recentClientsPageSize,
-              pageCount: recentClientsPageCount,
-              onToggle: () => setRecentClientsCollapsed((current) => !current),
-              onSelect: (id) => { setSelectedId(id); setActive("clients"); },
-              onViewAll: () => setActive("clients"),
-              onPageChange: setRecentClientsPage,
-              onPageSizeChange: setRecentClientsPageSize,
-              formatCreatedAt: formatClientCreatedAt,
-            }}
-            formatMoney={money}
-          />
-        )}
-        {active === "borrowing" && canAccess('borrowingView') && <BorrowingPage canEdit={canAccess('borrowingEdit')} canExport={canAccess('fundsExport')} apiFetch={apiFetch} initialKeyword={fundsSourceFocus?.type === 'borrowing' ? fundsSourceFocus.keyword : undefined} />}
-        {active === "companyExpenses" && canViewCompanyExpenses && (
-          <CompanyExpensePage
-            collapsed={companyExpenseCollapsed}
-            onToggleCollapse={() => setCompanyExpenseCollapsed((current) => !current)}
-            search={companyExpenseSearch}
-            onSearchChange={setCompanyExpenseSearch}
-            rows={companyExpenseRows}
-            filters={companyExpenseFilters}
-            onFiltersChange={setCompanyExpenseFilters}
-            expenseTypes={dailyExpenseTypes}
-            reimbursers={reimbursers}
-            total={companyExpenseTotal}
-            dateDescending={companyExpenseDateDescending}
-            onToggleDateSort={() => setCompanyExpenseDateDescending((current) => !current)}
-            pageEntries={companyExpensePageEntries}
-            page={companyExpensePage}
-            pageSize={companyExpensePageSize}
-            pageCount={companyExpensePageCount}
-            onPageChange={setCompanyExpensePage}
-            onPageSizeChange={setCompanyExpensePageSize}
-            formatMoney={money}
-            canViewPayroll={canAccess('payroll')}
-            apiFetch={apiFetch}
-          />
-        )}
-        {active === 'payroll' && (canAccess('payroll') || canAccess('payrollOwn')) && <DeferredModule name="工资管理"><PayrollPanel key={`${session.id}:${payrollPermissions.map(permission => canAccess(permission.key) ? '1' : '0').join('')}`} sourceId={fundsSourceFocus?.type === 'payrollPayment' ? fundsSourceFocus.id : undefined} onClearSource={() => setFundsSourceFocus(null)} apiFetch={apiFetch} canAccess={canAccess} userId={session.id} readOnly={session.role === '查看者'} onChanged={() => { void serverSync.pollNow(); }} /></DeferredModule>}
-        {active === "companyInfo" && canViewCompanyInfo && (
-          <CompanyInfoPanel
-            entries={filteredCompanyInfoEntries}
-            pageEntries={companyInfoPageEntries}
-            search={companyInfoSearch}
-            onSearchChange={setCompanyInfoSearch}
-            page={companyInfoPage}
-            pageSize={companyInfoPageSize}
-            pageCount={companyInfoPageCount}
-            onPageChange={setCompanyInfoPage}
-            onPageSizeChange={setCompanyInfoPageSize}
-            canCreate={!!canCreateCompanyInfo}
-            canEdit={!!canEditCompanyInfo}
-            canDelete={!!canDeleteCompanyInfo}
-            canViewPassword={!!canViewCompanyInfoPassword}
-            revealedPasswords={revealedCompanyInfoPasswords}
-            onReveal={async (id) => {
-              for (let attempt = 0; pendingCompanyInfoPasswords.current.has(id) && attempt < 50; attempt += 1)
-                await new Promise((resolve) => window.setTimeout(resolve, 100));
-              if (pendingCompanyInfoPasswords.current.has(id)) return notify("信息尚未保存，请稍后重试");
-              try {
-                const response = await apiFetch(`/api/company-info/${encodeURIComponent(id)}/password`);
-                if (!response.ok) return notify("无权查看或密码读取失败");
-                const result = (await response.json()) as { password: string };
-                setRevealedCompanyInfoPasswords((current) => ({ ...current, [id]: result.password }));
-              } catch {
-                notify("密码读取失败，请稍后重试");
-              }
-            }}
-            onAdd={openCompanyInfoCreate}
-            onEdit={openCompanyInfoEdit}
-            onDelete={removeCompanyInfo}
-          />
-        )}
-        <CompanyInfoEditModal
-          open={companyInfoModalOpen}
-          editingId={editingCompanyInfoId}
-          form={companyInfoForm}
-          passwordConfirm={companyInfoPasswordConfirm}
-          setPasswordConfirm={setCompanyInfoPasswordConfirm}
-          onUpdateField={updateCompanyInfoField}
-          onClose={closeCompanyInfoModal}
-          onSave={saveCompanyInfo}
-        />
-        {active === "dailyExpenses" && canViewDailyExpenses && (
-          <DailyExpensesPage
-            filterOpen={dailyExpenseFilterOpen}
-            onFilterOpenChange={setDailyExpenseFilterOpen}
-            filters={dailyExpenseFilters}
-            onFiltersChange={setDailyExpenseFilters}
-            search={dailyExpenseSearch}
-            onSearchChange={setDailyExpenseSearch}
-            expenseTypes={dailyExpenseTypes}
-            allExpenses={dailyExpenses}
-            reimbursers={reimbursers}
-            exportEnabled={Boolean(dailyExpenseRows.length)}
-            onExport={exportDailyExpenses}
-            fundsSourceFiltered={fundsSourceFocus?.type === 'dailyExpensePayment'}
-            onClearFundsSource={() => setFundsSourceFocus(null)}
-            canManageExpenseTypes={canManageDailyExpenseTypes}
-            onOpenExpenseTypeManager={openDailyExpenseTypeManager}
-            canManageReimbursers={canManageDailyExpenseReimbursers}
-            onOpenReimburserManager={openDailyExpenseReimburserManager}
-            canCreate={canCreateDailyExpense}
-            onCreate={() => openDailyExpenseModal("new")}
-            pageEntries={dailyExpensePageEntries}
-            canPay={canAccess('dailyExpensePay') && session?.role !== '查看者'}
-            canEdit={canEditDailyExpense}
-            canDelete={canDeleteDailyExpense}
-            dateDescending={dailyExpenseDateDescending}
-            onToggleDateSort={toggleDailyExpenseDateSort}
-            onPay={setDailyExpensePayment}
-            onEdit={openDailyExpenseModal}
-            onDelete={removeDailyExpense}
-            totalRows={dailyExpenseRows.length}
-            page={dailyExpensePage}
-            pageSize={dailyExpensePageSize}
-            pageCount={dailyExpensePageCount}
-            onPageChange={setDailyExpensePage}
-            onPageSizeChange={setDailyExpensePageSize}
-          />
-        )}
+        {pages}
 
-        {active === 'dailyExpenses' && canAccess('dailyExpenses') && <DailyExpensePayment expense={dailyExpensePayment} onClose={() => setDailyExpensePayment(null)} onSaved={() => { void serverSync.pollNow(); }} />}
         {active === 'financial' && financialView === 'funds' && (canAccess('fundsView') || canAccess('fundsHistoryView')) && session && <DeferredModule name="资金账户管理"><FundsAccounts key={session.id} session={session} users={users} permissions={sessionPermissionGroup?.permissions || []} onOpenSource={openFundsBusiness} /></DeferredModule>}
         {active === 'financial' && financialView === 'invoices' && canAccess('invoiceLedgerView') && <DeferredModule name="发票台账管理"><InvoiceLedger onOpenClient={canAccess('clients') ? (clientId, docId) => {
           if (!clients.some(client => client.id === clientId)) return;
@@ -1989,263 +1870,7 @@ function AppContent() {
                 onEditCost={canEditCost ? cost => { setSelectedId(cost.clientId); setActive('clients'); setRecordTab('cost'); openCostModal(cost); } : undefined}
                 onPay={serverSync.payCosts} />
             </div>}
-            {active === "financial" && financialView === 'profit' && canViewClientProfitAnalysis && (
-              <div className="clients-profit-analysis">
-                <ProfitAnalysisPanel
-                  collapsed={profitAnalysisCollapsed}
-                  onToggleCollapsed={() => setProfitAnalysisCollapsed((current) => !current)}
-                  search={profitSearch}
-                  onSearchChange={setProfitSearch}
-                  arrearsOnly={profitArrearsOnly}
-                  onToggleArrearsOnly={() => setProfitArrearsOnly((current) => !current)}
-                  zeroCostOnly={profitZeroCostOnly}
-                  onToggleZeroCostOnly={() => setProfitZeroCostOnly((current) => !current)}
-                  filters={profitFilters}
-                  onFiltersChange={(update) => setProfitFilters(update)}
-                  employees={profitAnalysisEmployees}
-                  clients={profitAnalysisClients}
-                  customerTypes={clientGroups}
-                  feeTypes={feeTypes}
-                  rows={profitAnalysisPageEntries}
-                  exportRows={profitAnalysisRows}
-                  totalRows={profitAnalysisRows.length}
-                  summary={profitAnalysisSummary}
-                  page={profitAnalysisPage}
-                  pageSize={profitAnalysisPageSize}
-                  pageCount={profitAnalysisPageCount}
-                  onPageChange={setProfitAnalysisPage}
-                  onPageSizeChange={setProfitAnalysisPageSize}
-                  onReset={() => {
-                    setProfitFilters({ startDate: "", endDate: "", employee: "", customerTypeId: "", feeType: "" });
-                    setProfitSearch("");
-                    setProfitArrearsOnly(false);
-                    setProfitZeroCostOnly(false);
-                  }}
-                  formatMoney={money}
-                  onOpenClient={(clientId, docId) => {
-                    setProfitDetailScope({ clientId, docId });
-                    setFeeRecordSearch("");
-                    setDetailFeePage(1);
-                    setDetailPaymentPage(1);
-                    setDetailCostPage(1);
-                    setRecordTab("fee");
-                    setSelectedId(clientId);
-                    setActive("clients");
-                  }}
-                />
-              </div>
-            )}
-        {active === "clients" && (
-          <ClientManagementPage>
-            {!selected && canViewRecentClients && (
-              <RecentClientsPanel
-                entries={recentClientsPageEntries}
-                totalClients={clients.length}
-                collapsed={recentClientsCollapsed}
-                page={recentClientsPage}
-                pageSize={recentClientsPageSize}
-                pageCount={recentClientsPageCount}
-                onToggle={() => setRecentClientsCollapsed((current) => !current)}
-                onSelect={setSelectedId}
-                onPageChange={setRecentClientsPage}
-                onPageSizeChange={setRecentClientsPageSize}
-                formatCreatedAt={formatClientCreatedAt}
-              />
-            )}
-            {!selected && (
-              <ClientListToolbar search={search} canCreate={canCreateClient} onSearchChange={setSearch} onAdd={() => openClient("new")} />
-            )}
-            {!selected && regionDirectoryPanel}
-            {selected && (
-              <FeeDetailPage>
-                <CustomerDetailHeader
-                  company={selected.company}
-                  name={selected.name}
-                  createdAt={selected.createdAt}
-                  phone={selected.phone}
-                  email={selected.email}
-                  onBack={() => { if (pageHistory?.canBack) pageHistory.back(); else if (!pageHistory?.blocked()) setSelectedId(''); }}
-                />
-                {visibleRecordTab === "fee" ? (
-                  <CustomerFeeTab
-                    canViewCost={canViewCost} canViewInfo={canViewInfo} onTabChange={setRecordTab}
-                    search={feeRecordSearch} onSearchChange={setFeeRecordSearch}
-                    canManageEmployees={canManageEmployees}
-                    onOpenEmployeeManager={() => { setEditingEmployee(null); setEmployeeName(""); setEmployeeModalOpen(true); }}
-                    canManageFeeTypes={canManageFeeTypes}
-                    onOpenFeeTypeManager={() => { setEditingFeeType(null); setFeeTypeName(""); setFeeTypeModalOpen(true); }}
-                    canCreateFee={canCreateFee} onOpenRecord={() => openRecord("new")}
-                    rows={filteredDetailFeeRecords} pageEntries={detailFeePageEntries}
-                    paidFor={paidFor} refundedFor={refundedFor}
-                    canViewInvoiceLedger={canAccess('invoiceLedgerView')}
-                    onViewInvoices={(r) => setBusinessInvoiceSource({ sourceType: 'fee', sourceId: r.id, documentId: r.docId })}
-                    canViewInventory={canViewInventory}
-                    onViewSource={(r) => { setInventoryView('dispatch'); setInventorySourceId(r.sourceId); setActive('inventory'); }}
-                    onViewReturn={(id) => { setInventoryView('customerReturns'); setInventorySourceId(id); setActive('inventory'); }}
-                    canEditFee={canEditFee} canAddPayment={canEditFeePayment} canDeleteFee={canDeleteFee}
-                    onEditRecord={(r) => openRecord(r)} onAddPayment={(r) => openPaymentModal(r.docId)} onDeleteRecord={(r) => removeRecord(r.id)}
-                    onNotify={notify} auditLogs={auditLogs} users={users}
-                    page={detailFeePage} pageSize={detailFeePageSize} pageCount={detailFeePageCount}
-                    onPageChange={setDetailFeePage} onPageSizeChange={setDetailFeePageSize}
-                  />
-                ) : visibleRecordTab === "payment" ? (
-                  <CustomerPaymentTab
-                    canViewCost={canViewCost} canViewInfo={canViewInfo} onTabChange={setRecordTab}
-                    hasUnconfirmedPayment={paymentSaveUnconfirmed.current}
-                    canCreatePayment={canCreatePayment}
-                    onOpenPaymentModal={() => openPaymentModal()}
-                    arrearsCollapsed={arrearsCollapsed}
-                    onToggleArrears={() => setArrearsCollapsed((current) => !current)}
-                    arrearsRecords={selectedRecords} allRecords={records} paidFor={paidFor}
-                    paymentEntries={detailPaymentPageEntries} totalPayments={selectedPayments.length}
-                    canViewInvoiceLedger={canAccess('invoiceLedgerView')}
-                    onOpenSingleInvoice={(source) => setBusinessInvoiceSource({ sourceType: 'fee', sourceId: source.id, documentId: source.docId })}
-                    onOpenInvoiceSources={setPaymentInvoiceSources}
-                    fundsSourceFocusId={fundsSourceFocus?.id}
-                    canEditPaymentRecord={canEditPaymentRecord} canDeletePayment={canDeletePayment}
-                    onEditPayment={(record) => openPaymentEdit(record)} onDeletePayment={(record) => removePayment(record.id)}
-                    page={detailPaymentPage} pageSize={detailPaymentPageSize} pageCount={detailPaymentPageCount}
-                    onPageChange={setDetailPaymentPage} onPageSizeChange={setDetailPaymentPageSize}
-                  />
-                ) : visibleRecordTab === "cost" ? (
-                  <CustomerCostTab
-                    canViewCost={canViewCost} canViewInfo={canViewInfo} onTabChange={setRecordTab}
-                    canManageCostReimbursers={canManageCostReimbursers}
-                    onOpenReimburserManager={() => { setEditingReimburser(null); setReimburserName(""); setReimburserManagerScope("cost"); setReimburserManagerOpen(true); }}
-                    canManageCostSuppliers={canManageCostSuppliers}
-                    onOpenSupplierManager={() => { setEditingSupplier(null); setSupplierName(""); setSupplierModalOpen(true); }}
-                    canManageCostTypes={canManageCostTypes}
-                    onOpenCostTypeManager={() => { setEditingCostType(null); setCostTypeName(""); setCostTypeModalOpen(true); }}
-                    canCreateCost={canCreateCost} onCreateCost={() => openCostModal("new", selectedCostRecords[0]?.docId)}
-                    records={selectedRecords} costItems={selectedCostItems}
-                    costRecordSelection={costRecordSelection}
-                    onCostRecordSelectionChange={(value) => {
-                      setCostRecordSelection(value);
-                      setProfitDetailScope(scope => value && scope ? { ...scope, costId: undefined } : null);
-                      setPendingCostId(null);
-                    }}
-                    detailDocId={detailDocId}
-                    onClearCostFilter={() => {
-                      setProfitDetailScope(null);
-                      setCostRecordSelection("");
-                      setPendingCostId(null);
-                      setPendingCostRecordSelection(null);
-                      setDetailCostPage(1);
-                    }}
-                    pageEntries={detailCostPageEntries} rows={selectedCostRows}
-                    page={detailCostPage} pageSize={detailCostPageSize} pageCount={detailCostPageCount}
-                    onPageChange={setDetailCostPage} onPageSizeChange={setDetailCostPageSize}
-                  />
-                ) : visibleRecordTab === "info" ? (
-                  <CustomerInfoTab
-                    canViewCost={canViewCost}
-                    canViewInfo={canViewInfo}
-                    onTabChange={setRecordTab}
-                    canCreateInfo={canCreateInfo}
-                    onCreate={openCustomerInfoModal}
-                    entries={detailInfoPageEntries}
-                    total={selectedCustomerInfos.length}
-                    canEditInfo={canEditInfoRecord}
-                    canDeleteInfo={canDeleteInfo}
-                    onEdit={openCustomerInfoEdit}
-                    onDelete={removeCustomerInfo}
-                    auditLogs={auditLogs}
-                    users={users}
-                    page={detailInfoPage}
-                    pageSize={detailInfoPageSize}
-                    pageCount={detailInfoPageCount}
-                    onPageChange={setDetailInfoPage}
-                    onPageSizeChange={setDetailInfoPageSize}
-                  />
-                ) : null}
-              </FeeDetailPage>
-            )}
-            {regionManager && (
-              <RegionManagerModal
-                manager={regionManager}
-                items={managedRegionItems}
-                regionCatalog={regionCatalog}
-                regionLevelLabels={regionLevelLabels}
-                regionName={regionName}
-                editingRegionName={editingRegionName}
-                canManage={canManageRegionLevel(regionManager.level)}
-                onClose={() => {
-                  setRegionManager(null);
-                  setRegionName("");
-                  setEditingRegionName(null);
-                }}
-                onParentChange={updateRegionManagerParent}
-                onNameChange={setRegionName}
-                onEdit={(name) => {
-                  setEditingRegionName(name);
-                  setRegionName(name);
-                }}
-                onRemove={removeRegionCategory}
-                onSave={saveRegionCategory}
-              />
-            )}
-          </ClientManagementPage>
-        )}
-        {active === "users" && (
-          <PermissionAdminPage
-            className={
-              "users-page panel " +
-              (usersSectionCollapsed ? "is-collapsed" : "")
-            }
-            collapsed={usersSectionCollapsed}
-            onToggleCollapsed={() => setUsersSectionCollapsed((current) => !current)}
-            canManage={session.role === "管理员"}
-            sessionId={session.id}
-            users={sortedUsers}
-            onOpenRolePermissions={() => {
-              setEditingPermissionGroupId(null);
-              setPermissionGroupName("");
-              setPermissionGroupPermissions(["dashboard"]);
-              setPermissionGroupModal(true);
-            }}
-            onCreateUser={() => {
-              setFormUser({
-                name: "",
-                username: "",
-                email: "",
-                phone: "",
-                password: "",
-                role: "财务",
-              });
-              setUserModal("new");
-            }}
-            onEditUser={openUserEdit}
-            onResetPassword={resetUserPassword}
-            onToggleStatus={toggleUserStatus}
-            onRemoveUser={removeUser}
-          />
-        )}
-        {active === "users" && (
-          <EmailSchedulePage
-            collapsed={emailScheduleCollapsed}
-            onToggle={() => setEmailScheduleCollapsed((current) => !current)}
-            schedule={emailSchedule}
-            onScheduleChange={setEmailSchedule}
-            recipientsInput={emailRecipientsInput}
-            onRecipientsChange={setEmailRecipientsInput}
-            serviceStatus={emailServiceStatus}
-            canManage={session.role === "管理员"}
-            onSave={saveEmailSchedule}
-            onTestSend={openReminderDraft}
-          />
-        )}
-        {active === "users" && (
-          <AuditLogPanel
-            collapsed={auditLogCollapsed}
-            onToggle={() => setAuditLogCollapsed((current) => !current)}
-            search={auditSearch}
-            setSearch={setAuditSearch}
-            setPage={setAuditPage}
-            entries={auditPageEntries}
-            hasEntries={auditSearchEntries.length}
-            pagination={auditPagination}
-          />
-        )}
+
       </main>
       {toast && (
         <div className="toast">
