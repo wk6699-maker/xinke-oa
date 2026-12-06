@@ -57,6 +57,8 @@ import { useCustomerInfoModule } from "./hooks/useCustomerInfoModule";
 import { usePagination } from "./hooks/usePagination";
 import { useProfitAnalysis } from "./hooks/useProfitAnalysis";
 import { useDashboardSummary } from "./hooks/useDashboardSummary";
+import { useCompanyExpenseRows } from "./hooks/useCompanyExpenseRows";
+import { useAuditSearch } from "./hooks/useAuditSearch";
 import { permissionGroupSelection, updatePermissionSelection } from "./services/permissions";
 import { usePermissionAdminDomain } from "./hooks/usePermissionAdminDomain";
 import { resolvePageFallback } from "./services/pageAccess";
@@ -627,53 +629,12 @@ function AppContent() {
       Math.min(current, profitAnalysisPageCount),
     );
   }, [profitAnalysisPageCount]);
-  const companyExpenseRows = useMemo(
-    () =>
-      dailyExpenses
-        .filter(
-          (expense) =>
-            (!companyExpenseFilters.startDate ||
-              expense.recordDate >= companyExpenseFilters.startDate) &&
-            (!companyExpenseFilters.endDate ||
-              expense.recordDate <= companyExpenseFilters.endDate) &&
-            (!companyExpenseFilters.expenseType ||
-              expense.expenseType === companyExpenseFilters.expenseType) &&
-            (!companyExpenseFilters.reimburser ||
-              expense.reimburser === companyExpenseFilters.reimburser) &&
-            (!companyExpenseSearch.trim() ||
-              [
-                expense.recordDate,
-                expense.expenseType,
-                expense.reimburser,
-                expense.docId,
-                expense.note,
-              ].some((value) =>
-                String(value || "")
-                  .toLowerCase()
-                  .includes(companyExpenseSearch.trim().toLowerCase()),
-              )),
-        )
-        .sort(
-          (left, right) =>
-            (companyExpenseDateDescending ? -1 : 1) *
-              (left.recordDate.localeCompare(right.recordDate) ||
-                left.docId.localeCompare(right.docId)),
-        ),
-    [
-      dailyExpenses,
-      companyExpenseFilters,
-      companyExpenseSearch,
-      companyExpenseDateDescending,
-    ],
-  );
-  const companyExpenseTotal = useMemo(
-    () =>
-      companyExpenseRows.reduce(
-        (sum, expense) => sum + Number(expense.amount || 0),
-        0,
-      ),
-    [companyExpenseRows],
-  );
+  const { companyExpenseRows, companyExpenseTotal } = useCompanyExpenseRows({
+    expenses: dailyExpenses,
+    filters: companyExpenseFilters,
+    search: companyExpenseSearch,
+    dateDescending: companyExpenseDateDescending,
+  });
   const { pageCount: companyExpensePageCount, entries: companyExpensePageEntries } = usePagination(companyExpenseRows, companyExpensePage, companyExpensePageSize);
   useEffect(() => {
     if (pageSnapshot.restoring) return;
@@ -1465,27 +1426,7 @@ function AppContent() {
     canViewInfo,
   ]);
 
-  const auditSearchEntries = useMemo(() => {
-    const query = auditSearch.trim().toLocaleLowerCase();
-    if (!query) return auditLogs;
-    const actionLabels: Record<AuditAction, string> = {
-      create: "新增",
-      update: "修改",
-      delete: "删除",
-      security: "安全操作",
-      send: "发送",
-    };
-    return auditLogs.filter((log) =>
-      [
-        log.createdAt,
-        new Date(log.createdAt).toLocaleString("zh-CN", { hour12: false }),
-        log.username,
-        actionLabels[log.action],
-        log.entity,
-        log.summary,
-      ].some((value) => value.toLocaleLowerCase().includes(query)),
-    );
-  }, [auditLogs, auditSearch]);
+  const auditSearchEntries = useAuditSearch({ logs: auditLogs, search: auditSearch });
   const { pageCount: auditPageCount, entries: auditPageEntries } = usePagination(
     auditSearchEntries,
     auditPage,
