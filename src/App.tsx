@@ -56,6 +56,7 @@ import { calculateFeeSettlement } from "./services/feeSettlement";
 import { useCustomerInfoModule } from "./hooks/useCustomerInfoModule";
 import { usePagination } from "./hooks/usePagination";
 import { useProfitAnalysis } from "./hooks/useProfitAnalysis";
+import { useDashboardSummary } from "./hooks/useDashboardSummary";
 import { permissionGroupSelection, updatePermissionSelection } from "./services/permissions";
 import { usePermissionAdminDomain } from "./hooks/usePermissionAdminDomain";
 import { resolvePageFallback } from "./services/pageAccess";
@@ -585,57 +586,15 @@ function AppContent() {
   }, [pendingCostRecordSelection, selected?.id, selectedRecords, setRecordTab]);
   const paidFor = useCallback((record: RecordItem) => calculateFeeSettlement(record, paymentsByDocId.get(record.docId) || []).received, [paymentsByDocId]);
   const refundedFor = (record: RecordItem) => (paymentsByDocId.get(record.docId) || []).filter(item => item.clientId === record.clientId && item.amount < 0).reduce((sum, item) => sum - item.amount, 0);
-  const dashboardRecords = useMemo(
-    () => records.filter((record) => {
-      const date = record.recordDate || record.start;
-      return (!dashboardDateRange.start || date >= dashboardDateRange.start) &&
-        (!dashboardDateRange.end || date <= dashboardDateRange.end);
-    }),
-    [records, dashboardDateRange],
-  );
-  const dashboardDailyExpenses = useMemo(
-    () => dailyExpenses.filter((expense) =>
-      (!dashboardDateRange.start || expense.recordDate >= dashboardDateRange.start) &&
-      (!dashboardDateRange.end || expense.recordDate <= dashboardDateRange.end),
-    ),
-    [dailyExpenses, dashboardDateRange],
-  );
-  const dashboardCosts = useMemo(
-    () => costs.filter((cost) => {
-      const date = cost.createdAt?.slice(0, 10) || "";
-      return (!dashboardDateRange.start || date >= dashboardDateRange.start) &&
-        (!dashboardDateRange.end || date <= dashboardDateRange.end);
-    }),
-    [costs, dashboardDateRange],
-  );
-  const totals = useMemo(
-    () => ({
-      total: dashboardRecords.reduce((s, r) => s + r.fee, 0),
-      paid: dashboardRecords.reduce((s, r) => s + paidFor(r), 0),
-    }),
-    [dashboardRecords, paidFor],
-  );
-  const reminderRecords = useMemo(
-    () =>
-      records
-        .filter((record) => !record.reversed && record.fee > paidFor(record))
-        .sort((a, b) => (a.paymentDate || '9999-12-31').localeCompare(b.paymentDate || '9999-12-31') || (a.docId || a.id).localeCompare(b.docId || b.id)),
-    [records, paidFor],
-  );
-  const latestClients = useMemo(
-    () =>
-      [...clients]
-        .sort((a, b) => {
-          const dateDifference =
-            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-          return (
-            (Number.isNaN(dateDifference) ? 0 : dateDifference) ||
-            a.company.localeCompare(b.company, "zh-CN")
-          );
-        })
-        .slice(0, 100),
-    [clients],
-  );
+  const { dashboardDailyExpenses, dashboardCosts, totals, reminderRecords, latestClients } =
+    useDashboardSummary({
+      records,
+      dailyExpenses,
+      costs,
+      clients,
+      dateRange: dashboardDateRange,
+      paymentsByDocId,
+    });
   const { pageCount: recentClientsPageCount, entries: recentClientsPageEntries } = usePagination(latestClients, recentClientsPage, recentClientsPageSize);
   const { pageCount: remindersPageCount, entries: remindersPageEntries } = usePagination(reminderRecords, remindersPage, remindersPageSize);
   const {
