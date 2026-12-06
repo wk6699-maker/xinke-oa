@@ -109,10 +109,10 @@ export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, on
       <label>月份<input aria-label="工资月份筛选" type="month" value={month} onChange={e => setMonth(e.target.value)} /></label>
       <div className="payroll-search-group">
         <input aria-label="搜索员工" placeholder="搜索员工" value={search} onChange={e => setSearch(e.target.value)} />
-        {canAccess('payrollExport') && <ToolbarExport label="导出 CSV" disabled={loading || !filtered.length} onExport={exportCsv} />}
       </div>
       <select aria-label="工资状态" value={status} onChange={e => setStatus(e.target.value)}><option value="">全部状态</option>{Object.entries(statuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
       <ToolbarClear filtered={!!(month || search || status)} onClear={() => { setMonth(''); setSearch(''); setStatus(''); }} />
+      {canAccess('payrollExport') && <ToolbarExport label="导出 CSV" disabled={loading || !filtered.length} onExport={exportCsv} />}
       <div className="toolbar-actions">
         {allowed('payrollEdit') && <><input ref={importInput} type="file" accept=".xlsx" aria-label="导入工资文件" hidden onChange={async e => {
           const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
