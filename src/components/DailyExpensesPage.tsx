@@ -96,19 +96,21 @@ export default function DailyExpensesPage({
             <label>开始日期<input type="date" value={filters.startDate} max={filters.endDate || undefined} onChange={event => onFiltersChange({ ...filters, startDate: event.target.value })} /></label>
             <label>结束日期<input type="date" value={filters.endDate} min={filters.startDate || undefined} onChange={event => onFiltersChange({ ...filters, endDate: event.target.value })} /></label>
           </RecordFilter>
-          <label className="daily-expense-search" aria-label="搜索日常费用">
-            <Search size={15} />
-            <input
-              value={search}
-              onChange={(event) => onSearchChange(event.target.value)}
-              placeholder="搜索单据、类型、报销人"
-            />
-          </label>
+          <div className="daily-expenses-search-group">
+            <label className="daily-expense-search" aria-label="搜索日常费用">
+              <Search size={15} />
+              <input
+                value={search}
+                onChange={(event) => onSearchChange(event.target.value)}
+                placeholder="搜索单据、类型、报销人"
+              />
+            </label>
+            <ToolbarExport onExport={onExport} disabled={!exportEnabled} />
+          </div>
           <select className="daily-expense-filter-select" aria-label="筛选费用类型" value={filters.expenseType} onChange={event => onFiltersChange({ ...filters, expenseType: event.target.value })}><option value="">全部费用类型</option>{sortTextValues([...new Set([...expenseTypes, ...allExpenses.map(item => item.expenseType)].filter(Boolean))]).map(value => <option key={value} value={value}>{value}</option>)}</select>
           <select className="daily-expense-filter-select" aria-label="筛选报销人" value={filters.reimburser} onChange={event => onFiltersChange({ ...filters, reimburser: event.target.value })}><option value="">全部报销人</option>{sortTextValues([...new Set([...reimbursers, ...allExpenses.map(item => item.reimburser)].filter(Boolean))]).map(value => <option key={value} value={value}>{value}</option>)}</select>
           <ToolbarClear filtered={!!(search || Object.values(filters).some(Boolean))} onClear={() => { onSearchChange(''); onFiltersChange({ startDate: '', endDate: '', expenseType: '', reimburser: '' }); }} />
         </div>
-        <ToolbarExport onExport={onExport} disabled={!exportEnabled} />
         <div className="toolbar-actions">
           {fundsSourceFiltered && <button type="button" className="text-btn" onClick={onClearFundsSource}>清除来源筛选</button>}
           <button

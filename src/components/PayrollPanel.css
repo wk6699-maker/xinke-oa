@@ -7,6 +7,9 @@
 .payroll-toolbar h3 { margin: 0; color: var(--ui-ink); font-size: var(--ui-font-title); font-weight: 600; }
 .payroll-toolbar label { display: flex; align-items: center; gap: var(--ui-space-2); }
 .payroll-toolbar input, .payroll-toolbar select { width: auto; max-width: 200px; }
+.payroll-toolbar .payroll-search-group { display: flex; align-items: center; gap: var(--ui-space-2); flex-wrap: nowrap; min-width: 0; flex: 0 1 auto; }
+.payroll-toolbar .payroll-search-group input { flex: 0 1 200px; min-width: 0; }
+.payroll-toolbar .payroll-search-group > button { flex: 0 0 auto; }
 .payroll-toolbar .toolbar-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--ui-space-2); }
 .payroll-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ui-space-4); border-block: 1px solid var(--ui-border); padding: 20px 0; margin-bottom: var(--ui-space-4); }
 .payroll-summary span { display: flex; flex-direction: column; gap: var(--ui-space-2); color: var(--ui-payroll-ink-soft); }
@@ -67,6 +70,8 @@
   .payroll-toolbar { gap: var(--ui-space-2); }
   .payroll-toolbar h3 { width: 100%; }
   .payroll-toolbar input, .payroll-toolbar select { max-width: 160px; }
+  .payroll-toolbar .payroll-search-group { flex: 1 1 100%; }
+  .payroll-toolbar .payroll-search-group input { flex: 1 1 auto; max-width: none; }
   .payroll-toolbar .toolbar-actions { margin-left: 0; }
   .payroll-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .payroll-summary strong { font-size: 18px; }
