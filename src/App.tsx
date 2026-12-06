@@ -55,6 +55,7 @@ import { useRecordIndexes } from "./hooks/useRecordIndexes";
 import { calculateFeeSettlement } from "./services/feeSettlement";
 import { useCustomerInfoModule } from "./hooks/useCustomerInfoModule";
 import { usePagination } from "./hooks/usePagination";
+import { useProfitAnalysis } from "./hooks/useProfitAnalysis";
 import { permissionGroupSelection, updatePermissionSelection } from "./services/permissions";
 import { usePermissionAdminDomain } from "./hooks/usePermissionAdminDomain";
 import { resolvePageFallback } from "./services/pageAccess";
@@ -101,7 +102,7 @@ import { withoutCompanyInfoPasswords, withPendingCompanyInfoPasswords, withoutUs
 import type { ClientGroup, Client, RecordItem, CostItem, CompanyInfoEntry, EmailServiceStatus, AuditAction, PermissionKey, User, StoredData } from "./types/domain";
 import { apiFetch } from './services/apiClient';
 import { MAX_ATTACHMENT_SIZE, isSupportedAttachment, normalizeAttachments, uploadAttachment } from './services/attachments';
-import { formatClientCreatedAt, money, sortTextValues, toLocalDateTimeInputValue } from './services/formatters';
+import { formatClientCreatedAt, money, toLocalDateTimeInputValue } from './services/formatters';
 
 import { CostEditModal } from "./components/modals/CostEditModal";
 import { CustomerInfoEditor } from "./components/modals/CustomerInfoEditor";
@@ -637,102 +638,27 @@ function AppContent() {
   );
   const { pageCount: recentClientsPageCount, entries: recentClientsPageEntries } = usePagination(latestClients, recentClientsPage, recentClientsPageSize);
   const { pageCount: remindersPageCount, entries: remindersPageEntries } = usePagination(reminderRecords, remindersPage, remindersPageSize);
-  const profitAnalysisEmployees = useMemo(
-    () =>
-      sortTextValues([
-        ...new Set(
-          records.map((record) => record.employee).filter(Boolean) as string[],
-        ),
-      ]),
-    [records],
-  );
-  const profitAnalysisClients = useMemo(
-    () =>
-      [...clients].sort((left, right) =>
-        left.company.localeCompare(right.company, "zh-CN"),
-      ),
-    [clients],
-  );
-  const profitAnalysisRows = useMemo(
-    () =>
-      records
-        .filter((record) => {
-          const date = record.recordDate || record.start;
-          return (
-            (!profitFilters.startDate || date >= profitFilters.startDate) &&
-            (!profitFilters.endDate || date <= profitFilters.endDate) &&
-            (!profitFilters.employee ||
-              record.employee === profitFilters.employee) &&
-            (!profitFilters.customerTypeId ||
-              (clientsById.get(record.clientId)?.customerTypeId || clientsById.get(record.clientId)?.groupId) === profitFilters.customerTypeId) &&
-            (!profitFilters.feeType ||
-              record.feeType === profitFilters.feeType)
-          );
-        })
-        .map((record) => {
-          const { revenue, cost, profit, arrears } = calculateFeeSettlement(
-            record,
-            paymentsByDocId.get(record.docId) || [],
-            costsByDocId.get(record.docId) || [],
-          );
-          return {
-            id: record.id,
-            clientId: record.clientId,
-            docId: record.docId,
-            startDate: record.recordDate || record.start,
-            endDate: record.end || "",
-            client:
-              clientsById.get(record.clientId)?.company || "未知客户",
-            feeType: record.feeType || "未设置",
-            employee: record.employee || "未设置",
-            note: record.note || "",
-            revenue,
-            cost,
-            profit,
-            arrears,
-          };
-        })
-        .filter((row) => {
-          const keyword = profitSearch.trim().toLocaleLowerCase();
-          const matchesSearch =
-            !keyword ||
-            [
-              row.docId,
-              row.client,
-              row.feeType,
-              row.employee,
-              row.startDate,
-              row.endDate,
-            ].some((value) => value.toLocaleLowerCase().includes(keyword));
-          return matchesSearch && (!profitArrearsOnly || row.arrears > 0) &&
-            (!profitZeroCostOnly || row.cost === 0);
-        })
-        .sort((left, right) => right.startDate.localeCompare(left.startDate)),
-    [
-      records,
-      clientsById,
-      paymentsByDocId,
-      costsByDocId,
-      profitFilters,
-      profitSearch,
-      profitArrearsOnly,
-      profitZeroCostOnly,
-    ],
-  );
-  const profitAnalysisSummary = useMemo(
-    () =>
-      profitAnalysisRows.reduce(
-        (summary, row) => ({
-          revenue: summary.revenue + row.revenue,
-          cost: summary.cost + row.cost,
-          profit: summary.profit + row.profit,
-          arrears: summary.arrears + row.arrears,
-        }),
-        { revenue: 0, cost: 0, profit: 0, arrears: 0 },
-      ),
-    [profitAnalysisRows],
-  );
-  const { pageCount: profitAnalysisPageCount, entries: profitAnalysisPageEntries } = usePagination(profitAnalysisRows, profitAnalysisPage, profitAnalysisPageSize);
+  const {
+    employees: profitAnalysisEmployees,
+    clients: profitAnalysisClients,
+    rows: profitAnalysisRows,
+    summary: profitAnalysisSummary,
+    pageCount: profitAnalysisPageCount,
+    entries: profitAnalysisPageEntries,
+  } = useProfitAnalysis({
+    records,
+    clients,
+    clientsById,
+    paymentsByDocId,
+    costsByDocId,
+    filters: profitFilters,
+    search: profitSearch,
+    arrearsOnly: profitArrearsOnly,
+    zeroCostOnly: profitZeroCostOnly,
+    page: profitAnalysisPage,
+    pageSize: profitAnalysisPageSize,
+  });
+
   useEffect(() => {
     if (pageSnapshot.restoring) return;
     setProfitAnalysisPage(1);

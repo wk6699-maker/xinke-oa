@@ -5,29 +5,8 @@ import { Banknote, ChevronDown, ChevronRight, Search, TrendingUp } from "lucide-
 import { ToolbarClear, ToolbarExport } from "./ui";
 import { DashboardPagination } from "./Common";
 
-export type ProfitAnalysisRow = {
-  id: string;
-  clientId: string;
-  docId: string;
-  startDate: string;
-  endDate: string;
-  client: string;
-  feeType: string;
-  employee: string;
-  revenue: number;
-  cost: number;
-  profit: number;
-  arrears: number;
-  note: string;
-};
-
-export type ProfitFilters = {
-  startDate: string;
-  endDate: string;
-  employee: string;
-  customerTypeId: string;
-  feeType: string;
-};
+export type { ProfitAnalysisRow, ProfitFilters };
+import type { ProfitAnalysisRow, ProfitFilters } from "../services/profitAnalysis";
 
 export function ProfitAnalysisPanel({
   collapsed, onToggleCollapsed, search, onSearchChange, arrearsOnly,
