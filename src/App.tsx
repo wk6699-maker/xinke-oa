@@ -61,6 +61,7 @@ import { useCustomerInfoModule } from "./hooks/useCustomerInfoModule";
 import { usePagination } from "./hooks/usePagination";
 import { permissionGroupSelection, updatePermissionSelection } from "./services/permissions";
 import { usePermissionAdminDomain } from "./hooks/usePermissionAdminDomain";
+import { resolvePageFallback } from "./services/pageAccess";
 import {
   allPermissions,
   clientSubPermissions,
@@ -1450,40 +1451,22 @@ function AppContent() {
       setFinancialView('funds');
       return;
     }
-    const canStay =
-      active === "dashboard"
-        ? canViewDashboard
-        : active === 'financial' ? (financialView === 'funds' ? (canAccess('fundsView') || canAccess('fundsHistoryView')) : financialView === 'invoices' ? canAccess('invoiceLedgerView') : financialView === 'customerRefunds' ? canAccess('customerRefunds') : financialView === 'reminders' ? canAccess('financialCustomerReminders') : financialView === 'profit' ? canViewClientProfitAnalysis : financialView === 'customerPayments' ? canViewCostPaymentStatistics : canViewInventory && canAccess('inventoryCost') && canAccess(financialView === 'supplierPurchases' ? 'supplierPurchaseView' : financialView === 'supplierReturns' ? 'supplierReturnView' : 'financialSupplierAccounting')) : active === 'inventory' ? canViewInventory : active === "clients"
-          ? canViewClients
-          : active === "companyExpenses"
-            ? canViewCompanyExpenses
-            : active === "dailyExpenses"
-              ? canViewDailyExpenses
-              : active === "companyInfo"
-                ? canViewCompanyInfo
-                : active === 'payroll' ? canAccess('payroll') || canAccess('payrollOwn') : active === "borrowing" ? canAccess('borrowingView') : canViewUsers;
-    if (!canStay && (canAccess('fundsView') || canAccess('fundsHistoryView'))) {
-      setFinancialView('funds'); setActive('financial'); return;
+    const fallback = resolvePageFallback(active, financialView, {
+      canAccess,
+      canViewDashboard,
+      canViewClients,
+      canViewInventory,
+      canViewCompanyExpenses,
+      canViewDailyExpenses,
+      canViewCompanyInfo,
+      canViewUsers,
+      canViewClientProfitAnalysis,
+      canViewCostPaymentStatistics,
+    });
+    if (fallback) {
+      setFinancialView(fallback.financialView);
+      setActive(fallback.page);
     }
-    if (!canStay && canAccess('customerRefunds') && !canViewDashboard && !canViewClients) {
-      setFinancialView('customerRefunds');
-      setActive('financial');
-      return;
-    }
-    if (!canStay)
-      setActive(
-        canViewDashboard
-          ? "dashboard"
-          : canViewClients
-            ? "clients"
-            : canViewCompanyExpenses
-              ? "companyExpenses"
-              : canViewDailyExpenses
-                ? "dailyExpenses"
-                : canViewCompanyInfo
-                  ? "companyInfo"
-                : canAccess('payroll') || canAccess('payrollOwn') ? 'payroll' : "users",
-      );
   }, [
     session,
     session?.id,
