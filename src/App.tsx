@@ -1,20 +1,20 @@
 /** 应用装配层：页面路由分发、导航与权限接线、页面渲染；集合状态在 useAppState，领域命令在 services/hooks；上限 3000 行。 */
-import { lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { randomUUID } from './services/uuid';
 import { NavigationHistoryProvider, navigationRoute, useNavigationHistory, useNavigationSnapshot } from './hooks/useNavigationHistory';
 import { DashboardPagination } from "./components/Common";
 import { AppSidebar } from "./components/AppSidebar";
 import { inventoryTabs } from './services/inventoryNavigation';
 import type { SettlementJump } from './components/SupplierSettlementDetails';
-import { CustomerRefundManagement } from "./components/CustomerRefundManagement";
-import { DeferredModule } from './components/DeferredModule';
+
+
 import type { FundsAccountsData, FundsSource } from './types/funds';
 import { CostRecordRow } from "./components/ModulePages";
-import FinancialRemindersPanel from "./components/FinancialRemindersPanel";
+
 import CustomerDirectoryPanel from "./components/CustomerDirectoryPanel";
 import AppTopBar from "./components/AppTopBar";
 import { payrollPermissions } from './types/payroll';
-import { UnpaidCostsPanel } from "./components/UnpaidCostsPanel";
+
 import { CostRecordGroup } from "./components/ModulePages";
 import { useAppState } from "./hooks/useAppState";
 import { useServerSync } from "./hooks/useServerSync";
@@ -88,6 +88,12 @@ import { apiFetch } from './services/apiClient';
 import { MAX_ATTACHMENT_SIZE, isSupportedAttachment, normalizeAttachments, uploadAttachment } from './services/attachments';
 import { formatClientCreatedAt, money, toLocalDateTimeInputValue } from './services/formatters';
 import { usePageAssembly } from "./components/PageAssembly";
+import { FundsLedgerView } from './components/pages/FundsLedgerView';
+import { InvoiceLedgerView } from './components/pages/InvoiceLedgerView';
+import { RemindersView } from './components/pages/RemindersView';
+import { InventoryView } from './components/pages/InventoryView';
+import { CustomerRefundsView } from './components/pages/CustomerRefundsView';
+import { CustomerPaymentsView } from './components/pages/CustomerPaymentsView';
 
 import {
   Check,
@@ -98,9 +104,7 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
-const FundsAccounts = lazy(() => import('./components/FundsAccounts').then(module => ({ default: module.FundsAccounts })));
-const InvoiceLedger = lazy(() => import('./components/InvoiceLedger').then(module => ({ default: module.InvoiceLedger })));
-const InventoryPanel = lazy(() => import('./components/InventoryPanel').then(module => ({ default: module.InventoryPanel })));
+
 
 export default function App() {
   return <NavigationHistoryProvider><AppContent /></NavigationHistoryProvider>;
@@ -1798,8 +1802,8 @@ function AppContent() {
         />
         {pages}
 
-        {active === 'financial' && financialView === 'funds' && (canAccess('fundsView') || canAccess('fundsHistoryView')) && session && <DeferredModule name="资金账户管理"><FundsAccounts key={session.id} session={session} users={users} permissions={sessionPermissionGroup?.permissions || []} onOpenSource={openFundsBusiness} /></DeferredModule>}
-        {active === 'financial' && financialView === 'invoices' && canAccess('invoiceLedgerView') && <DeferredModule name="发票台账管理"><InvoiceLedger onOpenClient={canAccess('clients') ? (clientId, docId) => {
+        {active === 'financial' && financialView === 'funds' && (canAccess('fundsView') || canAccess('fundsHistoryView')) && session && <FundsLedgerView session={session} users={users} permissions={sessionPermissionGroup?.permissions || []} onOpenSource={openFundsBusiness} />}
+        {active === 'financial' && financialView === 'invoices' && canAccess('invoiceLedgerView') && <InvoiceLedgerView onOpenClient={canAccess('clients') ? (clientId, docId) => {
           if (!clients.some(client => client.id === clientId)) return;
           setSelectedId(clientId);
           setProfitDetailScope(docId ? { clientId, docId } : null);
@@ -1828,8 +1832,8 @@ function AppContent() {
             setRecordTab(source.sourceType === 'cost' ? 'cost' : 'fee');
             setActive('clients');
           }
-        }} onAddClient={canCreateClient ? (name, onCreated, onClose) => { openClient("new"); setFormClient(current => ({ ...current, company: name })); inventoryClientCreated.current = onCreated; inventoryClientClosed.current = onClose; } : undefined} /></DeferredModule>}
-        {active === "financial" && financialView === 'reminders' && canAccess('financialCustomerReminders') && <FinancialRemindersPanel
+        }} onAddClient={canCreateClient ? (name, onCreated, onClose) => { openClient("new"); setFormClient(current => ({ ...current, company: name })); inventoryClientCreated.current = onCreated; inventoryClientClosed.current = onClose; } : undefined} />}
+        {active === "financial" && financialView === 'reminders' && canAccess('financialCustomerReminders') && <RemindersView
           collapsed={remindersCollapsed}
           onToggle={() => setRemindersCollapsed((current) => !current)}
           records={reminderRecords}
@@ -1843,33 +1847,39 @@ function AppContent() {
           onPageChange={setRemindersPage}
           onPageSizeChange={setRemindersPageSize}
         />}
-        {(active === "inventory" || active === "financial" && ['suppliers', 'supplierPurchases', 'supplierReturns'].includes(financialView) && canAccess('inventoryCost') && canAccess(financialView === 'supplierPurchases' ? 'supplierPurchaseView' : financialView === 'supplierReturns' ? 'supplierReturnView' : 'financialSupplierAccounting')) && canViewInventory && <DeferredModule name="进销存管理"><InventoryPanel incomingSettlementJump={dashboardSettlementJump} onSettlementJumpConsumed={() => setDashboardSettlementJump(null)} onCustomerRefund={canAccess('customerRefunds') ? id => { setInventorySourceId(id); setFinancialView('customerRefunds'); setActive('financial'); } : undefined} employees={employees} view={active === 'financial' ? financialView === 'supplierPurchases' ? 'financialPurchase' : financialView === 'supplierReturns' ? 'financialReturns' : 'financial' : inventoryView} onFinancialSettlement={kind => setFinancialView(kind === 'purchase' ? 'supplierPurchases' : 'supplierReturns')} onViewChange={view => { setInventoryView(view); setActive('inventory'); }} sourceId={inventorySourceId} sourceAsList={inventorySourceAsList} onChanged={() => { void serverSync.pollNow(); }} onAddClient={canCreateClient ? (name, onCreated, onClose) => { openClient("new"); setFormClient(current => ({ ...current, company: name })); inventoryClientCreated.current = onCreated; inventoryClientClosed.current = onClose; } : undefined} onClient={(clientId, docId) => { setSelectedId(clientId); setProfitDetailScope(docId ? { clientId, docId } : null); setActive('clients'); }} /></DeferredModule>}
-        {active === 'financial' && financialView === 'customerRefunds' && canAccess('customerRefunds') && <CustomerRefundManagement sourceId={inventorySourceId} onChanged={() => { void serverSync.pollNow(); }} />}
-            {active === "financial" && financialView === 'customerPayments' && canViewCostPaymentStatistics && <div className="clients-profit-analysis">
-              <UnpaidCostsPanel key={session.id} userId={session.id} costs={costs} clients={clients} canPay={canCreateCostPayment} canEditPayment={canEditCostPayment} canDeletePayment={canDeleteCostPayment} formatMoney={money}
-                incomingUnknownFilter={dashboardUnknownCostFilter} onUnknownFilterConsumed={() => setDashboardUnknownCostFilter(null)}
-                onOpenClient={(clientId, docId, costId) => {
-                  setProfitDetailScope(docId ? { clientId, docId, costId } : null);
-                  setFeeRecordSearch("");
-                  setDetailFeePage(1);
-                  setDetailPaymentPage(1);
-                  setDetailCostPage(1);
-                  setPendingCostRecordSelection(docId && costId ? { clientId, docId, costId } : null);
-                  setPendingCostId(null);
-                  setCostRecordSelection("");
-                  setRecordTab(docId ? "cost" : "fee");
-                  setSelectedId(clientId);
-                  setActive("clients");
-                }}
-                upload={async file => {
-                  if (!isSupportedAttachment(file)) throw new Error("不支持的附件类型");
-                  if (file.size > MAX_ATTACHMENT_SIZE) throw new Error("单个附件不能超过100 MB");
-                  return uploadAttachment(file);
-                }}
-                removeUpload={async id => { await apiFetch(`/api/uploads/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null); }}
-                onEditCost={canEditCost ? cost => { setSelectedId(cost.clientId); setActive('clients'); setRecordTab('cost'); openCostModal(cost); } : undefined}
-                onPay={serverSync.payCosts} />
-            </div>}
+        {(active === "inventory" || active === "financial" && ['suppliers', 'supplierPurchases', 'supplierReturns'].includes(financialView) && canAccess('inventoryCost') && canAccess(financialView === 'supplierPurchases' ? 'supplierPurchaseView' : financialView === 'supplierReturns' ? 'supplierReturnView' : 'financialSupplierAccounting')) && canViewInventory && <InventoryView incomingSettlementJump={dashboardSettlementJump} onSettlementJumpConsumed={() => setDashboardSettlementJump(null)} onCustomerRefund={canAccess('customerRefunds') ? id => { setInventorySourceId(id); setFinancialView('customerRefunds'); setActive('financial'); } : undefined} employees={employees} view={active === 'financial' ? financialView === 'supplierPurchases' ? 'financialPurchase' : financialView === 'supplierReturns' ? 'financialReturns' : 'financial' : inventoryView} onFinancialSettlement={kind => setFinancialView(kind === 'purchase' ? 'supplierPurchases' : 'supplierReturns')} onViewChange={view => { setInventoryView(view); setActive('inventory'); }} sourceId={inventorySourceId} sourceAsList={inventorySourceAsList} onChanged={() => { void serverSync.pollNow(); }} onAddClient={canCreateClient ? (name, onCreated, onClose) => { openClient("new"); setFormClient(current => ({ ...current, company: name })); inventoryClientCreated.current = onCreated; inventoryClientClosed.current = onClose; } : undefined} onClient={(clientId, docId) => { setSelectedId(clientId); setProfitDetailScope(docId ? { clientId, docId } : null); setActive('clients'); }} />}
+        {active === 'financial' && financialView === 'customerRefunds' && canAccess('customerRefunds') && <CustomerRefundsView sourceId={inventorySourceId} onChanged={() => { void serverSync.pollNow(); }} />}
+            {active === "financial" && financialView === 'customerPayments' && canViewCostPaymentStatistics && <CustomerPaymentsView
+              userId={session.id}
+              costs={costs}
+              clients={clients}
+              canPay={canCreateCostPayment}
+              canEditPayment={canEditCostPayment}
+              canDeletePayment={canDeleteCostPayment}
+              formatMoney={money}
+              incomingUnknownFilter={dashboardUnknownCostFilter}
+              onUnknownFilterConsumed={() => setDashboardUnknownCostFilter(null)}
+              onOpenClient={(clientId, docId, costId) => {
+                setProfitDetailScope(docId ? { clientId, docId, costId } : null);
+                setFeeRecordSearch("");
+                setDetailFeePage(1);
+                setDetailPaymentPage(1);
+                setDetailCostPage(1);
+                setPendingCostRecordSelection(docId && costId ? { clientId, docId, costId } : null);
+                setPendingCostId(null);
+                setCostRecordSelection("");
+                setRecordTab(docId ? "cost" : "fee");
+                setSelectedId(clientId);
+                setActive("clients");
+              }}
+              upload={async file => {
+                if (!isSupportedAttachment(file)) throw new Error("不支持的附件类型");
+                if (file.size > MAX_ATTACHMENT_SIZE) throw new Error("单个附件不能超过100 MB");
+                return uploadAttachment(file);
+              }}
+              removeUpload={async id => { await apiFetch(`/api/uploads/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null); }}
+              onEditCost={canEditCost ? cost => { setSelectedId(cost.clientId); setActive('clients'); setRecordTab('cost'); openCostModal(cost); } : undefined}
+              onPay={serverSync.payCosts} />}
 
       </main>
       {toast && (
