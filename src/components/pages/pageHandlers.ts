@@ -8,10 +8,103 @@ import type { BusinessInvoiceSource } from '../../services/businessInvoiceSource
 import type { OpenInvoiceCustomer } from '../InvoiceCustomerLink';
 import type { InventoryData } from '../../types/inventory';
 
-/** 依赖对象：字段与 App 现有状态/方法同名，工厂内部解构使用。 */
-type Deps = Record<string, any>;
+/**
+ * 依赖对象：字段与 App 现有状态/方法同名，工厂内部解构使用。
+ * 值为布尔/数组/数字文本等能精确的字段用精确类型；状态 setter 与回调保持宽松函数签名，
+ * 具体参数类型由 App 侧的 Dispatch 与业务类型在编译期约束。
+ */
+type AnyFn = (...args: any[]) => any;
 
-export function createFundsHandlers(deps: Deps) {
+interface FundsHandlerDeps {
+  canAccess: AnyFn;
+  setCompanyExpensesExpanded: AnyFn;
+  setFundsSourceFocus: AnyFn;
+  setActive: AnyFn;
+  canViewDailyExpenses: boolean;
+  dailyExpenses: Array<{ id: string }>;
+  setDailyExpenseSearch: AnyFn;
+  setDailyExpenseFilters: AnyFn;
+  setDailyExpensePage: AnyFn;
+  canViewInventory: boolean;
+  setInventoryView: AnyFn;
+  setInventorySourceId: AnyFn;
+  setInventorySourceAsList: AnyFn;
+  canViewClients: boolean;
+  canViewCost: boolean;
+  canViewFee: boolean;
+  canViewPayment: boolean;
+  clients: Array<{ id: string }>;
+  costs: Array<{ id: string; clientId?: string; docId?: string }>;
+  records: Array<{ id: string; clientId?: string }>;
+  payments: Array<{ id: string; clientId?: string; docId?: string }>;
+  setSelectedId: AnyFn;
+  setProfitDetailScope: AnyFn;
+  setFeeRecordSearch: AnyFn;
+  setDetailFeePage: AnyFn;
+  setDetailPaymentPage: AnyFn;
+  setDetailCostPage: AnyFn;
+  setPendingCostRecordSelection: AnyFn;
+  setPendingCostId: AnyFn;
+  setCostRecordSelection: AnyFn;
+  setRecordTab: AnyFn;
+}
+
+interface InvoiceHandlerDeps {
+  canAccess: AnyFn;
+  canCreateClient: boolean;
+  clients: Array<{ id: string }>;
+  openClient: AnyFn;
+  setFormClient: AnyFn;
+  inventoryClientCreated: { current: AnyFn | null };
+  inventoryClientClosed: { current: AnyFn | null };
+  setSelectedId: AnyFn;
+  setProfitDetailScope: AnyFn;
+  setFeeRecordSearch: AnyFn;
+  setDetailFeePage: AnyFn;
+  setPendingCostRecordSelection: AnyFn;
+  setPendingCostId: AnyFn;
+  setCostRecordSelection: AnyFn;
+  setRecordTab: AnyFn;
+  setActive: AnyFn;
+  setInventoryView: AnyFn;
+  setInventorySourceId: AnyFn;
+  setInventorySourceAsList: AnyFn;
+  setDetailCostPage: AnyFn;
+}
+
+interface InventoryHandlerDeps {
+  canAccess: AnyFn;
+  canCreateClient: boolean;
+  setInventorySourceId: AnyFn;
+  setFinancialView: AnyFn;
+  setInventoryView: AnyFn;
+  setActive: AnyFn;
+  openClient: AnyFn;
+  setFormClient: AnyFn;
+  inventoryClientCreated: { current: AnyFn | null };
+  inventoryClientClosed: { current: AnyFn | null };
+  setSelectedId: AnyFn;
+  setProfitDetailScope: AnyFn;
+}
+
+interface PaymentsHandlerDeps {
+  canEditCost: boolean;
+  openCostModal: AnyFn;
+  setProfitDetailScope: AnyFn;
+  setFeeRecordSearch: AnyFn;
+  setDetailFeePage: AnyFn;
+  setDetailPaymentPage: AnyFn;
+  setDetailCostPage: AnyFn;
+  setPendingCostRecordSelection: AnyFn;
+  setPendingCostId: AnyFn;
+  setCostRecordSelection: AnyFn;
+  setRecordTab: AnyFn;
+  setSelectedId: AnyFn;
+  setActive: AnyFn;
+  apiFetch: AnyFn;
+}
+
+export function createFundsHandlers(deps: FundsHandlerDeps) {
   const {
     canAccess, setCompanyExpensesExpanded, setFundsSourceFocus, setActive,
     canViewDailyExpenses, dailyExpenses, setDailyExpenseSearch, setDailyExpenseFilters, setDailyExpensePage,
@@ -57,7 +150,7 @@ export function createFundsHandlers(deps: Deps) {
   return { openSource: openFundsBusiness };
 }
 
-export function createInvoiceHandlers(deps: Deps) {
+export function createInvoiceHandlers(deps: InvoiceHandlerDeps) {
   const {
     canAccess, canCreateClient, clients, openClient, setFormClient,
     inventoryClientCreated, inventoryClientClosed,
@@ -109,7 +202,7 @@ export function createInvoiceHandlers(deps: Deps) {
   return { onOpenClient, onOpenSource, onAddClient };
 }
 
-export function createInventoryHandlers(deps: Deps) {
+export function createInventoryHandlers(deps: InventoryHandlerDeps) {
   const {
     canAccess, canCreateClient, setInventorySourceId, setFinancialView, setInventoryView, setActive,
     openClient, setFormClient, inventoryClientCreated, inventoryClientClosed,
@@ -138,7 +231,7 @@ export function createInventoryHandlers(deps: Deps) {
   };
 }
 
-export function createPaymentsHandlers(deps: Deps) {
+export function createPaymentsHandlers(deps: PaymentsHandlerDeps) {
   const {
     canEditCost, openCostModal,
     setProfitDetailScope, setFeeRecordSearch, setDetailFeePage, setDetailPaymentPage,
