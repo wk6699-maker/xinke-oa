@@ -35,7 +35,7 @@ import { useDailyExpenseOperations } from "./hooks/useDailyExpenseOperations";
 import { useRecordIndexes } from "./hooks/useRecordIndexes";
 import { calculateFeeSettlement } from "./services/feeSettlement";
 import { useCustomerInfoModule } from "./hooks/useCustomerInfoModule";
-import { usePagination } from "./hooks/usePagination";
+import { useListPagination } from "./hooks/useListPagination";
 import { useProfitAnalysis } from "./hooks/useProfitAnalysis";
 import { useDashboardSummary } from "./hooks/useDashboardSummary";
 import { useCompanyExpenseRows } from "./hooks/useCompanyExpenseRows";
@@ -542,10 +542,10 @@ function AppContent() {
   const selectedCustomerInfos = useCustomerInfoModule(customerInfos, selected?.id);
   const selectedPayments = usePaymentModule(detailPayments, selected?.id).entries;
   const selectedCostRows = selectedCostRecords.flatMap(renderCostRows);
-  const { pageCount: detailFeePageCount, entries: detailFeePageEntries } = usePagination(filteredDetailFeeRecords, detailFeePage, detailFeePageSize);
-  const { pageCount: detailPaymentPageCount, entries: detailPaymentPageEntries } = usePagination(selectedPayments, detailPaymentPage, detailPaymentPageSize);
-  const { pageCount: detailCostPageCount, entries: detailCostPageEntries } = usePagination(selectedCostRows, detailCostPage, detailCostPageSize);
-  const { pageCount: detailInfoPageCount, entries: detailInfoPageEntries } = usePagination(selectedCustomerInfos, detailInfoPage, detailInfoPageSize);
+  const { pageCount: detailFeePageCount, entries: detailFeePageEntries } = useListPagination(filteredDetailFeeRecords, detailFeePage, setDetailFeePage, detailFeePageSize);
+  const { pageCount: detailPaymentPageCount, entries: detailPaymentPageEntries } = useListPagination(selectedPayments, detailPaymentPage, setDetailPaymentPage, detailPaymentPageSize);
+  const { pageCount: detailCostPageCount, entries: detailCostPageEntries } = useListPagination(selectedCostRows, detailCostPage, setDetailCostPage, detailCostPageSize);
+  const { pageCount: detailInfoPageCount, entries: detailInfoPageEntries } = useListPagination(selectedCustomerInfos, detailInfoPage, setDetailInfoPage, detailInfoPageSize);
   useEffect(() => {
     if (pageSnapshot.restoring) return;
     setCostRecordSelection("");
@@ -569,8 +569,8 @@ function AppContent() {
       dateRange: dashboardDateRange,
       paymentsByDocId,
     });
-  const { pageCount: recentClientsPageCount, entries: recentClientsPageEntries } = usePagination(latestClients, recentClientsPage, recentClientsPageSize);
-  const { pageCount: remindersPageCount, entries: remindersPageEntries } = usePagination(reminderRecords, remindersPage, remindersPageSize);
+  const { pageCount: recentClientsPageCount, entries: recentClientsPageEntries } = useListPagination(latestClients, recentClientsPage, setRecentClientsPage, recentClientsPageSize);
+  const { pageCount: remindersPageCount, entries: remindersPageEntries } = useListPagination(reminderRecords, remindersPage, setRemindersPage, remindersPageSize);
   const {
     employees: profitAnalysisEmployees,
     clients: profitAnalysisClients,
@@ -607,16 +607,11 @@ function AppContent() {
     search: companyExpenseSearch,
     dateDescending: companyExpenseDateDescending,
   });
-  const { pageCount: companyExpensePageCount, entries: companyExpensePageEntries } = usePagination(companyExpenseRows, companyExpensePage, companyExpensePageSize);
+  const { pageCount: companyExpensePageCount, entries: companyExpensePageEntries } = useListPagination(companyExpenseRows, companyExpensePage, setCompanyExpensePage, companyExpensePageSize);
   useEffect(() => {
     if (pageSnapshot.restoring) return;
     setCompanyExpensePage(1);
   }, [companyExpenseFilters, pageSnapshot.restoring]);
-  useEffect(() => {
-    setCompanyExpensePage((current) =>
-      Math.min(current, companyExpensePageCount),
-    );
-  }, [companyExpensePageCount]);
   const {
     filtered: filteredCompanyInfoEntries,
     pageCount: companyInfoPageCount,
@@ -644,7 +639,7 @@ function AppContent() {
     clientGroups,
   });
   const managedRegionItems = getManagedRegionItems(regionManager);
-  const { pageCount: clientPageCount, entries: clientPageEntries } = usePagination(sortedClientRows, clientPage, clientPageSize);
+  const { pageCount: clientPageCount, entries: clientPageEntries } = useListPagination(sortedClientRows, clientPage, setClientPage, clientPageSize);
   const openCompanyInfoCreate = () => {
     setCompanyInfoForm({ name: "", username: "", password: "", url: "", note: "" });
     setCompanyInfoPasswordConfirm("");
@@ -1184,32 +1179,9 @@ function AppContent() {
   }, [userModal, setMustChangeOnFirstLogin]);
 
   useEffect(() => {
-    setAuditPage((current) =>
-      Math.min(
-        current,
-        Math.max(1, Math.ceil(auditLogs.length / auditPageSize)),
-      ),
-    );
-  }, [auditLogs.length, auditPageSize]);
-
-  useEffect(() => {
-    setRecentClientsPage((current) =>
-      Math.min(current, recentClientsPageCount),
-    );
-  }, [recentClientsPageCount]);
-
-  useEffect(() => {
-    setRemindersPage((current) => Math.min(current, remindersPageCount));
-  }, [remindersPageCount]);
-
-  useEffect(() => {
     if (pageSnapshot.restoring) return;
     setClientPage(1);
   }, [search, regionFilters, clientPageSize, pageSnapshot.restoring, setClientPage]);
-
-  useEffect(() => {
-    setClientPage((current) => Math.min(current, clientPageCount));
-  }, [clientPageCount, setClientPage]);
 
   useEffect(() => {
     if (pageSnapshot.restoring) return;
@@ -1232,23 +1204,9 @@ function AppContent() {
   }, [selected?.id, pageSnapshot.restoring]);
 
   useEffect(() => {
-    setDetailFeePage((current) => Math.min(current, detailFeePageCount));
-  }, [detailFeePageCount]);
-  useEffect(() => {
-    setDetailPaymentPage((current) =>
-      Math.min(current, detailPaymentPageCount),
-    );
-  }, [detailPaymentPageCount]);
-  useEffect(() => {
     if (pageSnapshot.restoring) return;
     setDetailCostPage(1);
   }, [costRecordSelection, pageSnapshot.restoring]);
-  useEffect(() => {
-    setDetailCostPage((current) => Math.min(current, detailCostPageCount));
-  }, [detailCostPageCount]);
-  useEffect(() => {
-    setDetailInfoPage((current) => Math.min(current, detailInfoPageCount));
-  }, [detailInfoPageCount]);
 
   useEffect(() => {
     if (!session || !serverHydrated) return;
@@ -1400,11 +1358,7 @@ function AppContent() {
 
   const auditSearchDebounced = useDebouncedValue(auditSearch, 300);
   const auditSearchEntries = useAuditSearch({ logs: auditLogs, search: auditSearchDebounced });
-  const { pageCount: auditPageCount, entries: auditPageEntries } = usePagination(
-    auditSearchEntries,
-    auditPage,
-    auditPageSize,
-  );
+  const { pageCount: auditPageCount, entries: auditPageEntries } = useListPagination(auditSearchEntries, auditPage, setAuditPage, auditPageSize);
   const auditPagination = (
     <DashboardPagination
       total={auditSearchEntries.length}
