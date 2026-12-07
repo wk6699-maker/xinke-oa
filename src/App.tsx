@@ -34,6 +34,8 @@ import { useRecordIndexes } from "./hooks/useRecordIndexes";
 import { calculateFeeSettlement } from "./services/feeSettlement";
 import { useCustomerInfoModule } from "./hooks/useCustomerInfoModule";
 import { useListPagination } from "./hooks/useListPagination";
+import { useDetailPagination } from "./hooks/useDetailPagination";
+import { usePaginationState } from "./hooks/usePaginationState";
 import { useCompanyInfoModalState } from "./hooks/useCompanyInfoModalState";
 import { useReceiptAccountState } from "./hooks/useReceiptAccountState";
 import { useUiMenuState } from "./hooks/useUiMenuState";
@@ -250,8 +252,7 @@ function AppContent() {
   } = useUiMenuState();
   const { collapsed: emailScheduleCollapsed, setCollapsed: setEmailScheduleCollapsed } = useCollapsibleList(true);
   const { collapsed: auditLogCollapsed, setCollapsed: setAuditLogCollapsed } = useCollapsibleList(false);
-  const [auditPageSize, setAuditPageSize] = useState(10);
-  const [auditPage, setAuditPage] = useState(1);
+  const { page: auditPage, setPage: setAuditPage, pageSize: auditPageSize, setPageSize: setAuditPageSize } = usePaginationState();
   const [auditSearch, setAuditSearch] = useState("");
   const { collapsed: recentClientsCollapsed, setCollapsed: setRecentClientsCollapsed } = useCollapsibleList(true);
   const { collapsed: remindersCollapsed, setCollapsed: setRemindersCollapsed } = useCollapsibleList(false);
@@ -266,20 +267,15 @@ function AppContent() {
     customerTypeId: "",
     feeType: "",
   });
-  const [profitAnalysisPageSize, setProfitAnalysisPageSize] = useState(10);
-  const [profitAnalysisPage, setProfitAnalysisPage] = useState(1);
-  const [recentClientsPageSize, setRecentClientsPageSize] = useState(10);
-  const [recentClientsPage, setRecentClientsPage] = useState(1);
-  const [remindersPageSize, setRemindersPageSize] = useState(10);
-  const [remindersPage, setRemindersPage] = useState(1);
-  const [detailFeePageSize, setDetailFeePageSize] = useState(10);
-  const [detailFeePage, setDetailFeePage] = useState(1);
-  const [detailPaymentPageSize, setDetailPaymentPageSize] = useState(10);
-  const [detailPaymentPage, setDetailPaymentPage] = useState(1);
-  const [detailCostPageSize, setDetailCostPageSize] = useState(10);
-  const [detailCostPage, setDetailCostPage] = useState(1);
-  const [detailInfoPageSize, setDetailInfoPageSize] = useState(10);
-  const [detailInfoPage, setDetailInfoPage] = useState(1);
+  const { page: profitAnalysisPage, setPage: setProfitAnalysisPage, pageSize: profitAnalysisPageSize, setPageSize: setProfitAnalysisPageSize } = usePaginationState();
+  const { page: recentClientsPage, setPage: setRecentClientsPage, pageSize: recentClientsPageSize, setPageSize: setRecentClientsPageSize } = usePaginationState();
+  const { page: remindersPage, setPage: setRemindersPage, pageSize: remindersPageSize, setPageSize: setRemindersPageSize } = usePaginationState();
+  const {
+    fee: { page: detailFeePage, setPage: setDetailFeePage, pageSize: detailFeePageSize, setPageSize: setDetailFeePageSize },
+    payment: { page: detailPaymentPage, setPage: setDetailPaymentPage, pageSize: detailPaymentPageSize, setPageSize: setDetailPaymentPageSize },
+    cost: { page: detailCostPage, setPage: setDetailCostPage, pageSize: detailCostPageSize, setPageSize: setDetailCostPageSize },
+    info: { page: detailInfoPage, setPage: setDetailInfoPage, pageSize: detailInfoPageSize, setPageSize: setDetailInfoPageSize },
+  } = useDetailPagination();
   const { collapsed: arrearsCollapsed, setCollapsed: setArrearsCollapsed } = useCollapsibleList(true);
   const costDomainCallbacks = useRef<CostDomainCallbacks>({
     notify: () => {},
@@ -349,10 +345,8 @@ function AppContent() {
     useState(true);
   const [companyExpenseCollapsed, setCompanyExpenseCollapsed] = useState(true);
   const [companyExpensesExpanded, setCompanyExpensesExpanded] = useState(false);
-  const [companyExpensePageSize, setCompanyExpensePageSize] = useState(10);
-  const [companyExpensePage, setCompanyExpensePage] = useState(1);
-  const [companyInfoPageSize, setCompanyInfoPageSize] = useState(10);
-  const [companyInfoPage, setCompanyInfoPage] = useState(1);
+  const { page: companyExpensePage, setPage: setCompanyExpensePage, pageSize: companyExpensePageSize, setPageSize: setCompanyExpensePageSize } = usePaginationState();
+  const { page: companyInfoPage, setPage: setCompanyInfoPage, pageSize: companyInfoPageSize, setPageSize: setCompanyInfoPageSize } = usePaginationState();
   const [costRecordSelection, setCostRecordSelection] = useState("");
   const [pendingCostRecordSelection, setPendingCostRecordSelection] = useState<{ clientId: string; docId: string; costId: string } | null>(null);
   const [pendingCostId, setPendingCostId] = useState<string | null>(null);
@@ -603,12 +597,12 @@ function AppContent() {
   useEffect(() => {
     if (pageSnapshot.restoring) return;
     setProfitAnalysisPage(1);
-  }, [profitFilters, profitSearch, profitArrearsOnly, profitZeroCostOnly, pageSnapshot.restoring]);
+  }, [profitFilters, profitSearch, profitArrearsOnly, profitZeroCostOnly, pageSnapshot.restoring, setProfitAnalysisPage]);
   useEffect(() => {
     setProfitAnalysisPage((current) =>
       Math.min(current, profitAnalysisPageCount),
     );
-  }, [profitAnalysisPageCount]);
+  }, [profitAnalysisPageCount, setProfitAnalysisPage]);
   const { companyExpenseRows, companyExpenseTotal } = useCompanyExpenseRows({
     expenses: dailyExpenses,
     filters: companyExpenseFilters,
@@ -619,7 +613,7 @@ function AppContent() {
   useEffect(() => {
     if (pageSnapshot.restoring) return;
     setCompanyExpensePage(1);
-  }, [companyExpenseFilters, pageSnapshot.restoring]);
+  }, [companyExpenseFilters, pageSnapshot.restoring, setCompanyExpensePage]);
   const {
     filtered: filteredCompanyInfoEntries,
     pageCount: companyInfoPageCount,
@@ -1197,14 +1191,14 @@ function AppContent() {
     setDetailPaymentPage(1);
     setDetailCostPage(1);
     setDetailInfoPage(1);
-  }, [selected?.id, feeRecordSearch, pageSnapshot.restoring]);
+  }, [selected?.id, feeRecordSearch, pageSnapshot.restoring, setDetailFeePage, setDetailPaymentPage, setDetailCostPage, setDetailInfoPage]);
 
   const focusedPaymentIds = selectedPayments.map(item => item.id).join('|');
   useEffect(() => {
     if (pageSnapshot.restoring || fundsSourceFocus?.type !== 'customerReceipt' && fundsSourceFocus?.type !== 'customerRefund') return;
     const index = selectedPayments.findIndex(item => item.id === fundsSourceFocus.id);
     if (index >= 0) setDetailPaymentPage(Math.floor(index / detailPaymentPageSize) + 1);
-  }, [fundsSourceFocus?.type, fundsSourceFocus?.id, focusedPaymentIds, detailPaymentPageSize, selected?.id, feeRecordSearch, pageSnapshot.restoring, selectedPayments]);
+  }, [fundsSourceFocus?.type, fundsSourceFocus?.id, focusedPaymentIds, detailPaymentPageSize, selected?.id, feeRecordSearch, pageSnapshot.restoring, selectedPayments, setDetailPaymentPage]);
 
   useEffect(() => {
     if (pageSnapshot.restoring) return;
@@ -1214,7 +1208,7 @@ function AppContent() {
   useEffect(() => {
     if (pageSnapshot.restoring) return;
     setDetailCostPage(1);
-  }, [costRecordSelection, pageSnapshot.restoring]);
+  }, [costRecordSelection, pageSnapshot.restoring, setDetailCostPage]);
 
   useEffect(() => {
     if (!session || !serverHydrated) return;
@@ -1377,9 +1371,6 @@ function AppContent() {
       onPageSizeChange={setAuditPageSize}
     />
   );
-  useEffect(() => {
-    setAuditPage((current) => Math.min(current, auditPageCount));
-  }, [auditPageCount]);
 
   const regionDirectoryPanel = (
     <CustomerDirectoryPanel
