@@ -7,8 +7,6 @@ import { AppSidebar } from "./components/AppSidebar";
 import { inventoryTabs } from './services/inventoryNavigation';
 import type { SettlementJump } from './components/SupplierSettlementDetails';
 
-
-import type { FundsAccountsData } from './types/funds';
 import { CostRecordRow } from "./components/ModulePages";
 
 import CustomerDirectoryPanel from "./components/CustomerDirectoryPanel";
@@ -36,6 +34,9 @@ import { useRecordIndexes } from "./hooks/useRecordIndexes";
 import { calculateFeeSettlement } from "./services/feeSettlement";
 import { useCustomerInfoModule } from "./hooks/useCustomerInfoModule";
 import { useListPagination } from "./hooks/useListPagination";
+import { useCompanyInfoModalState } from "./hooks/useCompanyInfoModalState";
+import { useReceiptAccountState } from "./hooks/useReceiptAccountState";
+import { useUiMenuState } from "./hooks/useUiMenuState";
 import { useProfitAnalysis } from "./hooks/useProfitAnalysis";
 import { useDashboardSummary } from "./hooks/useDashboardSummary";
 import { useCompanyExpenseRows } from "./hooks/useCompanyExpenseRows";
@@ -147,12 +148,14 @@ function AppContent() {
     registry,
   } = useAppState(readInitialCollections);
   const pendingCompanyInfoPasswords = useRef(new Map<string, string>());
-  const [revealedCompanyInfoPasswords, setRevealedCompanyInfoPasswords] = useState<Record<string, string>>({});
+  const {
+    revealedCompanyInfoPasswords, setRevealedCompanyInfoPasswords,
+    companyInfoModalOpen, setCompanyInfoModalOpen,
+    editingCompanyInfoId, setEditingCompanyInfoId,
+    companyInfoForm, setCompanyInfoForm,
+    companyInfoPasswordConfirm, setCompanyInfoPasswordConfirm,
+  } = useCompanyInfoModalState();
   const [companyInfoSearch, setCompanyInfoSearch] = useState("");
-  const [companyInfoModalOpen, setCompanyInfoModalOpen] = useState(false);
-  const [editingCompanyInfoId, setEditingCompanyInfoId] = useState<string | null>(null);
-  const [companyInfoForm, setCompanyInfoForm] = useState({ name: "", username: "", password: "", url: "", note: "" });
-  const [companyInfoPasswordConfirm, setCompanyInfoPasswordConfirm] = useState("");
   const [emailRecipientsInput, setEmailRecipientsInput] = useState(() =>
     readStored("emailSchedule", seedEmailSchedule).recipients.join(", "),
   );
@@ -160,12 +163,14 @@ function AppContent() {
     useState<EmailServiceStatus>({ configured: false, from: null });
   const pendingUserPasswords = useRef(new Map<string, string>());
   const [credentialRevision, setCredentialRevision] = useState(0);
-  const [receiptRecoveryPending, setReceiptRecoveryPending] = useState(false);
-  const [receiptAccounts, setReceiptAccounts] = useState<FundsAccountsData | null>(null);
-  const [costAccountId, setCostAccountId] = useState('');
-  const [receiptAccountError, setReceiptAccountError] = useState('');
-  const [receiptAccountRevision, setReceiptAccountRevision] = useState(0);
-  const [receiptSplits, setReceiptSplits] = useState([{ accountId: '', amount: '' }]);
+  const {
+    receiptRecoveryPending, setReceiptRecoveryPending,
+    receiptAccounts, setReceiptAccounts,
+    costAccountId, setCostAccountId,
+    receiptAccountError, setReceiptAccountError,
+    receiptAccountRevision, setReceiptAccountRevision,
+    receiptSplits, setReceiptSplits,
+  } = useReceiptAccountState();
   const attachmentUploadGeneration = useRef(0);
   const [active, setActive] = useState<
     "dashboard" | "clients" | "inventory" | "financial" | "companyExpenses" | "dailyExpenses" | "companyInfo" | "payroll" | "borrowing" | "users"
@@ -237,10 +242,12 @@ function AppContent() {
     setDailyExpenseTypes, setReimbursers, setRecords, setCosts,
     callbacks: registryDomainCallbacks,
   });
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [accountMenuPinned, setAccountMenuPinned] = useState(false);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [usersSectionCollapsed, setUsersSectionCollapsed] = useState(true);
+  const {
+    accountMenuOpen, setAccountMenuOpen,
+    accountMenuPinned, setAccountMenuPinned,
+    mobileNavOpen, setMobileNavOpen,
+    usersSectionCollapsed, setUsersSectionCollapsed,
+  } = useUiMenuState();
   const { collapsed: emailScheduleCollapsed, setCollapsed: setEmailScheduleCollapsed } = useCollapsibleList(true);
   const { collapsed: auditLogCollapsed, setCollapsed: setAuditLogCollapsed } = useCollapsibleList(false);
   const [auditPageSize, setAuditPageSize] = useState(10);
@@ -884,7 +891,7 @@ function AppContent() {
       setSavedCostAttachments(command.attachments);
       notify('有成本保存结果尚未确认，请点击保存成本费用重试原请求');
     } catch { notify('成本保存恢复信息异常，请先核对记录，勿重复登记'); }
-  }, [serverHydrated, session?.id, costSaveRequest, notify, setCostModal, setFormCost, setSavedCostAttachments]);
+  }, [serverHydrated, session?.id, costSaveRequest, notify, setCostModal, setFormCost, setSavedCostAttachments, setCostAccountId]);
   useEffect(() => {
     if (!paymentModal && !costModal) return;
     let active = true;
@@ -896,7 +903,7 @@ function AppContent() {
       if (active) setReceiptAccounts(body);
     }).catch(error => { if (active) setReceiptAccountError(error instanceof Error ? error.message : '无法加载资金账户'); });
     return () => { active = false; };
-  }, [paymentModal, costModal, editingPaymentId, receiptAccountRevision, session?.id]);
+  }, [paymentModal, costModal, editingPaymentId, receiptAccountRevision, session?.id, setReceiptAccounts, setReceiptAccountError]);
   const currentRoute = navigationRoute(active, selectedId, recordTab, inventoryView, financialView, inventorySourceId, profitDetailScope?.docId);
   useLayoutEffect(() => {
     if (authChecking || (session && !serverHydrated)) return;
