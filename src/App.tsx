@@ -45,6 +45,14 @@ import { useCompanyExpenseRows } from "./hooks/useCompanyExpenseRows";
 import { useAuditSearch } from "./hooks/useAuditSearch";
 import { useCollapsibleList } from "./hooks/useCollapsibleList";
 import { useDebouncedValue } from "./hooks/useDebouncedValue";
+import { useClientDirectoryUI } from "./hooks/useClientDirectoryUI";
+import { useProfitFilters } from "./hooks/useProfitFilters";
+import { useDashboardFilters } from "./hooks/useDashboardFilters";
+import { useLoginSessionState } from "./hooks/useLoginSessionState";
+import { useDirectoryCollapseState } from "./hooks/useDirectoryCollapseState";
+import { useCompanyExpenseFilters } from "./hooks/useCompanyExpenseFilters";
+import { useCostSelectionState } from "./hooks/useCostSelectionState";
+import { useInventorySourceState } from "./hooks/useInventorySourceState";
 import { permissionGroupSelection, updatePermissionSelection } from "./services/permissions";
 import { usePermissionAdminDomain } from "./hooks/usePermissionAdminDomain";
 import { resolvePageFallback } from "./services/pageAccess";
@@ -62,13 +70,10 @@ import {
   paymentSubPermissions,
   readInitialCollections,
   readNavigationState,
-  readSession,
   readStored,
   seedDailyExpenseTypes,
   seedEmailSchedule,
-  seedGroups,
   seedReimbursers,
-  seedSubgroups,
   companyInfoSubPermissions,
   companyExpenseSubPermissions,
   seedSuppliers,
@@ -119,11 +124,13 @@ export default function App() {
 function AppContent() {
   const pageHistory = useNavigationHistory();
   const navigation = readNavigationState();
-  const [session, setSession] = useState<User | null>(readSession);
-  const [login, setLogin] = useState({ identifier: "", password: "" });
-  const [loginPasswordVisible, setLoginPasswordVisible] = useState(false);
-  const [loginError, setLoginError] = useState("");
-  const [authChecking, setAuthChecking] = useState(true);
+  const {
+    session, setSession,
+    login, setLogin,
+    loginPasswordVisible, setLoginPasswordVisible,
+    loginError, setLoginError,
+    authChecking, setAuthChecking,
+  } = useLoginSessionState();
   const {
     clients, setClients,
     regionCatalog, setRegionCatalog,
@@ -183,22 +190,20 @@ function AppContent() {
     try { const stored = localStorage.getItem('yunqiao-financial-view'); return stored === 'approvals' ? 'funds' : stored === 'funds' || stored === 'invoices' || stored === 'customerRefunds' || stored === 'customerPayments' || stored === 'profit' || stored === 'reminders' || stored === 'supplierPurchases' || stored === 'supplierReturns' ? stored : 'suppliers'; } catch { return 'suppliers'; }
   });
   useEffect(() => { try { localStorage.setItem('yunqiao-financial-view', financialView); } catch { /* Storage may be unavailable. */ } }, [financialView]);
-  const [clientsExpanded, setClientsExpanded] = useState(false);
-  const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
-  const [expandedSubgroups, setExpandedSubgroups] = useState<string[]>([]);
-  const [directoryCollapsedGroups, setDirectoryCollapsedGroups] = useState<
-    string[]
-  >(() => readStored("clientGroups", seedGroups).map((group) => group.id));
-  const [directoryCollapsedSubgroups, setDirectoryCollapsedSubgroups] =
-    useState<string[]>(() =>
-      readStored("clientSubgroups", seedSubgroups).map(
-        (subgroup) => subgroup.id,
-      ),
-    );
-  const [expandedRegionLevels, setExpandedRegionLevels] = useState<string[]>(
-    [],
-  );
-  const previousClientsExpanded = useRef(clientsExpanded);
+  const {
+    clientsExpanded,
+    setClientsExpanded,
+    expandedGroups,
+    setExpandedGroups,
+    expandedSubgroups,
+    setExpandedSubgroups,
+    previousClientsExpanded,
+  } = useClientDirectoryUI();
+  const {
+    directoryCollapsedGroups, setDirectoryCollapsedGroups,
+    directoryCollapsedSubgroups, setDirectoryCollapsedSubgroups,
+    expandedRegionLevels, setExpandedRegionLevels,
+  } = useDirectoryCollapseState();
   const [selectedId, setSelectedId] = useState(navigation.selectedId);
   const [profitDetailScope, setProfitDetailScope] = useState<{ clientId: string; docId: string; costId?: string } | null>(null);
   useEffect(() => {
@@ -258,15 +263,14 @@ function AppContent() {
   const { collapsed: remindersCollapsed, setCollapsed: setRemindersCollapsed } = useCollapsibleList(false);
   const { collapsed: profitAnalysisCollapsed, setCollapsed: setProfitAnalysisCollapsed } = useCollapsibleList(false);
   const [profitSearch, setProfitSearch] = useState("");
-  const [profitArrearsOnly, setProfitArrearsOnly] = useState(false);
-  const [profitZeroCostOnly, setProfitZeroCostOnly] = useState(false);
-  const [profitFilters, setProfitFilters] = useState({
-    startDate: "",
-    endDate: "",
-    employee: "",
-    customerTypeId: "",
-    feeType: "",
-  });
+  const {
+    profitArrearsOnly,
+    setProfitArrearsOnly,
+    profitZeroCostOnly,
+    setProfitZeroCostOnly,
+    profitFilters,
+    setProfitFilters,
+  } = useProfitFilters();
   const { page: profitAnalysisPage, setPage: setProfitAnalysisPage, pageSize: profitAnalysisPageSize, setPageSize: setProfitAnalysisPageSize } = usePaginationState();
   const { page: recentClientsPage, setPage: setRecentClientsPage, pageSize: recentClientsPageSize, setPageSize: setRecentClientsPageSize } = usePaginationState();
   const { page: remindersPage, setPage: setRemindersPage, pageSize: remindersPageSize, setPageSize: setRemindersPageSize } = usePaginationState();
@@ -330,26 +334,26 @@ function AppContent() {
     dailyExpenses, dailyExpenseTypes, reimbursers, attachmentUploadGeneration,
     callbacks: dailyExpenseDomainCallbacks,
   });
-  const [companyExpenseFilters, setCompanyExpenseFilters] = useState({
-    startDate: "",
-    endDate: "",
-    expenseType: "",
-    reimburser: "",
-  });
-  const [dashboardDateRange, setDashboardDateRange] = useState(() => {
-    return { start: "", end: "" };
-  });
-  const [dashboardFilterOpen, setDashboardFilterOpen] = useState(false);
-  const [companyExpenseSearch, setCompanyExpenseSearch] = useState("");
-  const [companyExpenseDateDescending, setCompanyExpenseDateDescending] =
-    useState(true);
-  const [companyExpenseCollapsed, setCompanyExpenseCollapsed] = useState(true);
+  const {
+    companyExpenseFilters, setCompanyExpenseFilters,
+    companyExpenseSearch, setCompanyExpenseSearch,
+    companyExpenseDateDescending, setCompanyExpenseDateDescending,
+    companyExpenseCollapsed, setCompanyExpenseCollapsed,
+  } = useCompanyExpenseFilters();
+  const {
+    dashboardDateRange,
+    setDashboardDateRange,
+    dashboardFilterOpen,
+    setDashboardFilterOpen,
+  } = useDashboardFilters();
   const [companyExpensesExpanded, setCompanyExpensesExpanded] = useState(false);
   const { page: companyExpensePage, setPage: setCompanyExpensePage, pageSize: companyExpensePageSize, setPageSize: setCompanyExpensePageSize } = usePaginationState();
   const { page: companyInfoPage, setPage: setCompanyInfoPage, pageSize: companyInfoPageSize, setPageSize: setCompanyInfoPageSize } = usePaginationState();
-  const [costRecordSelection, setCostRecordSelection] = useState("");
-  const [pendingCostRecordSelection, setPendingCostRecordSelection] = useState<{ clientId: string; docId: string; costId: string } | null>(null);
-  const [pendingCostId, setPendingCostId] = useState<string | null>(null);
+  const {
+    costRecordSelection, setCostRecordSelection,
+    pendingCostRecordSelection, setPendingCostRecordSelection,
+    pendingCostId, setPendingCostId,
+  } = useCostSelectionState();
   const infoAttachmentInput = useRef<HTMLInputElement>(null);
   const { toast, notify } = useToastNotice();
   useEffect(() => {
@@ -409,13 +413,11 @@ function AppContent() {
     callbacks: recordDomainCallbacks,
   });
   const canViewInventory = canAccess('inventory');
-  const [inventorySourceAsList, setInventorySourceAsList] = useState(false);
-  const [inventorySourceId, updateInventorySourceId] = useState<string | undefined>();
-  const setInventorySourceId = (value: Parameters<typeof updateInventorySourceId>[0]) => {
-    setInventorySourceAsList(false);
-    updateInventorySourceId(value);
-  };
-  const [fundsSourceFocus, setFundsSourceFocus] = useState<{ type: string; id: string; keyword?: string } | null>(null);
+  const {
+    inventorySourceAsList, setInventorySourceAsList,
+    inventorySourceId, setInventorySourceId, updateInventorySourceId,
+    fundsSourceFocus, setFundsSourceFocus,
+  } = useInventorySourceState();
   const [inventoryView, setInventoryView] = useState(navigation.inventoryView);
   const [inventoryExpanded, setInventoryExpanded] = useState(navigation.active === 'inventory');
   const clientDomainCallbacks = useRef<ClientDomainCallbacks>({
@@ -551,7 +553,7 @@ function AppContent() {
   useEffect(() => {
     if (pageSnapshot.restoring) return;
     setCostRecordSelection("");
-  }, [selected?.id, costRecordKey, pageSnapshot.restoring]);
+  }, [selected?.id, costRecordKey, pageSnapshot.restoring, setCostRecordSelection]);
   useEffect(() => {
     if (!pendingCostRecordSelection || selected?.id !== pendingCostRecordSelection.clientId) return;
     if (!selectedRecords.some((record) => record.docId === pendingCostRecordSelection.docId)) return;
@@ -559,7 +561,7 @@ function AppContent() {
     setCostRecordSelection(pendingCostRecordSelection.docId);
     setPendingCostId(pendingCostRecordSelection.costId);
     setPendingCostRecordSelection(null);
-  }, [pendingCostRecordSelection, selected?.id, selectedRecords, setRecordTab]);
+  }, [pendingCostRecordSelection, selected?.id, selectedRecords, setRecordTab, setCostRecordSelection, setPendingCostId, setPendingCostRecordSelection]);
   const paidFor = useCallback((record: RecordItem) => calculateFeeSettlement(record, paymentsByDocId.get(record.docId) || []).received, [paymentsByDocId]);
   const refundedFor = (record: RecordItem) => (paymentsByDocId.get(record.docId) || []).filter(item => item.clientId === record.clientId && item.amount < 0).reduce((sum, item) => sum - item.amount, 0);
   const { dashboardDailyExpenses, dashboardCosts, totals, reminderRecords, latestClients } =
@@ -938,12 +940,12 @@ function AppContent() {
     setAccountMenuOpen(true);
     setAccountMenuPinned(true);
   };
-  const logout = () => {
+  const logout = useCallback(() => {
     void apiFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     pendingUserPasswords.current.clear();
     pendingCompanyInfoPasswords.current.clear();
     setSession(null);
-  };
+  }, [setSession]);
 
   useEffect(() => {
     const handleAuthExpired = () => {
@@ -956,7 +958,7 @@ function AppContent() {
     window.addEventListener("xinke-auth-expired", handleAuthExpired);
     return () =>
       window.removeEventListener("xinke-auth-expired", handleAuthExpired);
-  }, []);
+  }, [setAuthChecking, setSession]);
 
   useEffect(() => {
     let cancelled = false;
@@ -975,7 +977,7 @@ function AppContent() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [setAuthChecking, setSession]);
 
   useEffect(() => {
     apiFetch("/api/email/status", { headers: { accept: "application/json" } })
@@ -1070,7 +1072,7 @@ function AppContent() {
     setDirectoryCollapsedGroups((current) => [
       ...new Set([...current, ...clientGroups.map((group) => group.id)]),
     ]);
-  }, [clientGroups]);
+  }, [clientGroups, setDirectoryCollapsedGroups]);
 
   useEffect(() => {
     setDirectoryCollapsedSubgroups((current) => [
@@ -1079,7 +1081,7 @@ function AppContent() {
         ...clientSubgroups.map((subgroup) => subgroup.id),
       ]),
     ]);
-  }, [clientSubgroups]);
+  }, [clientSubgroups, setDirectoryCollapsedSubgroups]);
 
   useEffect(() => {
     if (!serverHydrated) return;
@@ -1108,7 +1110,7 @@ function AppContent() {
     // loop and prevent local edits from reaching the server.
     if (JSON.stringify(currentUser) !== JSON.stringify(session))
       setSession(currentUser);
-  }, [session, users, serverHydrated]);
+  }, [session, users, serverHydrated, setSession]);
 
   useEffect(() => {
     if (!session) return;
@@ -1170,7 +1172,7 @@ function AppContent() {
       );
       window.removeEventListener("storage", syncActivity);
     };
-  }, [session?.id, session, notify]);
+  }, [session?.id, session, notify, logout]);
 
   useEffect(() => {
     if (session?.mustChangePassword) setPasswordModal(true);
@@ -1266,7 +1268,7 @@ function AppContent() {
     if (!session) return;
     setClientsExpanded(false);
     setCompanyExpensesExpanded(false);
-  }, [session?.id, session]);
+  }, [session?.id, session, setClientsExpanded]);
 
   // 认证恢复完成后重置导航折叠状态，避免刷新时沿用旧页面状态。
   useEffect(() => {
@@ -1274,7 +1276,7 @@ function AppContent() {
       setClientsExpanded(false);
       setCompanyExpensesExpanded(false);
     }
-  }, [authChecking, session?.id, session]);
+  }, [authChecking, session?.id, session, setClientsExpanded]);
 
   useEffect(() => {
     if (!paymentModal || !formPayment.docId) return;
@@ -1318,7 +1320,7 @@ function AppContent() {
       setExpandedSubgroups([]);
     }
     previousClientsExpanded.current = clientsExpanded;
-  }, [active, clientsExpanded, pageSnapshot.restoring]);
+  }, [active, clientsExpanded, pageSnapshot.restoring, previousClientsExpanded, setExpandedGroups, setExpandedSubgroups]);
 
   useEffect(() => {
     const permissionClasses = [
