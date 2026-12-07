@@ -1,0 +1,11 @@
+/var/lib/mariadb/xinke-oa-slow.log {
+    daily
+    maxsize 20M
+    rotate 7
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+    su mysql mysql
+}

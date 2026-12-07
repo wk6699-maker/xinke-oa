@@ -1,0 +1,62 @@
+import { expect, it } from 'vitest';
+import { inventoryFixture } from '../inventory-fixture.mjs';
+
+it('CAS submits receipts before verification, prevents overcollection and posts only after proof', async () => {
+  const api = await inventoryFixture(19589);
+  try {
+    const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'receipt-account', version: 1, data: { name: 'Receipt fixture', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 0, enabled: true, grants: [] } });
+    expect(account.status).toBe(200);
+    const upload = await api.request('/api/uploads', { name: 'proof.txt', mime: 'text/plain', dataUrl: 'data:text/plain;base64,dGVzdA==' });
+    expect(upload.status).toBe(201);
+    const command = { operationId: 'receipt', payment: { id: 'receipt', clientId: 'client', docId: 'fee', amount: 800, paymentDate: '2026-11-02', method: '现金', note: '', attachments: [upload.body.attachment] }, funds: { version: 2, splits: [{ accountId: account.body.result.account.id, amountMinor: 80000 }] } };
+    const before = (await api.request('/api/state')).body;
+    await api.withWriteFailure(async () => {
+      expect((await api.request('/api/customer-receipts', command)).status).not.toBe(200);
+      expect((await api.request('/api/state')).body).toEqual(before);
+      expect((await api.request('/api/funds/accounts')).body.version).toBe(2);
+    });
+    const concurrent = await Promise.all([api.request('/api/customer-receipts', command), api.request('/api/customer-receipts', command)]);
+    for (const saved of concurrent) expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(concurrent.filter(saved => saved.body.replay)).toHaveLength(1);
+    const snapshot = (await api.request('/api/state')).body;
+    expect(snapshot.payload.payments).toHaveLength(1);
+    expect(snapshot.payload.payments[0].operatorId).toBe('admin');
+    expect((await api.request('/api/customer-receipts', command)).body.replay).toBe(true);
+    expect((await api.request('/api/state')).body.version).toBe(snapshot.version);
+    const ledger = await api.request(`/api/funds/ledger?accountId=${encodeURIComponent(account.body.result.account.id)}`);
+    expect(ledger.body.entries).toHaveLength(0);
+    expect(ledger.body.closingMinor).toBe(0);
+    const second = { ...command, operationId: 'second', payment: { ...command.payment, id: 'second', amount: 300 }, funds: { version: 3, splits: [{ accountId: account.body.result.account.id, amountMinor: 30000 }] } };
+    expect((await api.request('/api/customer-receipts', second)).body.error).toContain('剩余欠款');
+    expect((await api.request('/api/customer-receipts', { ...command, payment: { ...command.payment, amount: 799 } })).status).toBe(400);
+    const changed = structuredClone(snapshot.payload);
+    changed.payments = [];
+    const generic = await api.request('/api/state', { payload: changed }, 'PUT', { 'if-match': String(snapshot.version) });
+    expect(generic.status, JSON.stringify(generic.body)).toBe(400);
+    expect((await api.request('/api/state')).body.version).toBe(snapshot.version);
+    const competing = ['third', 'fourth'].map(id => ({ ...second, operationId: id, payment: { ...second.payment, id, amount: 150 }, funds: { ...second.funds, splits: [{ accountId: account.body.result.account.id, amountMinor: 15000 }] } }));
+    const raced = await Promise.all(competing.map(item => api.request('/api/customer-receipts', item)));
+    expect(raced.map(item => item.status).sort()).toEqual([200, 400]);
+    expect(raced.find(item => item.status === 400)!.body.error).toContain('剩余欠款');
+    const afterRace = (await api.request('/api/state')).body;
+    expect(afterRace.payload.payments).toHaveLength(2);
+    expect(afterRace.payload.payments.reduce((sum: number, item: { amount: number }) => sum + item.amount, 0)).toBe(950);
+    const raceLedger = await api.request(`/api/funds/ledger?accountId=${encodeURIComponent(account.body.result.account.id)}`);
+    expect(raceLedger.body.entries).toHaveLength(0);
+    expect(raceLedger.body.closingMinor).toBe(0);
+    const history = (await api.request('/api/funds/history')).body;
+    const item = history.pending.find((value: { sourceId: string }) => value.sourceId === 'payment:receipt');
+    expect(item.receiptReview.status).toBe('pending');
+    const approval = { type: 'funds.reconcile', operationId: 'approve', version: history.version, sourceVersion: 1, key: item.key, fingerprint: item.fingerprint, reason: 'Checked receipt', reviewVersion: item.receiptReview.version, verificationAttachments: [upload.body.attachment], splits: command.funds.splits };
+    expect((await api.request('/api/funds/commands', { ...approval, verificationAttachments: [] })).status).toBe(400);
+    const approved = await api.request('/api/funds/commands', approval);
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+    expect((await api.request('/api/funds/commands', approval)).body.replay).toBe(true);
+    const posted = (await api.request(`/api/funds/ledger?accountId=${encodeURIComponent(account.body.result.account.id)}`)).body;
+    expect(posted.entries).toHaveLength(1);
+    expect(posted.closingMinor).toBe(80000);
+    const login = await api.request('/api/auth/login', { identifier: 'operator', password: api.password });
+    const cookie = login.response.headers.get('set-cookie')!.split(';')[0];
+    expect((await api.request('/api/customer-receipts', command, 'POST', { cookie })).status).toBe(403);
+  } finally { await api.close(); }
+}, 30000);

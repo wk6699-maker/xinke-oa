@@ -1,0 +1,10 @@
+.supplier-payment-funds { width: min(720px, 100%); box-sizing: border-box; }
+.supplier-payment-fields { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: var(--ui-space-4); }
+.supplier-payment-context { overflow-wrap: anywhere; }
+.supplier-payment-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 140px) 36px; gap: var(--ui-space-2); margin-bottom: var(--ui-space-2); }
+.supplier-payment-funds input, .supplier-payment-funds select, .supplier-payment-funds label { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.supplier-payment-funds button:disabled { display: inline-flex !important; opacity: .55; cursor: not-allowed; }
+@media (max-width: 480px) {
+  .supplier-payment-funds .inventory-fields { grid-template-columns: minmax(0, 1fr); }
+  .supplier-payment-split { grid-template-columns: minmax(0, 1fr) 90px 32px; }
+}

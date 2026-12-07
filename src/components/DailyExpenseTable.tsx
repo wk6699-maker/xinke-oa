@@ -1,0 +1,55 @@
+/**
+ * 日常费用明细表：按日期排序列出费用单据、金额、附件和付款状态，提供付款、编辑与删除操作。
+ */
+import { Banknote, Edit3, Trash2 } from 'lucide-react';
+import type { DailyExpense } from '../types/domain';
+import { ScrollableRecords } from './Common';
+
+type Props = {
+  expenses: DailyExpense[];
+  permissions: { pay: boolean; edit: boolean; delete: boolean };
+  dateDescending: boolean;
+  onToggleDateSort: () => void;
+  onPay: (expense: DailyExpense) => void;
+  onEdit: (expense: DailyExpense) => void;
+  onDelete: (id: string) => void;
+};
+
+const money = (value: number) => '¥' + value.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export function DailyExpenseTable({ expenses, permissions, dateDescending, onToggleDateSort, onPay, onEdit, onDelete }: Props) {
+  return (
+    <ScrollableRecords className="daily-expenses-table">
+      <div className="daily-expense-row daily-expense-row-head">
+        <span>费用单据ID</span>
+        <button className="table-sort-button" type="button" onClick={onToggleDateSort} title={dateDescending ? '切换为正序' : '切换为倒序'}>时间 {dateDescending ? '↓' : '↑'}</button>
+        <span>费用类型</span><span>报销人</span><span>成本费用（元）</span>
+        <span>附件</span><span>备注</span><span>操作员</span><span>操作</span>
+      </div>
+      {expenses.map(expense => {
+        const payments = expense.paymentRecords || [];
+        const canEdit = permissions.edit && (!payments.length || payments.length === 1 && payments[0].status === 'rejected');
+        return (
+          <div className="daily-expense-row" key={expense.id}>
+            <strong>{expense.docId}</strong><span>{expense.recordDate}</span>
+            <span>{expense.expenseType}</span><span>{expense.reimburser}</span>
+            <strong>{money(expense.amount)}{!!payments.length && <small className="muted">已登记付款 {money(payments.reduce((sum, payment) => sum + payment.amount, 0))}</small>}</strong>
+            <div className="daily-expense-attachments">
+              {expense.attachments?.length ? expense.attachments.map(attachment => (
+                <a key={attachment.id} href={attachment.url} target="_blank" rel="noreferrer" title={`打开附件 ${attachment.name}`}>{attachment.name}</a>
+              )) : <span>无附件</span>}
+            </div>
+            <span className="daily-expense-note">{expense.note}{payments.some(payment => payment.status === 'rejected') && <small className="funds-rejected-status">已驳回</small>}</span>
+            <span>{expense.operatorName || expense.operatorId || '未记录'}</span>
+            <div className="record-actions">
+              {permissions.pay && <button className="icon-btn" title="日常费用付款" aria-label={`付款${expense.docId}`} onClick={() => onPay(expense)}><Banknote size={15} /></button>}
+              <button className="icon-btn" onClick={() => onEdit(expense)} disabled={!canEdit} aria-label={`编辑${expense.docId}`} title="编辑日常费用"><Edit3 size={15} /></button>
+              <button className="icon-btn danger" onClick={() => onDelete(expense.id)} disabled={!permissions.delete || !!payments.length} aria-label={`删除${expense.docId}`} title="删除日常费用"><Trash2 size={15} /></button>
+            </div>
+          </div>
+        );
+      })}
+      {!expenses.length && <div className="empty">暂无日常费用记录</div>}
+    </ScrollableRecords>
+  );
+}

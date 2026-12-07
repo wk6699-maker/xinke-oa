@@ -1,0 +1,145 @@
+import { expect, it } from 'vitest';
+import { borrowingOptionsView, borrowingRecordsView, saveBorrowingRecord } from '../../server/borrowing.mjs';
+import { assignRecordNumbers } from '../../server/record-numbering.mjs';
+import { recordNumber } from '../../src/services/recordNumber';
+
+const ATTACHMENTS = [{ id: 'upload-1', name: '借条.png', url: '/uploads/upload-1.png' }];
+
+function fixture() {
+  return {
+    users: [
+      { id: 'viewer', role: '文员', status: '正常', permissionGroupId: 'viewer' },
+      { id: 'editor', role: '仓管', status: '正常', permissionGroupId: 'editor' },
+    ],
+    permissionGroups: [
+      { id: 'viewer', permissions: ['borrowingView'] },
+      { id: 'editor', permissions: ['borrowingView', 'borrowingEdit'] },
+    ],
+    funds: {
+      schemaVersion: 1,
+      version: 1,
+      accounts: [
+        { id: 'a1', name: '现金', kind: '现金', enabled: true, openingDate: '2026-01-01', openingMinor: 0 },
+        { id: 'a2', name: '工行', kind: '银行', enabled: false, openingDate: '2026-01-01', openingMinor: 0 },
+        { id: 'a3', name: '新账', kind: '银行', enabled: true, openingDate: '2026-11-01', openingMinor: 0 },
+      ],
+      entries: [],
+      events: [],
+      audit: [],
+      operations: {},
+      borrowers: [
+        { id: 'b1', name: '张三', phone: '', cardNumber: '', status: '启用', version: 1 },
+        { id: 'b2', name: '李四', phone: '', cardNumber: '', status: '停用', version: 1 },
+      ],
+      borrowingRecords: [],
+    },
+  };
+}
+
+function save(
+  payload: ReturnType<typeof fixture>,
+  data: Record<string, unknown>,
+  options: { version?: number; operationId?: string; userId?: string } = {},
+) {
+  return saveBorrowingRecord(payload, options.userId ?? 'editor', {
+    type: 'borrowing.record.save',
+    operationId: options.operationId ?? `op-${Math.random()}`,
+    version: options.version ?? payload.funds.version,
+    data,
+  });
+}
+
+function base(overrides: Record<string, unknown> = {}) {
+  return {
+    type: '借出',
+    borrowerId: 'b1',
+    amountMinor: 120000,
+    accountId: 'a1',
+    occurredOn: '2026-11-20',
+    attachments: ATTACHMENTS,
+    ...overrides,
+  };
+}
+
+function tomorrow() {
+  const date = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+}
+
+it('saves all four directions as pending records and numbers them JK/HS by type', () => {
+  const stored = fixture();
+  const now = new Date('2026-11-30T02:00:00Z');
+  for (const type of ['借出', '收回', '借入', '归还']) {
+    const executed = save({ ...stored, funds: { ...stored.funds } }, base({ type }), { version: stored.funds.version });
+    Object.assign(stored, executed.payload);
+    stored.funds.version = executed.result.version;
+  }
+  const current = { ...stored, funds: { ...stored.funds, borrowingRecords: [] } };
+  const numbered = assignRecordNumbers(current, { ...stored, funds: { ...stored.funds, borrowingRecords: [...stored.funds.borrowingRecords] } }, now);
+  const numbers = numbered.funds.borrowingRecords.map(recordNumber);
+  expect(numbers).toEqual(['JK-20261120-00001', 'HS-20261120-00001', 'JK-20261120-00002', 'HS-20261120-00002']);
+  expect(numbered.funds.borrowingRecords.map(row => row.status)).toEqual(['pending', 'pending', 'pending', 'pending']);
+});
+
+it('rejects invalid amounts, dates, accounts, borrowers and missing attachments', () => {
+  const payload = fixture();
+  expect(() => save(payload, base({ amountMinor: 0 }))).toThrow('金额须为正数');
+  expect(() => save(payload, base({ amountMinor: 12.5 }))).toThrow('金额须为正数');
+  expect(() => save(payload, base({ occurredOn: tomorrow() }))).toThrow('不能晚于今天');
+  expect(() => save(payload, base({ occurredOn: '2025-12-31', accountId: 'a1' }))).toThrow('不能早于资金账户期初日期');
+  expect(() => save(payload, base({ accountId: 'a2' }))).toThrow('已停用');
+  expect(() => save(payload, base({ borrowerId: 'b2' }))).toThrow('借还人已停用');
+  expect(() => save(payload, base({ borrowerId: 'missing' }))).toThrow('借还人不存在');
+  expect(() => save(payload, base({ attachments: [] }))).toThrow('请至少上传一份凭证');
+  expect(() => save(payload, base({ occurredOn: '2026-11-31' }))).toThrow('发生日期不正确');
+});
+
+it('keeps the record number when editing and bumps the record version', () => {
+  const stored = fixture();
+  const now = new Date('2026-11-30T02:00:00Z');
+  const first = save(stored, base());
+  Object.assign(stored, first.payload);
+  stored.funds.version = first.result.version;
+  const numbered = assignRecordNumbers(stored, { ...stored, funds: { ...stored.funds, borrowingRecords: [...stored.funds.borrowingRecords] } }, now);
+  Object.assign(stored, numbered);
+  const created = numbered.funds.borrowingRecords[0];
+  const edited = save(stored, base({ id: created.id, version: created.version, amountMinor: 99000 }), { version: stored.funds.version });
+  expect(edited.result.record).toMatchObject({ id: created.id, version: 2, amountMinor: 99000, status: 'pending' });
+  const renumbered = assignRecordNumbers(stored, edited.payload, now);
+  expect(renumbered.funds.borrowingRecords[0].recordNumber).toBe(created.recordNumber);
+});
+
+it('refuses to modify a verified record and returns rejected rows to pending', () => {
+  const stored = fixture();
+  const first = save(stored, base());
+  Object.assign(stored, first.payload);
+  stored.funds.version = first.result.version;
+  const created = stored.funds.borrowingRecords[0];
+  stored.funds.borrowingRecords = [{ ...created, status: 'verified' }];
+  expect(() => save(stored, base({ id: created.id, version: created.version }), { version: stored.funds.version })).toThrow('不能修改');
+  stored.funds.borrowingRecords = [{ ...created, status: 'rejected' }];
+  const again = save(stored, base({ id: created.id, version: created.version }), { version: stored.funds.version });
+  expect(again.result.record.status).toBe('pending');
+});
+
+it('replays the same operation and rejects a stale funds version', () => {
+  const stored = fixture();
+  const command = { type: 'borrowing.record.save', operationId: 'same-op', version: 1, data: base() };
+  const first = saveBorrowingRecord(stored, 'editor', command);
+  Object.assign(stored, first.payload);
+  const replay = saveBorrowingRecord(stored, 'editor', command);
+  expect(replay.replay).toBe(true);
+  expect(replay.result.record.id).toBe(first.result.record.id);
+  expect(() => save(stored, base(), { version: 0 })).toThrow('资金数据版本已变化');
+});
+
+it('exposes option lists and record ordering under the view permission', () => {
+  const stored = fixture();
+  const options = borrowingOptionsView(stored, 'viewer');
+  expect(options.accounts.map(account => account.id)).toEqual(['a1', 'a2', 'a3']);
+  expect(options.borrowers.map(borrower => borrower.id)).toEqual(['b1', 'b2']);
+  expect(() => borrowingOptionsView(stored, 'nobody')).toThrow(/无权/);
+  const view = borrowingRecordsView(stored, 'viewer');
+  expect(view.records).toEqual([]);
+  expect(() => borrowingRecordsView(stored, 'nobody')).toThrow(/无权/);
+});

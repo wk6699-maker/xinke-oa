@@ -1,0 +1,42 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, it } from 'vitest';
+import type { InventoryData } from '../../src/types/inventory';
+import { supplierCostInvoiceRows } from '../../src/services/supplierCostInvoiceRows';
+import { SupplierCostInvoiceRow } from '../../src/components/SupplierCostInvoiceRow';
+
+const data = {
+  permissions: ['invoiceLedgerView', 'invoiceLedgerCreate'],
+  suppliers: [{ id: 'supplier', name: '测试供应商' }],
+  invoiceManualSources: [
+    { sourceType: 'cost', sourceId: 'cost-1', documentId: '202611190002', clientId: 'client', direction: 'purchase', partyId: 'supplier', expectedMinor: 100000, version: 1, label: '设备费用', invoiceType: 'vat1General' },
+    { sourceType: 'fee', sourceId: 'fee-1', documentId: '202611190002', direction: 'customer' },
+  ],
+  invoiceModel: { invoices: [{ id: 'active', status: 'active' }, { id: 'void', status: 'voided' }], allocations: [
+    { invoiceId: 'active', sourceType: 'cost', sourceId: 'cost-1', documentId: '202611190002', amountMinor: 25000 },
+    { invoiceId: 'void', sourceType: 'cost', sourceId: 'cost-1', documentId: '202611190002', amountMinor: 50000 },
+    { invoiceId: 'active', sourceType: 'cost', sourceId: 'other', documentId: '202611190002', amountMinor: 10000 },
+    { invoiceId: 'active', sourceType: 'cost', sourceId: 'cost-1', documentId: 'other', amountMinor: 10000 },
+    { invoiceId: 'active', sourceType: 'fee', sourceId: 'cost-1', documentId: '202611190002', amountMinor: 10000 },
+  ] },
+} as InventoryData;
+
+it('includes manual supplier costs and counts only active exact-source allocations', () => {
+  expect(supplierCostInvoiceRows(data)).toMatchObject([{ sourceId: 'cost-1', registeredMinor: 25000, remainingMinor: 75000 }]);
+  expect(supplierCostInvoiceRows({ ...data, permissions: [] })).toEqual([]);
+  expect(supplierCostInvoiceRows({ ...data, invoiceManualSources: [] })).toEqual([]);
+  const voided = { ...data, invoiceModel: { ...data.invoiceModel!, invoices: [] } };
+  expect(supplierCostInvoiceRows(voided)).toMatchObject([{ registeredMinor: 0, remainingMinor: 100000 }]);
+});
+
+it('renders all eleven purchase columns, source navigation, invoice type and registration permission', () => {
+  const source = supplierCostInvoiceRows(data)[0];
+  const render = (inventory: InventoryData, remainingMinor = source.remainingMinor) => renderToStaticMarkup(createElement(SupplierCostInvoiceRow, {
+    source: { ...source, remainingMinor }, data: inventory, busy: false, onRegister: () => {}, onOpenSource: () => {},
+  }));
+  const html = render(data);
+  expect(html.match(/<td[ >]/g)).toHaveLength(11);
+  for (const text of ['202611190002', '测试供应商', '设备费用', '1%普票', '250.00', '应收 1000.00', '待收 750.00', '登记收票', '查看成本明细']) expect(html).toContain(text);
+  expect(render({ ...data, permissions: ['invoiceLedgerView'] })).not.toContain('登记收票');
+  expect(render(data, 0)).not.toContain('登记收票');
+});

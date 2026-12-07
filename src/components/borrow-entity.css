@@ -1,0 +1,169 @@
+/* 借款 / 借还人 / 流水三处共用的实体展示与编辑样式。
+   卡片组由借还人名册定义，记录表、流水行沿用同一组类名即可获得一致的
+   间距、圆角与操作按钮外观。 */
+
+.borrow-entity-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.borrow-entity-meta {
+  margin: 8px 0 0;
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+
+.borrow-entity-meta dt {
+  display: inline;
+  color: var(--ui-muted);
+}
+
+.borrow-entity-meta dt:not(:first-child)::before {
+  content: "·";
+  margin: 0 6px;
+}
+
+.borrow-entity-meta dd {
+  display: inline;
+  margin: 0;
+  color: var(--ui-ink);
+}
+
+.borrow-entity-delete {
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: var(--ui-danger);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  padding: 2px 8px;
+}
+
+.borrow-entity-delete:hover {
+  background: var(--ui-danger-soft);
+}
+
+.borrow-entity-empty {
+  color: var(--ui-muted);
+  font-size: 12px;
+  padding: 8px 12px;
+}
+
+.borrow-entity-field {
+  display: grid;
+  gap: 4px;
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+
+.borrow-entity-field input,
+.borrow-entity-field select {
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface);
+  color: var(--ui-ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+/* 卡片组：借还人名册、流水明细共用。 */
+.borrower-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: 0 22px 6px;
+  list-style: none;
+}
+
+.borrower-card {
+  display: grid;
+  gap: 8px;
+  min-width: 208px;
+  flex: 1 1 208px;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  box-shadow: 0 1px 3px rgba(23, 107, 100, 0.06);
+}
+
+.borrower-card:hover {
+  border-color: var(--ui-brand-soft);
+  box-shadow: 0 3px 10px rgba(23, 107, 100, 0.1);
+}
+
+.borrower-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.borrower-status {
+  border-radius: var(--ui-radius-pill);
+  padding: 1px 8px;
+  font-size: 11px;
+  color: var(--ui-success);
+  background: var(--ui-success-soft);
+}
+
+.borrower-card-meta {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.borrower-card-meta div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.borrower-card-meta dt {
+  color: var(--ui-muted);
+}
+
+.borrower-card-meta dd {
+  margin: 0;
+  color: var(--ui-ink);
+}
+
+.borrower-card-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.borrower-delete-icon {
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface);
+  color: var(--ui-danger);
+  cursor: pointer;
+  padding: 3px 6px;
+  line-height: 1;
+}
+
+.borrower-delete-icon:hover {
+  background: var(--ui-danger-soft);
+}
+
+.borrower-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px 14px;
+  margin-top: 12px;
+}
+
+.borrower-field {
+  display: grid;
+  gap: 4px;
+  color: var(--ui-muted);
+  font-size: 12px;
+}

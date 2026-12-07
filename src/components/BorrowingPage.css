@@ -1,0 +1,146 @@
+/* 借款还款管理页专属布局；配色、按钮、表格、分页等公共样式统一走 tokens.css / styles.css / ui-ux-overrides.css。 */
+.borrowing-page {
+  margin-top: var(--ui-space-1);
+}
+
+/* 筛选行：与页签同一行，位于「借还人管理」之后；窄屏再换行。 */
+.borrowing-page .page-toolbar {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+  margin: 0;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+}
+
+.borrowing-page .page-toolbar > .toolbar-filters {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.borrowing-page .page-toolbar .search-wrap {
+  flex: 1 1 0;
+  min-width: 110px;
+}
+
+.borrowing-page .borrowing-tabs-row button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .borrowing-page .borrowing-tabs-row,
+  .borrowing-page .page-toolbar,
+  .borrowing-page .page-toolbar > .toolbar-filters {
+    flex-wrap: wrap;
+  }
+}
+
+.borrowing-section-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ui-ink);
+  white-space: nowrap;
+}
+
+/* 页签行：两个页签并排、不横向滚动；右侧按钮随页签出现。 */
+.borrowing-tabs-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  padding: 0 22px;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.borrowing-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--ui-space-2);
+  padding-block: 12px;
+  margin-bottom: 0;
+}
+
+.borrowing-tab {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--ui-border-soft-2);
+  border-radius: 5px;
+  background: var(--ui-surface);
+  padding: 7px 10px;
+  color: var(--ui-brand-deep);
+  font: inherit;
+  font-size: var(--ui-font-label);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.borrowing-tab:hover {
+  color: var(--ui-brand-link);
+}
+
+.borrowing-tab[aria-selected="true"] {
+  color: var(--ui-brand-link);
+  border-bottom: 2px solid var(--ui-brand-link);
+}
+
+.borrowing-tab:focus-visible {
+  outline: 2px solid var(--ui-border-strong);
+  outline-offset: 2px;
+}
+
+.borrowing-tab-panel {
+  padding-top: var(--ui-space-2);
+}
+
+.borrowing-alert {
+  margin: 0 22px 12px;
+}
+
+.borrowing-summary {
+  grid-template-columns: repeat(2, minmax(0, 220px));
+}
+
+.borrowing-pending-note {
+  margin: 8px 22px 0;
+  font-size: var(--ui-font-meta);
+  color: var(--ui-warning);
+}
+
+/* 10 列：单据号/类型/借款人/金额/账户/日期/状态/外部单据号/备注/操作。表头与数据行各自是独立网格，需同步列宽。 */
+.borrowing-records-table .record-grid-head,
+.borrowing-records-table .record-grid {
+  grid-template-columns: 1.25fr 0.55fr 0.9fr 0.8fr 0.95fr 0.8fr 0.7fr 0.95fr 1.1fr 78px;
+  min-width: 900px;
+}
+
+/* 借还人名册的卡片样式已抽到 borrow-entity.css（借款记录、借还人、流水三处共用）。 */
+
+.borrowing-attachments {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.borrowing-attachments li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ui-font-meta);
+}
+
+@media (max-width: 640px) {
+  .borrowing-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

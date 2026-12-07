@@ -1,0 +1,289 @@
+import { test, expect } from '@playwright/test';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { inventoryFixture } from '../inventory-fixture.mjs';
+import { salaryFields } from '../../server/payroll.mjs';
+
+let api: Awaited<ReturnType<typeof inventoryFixture>>;
+let vite: ChildProcess;
+test('customer refund resumes the same payment and mirrored receipt after refresh', async ({ page }, testInfo) => {
+  test.setTimeout(120000);
+  const command = async (type: string, data: unknown) => {
+    const result = await api.command({ type, data });
+    expect(result.status, JSON.stringify(result.body)).toBe(200);
+    return result.body.result;
+  };
+  const confirm = async (data: object) => {
+    const draft = await command('document.save', { date: '2026-11-15', ...data });
+    return command('document.confirm', { id: draft.id, version: draft.version });
+  };
+  const accounts = (await api.request('/api/funds/accounts')).body;
+  const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-customer-refund-account', version: accounts.version, data: { name: 'Customer refund cash', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, enabled: true, grants: [{ userId: 'admin', rights: ['view', 'post', 'reconcile', 'export'] }] } });
+  expect(account.status, JSON.stringify(account.body)).toBe(200);
+  const product = await command('product.save', { name: 'Customer refund product', unit: 'piece' });
+  await confirm({ kind: 'opening', lines: [{ productId: product.id, quantity: '1', unitPrice: '100' }] });
+  const sale = await confirm({ kind: 'dispatch', mode: 'sale', clientId: 'client', employee: 'Manager', lines: [{ productId: product.id, quantity: '1', unitPrice: '150', paymentStatus: 'paid', paymentMethod: '现金' }] });
+  const returned = await confirm({ kind: 'customerReturn', sourceId: sale.id, bucket: 'sellable', lines: [{ productId: product.id, quantity: '1' }] });
+  await page.goto('http://127.0.0.1:5229');
+  await page.getByLabel(/用户名|账号/).fill('admin');
+  await page.locator('input[autocomplete="current-password"]').fill(api.password);
+  await page.getByRole('button', { name: '进入工作台' }).click();
+  const sidebar = page.locator('.app-sidebar');
+  await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
+  await sidebar.getByRole('button', { name: '客户退款管理', exact: true }).click();
+  await page.getByRole('button', { name: '登记客户退款', exact: true }).click();
+  const form = page.getByRole('dialog', { name: '客户退款明细', exact: true });
+  await form.getByLabel('退款金额', { exact: true }).fill('40');
+  await form.getByLabel('退款日期', { exact: true }).fill('2026-11-15');
+  await form.getByLabel('退款方式', { exact: true }).selectOption(account.body.result.account.id);
+  await form.getByRole('button', { name: '保存退款', exact: true }).click();
+  const modal = page.getByRole('dialog', { name: '确认资金收付', exact: true });
+  await modal.getByLabel('收付账户1', { exact: true }).selectOption(account.body.result.account.id);
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false);
+    await modal.getByRole('button', { name: '确认收付', exact: true }).scrollIntoViewIfNeeded();
+    await expect(modal.getByRole('button', { name: '确认收付', exact: true })).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath(`customer-refund-${width}.png`), fullPage: true });
+  }
+  const requests: unknown[] = [];
+  await page.route('**/api/inventory/commands', async route => {
+    if (route.request().postDataJSON().type !== 'refund.save') return route.continue();
+    requests.push(route.request().postDataJSON());
+    if (requests.length === 1) {
+      const response = await route.fetch();
+      expect(response.ok(), await response.text()).toBe(true);
+      await route.abort('failed');
+    } else await route.continue();
+  });
+  await modal.getByRole('button', { name: '确认收付', exact: true }).click();
+  await expect(modal.getByRole('button', { name: '重试原收付', exact: true })).toBeVisible();
+  await expect(modal.getByRole('button', { name: '关闭资金收付', exact: true })).toBeDisabled();
+  await page.reload();
+  await modal.getByRole('button', { name: '重试原收付', exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  expect(requests).toHaveLength(2);
+  expect(requests[0]).toEqual(requests[1]);
+  const inventory = (await api.request('/api/inventory')).body;
+  const refund = inventory.refunds.find((item: { sourceId: string }) => item.sourceId === returned.id);
+  expect(refund).toBeTruthy();
+  const state = (await api.request('/api/state')).body;
+  expect(state.payload.payments.filter((item: { amount: number }) => item.amount < 0)).toHaveLength(1);
+  const ledger = (await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body;
+  expect(ledger.entries).toHaveLength(1);
+  expect(ledger.closingMinor).toBe(6000);
+  const view = (await api.request('/api/customer-refunds')).body;
+  expect(view.refunds.find((item: { id: string }) => item.id === refund.id).fundsPosted).toBe(true);
+  await page.getByRole('button', { name: '退款明细', exact: true }).click();
+  const history = page.getByRole('dialog', { name: '客户退款明细', exact: true });
+  await expect(history).toContainText('已退款·已入账');
+  await expect(history.getByRole('button', { name: '修改退款', exact: true })).toHaveCount(0);
+  await expect(history.getByRole('button', { name: '删除退款', exact: true })).toHaveCount(0);
+  expect((await api.command({ type: 'refund.delete', data: { id: refund.id, version: refund.version } })).status).toBe(400);
+  expect((await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body.closingMinor).toBe(6000);
+});
+
+test('daily expense actual payment recovers after refresh without a second debit', async ({ page }, testInfo) => {
+  test.setTimeout(120000);
+  const state = (await api.request('/api/state')).body;
+  state.payload.dailyExpenses = [{ id: 'browser-daily', docId: 'DAY-BROWSER', amount: 100, reimburser: '日常报销', type: '办公费', date: '2026-11-15', attachments: [] }];
+  expect((await api.request('/api/state', { payload: state.payload }, 'PUT', { 'if-match': String(state.version) })).status).toBe(200);
+  const accounts = (await api.request('/api/funds/accounts')).body;
+  const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-daily-account', version: accounts.version, data: { name: 'Browser daily cash', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, enabled: true, grants: [{ userId: 'admin', rights: ['view', 'post', 'reconcile', 'export'] }] } });
+  expect(account.status, JSON.stringify(account.body)).toBe(200);
+  await page.goto('http://127.0.0.1:5229');
+  await page.getByLabel(/用户名|账号/).fill('admin');
+  await page.locator('input[autocomplete="current-password"]').fill(api.password);
+  await page.getByRole('button', { name: '进入工作台' }).click();
+  const sidebar = page.locator('.app-sidebar');
+  await sidebar.getByRole('button', { name: '公司台账管理', exact: true }).click();
+  await sidebar.getByRole('button', { name: '日常费用管理', exact: true }).click();
+  await page.getByRole('button', { name: '付款DAY-BROWSER', exact: true }).click();
+  const form = page.getByRole('dialog', { name: '日常费用付款', exact: true });
+  await form.getByLabel('付款金额', { exact: true }).fill('60');
+  await form.getByLabel('付款日期', { exact: true }).fill('2026-11-15');
+  await form.getByLabel('日常费用付款方式', { exact: true }).selectOption(account.body.result.account.id);
+  await form.locator('input[type="file"]').setInputFiles({ name: 'proof.txt', mimeType: 'text/plain', buffer: Buffer.from('proof') });
+  await expect(form.getByRole('button', { name: '选择付款账户', exact: true })).toBeEnabled();
+  await form.getByRole('button', { name: '选择付款账户', exact: true }).click();
+  const modal = page.getByRole('dialog', { name: '确认资金收付', exact: true });
+  await modal.getByLabel('收付账户1', { exact: true }).selectOption(account.body.result.account.id);
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false);
+    await modal.getByRole('button', { name: '确认收付', exact: true }).scrollIntoViewIfNeeded();
+    await expect(modal.getByRole('button', { name: '确认收付', exact: true })).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath(`daily-actual-${width}.png`), fullPage: true });
+  }
+  const requests: unknown[] = [];
+  await page.route('**/api/inventory/commands', async route => {
+    if (route.request().postDataJSON().type !== 'dailyExpense.pay') return route.continue();
+    requests.push(route.request().postDataJSON());
+    if (requests.length === 1) {
+      const response = await route.fetch();
+      expect(response.ok(), await response.text()).toBe(true);
+      await route.abort('failed');
+    } else await route.continue();
+  });
+  await modal.getByRole('button', { name: '确认收付', exact: true }).click();
+  await expect(modal.getByRole('button', { name: '重试原收付', exact: true })).toBeVisible();
+  await page.reload();
+  await modal.getByRole('button', { name: '重试原收付', exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  expect(requests).toHaveLength(2);
+  expect(requests[0]).toEqual(requests[1]);
+  const ledger = (await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body;
+  expect(ledger.entries).toHaveLength(1);
+  expect(ledger.closingMinor).toBe(4000);
+  expect((await api.request('/api/daily-expense-payment?id=browser-daily')).body).toMatchObject({ paidMinor: 6000, remainingMinor: 4000 });
+});
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(150000);
+  api = await inventoryFixture(19411);
+  vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5229', '--strictPort'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, VITE_API_TARGET: api.baseURL } });
+  for (let i = 0; i < 100; i++) {
+    try { if ((await fetch('http://127.0.0.1:5229')).ok) break; } catch { /* startup */ }
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  const warmup = await browser.newPage();
+  try { await warmup.goto('http://127.0.0.1:5229'); await expect(warmup.getByLabel(/用户名|账号/)).toBeVisible({ timeout: 120000 }); }
+  finally { await warmup.close(); }
+});
+test.afterAll(async () => {
+  vite?.kill();
+  if (vite && vite.exitCode === null) await new Promise(resolve => vite.once('exit', resolve));
+  await api?.close();
+});
+
+test('supplier refund confirms accounts and resumes exactly once after lost response and refresh', async ({ page }, testInfo) => {
+  test.setTimeout(120000);
+  const accounts = (await api.request('/api/funds/accounts')).body;
+  const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-refund-account', version: accounts.version, data: { name: 'Browser refund cash', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, enabled: true, grants: [{ userId: 'admin', rights: ['view', 'post', 'reconcile', 'export'] }] } });
+  expect(account.status, JSON.stringify(account.body)).toBe(200);
+  const product = await api.command({ type: 'product.save', data: { name: 'Refund browser product', unit: 'piece' } });
+  expect(product.status, JSON.stringify(product.body)).toBe(200);
+  const supplier = await api.command({ type: 'supplier.save', data: { name: 'Refund browser supplier' } });
+  expect(supplier.status, JSON.stringify(supplier.body)).toBe(200);
+  async function confirm(data: unknown) {
+    const draft = await api.command({ type: 'document.save', data });
+    expect(draft.status, JSON.stringify(draft.body)).toBe(200);
+    const result = await api.command({ type: 'document.confirm', data: { id: draft.body.result.id, version: draft.body.result.version } });
+    expect(result.status, JSON.stringify(result.body)).toBe(200);
+    return result.body.result;
+  }
+  const purchase = await confirm({ kind: 'purchase', supplierId: supplier.body.result.id, date: '2026-11-02', lines: [{ productId: product.body.result.id, quantity: '1', unitPrice: '100', supplierPaymentStatus: 'onAccount' }] });
+  const proof = await api.request('/api/uploads', { name: 'proof.txt', mime: 'text/plain', dataUrl: 'data:text/plain;base64,dGVzdA==' });
+  const payment = await api.command({ type: 'supplierPayment.add', data: { id: purchase.id, version: purchase.version, amount: '100', date: '2026-11-02', method: '现金', attachments: [proof.body.attachment] } });
+  expect(payment.status, JSON.stringify(payment.body)).toBe(200);
+  const returned = await confirm({ kind: 'supplierReturn', supplierId: supplier.body.result.id, date: '2026-11-03', lines: [{ productId: product.body.result.id, quantity: '1', unitPrice: '100' }] });
+  await page.goto('http://127.0.0.1:5229');
+  await page.getByLabel(/用户名|账号/).fill('admin');
+  await page.locator('input[autocomplete="current-password"]').fill(api.password);
+  await page.getByRole('button', { name: '进入工作台' }).click();
+  const sidebar = page.locator('.app-sidebar');
+  await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
+  await sidebar.getByRole('button', { name: '供应商退款管理', exact: true }).click();
+  const row = page.locator('tr').filter({ hasText: returned.id });
+  await row.getByRole('button', { name: '登记供应商退款到账', exact: true }).click();
+  const form = page.getByRole('dialog', { name: '登记供应商退款到账', exact: true });
+  await form.getByLabel('本次付款金额', { exact: true }).fill('60');
+  await form.getByLabel('付款日期', { exact: true }).fill('2026-11-03');
+  await form.getByLabel('付款方式', { exact: true }).selectOption(account.body.result.account.id);
+  await form.getByRole('button', { name: '登记', exact: true }).click();
+  const modal = page.getByRole('dialog', { name: '确认资金收付', exact: true });
+  await modal.getByLabel('收付账户1', { exact: true }).selectOption(account.body.result.account.id);
+  await expect(modal.getByLabel('账户收付金额1', { exact: true })).toHaveValue('60.00');
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false);
+    await modal.getByRole('button', { name: '确认收付', exact: true }).scrollIntoViewIfNeeded();
+    await expect(modal.getByRole('button', { name: '确认收付', exact: true })).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath(`actual-refund-${width}.png`), fullPage: true });
+  }
+  const requests: unknown[] = [];
+  await page.route('**/api/inventory/commands', async route => {
+    if (route.request().postDataJSON().type !== 'supplierRefund.save') return route.continue();
+    requests.push(route.request().postDataJSON());
+    if (requests.length === 1) {
+      const response = await route.fetch();
+      expect(response.ok(), await response.text()).toBe(true);
+      await route.abort('failed');
+    } else await route.continue();
+  });
+  await modal.getByRole('button', { name: '确认收付', exact: true }).click();
+  await expect(modal.getByRole('button', { name: '重试原收付', exact: true })).toBeVisible();
+  await expect(modal.getByRole('button', { name: '关闭资金收付', exact: true })).toBeDisabled();
+  await page.reload();
+  await expect(modal.getByRole('button', { name: '重试原收付', exact: true })).toBeVisible();
+  await modal.getByRole('button', { name: '重试原收付', exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  expect(requests).toHaveLength(2);
+  expect(requests[0]).toEqual(requests[1]);
+  const saved = (await api.request('/api/inventory')).body;
+  expect(saved.refunds.filter((refund: { sourceId: string }) => refund.sourceId === returned.id)).toHaveLength(1);
+  const ledger = (await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body;
+  expect(ledger.entries).toHaveLength(1);
+  expect(ledger.closingMinor).toBe(16000);
+});
+
+test('salary actual issue preserves the original debit across a lost response and refresh', async ({ page }, testInfo) => {
+  test.setTimeout(120000);
+  const state = (await api.request('/api/state')).body;
+  state.payload.permissionGroups[0].permissions.push('payroll', 'payrollApprove');
+  expect((await api.request('/api/state', { payload: state.payload }, 'PUT', { 'if-match': String(state.version) })).status).toBe(200);
+  const accounts = (await api.request('/api/funds/accounts')).body;
+  const createdAccount = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-salary-account', version: accounts.version, data: { name: 'Browser salary cash', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, enabled: true, grants: [{ userId: 'admin', rights: ['view', 'post', 'reconcile', 'export'] }] } });
+  expect(createdAccount.status, JSON.stringify(createdAccount.body)).toBe(200);
+  const account = createdAccount.body.result.account;
+  await api.request('/api/payroll/commands', { type: 'employeeCreate', name: '仓管' });
+  const saved = await api.request('/api/payroll/commands', { type: 'save', data: { employeeId: 'operator', month: '2026-11', ...Object.fromEntries(salaryFields.map((key: string) => [key, 0])), base: 60 } });
+  expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+  const submitted = await api.request('/api/payroll/commands', { type: 'submit', id: saved.body.result.id, version: saved.body.result.version });
+  const login = await api.request('/api/auth/login', { identifier: 'operator', password: api.password });
+  const cookie = login.response.headers.get('set-cookie')!.split(';')[0];
+  expect(submitted.status, JSON.stringify(submitted.body)).toBe(200);
+  const approved = await api.request('/api/payroll/commands', { type: 'approve', id: saved.body.result.id, version: submitted.body.result.version }, 'POST', { cookie });
+  expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+  await page.goto('http://127.0.0.1:5229');
+  await page.getByLabel(/用户名|账号/).fill('admin');
+  await page.locator('input[autocomplete="current-password"]').fill(api.password);
+  await page.getByRole('button', { name: '进入工作台' }).click();
+  const sidebar = page.locator('.app-sidebar');
+  await sidebar.getByRole('button', { name: '公司台账管理', exact: true }).click();
+  await sidebar.getByRole('button', { name: '工资管理', exact: true }).click();
+  const row = page.locator('tr').filter({ hasText: '仓管' });
+  await row.getByRole('button', { name: /发放/ }).click();
+  const form = page.locator('.modal').filter({ has: page.getByRole('heading', { name: '登记工资发放', exact: true }) });
+  await form.getByLabel('发放日期', { exact: true }).fill('2026-11-15');
+  await form.getByLabel('付款账户', { exact: true }).selectOption(account.id);
+  await form.getByRole('button', { name: '确认已发放', exact: true }).click();
+  const modal = page.getByRole('dialog', { name: '确认资金收付', exact: true });
+  await modal.getByLabel('收付账户1', { exact: true }).selectOption(account.id);
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false);
+    await modal.getByRole('button', { name: '确认收付', exact: true }).scrollIntoViewIfNeeded();
+    await expect(modal.getByRole('button', { name: '确认收付', exact: true })).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath(`salary-actual-${width}.png`), fullPage: true });
+  }
+  const requests: unknown[] = [];
+  await page.route('**/api/payroll/commands', async route => {
+    requests.push(route.request().postDataJSON());
+    if (requests.length === 1) {
+      const response = await route.fetch();
+      expect(response.ok(), await response.text()).toBe(true);
+      await route.abort('failed');
+    } else await route.continue();
+  });
+  await modal.getByRole('button', { name: '确认收付', exact: true }).click();
+  await expect(modal.getByRole('button', { name: '关闭资金收付', exact: true })).toBeDisabled();
+  await page.reload();
+  await expect(modal.getByRole('button', { name: '重试原收付', exact: true })).toBeVisible();
+  await modal.getByRole('button', { name: '重试原收付', exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  expect(requests).toHaveLength(2);
+  expect(requests[0]).toEqual(requests[1]);
+  expect((await api.request('/api/payroll')).body.records[0].status).toBe('paid');
+  const ledger = (await api.request(`/api/funds/ledger?accountId=${account.id}`)).body;
+  expect(ledger.closingMinor).toBe(4000);
+  expect(ledger.entries.filter((entry: { amountMinor: number }) => entry.amountMinor < 0)).toHaveLength(1);
+});

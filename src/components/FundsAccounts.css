@@ -1,0 +1,122 @@
+.funds-accounts .supplier-accounting-header { flex-wrap: wrap; gap: 10px; }
+.funds-accounts .supplier-accounting-header input { width: 240px; max-width: 100%; }
+.funds-accounts .funds-page-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ui-space-3); }
+.funds-page-toolbar h3 { margin: 0; color: var(--ui-ink); font-size: var(--ui-font-title); font-weight: 600; }
+.funds-page-toolbar input { width: 230px; max-width: 100%; min-width: 0; }
+.funds-tabs-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-3); border-bottom: 1px solid var(--ui-border); margin-bottom: var(--ui-space-4); }
+.funds-tabs-row .funds-page-tabs { flex: 1; border-bottom: 0; margin-bottom: 0; }
+.funds-tabs-row > button { flex-shrink: 0; }
+.funds-ledger-account-select { width: 190px; max-width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--ui-border-strong); border-radius: 4px; background: var(--ui-surface); color: var(--ui-ink-input); font-size: 14px; }
+.funds-tabs-row > .funds-page-actions { margin-left: auto; flex-shrink: 0; }
+.funds-tabs-row > .funds-page-actions:empty { display: none; }
+.funds-page-tabs { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); min-width: 0; padding-block: 12px; border-bottom: 1px solid var(--ui-border); margin-bottom: var(--ui-space-4); }
+.funds-page-tabs [role="tab"] { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--ui-border-soft-2); border-radius: 5px; background: var(--ui-surface); color: var(--ui-brand-deep); font-size: var(--ui-font-label); cursor: pointer; }
+.funds-page-tabs [aria-selected="true"] { color: var(--ui-brand-link); border-bottom: 2px solid var(--ui-brand-link); }
+.funds-page-tabs [role="tab"]:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: -2px; }
+.funds-page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); }
+.funds-history-summary { font-size: 14px; color: var(--ui-ink-soft); line-height: 1.6; }
+.funds-page-content { min-width: 0; padding: 0 0 16px; overflow-wrap: anywhere; }
+.funds-accounts .records-scroll-viewport { margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
+.funds-accounts .records-scroll-viewport table { margin: 0; border: 0; border-radius: 0; box-shadow: none; }
+.funds-statistics-slot:empty { display: none; }
+.funds-statistics-slot .funds-ledger-summary { margin: 0; }
+.funds-statistics-slot:not(:empty) { margin-bottom: var(--ui-space-4); }
+.funds-statistics-slot .funds-history-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); line-height: normal; }
+.funds-accounts .dashboard-pagination { justify-content: flex-end; }
+.funds-accounts > [role="tabpanel"] > .funds-ledger-picker { margin: 0 16px 16px; }
+.funds-page-content input, .funds-page-content select, .funds-ledger-picker select { min-height: 36px; padding: 6px 10px; border: 1px solid var(--ui-border-strong); border-radius: 4px; background: var(--ui-surface); color: var(--ui-ink-input); font-size: 14px; }
+.funds-page-content h3 { font-size: 16px; margin: 12px 0; }
+.funds-accounts [role="tabpanel"][hidden] { display: none; }
+.funds-accounts .funds-page-tabs button:disabled,
+.funds-accounts .funds-page-content button:disabled { display: inline-flex !important; visibility: visible !important; }
+.funds-accounts-scroll { overflow-x: auto; touch-action: pan-x pan-y; }
+.funds-accounts table { width: 100%; min-width: 950px; border-collapse: collapse; }
+.funds-accounts th, .funds-accounts td { padding: 9px 10px; text-align: left; border-bottom: 1px solid var(--ui-border); font-size: var(--ui-font-label); }
+.funds-accounts th { background: var(--ui-bg); color: var(--ui-ink-soft); font-weight: 600; white-space: nowrap; }
+.funds-accounts td small { display: block; color: var(--ui-ink-muted); font-size: var(--ui-font-body); }
+.funds-account-modal { width: min(760px, calc(100vw - 24px)); }
+.funds-account-modal .form-actions { position: static; }
+.funds-account-fields { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-space-3); min-width: 0; }
+.funds-account-fields > label { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.funds-account-fields input, .funds-account-fields select { min-width: 0; max-width: 100%; }
+.funds-reallocation-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-3); }
+.funds-reallocation-split > label { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.funds-account-fields .funds-enabled { flex-direction: row; align-items: center; }
+.funds-full { grid-column: 1 / -1; }
+.funds-grants h4 { font-size: 14px; margin: 8px 0; }
+.funds-grants > div { padding: 8px 0; border-top: 1px solid var(--ui-border); }
+.funds-grants > div > div { display: flex; flex-wrap: wrap; gap: 10px; margin-top: var(--ui-space-2); }
+.funds-grants label { display: inline-flex; gap: var(--ui-space-1); align-items: center; font-size: var(--ui-font-label); }
+.funds-role-permissions { grid-column: 1 / -1; min-width: 0; width: 100%; }
+.funds-role-permissions > small { display: block; padding: 8px 0; color: #65716f; line-height: 1.6; }
+.funds-role-permissions .permission-group-fundsView > .permission-subitems { display: flex; flex-direction: column; align-items: stretch; }
+.funds-role-permissions .permission-group-fundsView > .permission-subitems > .permission-client-group { width: 100%; min-width: 0; }
+.funds-account-modal button:disabled { display: inline-flex !important; visibility: visible !important; }
+.funds-history-modal { width: min(1100px, calc(100vw - 24px)); overflow-wrap: anywhere; }
+.funds-history-modal table { width: 100%; min-width: 880px; border-collapse: collapse; }
+.funds-history-modal th, .funds-history-modal td { padding: 10px; text-align: left; border-bottom: 1px solid var(--ui-border); }
+.funds-history-modal button:disabled { display: inline-flex !important; visibility: visible !important; }
+.funds-ledger-picker, .funds-ledger-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); margin-bottom: var(--ui-space-3); }
+.funds-ledger-picker select { max-width: 100%; min-width: 0; }
+.funds-ledger-toolbar label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.funds-ledger-toolbar input { min-width: 0; max-width: 100%; }
+.funds-ledger-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ui-space-3); margin: 14px 0; padding: 14px 0; border-block: 1px solid var(--ui-border); }
+.funds-ledger-summary dt { font-size: var(--ui-font-label); color: var(--ui-ink-muted); }
+.funds-ledger-summary dd { font-size: 22px; color: var(--ui-brand-link); font-weight: 600; margin: 6px 0; overflow-wrap: anywhere; }
+.funds-audit-list { max-height: 65vh; overflow: auto; overflow-wrap: anywhere; }
+.funds-audit-list article { padding: 12px 0; border-bottom: 1px solid var(--ui-border); }
+.funds-audit-list p, .funds-audit-list dl { margin: 8px 0; font-size: 14px; }
+.funds-audit-list dt { font-weight: 600; }
+.funds-audit-list dd { margin: 4px 0 10px; white-space: pre-wrap; }
+@media (max-width: 540px) {
+  .funds-tabs-row { flex-wrap: wrap; padding-bottom: var(--ui-space-3); }
+  .funds-tabs-row .funds-page-tabs { flex-basis: 100%; }
+  .funds-tabs-row > button { margin-left: auto; }
+  .funds-page-tabs { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; }
+  .funds-page-tabs [role="tab"] { padding: var(--ui-space-3) var(--ui-space-1); font-size: var(--ui-font-label); white-space: nowrap; }
+  .funds-ledger-picker select { flex: 1; }
+  .funds-ledger-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .funds-account-fields { grid-template-columns: minmax(0, 1fr); }
+  .funds-accounts .supplier-accounting-header input { flex: 1 1 180px; }
+}
+.funds-source-highlight {
+  outline: 2px solid #15803d;
+  outline-offset: -2px;
+  background: var(--ui-success-soft);
+}
+.funds-source-record-number { display: block; color: var(--ui-ink-muted); margin-top: var(--ui-space-1); }
+.funds-source-modal { width: min(850px, calc(100vw - 24px)); }
+.funds-source-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ui-space-4) var(--ui-space-6); margin: 20px 0; }
+.funds-source-facts dt { color: var(--ui-ink-muted); font-size: var(--ui-font-label); margin-bottom: 6px; }
+.funds-source-facts dd { margin: 0; overflow-wrap: anywhere; }
+.funds-source-record { border-top: 1px solid var(--ui-border); padding-bottom: var(--ui-space-4); }
+.funds-source-note { grid-column: 1 / -1; }
+@media (max-width: 600px) {
+  .funds-source-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-space-4); }
+}
+.funds-history-table .table-sort-button,
+.funds-history-table .funds-history-source-link {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  min-height: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+}
+.funds-history-table .funds-history-source-link { color: var(--ui-brand-link); text-align: left; }
+.funds-history-table .table-sort-button:focus-visible,
+.funds-history-table .funds-history-source-link:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 3px; }
+.funds-history-table .funds-history-note { max-width: 240px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.funds-page-toolbar > span { display: inline-flex; flex: 0 0 auto; align-items: center; gap: var(--ui-space-2); }
+.funds-page-toolbar button { flex-shrink: 0; white-space: nowrap; }
+.app-shell .funds-page-toolbar button:disabled { display: inline-flex !important; visibility: visible !important; }
+/* The option labels carry full sentences, so an auto width would stretch the
+   control to its cap; pin it to the same 92px the other finance pages use. */
+.funds-page-toolbar select[aria-label="问题类型"] { width: 92px; max-width: 92px; min-width: 0; }
+@media (max-width: 540px) {
+  .funds-page-toolbar { position: relative; }
+}
+/* Match the shell's 80% content column so the page does not hug the sidebar. */
+.funds-accounts { min-width: 0; width: 80%; max-width: 1480px; }

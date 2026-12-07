@@ -1,0 +1,660 @@
+// App 启动数据与本地存储读取：从 App.tsx 模块级整体搬出（#19 批 6b）。
+// 只做读取/迁移，不含任何 React 依赖。
+import type { Client, ClientGroup, ClientSubgroup, EmailSchedule, PermissionGroup, PermissionKey, RecordItem, RegionCatalog, StoredData, SupplierDetails, User } from "../types/domain";
+import type { CollectionValues } from "./appStateRegistry";
+import { normalizeAttachments } from "./attachments";
+import { sortTextValues } from "./formatters";
+import { withoutCompanyInfoPasswords, withoutUserPasswords } from "./userCredentials";
+import { defaultCity, defaultProvince } from "./regionDefaults";
+import { scopedInventoryPermissions, upgradeInventoryPermissions } from "../../shared/inventory-permissions.mjs";
+import { inventoryTabs } from "./inventoryNavigation";
+import { fundsSections } from "../types/funds";
+import { supplierFinancialPermissions } from "../types/financialPermissions";
+import { inventoryPermissions } from "../types/inventory";
+import { payrollPermissions } from "../types/payroll";
+
+export const seedClients: Client[] = [
+  {
+    id: "c1",
+    name: "张伟",
+    company: "星河科技有限公司",
+    phone: "138 0013 8001",
+    email: "zhangwei@xinghe.com",
+    startDate: "2026-01-01",
+    endDate: "2026-12-31",
+    createdAt: "2026-05-12",
+    province: "内蒙古自治区",
+    city: "鄂尔多斯市",
+    district: "东胜区",
+    customerTypeId: "g1",
+    groupId: "g1",
+    subgroupId: "sg1",
+  },
+  {
+    id: "c2",
+    name: "李娜",
+    company: "远山设计工作室",
+    phone: "139 2345 6789",
+    email: "lina@yuan.design",
+    startDate: "2026-06-01",
+    endDate: "2026-12-31",
+    createdAt: "2026-06-03",
+    province: "内蒙古自治区",
+    city: "鄂尔多斯市",
+    district: "东胜区",
+    customerTypeId: "g1",
+    groupId: "g1",
+    subgroupId: "sg1",
+  },
+  {
+    id: "c3",
+    name: "王浩",
+    company: "森屿贸易",
+    phone: "186 7654 3210",
+    email: "wanghao@senyu.cn",
+    startDate: "2026-07-01",
+    endDate: "2026-12-31",
+    createdAt: "2026-07-19",
+    province: "内蒙古自治区",
+    city: "鄂尔多斯市",
+    district: "",
+    customerTypeId: "g2",
+    groupId: "g2",
+    subgroupId: "sg2",
+  },
+];
+export const seedGroups: ClientGroup[] = [
+  { id: "g1", name: "重点客户" },
+  { id: "g2", name: "常规客户" },
+];
+export const seedSubgroups: ClientSubgroup[] = [
+  { id: "sg1", groupId: "g1", name: "默认分类" },
+  { id: "sg2", groupId: "g2", name: "默认分类" },
+];
+export const defaultRegionCatalog: RegionCatalog = {
+  内蒙古自治区: {
+    鄂尔多斯市: [
+      "东胜区",
+      "康巴什区",
+      "达拉特旗",
+      "杭锦旗",
+      "乌审旗",
+      "伊金霍洛旗",
+      "鄂托克旗",
+      "鄂托克前旗",
+    ],
+  },
+  北京市: { 北京市: ["东城区", "西城区", "朝阳区", "海淀区"] },
+  上海市: { 上海市: ["黄浦区", "徐汇区", "浦东新区"] },
+  广东省: { 广州市: ["天河区", "越秀区"], 深圳市: ["南山区", "福田区"] },
+};
+export const REGION_CATALOG_STORAGE_KEY = "yunqiao-ledger-regions-v1";
+export function readRegionCatalog(): RegionCatalog {
+  if (typeof window === "undefined") return defaultRegionCatalog;
+  try {
+    const raw = window.localStorage.getItem(REGION_CATALOG_STORAGE_KEY);
+    if (!raw) return defaultRegionCatalog;
+    const parsed = JSON.parse(raw) as RegionCatalog;
+    return parsed && typeof parsed === "object" ? parsed : defaultRegionCatalog;
+  } catch {
+    return defaultRegionCatalog;
+  }
+}
+export function migrateClientLocation(
+  client: Client,
+  groups: ClientGroup[],
+  subgroups: ClientSubgroup[],
+): Client {
+  const customerTypeId =
+    client.customerTypeId || client.groupId || groups[0]?.id || "";
+  const subgroup = client.subgroupId
+    ? subgroups.find((item) => item.id === client.subgroupId)
+    : undefined;
+  const legacyDistrict =
+    subgroup &&
+    !["直系客户", "李博合作客户", "默认分类"].includes(subgroup.name)
+      ? subgroup.name
+      : undefined;
+  return {
+    ...client,
+    customerTypeId,
+    groupId: client.groupId || customerTypeId,
+    province: client.province || (legacyDistrict ? defaultProvince : ""),
+    city: client.city || (legacyDistrict ? defaultCity : ""),
+    district:
+      client.district === "未设置区县"
+        ? ""
+        : client.district || legacyDistrict || "",
+  };
+}
+export const seedRecords: RecordItem[] = [
+  {
+    id: "r1",
+    docId: "20260101001",
+    clientId: "c1",
+    start: "2026-01-01",
+    end: "2026-12-31",
+    recordDate: "2026-01-01",
+    fee: 12000,
+    paid: 6000,
+    paymentDate: "2026-01-06",
+    method: "银行转账",
+    feeType: "维护费",
+    note: "年度系统维护服务",
+  },
+  {
+    id: "r2",
+    docId: "20260701001",
+    clientId: "c1",
+    start: "2026-07-01",
+    end: "2026-09-30",
+    recordDate: "2026-07-01",
+    fee: 2400,
+    paid: 2400,
+    paymentDate: "2026-07-02",
+    method: "微信支付",
+    feeType: "加速器",
+    note: "第三季度增值服务",
+  },
+  {
+    id: "r3",
+    docId: "20260601001",
+    clientId: "c2",
+    start: "2026-06-01",
+    end: "2026-12-31",
+    recordDate: "2026-06-01",
+    fee: 5600,
+    paid: 2000,
+    paymentDate: "2026-06-08",
+    method: "支付宝",
+    feeType: "X管家",
+    note: "网站托管及维护",
+  },
+];
+export const seedFeeTypes = ["维护费", "加速器", "X管家"];
+export const seedCostTypes = ["硬件成本", "施工费用", "辅料费用", "差旅报销"];
+export const seedSuppliers = ["供应商一", "供应商二", "供应商三"];
+export const seedEmployees = ["乔鹏珍", "王进"];
+export const seedDailyExpenseTypes = ["办公用品", "差旅费用", "业务招待"];
+export const seedReimbursers = ["陈思远", "周敏", "刘洋"];
+export const seedEmailSchedule: EmailSchedule = {
+  enabled: false,
+  frequency: "daily",
+  sendTime: "09:00",
+  weekDay: 1,
+  monthDay: 1,
+  recipients: [],
+};
+export const seedUsers: User[] = [
+  {
+    id: "u1",
+    name: "陈思远",
+    username: "admin",
+    email: "admin@yunqiao.cn",
+    phone: "138 0000 0001",
+    role: "管理员",
+    status: "正常",
+    permissionGroupId: "pg1",
+  },
+  {
+    id: "u2",
+    name: "周敏",
+    username: "finance",
+    email: "finance@yunqiao.cn",
+    phone: "138 0000 0002",
+    role: "财务",
+    status: "正常",
+    permissionGroupId: "pg2",
+  },
+  {
+    id: "u3",
+    name: "刘洋",
+    username: "viewer",
+    email: "viewer@yunqiao.cn",
+    phone: "138 0000 0003",
+    role: "查看者",
+    status: "正常",
+    permissionGroupId: "pg3",
+  },
+];
+export const allPermissions: { key: PermissionKey; label: string }[] = [
+  { key: "dashboard", label: "总览" },
+  { key: "clients", label: "客户管理" },
+  { key: "clientGroups", label: "客户目录" },
+  { key: "clientProvince", label: "省份/直辖市分类" },
+  { key: "clientCity", label: "地市分类" },
+  { key: "clientDistrict", label: "区/县分类" },
+  { key: "clientCreate", label: "添加客户" },
+  { key: "clientEdit", label: "修改客户" },
+  { key: "clientDelete", label: "删除客户" },
+  { key: "clientProfitAnalysis", label: "客户利润分析" },
+  { key: "financial", label: "财务管理" },
+  { key: "financialCustomerReminders", label: "客户收款提醒" },
+  { key: "customerRefunds", label: "客户退款管理" },
+  { key: "customerRefundCreate", label: "登记客户退款" },
+  { key: "customerRefundEdit", label: "修改客户退款记录" },
+  { key: "customerRefundDelete", label: "删除客户退款记录" },
+  ...supplierFinancialPermissions,
+  { key: 'fundsView', label: '资金账户管理' },
+  ...fundsSections,
+  { key: "recentClients", label: "最近客户" },
+  { key: "clientDetailManagement", label: "客户详情管理" },
+  { key: "fee", label: "费用明细" },
+  { key: "employees", label: "业务经理管理" },
+  { key: "feeTypes", label: "费用明细类型" },
+  { key: "feeCreate", label: "增加费用" },
+  { key: "feeEdit", label: "修改记录" },
+  { key: "feePayment", label: "添加回款" },
+  { key: "feeDelete", label: "删除记录" },
+  { key: "payment", label: "回款明细" },
+  { key: "paymentCreate", label: "添加回款" },
+  { key: "paymentEdit", label: "修改收款记录" },
+  { key: "paymentDelete", label: "删除收款记录" },
+  { key: "cost", label: "成本明细" },
+  { key: "costTypes", label: "成本费用类型" },
+  { key: "costReimbursers", label: "报销人" },
+  { key: "costSuppliers", label: "供应商管理" },
+  { key: "costCreate", label: "添加成本" },
+  { key: "costEdit", label: "修改成本费用" },
+  { key: "costPaymentStatistics", label: "客户零星付款管理" },
+  { key: "costPaymentCreate", label: "登记成本付款" },
+  { key: "costPaymentEdit", label: "修改成本付款记录" },
+  { key: "costPaymentDelete", label: "删除成本付款记录" },
+  { key: "costDelete", label: "删除成本费用" },
+  { key: "info", label: "运维资料" },
+  { key: "infoCreate", label: "添加运维资料" },
+  { key: "infoEdit", label: "修改资料" },
+  { key: "infoDelete", label: "删除资料" },
+  { key: "companyExpenses", label: "公司台账管理" },
+  { key: "borrowingView", label: "借款还款管理" },
+  { key: "borrowingEdit", label: "新增/修改借款还款与借还人" },
+  ...payrollPermissions,
+  ...inventoryPermissions.filter(item => item.key === 'inventory' || scopedInventoryPermissions.some(scoped => scoped.key === item.key)),
+  { key: "dailyExpenses", label: "日常费用管理" },
+  { key: "companyInfo", label: "公司信息记录" },
+  { key: "companyInfoCreate", label: "添加信息记录" },
+  { key: "companyInfoEdit", label: "修改信息记录" },
+  { key: "companyInfoDelete", label: "删除信息记录" },
+  { key: "companyInfoViewPassword", label: "查看密码" },
+  { key: "dailyExpenseTypes", label: "费用类型" },
+  { key: "dailyExpenseReimbursers", label: "报销人" },
+  { key: "dailyExpenseCreate", label: "添加日常费用" },
+  { key: "dailyExpenseEdit", label: "修改日常费用" },
+  { key: "dailyExpenseDelete", label: "删除日常费用" },
+  { key: "dailyExpensePay", label: "登记日常费用付款" },
+  { key: "users", label: "权限管理" },
+];
+export const clientManagementPermissions: PermissionKey[] = [
+  "clientGroups",
+  "clientProvince",
+  "clientCity",
+  "clientDistrict",
+  "clientCreate",
+  "clientEdit",
+  "clientDelete",
+  "recentClients",
+];
+export const clientSubPermissions: PermissionKey[] = [...clientManagementPermissions];
+export const feeSubPermissions: PermissionKey[] = [
+  "employees",
+  "feeTypes",
+  "feeCreate",
+  "feeEdit",
+  "feePayment",
+  "feeDelete",
+];
+export const feePermissions: PermissionKey[] = ["fee", ...feeSubPermissions];
+export const paymentSubPermissions: PermissionKey[] = [
+  "paymentCreate",
+  "paymentEdit",
+  "paymentDelete",
+];
+export const paymentPermissions: PermissionKey[] = [
+  "payment",
+  ...paymentSubPermissions,
+];
+export const costSubPermissions: PermissionKey[] = [
+  "costTypes",
+  "costReimbursers",
+  "costSuppliers",
+  "costCreate",
+  "costEdit",
+  "costDelete",
+];
+export const costPermissions: PermissionKey[] = ["cost", ...costSubPermissions];
+export const infoSubPermissions: PermissionKey[] = [
+  "infoCreate",
+  "infoEdit",
+  "infoDelete",
+];
+export const infoPermissions: PermissionKey[] = ["info", ...infoSubPermissions];
+export const companyExpenseSubPermissions: PermissionKey[] = [
+  "dailyExpenses",
+  "companyInfo",
+];
+export const companyInfoSubPermissions: PermissionKey[] = [
+  "companyInfoCreate",
+  "companyInfoEdit",
+  "companyInfoDelete",
+  "companyInfoViewPassword",
+];
+export const borrowingPermissions: PermissionKey[] = [
+  "borrowingView",
+  "borrowingEdit",
+];
+export const companyExpensePermissions: PermissionKey[] = [
+  "companyExpenses",
+  ...companyExpenseSubPermissions,
+];
+export const dailyExpenseSubPermissions: PermissionKey[] = [
+  "dailyExpenseTypes",
+  "dailyExpenseReimbursers",
+  "dailyExpenseCreate",
+  "dailyExpenseEdit",
+  "dailyExpenseDelete",
+  "dailyExpensePay",
+];
+export const dailyExpensePermissions: PermissionKey[] = [
+  "dailyExpenses",
+  ...dailyExpenseSubPermissions,
+];
+export const seedPermissionGroups: PermissionGroup[] = [
+  {
+    id: "pg1",
+    name: "管理员组",
+    permissions: allPermissions.map((item) => item.key),
+  },
+  {
+    id: "pg2",
+    name: "财务组",
+    permissions: [
+      "dashboard",
+      "clients",
+      ...clientManagementPermissions,
+      "clientProfitAnalysis",
+      ...feePermissions,
+      ...paymentPermissions,
+      ...costPermissions,
+      ...companyExpensePermissions,
+      ...dailyExpenseSubPermissions,
+      ...borrowingPermissions,
+    ],
+  },
+  {
+    id: "pg3",
+    name: "查看组",
+    permissions: [
+      "dashboard",
+      "clients",
+      ...feePermissions,
+      ...paymentPermissions,
+      ...costPermissions,
+      ...infoPermissions,
+      ...companyExpensePermissions,
+      ...dailyExpenseSubPermissions,
+      "borrowingView",
+    ],
+  },
+];
+export function migratePermissionGroup(group: PermissionGroup): PermissionGroup {
+  const permissions = new Set<PermissionKey>(upgradeInventoryPermissions(group.permissions) as PermissionKey[]);
+  // Legacy退货权限同时覆盖客户退货和供应商退货，避免升级后旧角色失去访问权限。
+  if (!permissions.has("inventoryScopedPermissions") && permissions.has("inventoryReturns")) {
+    permissions.add("inventoryCustomerReturns");
+    permissions.add("inventorySupplierReturns");
+  }
+  // Region classification permissions did not exist in older saved roles.
+  // Preserve access for roles that already had customer type management.
+  const clientRegionPermissions: PermissionKey[] = [
+    "clientProvince",
+    "clientCity",
+    "clientDistrict",
+  ];
+  if (
+    permissions.has("clientGroups") &&
+    !clientRegionPermissions.some((permission) => permissions.has(permission))
+  )
+    clientRegionPermissions.forEach((permission) =>
+      permissions.add(permission),
+    );
+  [
+    feePermissions,
+    paymentPermissions,
+    costPermissions,
+    infoPermissions,
+    dailyExpensePermissions,
+    ["companyInfo", ...companyInfoSubPermissions] as PermissionKey[],
+  ].forEach((permissionSet) => {
+    const [parent, ...children] = permissionSet;
+    // A saved child permission always implies access to its parent section.
+    if (children.some((permission) => permissions.has(permission)))
+      permissions.add(parent);
+    // Only expand legacy groups that have no granular permission saved yet.
+    // Once any child exists, missing children represent intentional choices.
+    if (
+      permissions.has(parent) &&
+      !children.some((permission) => permissions.has(permission))
+    )
+      children.forEach((permission) => permissions.add(permission));
+  });
+  // Company expenses were previously visible without a dedicated permission.
+  // Existing roles with cost access retain that access until an administrator changes it.
+  if (
+    permissions.has("cost") &&
+    !companyExpensePermissions.some((permission) => permissions.has(permission))
+  )
+    companyExpensePermissions.forEach((permission) =>
+      permissions.add(permission),
+    );
+  if (
+    permissions.has("cost") &&
+    !permissions.has("costReimbursers") &&
+    !permissions.has("costSuppliers")
+  ) {
+    permissions.add("costReimbursers");
+    permissions.add("costSuppliers");
+  }
+  if (
+    permissions.has("dailyExpenses") &&
+    !dailyExpenseSubPermissions.some((permission) =>
+      permissions.has(permission),
+    )
+  )
+    dailyExpenseSubPermissions.forEach((permission) =>
+      permissions.add(permission),
+    );
+  if (
+    permissions.has("dailyExpenses") ||
+    dailyExpenseSubPermissions.some((permission) => permissions.has(permission))
+  )
+    permissions.add("companyExpenses");
+  if (
+    permissions.has("companyInfo") ||
+    (["companyInfoCreate", "companyInfoEdit", "companyInfoDelete"] as PermissionKey[]).some((permission) => permissions.has(permission))
+  )
+    permissions.add("companyExpenses");
+  // 资金核实、发票台账、工资与借款入口上线前保存的财务职责角色缺少这些权限。
+  // 只自动补齐「财务/管理员」职责组，普通销售等技术角色保持原样，避免误开资金页面。
+  const financeRole = group.name.includes("财务") || group.name.includes("管理员");
+  if (financeRole && permissions.has("financial")) {
+    const fundsEntryPermissions: PermissionKey[] = [
+      "fundsView",
+      "fundsReconcile",
+      "fundsHistoryView",
+      "fundsLedgerView",
+      "fundsTransfersView",
+      "fundsAccountsView",
+    ];
+    fundsEntryPermissions.forEach((permission) => permissions.add(permission));
+    const invoiceEntryPermissions: PermissionKey[] = [
+      "invoiceLedgerView",
+      "invoiceLedgerCreate",
+      "invoiceLedgerEdit",
+      "invoiceLedgerVoid",
+      "invoiceLedgerDelete",
+    ];
+    invoiceEntryPermissions.forEach((permission) => permissions.add(permission));
+  }
+  if (financeRole && permissions.has("companyExpenses")) {
+    permissions.add("payrollAccess");
+    permissions.add("payroll");
+    permissions.add("payrollExport");
+  }
+  // 借款入口：资金对账/资金流水的角色默认可查看，能对账的默认可编辑。
+  // 放在财务补齐之后执行，确保首次迁移与新数据库保持同一结果（幂等）。
+  if (permissions.has("fundsReconcile") || permissions.has("fundsHistoryView")) {
+    permissions.add("borrowingView");
+    if (permissions.has("fundsReconcile")) permissions.add("borrowingEdit");
+  }
+  return permissions.size === group.permissions.length
+    ? group
+    : { ...group, permissions: [...permissions] };
+}
+
+export const STORAGE_KEY = "yunqiao-ledger-db-v1";
+export const SESSION_STORAGE_KEY = "yunqiao-ledger-session-v1";
+export const SESSION_ACTIVITY_STORAGE_KEY = "yunqiao-ledger-session-activity-v1";
+export const SESSION_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+export const NAVIGATION_STORAGE_KEY = "yunqiao-ledger-navigation-v1";
+export function readStored<T extends keyof StoredData>(
+  key: T,
+  fallback: StoredData[T],
+): StoredData[T] {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return fallback;
+    const data = JSON.parse(raw) as Partial<StoredData>;
+    return data[key] ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+export function normalizeSupplierDetails(value: unknown): SupplierDetails {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  return Object.entries(
+    value as Record<string, unknown>,
+  ).reduce<SupplierDetails>((result, [name, detail]) => {
+    if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+      const item = detail as Record<string, unknown>;
+      result[name] = {
+        contact: typeof item.contact === "string" ? item.contact : "",
+        phone: typeof item.phone === "string" ? item.phone : "",
+      };
+    }
+    return result;
+  }, {});
+}
+export function readSession(): User | null {
+  return null;
+}
+
+export function readNavigationState() {
+  const fallback = {
+    active: "dashboard" as const,
+    selectedId: "",
+    recordTab: "fee" as const,
+    inventoryView: "summary",
+  };
+  if (typeof window === "undefined") return fallback;
+  try {
+    const stored = window.localStorage.getItem(NAVIGATION_STORAGE_KEY);
+    const value = stored
+      ? (JSON.parse(stored) as Partial<{
+          active: string;
+          selectedId: string;
+          recordTab: string;
+          inventoryView: string;
+        }>)
+      : {};
+    return {
+      active:
+        value.active === "clients" ||
+        value.active === "inventory" ||
+        value.active === "financial" ||
+        value.active === "companyExpenses" ||
+        value.active === "dailyExpenses" ||
+        value.active === "companyInfo" || value.active === 'payroll' ||
+        value.active === "borrowing" ||
+        value.active === "users"
+          ? value.active
+          : "dashboard",
+      selectedId: typeof value.selectedId === "string" ? value.selectedId : "",
+      inventoryView:
+        typeof value.inventoryView === "string" &&
+        (inventoryTabs.some(([key]) => key === value.inventoryView) ||
+          value.inventoryView === "devices" ||
+          value.inventoryView === "customerReturns" ||
+          value.inventoryView === "supplierReturns" ||
+          value.inventoryView === "drafts")
+          ? value.inventoryView
+          : "summary",
+      recordTab:
+        value.recordTab === "payment" ||
+        value.recordTab === "cost" ||
+        value.recordTab === "info"
+          ? value.recordTab
+          : "fee",
+    } as {
+      active:
+        | "dashboard"
+        | "clients"
+        | "inventory"
+        | "financial"
+        | "companyExpenses"
+        | "dailyExpenses"
+        | "companyInfo" | 'payroll'
+        | "borrowing"
+        | "users";
+      selectedId: string;
+      recordTab: "fee" | "payment" | "cost" | "info";
+      inventoryView: string;
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * `useAppState` 的播种初值：等价于原先 AppContent 里 21 个集合 useState 的初始化函数。
+ * 读的 localStorage 键、默认种子与归一化顺序与旧实现逐项一致（只在首次渲染执行一次）。
+ */
+export function readInitialCollections(): CollectionValues {
+  const storedSuppliers = readStored("suppliers", seedSuppliers);
+  return {
+    clients: readStored("clients", seedClients),
+    clientGroups: readStored("clientGroups", seedGroups),
+    clientSubgroups: readStored("clientSubgroups", seedSubgroups),
+    records: readStored("records", seedRecords).map((record) => ({
+      ...record,
+      attachments: normalizeAttachments(record.attachments),
+    })),
+    payments: readStored("payments", []).map((payment) => ({
+      ...payment,
+      attachments: normalizeAttachments(payment.attachments),
+    })),
+    costs: readStored("costs", []).map((cost) => ({
+      ...cost,
+      costType: cost.costType || cost.feeTypes?.[0],
+      attachments: normalizeAttachments(cost.attachments),
+    })),
+    dailyExpenses: readStored("dailyExpenses", []).map((expense) => ({
+      ...expense,
+      attachments: normalizeAttachments(expense.attachments),
+    })),
+    companyInfoEntries: withoutCompanyInfoPasswords(readStored("companyInfoEntries", [])),
+    customerInfos: readStored("customerInfos", []),
+    permissionGroups: readStored("permissionGroups", seedPermissionGroups).map(migratePermissionGroup),
+    feeTypes: sortTextValues(readStored("feeTypes", seedFeeTypes)),
+    employees: sortTextValues(readStored("employees", seedEmployees)),
+    costTypes: readStored("costTypes", seedCostTypes),
+    dailyExpenseTypes: sortTextValues(readStored("dailyExpenseTypes", seedDailyExpenseTypes)),
+    reimbursers: sortTextValues(readStored("reimbursers", seedReimbursers)),
+    suppliers: sortTextValues(storedSuppliers.length ? storedSuppliers : seedSuppliers),
+    supplierDetails: normalizeSupplierDetails(readStored("supplierDetails", {})),
+    emailSchedule: readStored("emailSchedule", seedEmailSchedule),
+    auditLogs: readStored("auditLogs", []),
+    users: withoutUserPasswords(readStored("users", seedUsers)),
+    regionCatalog: readRegionCatalog(),
+  };
+}

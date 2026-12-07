@@ -1,0 +1,116 @@
+import { test, expect } from '@playwright/test';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { inventoryFixture } from '../inventory-fixture.mjs';
+
+let api: Awaited<ReturnType<typeof inventoryFixture>>;
+let vite: ChildProcess;
+
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(150000);
+  api = await inventoryFixture(19409);
+  vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5228', '--strictPort'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, VITE_API_TARGET: api.baseURL } });
+  for (let i = 0; i < 100; i++) {
+    try { if ((await fetch('http://127.0.0.1:5228')).ok) break; } catch { /* startup */ }
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  const warmup = await browser.newPage();
+  try { await warmup.goto('http://127.0.0.1:5228'); await expect(warmup.getByLabel(/用户名|账号/)).toBeVisible({ timeout: 120000 }); }
+  finally { await warmup.close(); }
+});
+
+test.afterAll(async () => {
+  vite?.kill();
+  if (vite && vite.exitCode === null) await new Promise(resolve => vite.once('exit', resolve));
+  await api?.close();
+});
+
+test('purchase payment retains its original request after a lost response and mobile refresh', async ({ page }, testInfo) => {
+  test.setTimeout(120000);
+  const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-purchase-account', version: 1, data: { name: 'Browser purchase cash', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, enabled: true, grants: [] } });
+  expect(account.status, JSON.stringify(account.body)).toBe(200);
+  const product = await api.command({ type: 'product.save', data: { name: 'Browser purchase product', unit: 'piece' } });
+  expect(product.status).toBe(200);
+  const supplier = await api.command({ type: 'supplier.save', data: { name: 'Browser purchase supplier' } });
+  expect(supplier.status).toBe(200);
+  const draft = await api.command({ type: 'document.save', data: { kind: 'purchase', supplierId: supplier.body.result.id, date: '2026-11-02', lines: [{ productId: product.body.result.id, quantity: '1', unitPrice: '60', supplierPaymentStatus: 'onAccount' }] } });
+  expect(draft.status).toBe(200);
+  const purchase = await api.command({ type: 'document.confirm', data: { id: draft.body.result.id, version: draft.body.result.version } });
+  expect(purchase.status).toBe(200);
+  await page.goto('http://127.0.0.1:5228');
+  await page.getByLabel(/用户名|账号/).fill('admin');
+  await page.locator('input[autocomplete="current-password"]').fill(api.password);
+  await page.getByRole('button', { name: '进入工作台' }).click();
+  const sidebar = page.locator('.app-sidebar');
+  await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
+  await sidebar.getByRole('button', { name: '供应商采购结算', exact: true }).click();
+  const row = page.locator('tr').filter({ hasText: purchase.body.result.id });
+  await row.getByRole('button', { name: '付款明细', exact: true }).click();
+  await page.getByRole('dialog', { name: '付款明细', exact: true }).getByRole('button', { name: '登记付款', exact: true }).click();
+  const modal = page.getByRole('dialog', { name: '登记采购付款', exact: true });
+  await modal.getByLabel('本次付款金额', { exact: true }).fill('60');
+  await modal.getByLabel('付款日期', { exact: true }).fill('2026-11-02');
+  await modal.getByLabel('付款方式', { exact: true }).selectOption(account.body.result.account.id);
+  let uploads = 0;
+  page.on('request', request => { if (request.url().endsWith('/api/uploads')) uploads++; });
+  await modal.getByLabel('付款附件', { exact: true }).setInputFiles({ name: 'purchase-proof.txt', mimeType: 'text/plain', buffer: Buffer.from('purchase payment proof') });
+  await expect(modal.getByRole('link', { name: 'purchase-proof.txt', exact: true })).toBeVisible();
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false);
+    await modal.getByRole('button', { name: '登记付款', exact: true }).scrollIntoViewIfNeeded();
+    await expect(modal.getByRole('button', { name: '登记付款', exact: true })).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath(`purchase-payment-${width}.png`), fullPage: true });
+  }
+  const requests: unknown[] = [];
+  await page.route('**/api/inventory/commands', async route => {
+    const command = route.request().postDataJSON();
+    if (command.type !== 'supplierPayment.add') return route.continue();
+    requests.push(command);
+    if (requests.length === 1) {
+      const response = await route.fetch();
+      expect(response.ok(), await response.text()).toBe(true);
+      await route.abort('failed');
+    } else await route.continue();
+  });
+  await modal.getByRole('button', { name: '登记付款', exact: true }).click();
+  await expect(modal.getByRole('button', { name: '重试原付款', exact: true })).toBeVisible();
+  await expect(modal.getByRole('button', { name: '关闭采购付款', exact: true })).toBeDisabled();
+  await expect(modal.getByLabel('本次付款金额', { exact: true })).toBeDisabled();
+  await page.reload();
+  await expect(modal.getByRole('button', { name: '重试原付款', exact: true })).toBeVisible();
+  await expect(modal.getByLabel('本次付款金额', { exact: true })).toHaveValue('60');
+  await modal.getByRole('button', { name: '重试原付款', exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  expect(requests).toHaveLength(2);
+  expect(requests[0]).toEqual(requests[1]);
+  expect(uploads).toBe(1);
+  const inventory = (await api.request('/api/inventory')).body;
+  const saved = inventory.documents.find(item => item.id === purchase.body.result.id);
+  expect(saved.supplierPayments).toHaveLength(1);
+  expect(saved.supplierPaidAmount).toBe(60);
+  const ledger = (await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body;
+  expect(ledger.entries).toHaveLength(0);
+  expect(ledger.closingMinor).toBe(10000);
+  const history = (await api.request('/api/funds/history')).body;
+  expect(history.pending.find(item => item.sourceType === 'supplierPayment')).toMatchObject({ status: 'pending', accountIds: [account.body.result.account.id], amountMinor: 6000 });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.reload();
+  await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
+  await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
+  const pendingRow = page.locator('.funds-history-table tbody tr').filter({ hasText: purchase.body.result.id });
+  await expect(pendingRow).toContainText('待核实');
+  await pendingRow.getByRole('button', { name: '核实归属', exact: true }).click();
+  const review = page.locator('.funds-history-modal').filter({ has: page.getByRole('heading', { name: '核实归属', exact: true }) });
+  await expect(review.getByLabel('资金账户', { exact: true })).toHaveValue(account.body.result.account.id);
+  await review.getByLabel('核实依据 / 驳回原因', { exact: true }).fill('核对供应商付款凭证');
+  await expect(review.getByRole('button', { name: '确认核实', exact: true })).toBeDisabled();
+  await review.getByLabel('上传核实凭证', { exact: true }).setInputFiles({ name: 'verification-proof.txt', mimeType: 'text/plain', buffer: Buffer.from('verified by reviewer') });
+  await expect(review.getByRole('link', { name: 'verification-proof.txt', exact: true })).toBeVisible();
+  await review.getByRole('button', { name: '确认核实', exact: true }).click();
+  await expect(review).toHaveCount(0);
+  await expect(pendingRow).toContainText('已核实');
+  const verifiedLedger = (await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body;
+  expect(verifiedLedger.entries).toHaveLength(1);
+  expect(verifiedLedger.closingMinor).toBe(4000);
+  await page.screenshot({ path: testInfo.outputPath('purchase-payment-verified.png'), fullPage: true });
+});

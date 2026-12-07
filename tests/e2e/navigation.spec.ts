@@ -1,0 +1,31 @@
+import { test, expect } from "@playwright/test";
+
+const username = process.env.TEST_USERNAME || "admin";
+const password = process.env.TEST_PASSWORD || "";
+
+test("管理员可浏览主要页面且日期实时显示", async ({ page }) => {
+  test.skip(!password, "未设置 TEST_PASSWORD");
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+  await page.getByLabel(/用户名|账号/).fill(username);
+  await page.locator('input[autocomplete="current-password"]').fill(password);
+  await page.getByRole("button", { name: "进入工作台" }).click();
+  await expect(page.locator(".topbar .today")).toContainText(new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long", day: "numeric" }).format(new Date()));
+
+  const sidebar = page.locator(".app-sidebar");
+  await sidebar.getByRole("button", { name: "客户管理" }).click();
+  await expect(page.locator("main h2")).toHaveText("客户管理");
+  await sidebar.getByRole("button", { name: "公司台账管理" }).click();
+  await expect(page.locator("main h2")).toHaveText("公司台账管理");
+  await sidebar.getByRole("button", { name: "日常费用管理" }).click();
+  await expect(page.locator("main h2")).toHaveText("日常费用管理");
+  await sidebar.getByRole("button", { name: "公司信息管理" }).click();
+  await expect(page.locator("main h2")).toHaveText("公司信息管理");
+  await expect(page.getByText("公司信息记录").first()).toBeVisible();
+  await sidebar.getByRole("button", { name: "权限管理" }).click();
+  await expect(page.locator("main h2")).toHaveText("权限管理");
+  await sidebar.getByRole("button", { name: "总览" }).click();
+  await expect(page.locator("main h2")).toHaveText("业务总览");
+  expect(errors).toEqual([]);
+});
