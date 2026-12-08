@@ -217,13 +217,20 @@ function trimToReferenceShape(value: unknown, reference: unknown): unknown {
  * - `invoiceSourceVersion`：`server/customer-invoice-sources.mjs`；
  * - `operatorId` / `operatorName` / `operatorUpdatedAt`：`server/record-operators.mjs`。
  *
- * 为什么必须整类剔除，而不是按值比较：客户端在本地写入时会自己盖一次
- * `operatorUpdatedAt = new Date().toISOString()`（`src/hooks/useFeeOperations.ts:16`、
- * `src/hooks/useClientDomain.ts:674`），服务端落盘时又盖一次，两个时间戳必然差几毫秒。
- * 于是 `mergeValue` 的四级回落里 `equal(local, base)`、`equal(remote, base)`、
- * `equal(local, remote)` 全不成立，标量一路落到最后的 `return local`——本地永远不收敛到
- * 服务端时间戳，每一轮轮询都会把它判成「本地有未同步改动」，短路永久失效。
- * 这类字段「永远不可能相等」，任何按值比较的方案都治不了，只能不参与比较。
+ * 为什么必须整类剔除，而不是按值比较：客户端**没有决定这些值的权力**，它手里那个
+ * 只是「上一次同步拿到的快照」，天然落后于 baseline。
+ *
+ * - `operatorUpdatedAt`：服务端在每次实质变化时盖新时间戳（`server/record-operators.mjs:16`），
+ *   客户端不产生这个值（#19 已去掉本地自盖），保留的是上一轮的旧值。PUT 成功、baseline
+ *   换成服务端新值的那一刻，本地还是旧值——`equal(local, base)` 不成立，`mergeValue`
+ *   把它判成「本地有未同步改动」，短路失效；
+ * - `operatorId` / `operatorName`：客户端为乐观显示保留当前操作者（#19 有意保留），
+ *   服务端按落盘时的操作者覆盖。同一人连改时相等，换人或客户端乐观值与权威值不一致时不等；
+ * - `recordNumber` / `invoiceSourceVersion`：纯服务端生成，客户端只在拿回响应后才有值。
+ *
+ * 这类字段的值「可能永远与 baseline 不同」，任何按值比较的方案都治不了，只能不参与比较。
+ * 注意：`server/record-operators.mjs:12-15` 对无实质变化的保存会原样保留旧归属，
+ * 所以剔除并不会让「真改动」被漏判——实质变化仍会体现在别的字段上。
  *
  * 剔除不丢失信息：这 5 个字段在 UI 上一个编辑入口都没有（`recordNumber` 只在
  * `BorrowingLedger.tsx` 里展示，`invoiceSourceVersion` 只读），本地值本来就不是「改动」。

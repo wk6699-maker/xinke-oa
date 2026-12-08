@@ -665,13 +665,14 @@ export function useClientDomain({
       callbacks.current.notify("请填写运维资料名称");
       return;
     }
+    // 只快照操作者身份，不盖 `operatorUpdatedAt`：那是服务端所有权字段，
+    // 由 `server/record-operators.mjs` 落盘时权威赋值（票 #19）。
     const details = {
       name: formCustomerInfo.name.trim(),
       note: formCustomerInfo.note.trim(),
       attachments: infoAttachments,
       operatorId: session.id,
       operatorName: session.name || session.username,
-      operatorUpdatedAt: new Date().toISOString(),
     };
     if (editingCustomerInfoId) {
       setCustomerInfos((current) =>
