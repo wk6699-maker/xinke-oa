@@ -11,8 +11,21 @@ import { inventoryFixture } from '../inventory-fixture.mjs';
  * 结果服务端留着指向已删文件的断链附件，用户的删除被悄悄撤销。
  *
  * 断言点只有两个，但都在关键位置：
- * 1. 确实有 PUT 发出（修复前这里会超时）；
+ * 1. 确实有 PUT 发出；
  * 2. PUT 体里那条记录的 `attachments` 是空数组（不是缺键，也不是旧的 `[att1]`）。
+ *
+ * **这条用例不承担反向验证职责**（实测结论，别指望它卡住缺陷）：
+ * 把 `stateMerge.ts` 退回修复前，本用例仍然通过。原因是 UI 这一层的 PUT 由多个
+ * 与附件无关的差异共同触发，写回短路在真实界面上根本不会命中：
+ * - 编辑费用明细必然 `recordAudit`，`auditLogs` 从 `[]` 变成 `[{...}]`；
+ * - 客户端补齐了 baseline 里没有的顶层键：`clientGroups`、`clientSubgroups`、
+ *   `costTypes`、`dailyExpenseTypes`、`reimbursers`、`emailSchedule` 等。
+ * 只要有一处差异，`storedDataMatchesBaseline` 就为 false，PUT 照发不误。
+ *
+ * 因此「嵌套空数组被当成缺键丢弃」这个缺陷只能靠 `tests/unit/stateMerge.spec.ts`
+ * 与 `tests/unit/serverStateSync.spec.ts` 的四条探针卡住（已在 232 上做过反向验证：
+ * 退回修复前源码，这四条转红）。本文件的价值是端到端确认「删除附件后服务端确实
+ * 不再留着它」这条链路没有断，而不是证明短路逻辑正确。
  */
 
 let api: Awaited<ReturnType<typeof inventoryFixture>>;
