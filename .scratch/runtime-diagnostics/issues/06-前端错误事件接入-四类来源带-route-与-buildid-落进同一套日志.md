@@ -27,7 +27,7 @@
 
 **Blocked by:** 05
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] 四类来源各自能在日志里被区分（`source` 字段不同，`kind` 按上表）
 - [x] 每条事件带 `route`、`meta.component`、`buildId`，能定位到出错页面
@@ -67,4 +67,9 @@
 
 另记一处偏离：React 边界（`errorBoundary`）那一路在浏览器里得真实组件抛错才触发，没有为了它往 App 里塞抛错代码（`src/components/` 不在本票 inScope），改由 `install.spec.ts:169` 单测守住映射——三钩子 `source` 同为 `errorBoundary`，靠 `meta.boundary` 取 `root`/`error-boundary`/`recoverable` 区分。232 上实测到的三类来源是 `windowError`/`unhandledrejection`/`consoleError`，`errorBoundary` 靠单测覆盖。
 
+### local — 2026-12-08T15:34:26.578Z
+四类错误来源（windowError/unhandledrejection/consoleError/errorBoundary）接入同一套遥测，事件带 route、meta.component、buildId（真实值 db980ac，vite define 注入且无标识符残留）；route 只留 pathname、meta 白名单外键被丢弃、stack 截断 20 帧；232 实测三类来源 POST 204 落盘；已知遗留：autoTrack 按队长口径只做内存计数不发事件（偏离票面旧文「合并为一条」，已在本票正文对齐），errorBoundary 一路仅单测守映射
+
 ## 进度
+
+- 进度：100%（2026-12-08T23:34:26+08:00）：提交 db980ac 合并为 9d7426c；232 实测 204 落盘带 buildId；gate exit=0（180 files / 1157 passed）
