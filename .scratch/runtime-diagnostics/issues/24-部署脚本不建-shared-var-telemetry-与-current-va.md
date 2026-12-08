@@ -56,4 +56,49 @@ impl-d 在 #21 的收口报告里主动标注的 inScope 外缺口，`infra/READ
 
 补的原因：票面只写「现象 / 后果 / 修法」，执行者容易只改 `ReadWritePaths` 就交差，漏掉部署脚本那两行——而那两行才是「发版丢现场」的根因。
 
+### local — 2026-12-08T21:59:46.006Z
+修复已合并（`7ad1bbb`），但实现过程中发现票面给的修法本身不够，这里记一笔，避免以后有人照着票面「精简」回去。
+
+## 票面那两行在旧布局下会静默失效
+
+票面写的是：
+
+```bash
+mkdir -p /home/xinke-oa/shared/var/telemetry
+ln -sfn ../shared/var "$current_dir/var"
+```
+
+当 `current/var` 是**真实目录**（生产上正是如此）时，这行 `ln` **exit=0 但不报错地建错地方**——链接落在 `current/var/var -> ../shared/var`，`current/var` 仍是真实目录。结果首次发版遥测照旧写 `current/var/telemetry`，问题原样保留，且没有任何告警。
+
+**三种 ln 实现实测一致**：
+
+| 实现 | 版本 | `current/var` 为真实目录时 `ln -sfn` 的结果 |
+|---|---|---|
+| BSD ln | macOS 本机 | exit=0，建出 `current/var/var`，真实目录不动 |
+| GNU coreutils | 9.12（brew `gln`） | 同上 |
+| uutils coreutils | 0.10.0（232 上的 `ln`） | 同上 |
+
+GNU 的 `-n` 文档原文是「treat LINK_NAME as a normal file **if it is a symbolic link** to a directory」——只覆盖 LINKNAME 是符号链接的情形，不覆盖真实目录。所以这不是 BSD 特有的坑。
+
+## 实际采用的写法
+
+```bash
+mkdir -p /home/xinke-oa/shared/var/telemetry
+if [ -L "$current_dir/var" ]; then
+  rm -f "$current_dir/var"
+elif [ -d "$current_dir/var" ]; then
+  cp -a "$current_dir/var/." /home/xinke-oa/shared/var/
+  rm -rf "${current_dir:?}/var"
+fi
+ln -sfn ../shared/var "$current_dir/var"
+```
+
+`-d` 分支先把旧目录里的现场搬进 `shared/var` 再让位，`rm -rf` 用 `${current_dir:?}` 保护（`current_dir` 意外为空时 `set -u` + `:?` 直接中止，不会变成 `rm -rf /var`）。
+
+## 验收
+
+本机四种现场实测（干净 / 旧真实目录 / 已有软链 / 连跑两次）全部 exit=0 且终态一致；旧目录里的 `2026-12-08.jsonl` 确实迁到了 `shared/var/telemetry/`。
+
+**生产机未实测**（无 SSH 入口），这点在 `infra/README.md` 里也写明了。
+
 ## 进度
