@@ -184,6 +184,7 @@
 - `tests/unit/telemetry/endpoint.spec.ts`
 - `tests/unit/telemetry/errorSources.spec.ts`
 - `tests/unit/telemetry/heartbeat.spec.ts`
+- `tests/unit/telemetry/httpError.spec.ts`
 - `tests/unit/telemetry/install.spec.ts`
 - `tests/unit/telemetry/perf.spec.ts`
 - `tests/unit/telemetry/recentEndpoint.spec.ts`
