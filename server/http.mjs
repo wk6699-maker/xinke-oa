@@ -58,6 +58,31 @@ function requestPath(req) {
   }
 }
 
+// 取请求头里最后一个值。反向代理是当前唯一入口，x-real-ip 由代理用对端地址
+// 覆盖写入，客户端影响不了；x-forwarded-for 是追加语义，最左项来自客户端、
+// 可任意伪造，只有最右项是最近一跳代理写入的。Node 会把重复的同名请求头合并
+// 成逗号分隔的单个字符串，所以即使是单值头也要按逗号取末项才安全。
+function lastHeaderValue(value) {
+  const text = Array.isArray(value) ? value.join(",") : value;
+  if (!text) return "";
+  const parts = String(text)
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return parts.length ? parts[parts.length - 1] : "";
+}
+
+// 客户端地址，按「单值真实 IP 头 → 转发链头最右项 → 套接字远端地址」取值。
+// 调用方拿到的始终是字符串，不会返回 undefined/null。
+function clientAddress(req) {
+  return (
+    lastHeaderValue(req.headers?.["x-real-ip"]) ||
+    lastHeaderValue(req.headers?.["x-forwarded-for"]) ||
+    req.socket?.remoteAddress ||
+    "unknown"
+  );
+}
+
 function readJsonBody(req, maxBytes = 1024 * 1024) {
   return new Promise((resolveBody, reject) => {
     const declaredLength = Number(req.headers["content-length"] || 0);
@@ -95,4 +120,5 @@ export {
   contentTypes,
   requestPath,
   readJsonBody,
+  clientAddress,
 };
