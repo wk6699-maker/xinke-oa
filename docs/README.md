@@ -62,6 +62,7 @@
 | [ui-token-candidates.md](ui-token-candidates.md) | 剩余单次候选（每文件出现 1 次、仍未令牌化）清单（`node scripts/audit-token-candidates.mjs` 生成）。 |
 | [ui-token-appearance.md](ui-token-appearance.md) | 候选色在基线截图中的可见性记录（哪些色真实出现在页面、出现在哪几页）。 |
 | [optimization-review-2026-12-05.md](optimization-review-2026-12-05.md) | 零风险优化空间评估（传输、体积、样式、死代码），每条附实测证据、改法、收益与验证方式。 |
+| [optimization-plan-2026-12-08.md](optimization-plan-2026-12-08.md) | 开发规范与质量门禁优化方案，拆两篇：安全篇 S1/S2（登录防暴破、密钥 fail-fast）、规范篇 G1–G4（server 静态检查、tests 纳入 lint、两份层内 README 与跨层命名、components 归属规则）。每项含实测证据、命中判据、inScope/acceptance/verify 与反向回归命令；含一个已上线的重置密码缺陷。 |
 | [../scripts/ego/README.md](../scripts/ego/README.md) | ego-browser 验证脚本的用法、能力对照与两个已知坑；本机（无 Playwright 浏览器）的浏览器验证入口。 |
 
 ## Agent 指南
