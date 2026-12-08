@@ -6,7 +6,7 @@
 
 ## 基线数字
 
-**采集日期：2026-12-09（北京时间 05:00–05:02；232 系统时区为 `Etc/UTC`，对应 2026-12-08 21:00–21:02 UTC）。** 下表每个数字都来自 232 上当日 `npm run gate` 与各单项命令的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码用 `rsync -az --delete` 从集成分支 `feat/runtime-diagnostics`（`0b25ea3`，含票 11 复验与 #19）同步到 `~/xinke-oa-t19`（`node_modules` 软链到 `~/xinke-oa-t17` 的同一套依赖，`package.json`/`package-lock.json` 与集成分支逐字节一致），Node v22.23.5 / npm 10.9.9。**跑之前先确认 232 上的文件集与工作区一致**——232 不是 git 仓库，靠 `rsync`/`scp` 同步，两边不一致时数字不可外推（本轮核对方式见本节末尾「采集环境核对」）。
+**采集日期：2026-12-09（北京时间 07:26–07:31）。** 下表每个数字都来自 232 上当日 `npm run gate` / `lint` / `build` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码用 `rsync -az --delete` 从集成分支 `feat/runtime-diagnostics`（`0a228d9`，含 t31 的 F-01..F-03 修复）同步到 `~/xinke-oa-t25`（`node_modules` 软链到 `~/xinke-oa-t23` 的同一套依赖），Node v22.x。**跑之前先确认 232 上的文件集与工作区一致**——232 不是 git 仓库，靠 `rsync`/`scp` 同步，两边不一致时数字不可外推（本轮核对方式见本节末尾「采集环境核对」）。
 
 这张表只记「跑这条命令会看到什么」。凡是命令输出里看不到的东西，不进这张表（见下方「为什么这两行只记判定」）。
 
@@ -19,11 +19,11 @@
 | ESLint | 0 error / **0 warning**（票 07 遗留的 `src/services/telemetry/install.ts:40` 未使用导入已由 `473691b` 清掉，2026-12-09 232 实测 `LINT_EXIT=0` 且无任何输出行） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 189 文件 / 1310 项通过 + 1 跳过（共 1311 项）；本机 gate 内耗时 15.30s（2026-12-09，189 个 worker 每文件一个）。**本机与 232 的耗时不可直接比**（232 是 2 核共享机，实测曾差出 1.8 倍）；文件数与用例数是硬数字，耗时不是。**同一份代码在 232 上能差出 1.8 倍是负载所致（2 核、load average 3.5），不是代码问题**；文件数与用例数是硬数字，耗时不是 | `npm run test:unit` |
+| 单元测试 | 189 文件 / 1316 项通过 + 1 跳过（共 1317 项）；本机 gate 内耗时 15.58s、232 上 68.06s（2026-12-09，189 个 worker 每文件一个）。**本机与 232 的耗时不可直接比**（232 是 2 核共享机，实测曾差出 1.8 倍）；文件数与用例数是硬数字，耗时不是。**同一份代码在 232 上能差出 1.8 倍是负载所致（2 核、load average 3.5），不是代码问题**；文件数与用例数是硬数字，耗时不是 | `npm run test:unit` |
 | 规模检查 | 扫描 344 个文件，豁免 0 个 | `npm run check:size` |
 | import 边界 | 扫描 321 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
-| 构建 | 主 chunk 495.12KB / gzip 139.79KB；本机实测 2.18s（耗时随负载波动，同一份代码跑出不同值属正常，主 chunk 体积才是硬数字） | `npm run build` |
+| 构建 | 主 chunk 495.66KB / gzip 139.94KB；232 实测 17.90s（耗时随负载波动，同一份代码跑出不同值属正常，主 chunk 体积才是硬数字） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |
 
 `npm run audit:hi` 的六项指标不在这张表里——它们的口径与 `gate` 各项完全不同，单列在下一节「审计指标口径」，具体数值见每次的运行报告。
