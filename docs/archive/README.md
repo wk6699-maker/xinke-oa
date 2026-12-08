@@ -46,6 +46,7 @@
 | [purchase-payment-account-2026-11-25.md](acceptance/purchase-payment-account-2026-11-25.md) | 采购付款账户。 |
 | [receipt-review-state-sync-fix-2026-11-25.md](acceptance/receipt-review-state-sync-fix-2026-11-25.md) | 收款复核状态同步修复。 |
 | [runtime-diagnostics-232-2026-12-09.md](acceptance/runtime-diagnostics-232-2026-12-09.md) | 运行期诊断 232 端到端验收（复验版）：四类故障、输入延迟、自激回路与 PUT 收敛、sourcemap、三条保存路径的「正在同步」、保留期与并发切分；七项全通过，上一轮五条缺陷（#14–#18）的修复已逐条验证。 |
+| [telemetry-rotation-wiring-2026-12-09.md](acceptance/telemetry-rotation-wiring-2026-12-09.md) | 遥测轮转接入生产路径（票 #21）：systemd timer + logrotate 模板 + `npm run telemetry:clean`；232 实测 20 MB 自动切分、封存段零残行、不误伤当天文件。 |
 
 ## 溯源约定
 

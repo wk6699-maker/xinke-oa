@@ -1,0 +1,59 @@
+# 遥测 JSONL 的保留期作业（票 21）。
+#
+# 跑的是 `scripts/telemetry-clean.mjs`（= `npm run telemetry:clean`），一轮
+# 「切分 → 压缩归档 → 按保留期删除」，逻辑全在 server/telemetryRetention.mjs。
+#
+# 为什么由 systemd timer 调度（而不是写入路径上顺手做、也不是服务启动时起定时器）：
+#   - 轮转器本来就是「独立进程 + 跨进程锁」的设计（票 16）：切分是 rename，
+#     归档与删除是「列清单 → 逐个处理」，这两段都需要「只有我在动这个目录」。
+#     定时任务正好是它的自然宿主，锁在作业之间生效，不跟请求线程抢。
+#   - 写入路径上做（方案 a）会把「写盘」和「可能失败的维护作业」耦合进请求：
+#     一次 gzip 或一次 unlink 失败就会拖慢甚至挂住正在服务的请求。
+#   - 服务启动时起定时器（方案 c）在多实例部署下会每份实例各跑一遍，
+#     而且实例重启会重置计时，轮转节奏跟着部署节奏抖动。
+#
+# 时间点：03:45 已被 xinke-oa-database-backup.timer 占住（那天要 dump 全库，
+# 磁盘 IO 重），这里错到 04:15。两者都是本地时间（生产机 TZ=Asia/Shanghai）。
+#
+# 失败处理：Type=oneshot + Restart=on-failure，配 StartLimitIntervalSec/Burst
+# 防止持续失败时无限重启（与 database-backup.service 同一套写法）。
+# 作业失败不影响主服务 —— 它只是少清理一轮，下一轮 timer 会补上。
+#
+# **刻意不设 TELEMETRY_DIR。** 写入器 server/telemetry.mjs 把日志落在
+# `<repo>/var/telemetry`（projectRoot 锚在模块位置，与 cwd 无关），轮转器
+# resolveRetentionConfig() 的默认值锚在同一处 —— 不设变量，两边必然一致。
+# 一旦在这里写死 `/home/xinke-oa/shared/var/telemetry` 而写入器仍写
+# `current/var/telemetry`，轮转器就会对着一个空目录跑，**静默失效**，
+# 正是票 21 要修的那个病。spec 6.1 要求的 shared/var 布局靠部署时
+# `current/var -> ../shared/var` 软链达成，见 infra/README.md「遥测保留期」。
+#
+# 注意：232 测试机不用这份。232 跑的是用户级 unit
+# （~/.config/systemd/user/xinke-oa-232-test.service），路径、用户、作用域都不同，
+# 直接拷过去跑不起来。见 infra/README.md 与 deploy/systemd/README.md。
+
+[Unit]
+Description=Rotate and prune Xinke OA telemetry JSONL
+StartLimitIntervalSec=10min
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+User=xinke-email
+Group=xinke-email
+WorkingDirectory=/home/xinke-oa/current
+EnvironmentFile=/home/xinke-oa/shared/.env
+Environment=TZ=Asia/Shanghai
+ExecStart=/usr/bin/node scripts/telemetry-clean.mjs
+StandardOutput=journal
+StandardError=journal
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=5min
+Restart=on-failure
+RestartSec=1min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+# 两个路径都列：`current` 是写入器的默认落点，`shared/var` 是软链目标。
+# systemd 会解析软链，只列一个在软链建好后仍可能被挡。
+ReadWritePaths=/home/xinke-oa/current /home/xinke-oa/shared/var

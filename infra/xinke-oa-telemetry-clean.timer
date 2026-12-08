@@ -1,0 +1,32 @@
+# 遥测 JSONL 保留期作业的定时器（票 21）。
+#
+# 每天 04:15 跑一次 xinke-oa-telemetry-clean.service。为什么是「定时跑一轮」
+# 而不是常驻进程自己计时、也不是写入路径上顺手做：见同目录
+# xinke-oa-telemetry-clean.service 的头部注释。
+#
+# 时间点错开 03:45 的 xinke-oa-database-backup.timer：那天要 dump 全库与附件，
+# 磁盘 IO 重，两件事叠在一起只会让备份更慢。
+#
+# RandomizedDelaySec 的作用与备份定时器一致：多台机器/多次重启后不要都卡在
+# 同一秒醒。Persistent=true 让机器在 04:15 处于关机时，开机后补跑一次 ——
+# 轮转漏一天不会出事，但连着漏一周就会把磁盘写满。
+#
+# 安装（生产机 /home/xinke-oa 那台）：
+#   install -m 644 infra/xinke-oa-telemetry-clean.service /etc/systemd/system/
+#   install -m 644 infra/xinke-oa-telemetry-clean.timer   /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl enable --now xinke-oa-telemetry-clean.timer
+#   systemctl list-timers xinke-oa-telemetry-clean.timer   # 确认下次触发时间
+#
+# 232 测试机不是这套：它跑用户级 unit，且遥测目录不同。见 infra/README.md。
+
+[Unit]
+Description=Daily Xinke OA telemetry rotation
+
+[Timer]
+OnCalendar=*-*-* 04:15:00
+RandomizedDelaySec=5m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

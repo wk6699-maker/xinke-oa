@@ -25,6 +25,7 @@
     "test:e2e": "playwright test",
     "gate:e2e": "playwright test",
     "test:site": "node scripts/test-site.mjs",
+    "telemetry:clean": "node scripts/telemetry-clean.mjs",
     "deploy:production": "powershell -ExecutionPolicy Bypass -File scripts/deploy-production.ps1",
     "preview": "vite preview",
     "audit:hi": "node scripts/audit-hi.mjs",

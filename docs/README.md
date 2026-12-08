@@ -11,6 +11,7 @@
 | [server/README.md](../server/README.md) | 服务端（`server.mjs` + `server/`）的目录约定与依赖约束：处理器形状、`deps` 注入、权限守卫与状态码翻译。 |
 | [shared/README.md](../shared/README.md) | 双端共享纯逻辑（`shared/`）的写法规则：`.mjs` 与 `.d.mts` 成对、纯函数约束、type-only 回指的唯一例外。 |
 | [deploy/systemd/README.md](../deploy/systemd/README.md) | systemd 单元与崩溃报告目录的部署说明：面向 `/home/xinke-oa` 生产机，**232 测试机用的是用户级 unit，不是这套**。 |
+| [infra/README.md](../infra/README.md) | `infra/` 的运维配置说明（nginx、备份、logrotate、遥测保留期 timer）：面向 `/home/xinke-oa` 生产机，**232 不是这套**；含尚未落实的 `shared/var` 部署缺口。 |
 | [../GLOSSARY.md](../GLOSSARY.md) | 业务词汇表（客户、费用、库存、资金、权限）。这是本仓唯一的词汇表，不存在 per-context glossary。 |
 | [tests-registry.md](tests-registry.md) | 测试登记表：单测与 E2E 的全文件清单；新增用例必须在这里加一行。**文件数以本文件表体为准**——开头的汇总句会滞后。 |
 
