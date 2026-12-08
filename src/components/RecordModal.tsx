@@ -12,6 +12,7 @@ import { recordDraftReducer, type RecordDraft } from "./recordDraft";
 import { makeDocId, money } from "../services/formatters";
 import type { Attachment, Client, PendingAttachment, RecordItem } from "../types/domain";
 import { invoiceTypes } from "../../shared/invoice-ledger.mjs";
+import { saveButtonBlocked, saveButtonLabel, saveFeedback } from "./syncFeedback";
 
 export default function RecordModal({
   recordModal,
@@ -56,6 +57,14 @@ export default function RecordModal({
 }) {
   const [draft, dispatch] = useReducer(recordDraftReducer, initialDraft);
   const setDraft = (patch: Partial<RecordDraft>) => dispatch({ type: "patch", patch });
+  /**
+   * 保存反馈（票 02 / 缺陷 #15）。
+   *
+   * 这里没有 error 入参：费用明细的失败文案由父层在弹窗关闭后统一提示，
+   * 弹窗自身只表达「请求还在飞」这一件事 —— 与 CostEditModal 的处理一致。
+   * 保存期间按钮必须变成「正在同步」并禁用，否则用户看不出请求在飞，会反复点。
+   */
+  const feedback = saveFeedback(recordSaving, "");
   if (!recordModal) return null;
   return (
     <Modal
@@ -231,13 +240,13 @@ export default function RecordModal({
           className="primary-btn"
           onClick={() => onSubmit(draft)}
           disabled={
-            recordSaving ||
+            saveButtonBlocked(feedback) ||
             pendingAttachments.length > 0 ||
             (recordModal === "new" ? !canCreateFee : !canEditFee)
           }
         >
           <Check size={16} />
-          {recordSaving ? "正在保存" : "保存费用明细"}
+          {saveButtonLabel(feedback, "保存费用明细")}
         </button>
       </div>
     </Modal>

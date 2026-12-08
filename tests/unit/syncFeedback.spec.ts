@@ -2,7 +2,9 @@ import React, { createRef } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import PaymentModal from '../../src/components/PaymentModal';
+import RecordModal from '../../src/components/RecordModal';
 import { CostEditModal, type CostEditModalProps } from '../../src/components/modals/CostEditModal';
+import type { RecordDraft } from '../../src/components/recordDraft';
 import {
   SYNCING_LABEL,
   saveButtonBlocked,
@@ -118,6 +120,48 @@ const costProps: CostEditModalProps = {
 const renderCost = (overrides: Partial<CostEditModalProps> = {}) =>
   renderToStaticMarkup(React.createElement(CostEditModal, { ...costProps, ...overrides }));
 
+/** 费用明细弹窗的空草稿（票 01 把输入下沉到弹窗自己持有，父层只给初始快照）。 */
+const recordSeed: RecordDraft = {
+  invoiceStatus: 'notRequired',
+  start: '',
+  end: '',
+  recordDate: '2026-12-09',
+  fee: '0',
+  paid: '0',
+  paymentDate: '',
+  method: '',
+  feeType: '',
+  employee: '',
+  projectName: '',
+  note: '',
+};
+
+const renderRecord = (overrides: Partial<React.ComponentProps<typeof RecordModal>> = {}) =>
+  renderToStaticMarkup(
+    React.createElement(RecordModal, {
+      recordModal: 'new',
+      selected: undefined,
+      initialDraft: recordSeed,
+      records: [],
+      feeTypes: [],
+      employees: [],
+      recordDateInput: createRef<HTMLInputElement>(),
+      recordPaymentDateInput: createRef<HTMLInputElement>(),
+      recordAttachmentInput: createRef<HTMLInputElement>(),
+      savedAttachments: [],
+      pendingAttachments: [],
+      onAttachmentsChange: () => {},
+      onRemoveSavedAttachment: () => {},
+      onRemovePendingAttachment: () => {},
+      recordSaving: false,
+      canCreateFee: true,
+      canEditFee: true,
+      onClose: () => {},
+      onSubmit: () => {},
+      ...overrides,
+    } as React.ComponentProps<typeof RecordModal>),
+  );
+
 it('空闲 → 同步中 → 失败 → 空闲，四段投影各自只表达一件事', () => {
   const idle = saveFeedback(false, '');
   expect(idle).toEqual({ phase: 'idle', message: '' });
@@ -160,6 +204,25 @@ it('同步中 CostEditModal 的主按钮显示「正在同步」并禁用', () =
   expect(save).toContain('disabled=""');
   expect(save).toContain('primary-btn');
   expect(html).not.toContain('正在保存');
+});
+
+it('同步中 RecordModal 的主按钮显示「正在同步」并禁用，取消键一并禁用', () => {
+  // 票 #15：费用明细是最常走的录入路径，却是唯一没接上票 02 的弹窗 ——
+  // 点保存后按钮一直写着「保存费用明细」，用户看不出请求在飞，于是反复点。
+  const html = renderRecord({ recordSaving: true });
+  const save = buttonWith(html, SYNCING_LABEL);
+  expect(save).toContain('disabled=""');
+  expect(save).toContain('primary-btn');
+  expect(buttonWith(html, '取消')).toContain('disabled=""');
+  expect(html).not.toContain('正在保存');
+  expect(html).not.toContain('保存费用明细');
+});
+
+it('空闲时 RecordModal 的按钮回到「保存费用明细」且可用', () => {
+  const html = renderRecord({ recordSaving: false });
+  const save = buttonWith(html, '保存费用明细');
+  expect(save).not.toContain('disabled=""');
+  expect(save).not.toContain(SYNCING_LABEL);
 });
 
 it('失败后按钮恢复可用，并保留空闲文案', () => {
