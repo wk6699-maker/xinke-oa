@@ -85,6 +85,49 @@ node -e "const {SourceMap}=require('node:module');
 ### local — 2026-12-08T14:44:30.960Z
 服务端三块已完成并合并进集成分支 `feat/runtime-diagnostics`（提交 `0207f70`，合并 `9a2ed89`）。**构建配置（`build.sourcemap`）留待票 06 合入后由队长补**，因为 `vite.config.ts` 同时被票 06 改动。
 
+### local — 2026-12-08T14:54:36.754Z
+构建配置已补，票 09 的全部验收项完成。
+
+## 补上的构建配置（提交 `caa2955`）
+
+`vite.config.ts` 加 `build.sourcemap: 'hidden'`：产 `.map` 但不写 `//# sourceMappingURL=`，浏览器不会自动去拉。这一项排在票 06 合并之后单独提交，因为两者改同一个文件。
+
+## 真实构建实测
+
+```
+dist/assets 下 8 个 .map；8 个 .js 里 sourceMappingURL 计数全为 0
+npm run build:archive-maps → var/sourcemaps/19c23e8/ 8 个文件
+```
+
+## 真实链路验证（真实产物 + 真实 sourcemap，不是构造的）
+
+```
+buildId=19c23e8
+TypeError: Cannot read properties of undefined (reading 'x')
+    at ModulePages (https://x/assets/index-BeOzRTSr.js:3:1) → src/components/ModulePages.tsx:502:57
+    at renderWithHooks (https://x/assets/index-BeOzRTSr.js:1:100) [未能还原]
+```
+
+`sourcemap` 里该位置的原始值是 `501:56`，输出 `502:57` —— **1-based 转换正确**。
+
+第二帧标「未能还原」是**正确行为**：这份产物的 `mappings` 以 `;` 开头，第 1 行本身就没有任何映射（`findEntry(0, 任意列)` 全返回 `{}`），不是还原函数的问题。这一点值得记下来：**Vite 产物第 1 行常常是无映射的，验收时别拿第 1 行当探针**。
+
+## 验收项逐条
+
+- [x] 生产构建产出 `.map`，且未被外发：`/assets/index-abc.js.map` → **404**（真实 HTTP 实测，响应体不含 `sourcesContent` 哨兵串）
+- [x] 缺失的 `assets/*.js` 不再 fallback 成 200 + HTML；前端路由路径仍 fallback（`/dashboard` → 200 index.html）
+- [x] 给压缩后的 stack 与 `buildId`，能还原出原文文件名与行列（1-based）
+- [x] 还原失败的 frame 原样保留并标「未能还原」，不丢帧；多帧混排全部保留
+- [x] `buildId` 定位到 `var/sourcemaps/<buildId>/`，位置在发布产物目录之外
+- [x] 零新增 dependency：`node:module` 的 `SourceMap`，`package.json` 的 `dependencies` 一行未变
+- [x] 单测覆盖还原成功/失败三种、多帧混排、`findEntry` 返回 `{}` 的判定、三种帧 URL 形态，不需要浏览器环境
+- [x] `server/static.mjs` 四条判定各有单测
+- [x] 门禁全绿
+
+## 门禁
+
+合并票 06 后 `npm run gate` **exit=0**：185 files / 1218 passed | 1 skipped，check-size 342 文件、check-boundaries 319 文件、check-ui 通过，ESLint 0 error / 0 warning。
+
 ## 做了什么
 
 1. **`server/static.mjs` 四条判定**（`:20` 起，签名加第三参 `{ distDir }` 供测试注入，`router.mjs` 的两参调用不受影响）：dist 外 → 404 / `.map` → 404 / `assets/` 下缺失 → 404 / 其余 fallback `index.html` 返 200。`.map` 那条排在「文件是否存在」**之前** —— 构建产出的 `.map` 是真实存在的文件，靠「缺失才 404」拦不住。
