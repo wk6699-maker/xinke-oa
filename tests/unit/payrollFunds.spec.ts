@@ -190,4 +190,30 @@ describe('payroll installment payments', () => {
     expect(state.payroll.records[0].status).toBe('paid');
     expect(fundsHistoryView(state, 'admin').pending.filter(row => row.sourceType === 'payrollPayment')).toEqual([]);
   });
+
+  it('keeps the first verified evidence in the guard when a third installment is registered afterwards', () => {
+    // 队长要求的反向验证：登记两笔 → 核实第一笔 → 登记第三笔，
+    // 断言第一笔的证据仍在保护区里、不被判为篡改，且指纹与事件里存的一致。
+    let state = fixture();
+    state.payroll.records[0].net = 100;
+    state = payrollFundsCommand(state, 'admin', register(state, { amount: 20 })).payload;
+    state = payrollFundsCommand(state, 'admin', register(state, { amount: 40, date: '2026-11-16' })).payload;
+    const first = fundsHistoryView(state, 'admin').pending.filter(row => row.sourceType === 'payrollPayment')[0];
+    state = reconcileFundsHistory(state, 'admin', {
+      type: 'funds.reconcile', operationId: 'verify-first-of-three', version: state.funds.version, sourceVersion: 1,
+      key: first.key, fingerprint: first.fingerprint, reason: '核对第一笔',
+      verificationAttachments: proof, splits: [{ accountId: 'cash', amountMinor: first.amountMinor }],
+    }).payload;
+    const stored = state.funds.events.find((event: { sourceType: string }) => event.sourceType === 'payrollPayment');
+    expect(stored.evidenceFingerprint).toBe(first.fingerprint);
+    state = payrollFundsCommand(state, 'admin', register(state, { amount: 40, date: '2026-11-17' })).payload;
+    expect(state.payroll.records[0].paymentRecords).toHaveLength(3);
+    expect(state.payroll.records[0].status).toBe('unpaid');
+    // 保护区仍然认可第一笔：同一份状态再走一遍保护不抛错。
+    expect(() => protectReconciledFundsHistory(state, structuredClone(state))).not.toThrow();
+    const verifiedRows = fundsHistoryView(state, 'admin').verified.filter(row => row.sourceType === 'payrollPayment');
+    expect(verifiedRows.map(row => row.key)).toEqual([first.key]);
+    expect(verifiedRows[0].fingerprint).toBe(stored.evidenceFingerprint);
+    expect(fundsHistoryView(state, 'admin').pending.filter(row => row.sourceType === 'payrollPayment')).toHaveLength(2);
+  });
 });
