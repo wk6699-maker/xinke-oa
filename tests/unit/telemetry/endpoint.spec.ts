@@ -123,7 +123,18 @@ async function withTelemetryServer(
     async close() {
       sessions.delete(token);
       await new Promise<void>((closed) => server.close(() => closed()));
-      rmSync(directory, { recursive: true, force: true });
+      // 清理是 best-effort，不能因为它失败就把 spec 判红（票 12）。
+      //
+      // Linux 上 rmSync 删 `<普通文件>/telemetry` 会抛 ENOTDIR：recursive 实现先
+      // lstat 路径，撞上普通文件就是 ENOTDIR，而 `force: true` 只吞 ENOENT。
+      // macOS 容忍这种情形，所以本机一直绿。偏偏「写入失败」那条用例正是拿普通
+      // 文件占住目录名来造 ENOTDIR 的 —— 目录本来就建不成，也就没有东西可清。
+      // 断言在 close() 之前已经全部执行完，这里吞掉异常不影响任何一条。
+      try {
+        rmSync(directory, { recursive: true, force: true });
+      } catch {
+        // 清理失败不影响断言；临时目录留给系统回收。
+      }
     },
   };
 
