@@ -1,34 +1,22 @@
 /**
  * 费用明细弹窗：新增或编辑客户的费用记录，填写单据、费用类型、起止时间、金额与发票要求。
+ *
+ * 输入状态（票 01：受控输入下沉）由弹窗自己持有：父层只在打开时给一份初始快照
+ * initialDraft，连续打字只让本弹窗重渲染；保存时通过 onSubmit 把最终草稿交回父层。
  */
-import type { ChangeEvent, Dispatch, RefObject, SetStateAction } from "react";
+import { useReducer, type ChangeEvent, type RefObject } from "react";
 import { Check } from "lucide-react";
 import { Modal } from "./Common";
 import { AttachmentPanel } from "./AttachmentPanel";
+import { recordDraftReducer, type RecordDraft } from "./recordDraft";
 import { makeDocId, money } from "../services/formatters";
 import type { Attachment, Client, PendingAttachment, RecordItem } from "../types/domain";
 import { invoiceTypes } from "../../shared/invoice-ledger.mjs";
 
-type RecordDraft = {
-  invoiceStatus: string;
-  start: string;
-  end: string;
-  recordDate: string;
-  fee: string;
-  paid: string;
-  paymentDate: string;
-  method: string;
-  feeType: string;
-  employee: string;
-  projectName: string;
-  note: string;
-};
-
 export default function RecordModal({
   recordModal,
   selected,
-  formRecord,
-  setFormRecord,
+  initialDraft,
   records,
   feeTypes,
   employees,
@@ -44,12 +32,11 @@ export default function RecordModal({
   canCreateFee,
   canEditFee,
   onClose,
-  onSave,
+  onSubmit,
 }: {
   recordModal: RecordItem | "new" | null;
   selected: Client | undefined;
-  formRecord: RecordDraft;
-  setFormRecord: Dispatch<SetStateAction<RecordDraft>>;
+  initialDraft: RecordDraft;
   records: RecordItem[];
   feeTypes: string[];
   employees: string[];
@@ -65,8 +52,10 @@ export default function RecordModal({
   canCreateFee: boolean;
   canEditFee: boolean;
   onClose: () => void;
-  onSave: () => void;
+  onSubmit: (draft: RecordDraft) => void;
 }) {
+  const [draft, dispatch] = useReducer(recordDraftReducer, initialDraft);
+  const setDraft = (patch: Partial<RecordDraft>) => dispatch({ type: "patch", patch });
   if (!recordModal) return null;
   return (
     <Modal
@@ -89,7 +78,7 @@ export default function RecordModal({
           <label>
             单据ID
             <input
-              value={makeDocId(formRecord.recordDate, records)}
+              value={makeDocId(draft.recordDate, records)}
               readOnly
             />
           </label>
@@ -98,10 +87,8 @@ export default function RecordModal({
           费用类型
           <select
             required
-            value={formRecord.feeType}
-            onChange={(e) =>
-              setFormRecord({ ...formRecord, feeType: e.target.value })
-            }
+            value={draft.feeType}
+            onChange={(e) => setDraft({ feeType: e.target.value })}
           >
             <option value="" disabled>
               请选择费用类型
@@ -116,20 +103,14 @@ export default function RecordModal({
           <input
             ref={recordDateInput}
             type="date"
-            value={formRecord.recordDate}
+            value={draft.recordDate}
             onChange={(e) => {
               const value = e.currentTarget.value;
-              setFormRecord((current) => ({
-                ...current,
-                recordDate: value,
-              }));
+              setDraft({ recordDate: value });
             }}
             onInput={(e) => {
               const value = e.currentTarget.value;
-              setFormRecord((current) => ({
-                ...current,
-                recordDate: value,
-              }));
+              setDraft({ recordDate: value });
             }}
           />
         </label>
@@ -137,11 +118,11 @@ export default function RecordModal({
           结束时间
           <input
             type="date"
-            min={formRecord.recordDate || undefined}
-            value={formRecord.end}
+            min={draft.recordDate || undefined}
+            value={draft.end}
             onChange={(e) => {
               const value = e.currentTarget.value;
-              setFormRecord((current) => ({ ...current, end: value }));
+              setDraft({ end: value });
             }}
           />
         </label>
@@ -149,10 +130,8 @@ export default function RecordModal({
           业务经理
           <select
             required
-            value={formRecord.employee}
-            onChange={(e) =>
-              setFormRecord({ ...formRecord, employee: e.target.value })
-            }
+            value={draft.employee}
+            onChange={(e) => setDraft({ employee: e.target.value })}
           >
             <option value="" disabled>
               请选择业务经理
@@ -169,10 +148,8 @@ export default function RecordModal({
           <input
             type="number"
             min="0"
-            value={formRecord.fee}
-            onChange={(e) =>
-              setFormRecord({ ...formRecord, fee: e.target.value })
-            }
+            value={draft.fee}
+            onChange={(e) => setDraft({ fee: e.target.value })}
           />
         </label>
         <label>
@@ -180,42 +157,34 @@ export default function RecordModal({
           <input
             ref={recordPaymentDateInput}
             type="date"
-            value={formRecord.paymentDate}
+            value={draft.paymentDate}
             onChange={(e) => {
               const value = e.currentTarget.value;
-              setFormRecord((current) => ({
-                ...current,
-                paymentDate: value,
-              }));
+              setDraft({ paymentDate: value });
             }}
             onInput={(e) => {
               const value = e.currentTarget.value;
-              setFormRecord((current) => ({
-                ...current,
-                paymentDate: value,
-              }));
+              setDraft({ paymentDate: value });
             }}
           />
         </label>
         <label>
           项目名称
           <input
-            value={formRecord.projectName}
-            onChange={(e) =>
-              setFormRecord({ ...formRecord, projectName: e.target.value })
-            }
+            value={draft.projectName}
+            onChange={(e) => setDraft({ projectName: e.target.value })}
             placeholder="可选填写项目名称"
           />
         </label>
         <label>
           客户发票要求
           <select
-            value={formRecord.invoiceStatus}
-            onChange={(event) => setFormRecord({ ...formRecord, invoiceStatus: event.target.value })}
+            value={draft.invoiceStatus}
+            onChange={(event) => setDraft({ invoiceStatus: event.target.value })}
             disabled={!!(recordModal && recordModal !== "new" && recordModal.sourceId)}
           >
-            {formRecord.invoiceStatus === 'unknown' && <option value="unknown" disabled>请选择</option>}
-            {formRecord.invoiceStatus === 'required' && <option value="required" disabled>需要发票（请选择票种）</option>}
+            {draft.invoiceStatus === 'unknown' && <option value="unknown" disabled>请选择</option>}
+            {draft.invoiceStatus === 'required' && <option value="required" disabled>需要发票（请选择票种）</option>}
             {Object.entries(invoiceTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             <option value="notRequired">不需要发票</option>
           </select>
@@ -224,10 +193,8 @@ export default function RecordModal({
           备注
           <textarea
             rows={3}
-            value={formRecord.note}
-            onChange={(e) =>
-              setFormRecord({ ...formRecord, note: e.target.value })
-            }
+            value={draft.note}
+            onChange={(e) => setDraft({ note: e.target.value })}
             placeholder="填写服务内容或收款备注"
           />
         </label>
@@ -247,7 +214,7 @@ export default function RecordModal({
           {money(
             Math.max(
               0,
-              Number(formRecord.fee || 0) - Number(formRecord.paid || 0),
+              Number(draft.fee || 0) - Number(draft.paid || 0),
             ),
           )}
         </strong>
@@ -262,7 +229,7 @@ export default function RecordModal({
         </button>
         <button
           className="primary-btn"
-          onClick={onSave}
+          onClick={() => onSubmit(draft)}
           disabled={
             recordSaving ||
             pendingAttachments.length > 0 ||
