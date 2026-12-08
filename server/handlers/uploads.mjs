@@ -26,7 +26,7 @@ function handleUploadCreate(req, res) {
         const mime = String(body.mime || "").toLowerCase();
         const dataUrl = String(body.dataUrl || "");
         const match = dataUrl.match(/^data:[^;,]+;base64,([\s\S]+)$/);
-        if (!name || !match || !isAllowedUpload(name, mime)) {
+        if (!name || !match || !isAllowedUpload(name)) {
           send(res, 400, { error: "Unsupported file type" });
           return;
         }

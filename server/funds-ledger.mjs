@@ -174,12 +174,4 @@ export function correctFundsTransfer(payload, userId, command) {
   return commit(payload, userId, command, transition, events, entries, command.reason.trim());
 }
 
-const correctionPermissions = {
-  customerReceipt: ['payment', 'paymentEdit'], customerRefund: ['customerRefunds', 'customerRefundEdit'],
-  supplierPayment: ['supplierPurchaseView', 'supplierPaymentCreate', 'inventoryCost'],
-  supplierRefund: ['supplierReturnView', 'supplierRefundCreate', 'inventoryCost'],
-  costPayment: ['costPaymentStatistics', 'costPaymentEdit'], payrollPayment: ['payroll', 'payrollPay'],
-  dailyExpensePayment: ['dailyExpenses', 'dailyExpensePay'],
-};
-
 

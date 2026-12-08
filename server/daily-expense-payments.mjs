@@ -33,7 +33,9 @@ export function saveDailyExpenseForReview(payload, userId, command, { permits, p
   const amountMinor = decimalToMinor(data.amount);
   if (amountMinor <= 0) throw new Error('费用金额须大于零');
   if (typeof data.recordDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(data.recordDate) || !Number.isFinite(Date.parse(data.recordDate)) || new Date(data.recordDate).toISOString().slice(0, 10) !== data.recordDate) throw new Error('费用日期不正确');
-  for (const [key, label, limit] of [['expenseType', '费用类型', 100], ['reimburser', '报销人', 100], ['note', '备注', 2000]]) {
+  /** @type {[string, string, number][]} */
+  const textFields = [['expenseType', '费用类型', 100], ['reimburser', '报销人', 100], ['note', '备注', 2000]];
+  for (const [key, label, limit] of textFields) {
     if (typeof data[key] !== 'string' || data[key].length > limit || key !== 'note' && !data[key].trim()) throw new Error(`${label}不正确`);
   }
   const account = requireFundsAccount(payload, userId, data.accountId, 'post');

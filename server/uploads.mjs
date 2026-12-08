@@ -20,7 +20,7 @@ const allowedUploadExtensions = new Set([
   ".xlsx",
   ".txt",
 ]);
-function isAllowedUpload(name, mime) {
+function isAllowedUpload(name) {
   const extension = extname(String(name || "")).toLowerCase();
   return allowedUploadExtensions.has(extension);
 }
@@ -46,6 +46,7 @@ function attachmentPermission(payload, userId, attachmentId) {
   if (supplierRefund) return permits(payload, userId, 'inventory') && permits(payload, userId, 'inventoryCost');
   const customerRefund = payload?.inventory?.refunds?.some(refund => !refund.supplierId && refund.attachments?.some(file => file.id === attachmentId));
   if (customerRefund) return permits(payload, userId, 'customerRefunds') || permits(payload, userId, 'inventory') && permits(payload, userId, 'inventorySalePrice') && permits(payload, userId, 'clients');
+  /** @type {[string, string[]][]} */
   const collections = [
     ["customerInfos", ["info", "infoCreate", "infoEdit", "infoDelete"]],
     ["records", ["fee", "feeCreate", "feeEdit", "feeDelete"]],

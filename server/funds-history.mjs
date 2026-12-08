@@ -250,7 +250,6 @@ export function fundsHistoryView(payload, userId) {
     const attachments = item.sourceType === 'borrowing' ? structuredClone((payload.funds?.borrowingRecords || []).find(record => item.sourceId === `borrowing:${record.id}`)?.attachments || []) : [];
     return { ...item, ...(source ? { source } : {}), accountIds, counterpartyName: source?.counterpartyName || '', note: source?.note || '', ...(attachments.length ? { attachments } : {}) };
   }
-  const posted = fundsAccountState(payload).events || [];
   const verifiedPostings = previewFundsHistory(payload, { includePosted: true }).pending
     .filter(item => canReview(payload, user, item.sourceType))
     .flatMap(item => {

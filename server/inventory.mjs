@@ -8,7 +8,6 @@ import { customerSettlement, customerReturnBalances } from './customer-refunds.m
 import { invoicePermissions, invoiceTypes } from '../shared/invoice-ledger.mjs';
 import { invoiceCommand, recordInvoiceChange } from './invoice-ledger.mjs';
 import { correctLegacyInvoice, legacyInvoiceHistory } from './legacy-invoice-correction.mjs';
-import { legacyInvoiceModel } from '../shared/invoice-model.mjs';
 import { invoiceRegistryEntries, invoiceRegistryModel } from '../shared/invoice-registry-view.mjs';
 import { registerAllocatedInvoice, updateAllocatedInvoice, voidAllocatedInvoice } from './invoice-registry.mjs';
 import { canReadAllocatedInvoice, canReadInvoiceHistory } from './invoice-access.mjs';
@@ -18,8 +17,6 @@ import { payDailyExpense } from './daily-expense-payments.mjs';
 import { initializeInventorySources, dispatchSourceAllocations, returnSourceAllocations, updateInventorySources } from './inventory-sources.mjs';
 
 const supplierFinancialPermissions = ['financialSupplierAccounting', 'supplierPurchaseView', 'supplierPaymentCreate', 'supplierPaymentDelete', 'supplierReturnView', 'supplierRefundCreate', 'supplierRefundDelete'];
-
-const approvedExecution = Symbol('approvedExecution');
 
 export const inventoryPermissions = [
   ...invoicePermissions.map(item => [item.key, item.label]),
@@ -259,7 +256,6 @@ function documentId(inventory, kind, date) {
   const day = String(date || '').replaceAll('-', '').slice(0, 8);
   const inbound = new Set(['opening', 'purchase', 'customerReturn']);
   const base = inbound.has(kind) ? 0 : 10000;
-  const prefix = `${day}${base}`;
   const used = inventory.documents
     .map(item => String(item.id))
     .filter(id => id.startsWith(day) && /^\d{13}$/.test(id))
@@ -797,7 +793,7 @@ function saveProduct(payload, inventory, userId, data) {
   return result;
 }
 
-export function inventoryCommand(payload, userId, command, execution) {
+export function inventoryCommand(payload, userId, command) {
   if (command.type === 'dailyExpense.pay') return payDailyExpense(payload, userId, command, { permits, paymentAttachments });
   const supplierOperation = {
     'supplierPayment.save': ['supplierPurchaseView', 'supplierPaymentCreate'],
