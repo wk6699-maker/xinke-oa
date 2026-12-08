@@ -179,6 +179,11 @@ describe('payroll installment payments', () => {
     state = payrollFundsCommand(state, 'admin', register(state, { amount: 40, date: '2026-11-16' })).payload;
     const pending = fundsHistoryView(state, 'admin').pending.filter(row => row.sourceType === 'payrollPayment');
     expect(pending).toHaveLength(2);
+    // 同一笔工资的两笔付款各有一条证据，来源 key 与指纹互不相同（不是被合成一条）。
+    const paymentIds = state.payroll.records[0].paymentRecords.map((payment: { id: string }) => payment.id);
+    expect(pending.map(row => row.sourceId).sort()).toEqual(paymentIds.map((id: string) => `payroll:salary:${id}`).sort());
+    expect(new Set(pending.map(row => row.key)).size).toBe(2);
+    expect(new Set(pending.map(row => row.fingerprint)).size).toBe(2);
     for (const row of pending) {
       state = reconcileFundsHistory(state, 'admin', {
         type: 'funds.reconcile', operationId: `verify-${row.sourceId}`, version: state.funds.version, sourceVersion: 1,
