@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { TelemetryEvent } from '../../../src/services/telemetry/event';
 import {
   LONG_TASK_THRESHOLD_MS,

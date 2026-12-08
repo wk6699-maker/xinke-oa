@@ -80,4 +80,94 @@ node -e "const {SourceMap}=require('node:module');
 - [ ] `server/static.mjs` 的四条判定各有单测（dist 外 404、`.map` 404、assets 缺失 404、其余 fallback）
 - [ ] 门禁全绿
 
+## Comments
+
+### local — 2026-12-08T14:44:30.960Z
+服务端三块已完成并合并进集成分支 `feat/runtime-diagnostics`（提交 `0207f70`，合并 `9a2ed89`）。**构建配置（`build.sourcemap`）留待票 06 合入后由队长补**，因为 `vite.config.ts` 同时被票 06 改动。
+
+### local — 2026-12-08T14:54:36.754Z
+构建配置已补，票 09 的全部验收项完成。
+
+## 补上的构建配置（提交 `caa2955`）
+
+`vite.config.ts` 加 `build.sourcemap: 'hidden'`：产 `.map` 但不写 `//# sourceMappingURL=`，浏览器不会自动去拉。这一项排在票 06 合并之后单独提交，因为两者改同一个文件。
+
+## 真实构建实测
+
+```
+dist/assets 下 8 个 .map；8 个 .js 里 sourceMappingURL 计数全为 0
+npm run build:archive-maps → var/sourcemaps/19c23e8/ 8 个文件
+```
+
+## 真实链路验证（真实产物 + 真实 sourcemap，不是构造的）
+
+```
+buildId=19c23e8
+TypeError: Cannot read properties of undefined (reading 'x')
+    at ModulePages (https://x/assets/index-BeOzRTSr.js:3:1) → src/components/ModulePages.tsx:502:57
+    at renderWithHooks (https://x/assets/index-BeOzRTSr.js:1:100) [未能还原]
+```
+
+`sourcemap` 里该位置的原始值是 `501:56`，输出 `502:57` —— **1-based 转换正确**。
+
+第二帧标「未能还原」是**正确行为**：这份产物的 `mappings` 以 `;` 开头，第 1 行本身就没有任何映射（`findEntry(0, 任意列)` 全返回 `{}`），不是还原函数的问题。这一点值得记下来：**Vite 产物第 1 行常常是无映射的，验收时别拿第 1 行当探针**。
+
+## 验收项逐条
+
+- [x] 生产构建产出 `.map`，且未被外发：`/assets/index-abc.js.map` → **404**（真实 HTTP 实测，响应体不含 `sourcesContent` 哨兵串）
+- [x] 缺失的 `assets/*.js` 不再 fallback 成 200 + HTML；前端路由路径仍 fallback（`/dashboard` → 200 index.html）
+- [x] 给压缩后的 stack 与 `buildId`，能还原出原文文件名与行列（1-based）
+- [x] 还原失败的 frame 原样保留并标「未能还原」，不丢帧；多帧混排全部保留
+- [x] `buildId` 定位到 `var/sourcemaps/<buildId>/`，位置在发布产物目录之外
+- [x] 零新增 dependency：`node:module` 的 `SourceMap`，`package.json` 的 `dependencies` 一行未变
+- [x] 单测覆盖还原成功/失败三种、多帧混排、`findEntry` 返回 `{}` 的判定、三种帧 URL 形态，不需要浏览器环境
+- [x] `server/static.mjs` 四条判定各有单测
+- [x] 门禁全绿
+
+## 门禁
+
+合并票 06 后 `npm run gate` **exit=0**：185 files / 1218 passed | 1 skipped，check-size 342 文件、check-boundaries 319 文件、check-ui 通过，ESLint 0 error / 0 warning。
+
+## 做了什么
+
+1. **`server/static.mjs` 四条判定**（`:20` 起，签名加第三参 `{ distDir }` 供测试注入，`router.mjs` 的两参调用不受影响）：dist 外 → 404 / `.map` → 404 / `assets/` 下缺失 → 404 / 其余 fallback `index.html` 返 200。`.map` 那条排在「文件是否存在」**之前** —— 构建产出的 `.map` 是真实存在的文件，靠「缺失才 404」拦不住。
+2. **`server/sourcemaps.mjs`**（155 行）：`createStackUnmapper({ sourcemapRoot, readFile? })` → `{ unmapStack(stack, buildId) }`，用 `node:module` 内置 `SourceMap`。失败帧原样保留并标「未能还原」，一帧不丢；判定看 `originalSource` 而非 truthy（`findEntry` 返回 `{}` 是真值）；`buildId` 白名单挡穿越；同一 map 只读一次。
+3. **`scripts/archive-sourcemaps.mjs`** + `npm run build:archive-maps`：`dist/assets/*.map` → `var/sourcemaps/<buildId>/`，幂等，无 `.map` 时 exit=0。
+
+## 反向验证（真实 HTTP + 磁盘上真实存在的 .map）
+
+```
+404  /assets/index-abc.js.map     leaked=false | 必须 404，不能外发
+200  /assets/index-abc.js         leaked=false | 必须 200 text/javascript
+404  /assets/missing.js           leaked=false | 必须 404，不是 200+HTML
+200  /dashboard                   leaked=false | 必须 200 且是 index.html（SPA 路由）
+200  /                            leaked=false | 必须 200 index.html
+```
+
+（`leaked` 是响应体是否含 `.map` 里 `sourcesContent` 的哨兵串 `SECRET_SOURCE_CODE`。）
+
+还原函数实测（`buildId=abc1234`）：
+
+```
+Error: boom
+    at renderApp (https://h/assets/index-abc.js:1:1) → src/App.tsx:1:1
+    at https://h/assets/index-abc.js:1:1 → src/App.tsx:1:1
+    at fn (file:///x/assets/index-abc.js:1:1) → src/App.tsx:1:1
+    at broken (https://h/assets/index-bad.js:1:1) [未能还原]
+    at missing (https://h/assets/index-nope.js:1:1) [未能还原]
+    at Array.map (<anonymous>) [未能还原]
+    at evil (https://h/assets/index-abc.js:1:1) → src/App.tsx:1:1
+```
+
+`buildId=../../etc` 时全帧标「未能还原」，未越界读文件；空 stack 原样返回 `""`。
+
+## 门禁
+
+合并后 `npm run gate` **exit=0**：184 files / 1177 passed | 1 skipped，check-size 341 文件、check-boundaries 318 文件、check-ui 通过。`package.json` 的 `dependencies` 一行未变（只加了 `build:archive-maps` script）。
+
+## 留给后续
+
+- `createStackUnmapper` 的 `sourcemapRoot` 建议传 `resolve(projectRoot, 'var/sourcemaps')`，`buildId` 从上报体取（已做白名单校验）。
+- `.map` 目前无条件 404，本地想调 sourcemap 需另开开关。票面未要求，未做，只记一笔。
+
 ## 进度

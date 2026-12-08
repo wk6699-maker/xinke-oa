@@ -330,6 +330,41 @@ it('超长的 message、stack、route 在写入前被截断', async () => {
   });
 });
 
+it('buildId 作为一等字段落盘，不塞进受白名单限制的 meta', async () => {
+  await withTelemetryServer(async ({ request, readJsonl }) => {
+    await request('/api/telemetry', postEvents([sampleEvent({ buildId: 'a1b2c3d' })]));
+    const [line] = readJsonl();
+    // 票 09 靠这个字段把堆栈对回 var/sourcemaps/<buildId>/，所以它必须在顶层。
+    expect(line?.buildId).toBe('a1b2c3d');
+    expect(line?.meta).toBeUndefined();
+    // 与 source 各管一件事：source 只回答来源类别，不掺构建标识。
+    expect(line?.source).toBe('window.error');
+  });
+});
+
+it('buildId 超长时截断到 100，与 source 同宽', async () => {
+  await withTelemetryServer(async ({ request, readJsonl }) => {
+    await request('/api/telemetry', postEvents([sampleEvent({ buildId: 'b'.repeat(500) })]));
+    const [line] = readJsonl();
+    expect(String(line?.buildId)).toHaveLength(100);
+    expect(line?.buildId).toBe('b'.repeat(100));
+  });
+});
+
+it('没有 buildId 时记录里没有这个键，而不是空串或 undefined', async () => {
+  await withTelemetryServer(async ({ request, readJsonl }) => {
+    await request('/api/telemetry', postEvents([sampleEvent({ buildId: '' }), sampleEvent()]));
+    const written = readJsonl();
+    expect(written).toHaveLength(2);
+    for (const line of written) {
+      // `'buildId' in line === false`：jq 里 `has("buildId")` 为 false，
+      // 与「有这个键但值是空」区分开——后者会让票 09 去找一个空目录。
+      expect(Object.prototype.hasOwnProperty.call(line, 'buildId')).toBe(false);
+      expect(line?.buildId).toBeUndefined();
+    }
+  });
+});
+
 it('meta 只留白名单内的键，值只留 string/number/boolean', async () => {
   await withTelemetryServer(async ({ request, readJsonl }) => {
     await request(

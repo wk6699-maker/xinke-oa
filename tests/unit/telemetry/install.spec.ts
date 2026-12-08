@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   installTelemetry,
   componentNameFromStack,
+  type TelemetryConsole,
   type TelemetryDocument,
   type TelemetryWindow,
 } from '../../../src/services/telemetry/install';
@@ -9,10 +10,10 @@ import type { TelemetryTransport } from '../../../src/services/telemetry/collect
 import type { TelemetryEvent } from '../../../src/services/telemetry/event';
 
 /**
- * 装配层验收点（票 05 第 3 条）：两套捕获都在。
+ * 装配层验收点（票 05 第 3 条、票 06 第 1 条）：两套捕获都在，四类来源能区分。
  *
  * 本仓没有 jsdom/happy-dom/@testing-library，也不为本票引入，所以这里用
- * 手写的假 window/document —— 装配层接受注入，正是为了让这条路径可测。
+ * 手写的假 window/document/console —— 装配层接受注入，正是为了让这条路径可测。
  */
 
 type Listener = (event: unknown) => void;
@@ -33,6 +34,17 @@ function fakeWindow(pathname = '/records') {
     },
   };
   return win;
+}
+
+function fakeConsole() {
+  const calls: unknown[][] = [];
+  const fake: TelemetryConsole & { calls: unknown[][] } = {
+    calls,
+    error: (...args: unknown[]) => {
+      calls.push(args);
+    },
+  };
+  return fake;
 }
 
 function fakeDocument() {
@@ -74,7 +86,14 @@ function fakeTransport() {
 
 const BASE_TIME = 1_700_000_000_000;
 
-function setup(overrides: { pathname?: string } = {}) {
+function setup(
+  overrides: {
+    pathname?: string;
+    buildId?: string;
+    console?: TelemetryConsole;
+    autoTrack?: boolean;
+  } = {},
+) {
   const win = fakeWindow(overrides.pathname);
   const doc = fakeDocument();
   const transport = fakeTransport();
@@ -87,6 +106,9 @@ function setup(overrides: { pathname?: string } = {}) {
     setTimer: () => 0,
     clearTimer: () => {},
     flushIntervalMs: 60_000,
+    buildId: overrides.buildId,
+    console: overrides.console,
+    autoTrack: overrides.autoTrack,
   });
   return {
     win,
@@ -113,7 +135,7 @@ describe('装配层：window 一侧的捕获', () => {
     expect(event.kind).toBe('error');
     expect(event.message).toBe('boom from window');
     expect(event.route).toBe('/records');
-    expect(event.source).toBe('web/window');
+    expect(event.source).toBe('windowError');
     expect(event.at).toBe(new Date(BASE_TIME).toISOString());
   });
 
@@ -126,7 +148,7 @@ describe('装配层：window 一侧的捕获', () => {
     const [event] = transport.batches[0];
     expect(event.kind).toBe('rejection');
     expect(event.message).toBe('plain string reason');
-    expect(event.source).toBe('web/unhandledrejection');
+    expect(event.source).toBe('unhandledrejection');
   });
 
   it('资源加载失败（没有 error 也没有 message）不记', () => {
@@ -145,7 +167,7 @@ describe('装配层：window 一侧的捕获', () => {
 });
 
 describe('装配层：React 19 三个钩子', () => {
-  it('三个钩子各自可用，且来源能区分', async () => {
+  it('三个钩子各自可用，且用 boundary 区分是哪一种降级', async () => {
     const { transport, telemetry } = setup();
     const handlers = telemetry.reactErrorHandlers;
 
@@ -156,10 +178,11 @@ describe('装配层：React 19 三个钩子', () => {
 
     const events = transport.batches[0];
     expect(events).toHaveLength(3);
+    // 三者同属「错误边界」这一类来源：source 相同，靠 meta.boundary 区分。
     expect(events.map((event) => event.source)).toEqual([
-      'web/react-uncaught',
-      'web/react-caught',
-      'web/react-recoverable',
+      'errorBoundary',
+      'errorBoundary',
+      'errorBoundary',
     ]);
     expect(events.map((event) => event.message)).toEqual(['uncaught', 'caught', 'recoverable']);
     expect(events[0].meta).toEqual({ boundary: 'root', component: 'RecordsPanel' });
@@ -219,5 +242,184 @@ describe('装配层：页面隐藏与卸载', () => {
     win.emit('error', { error: new Error('after dispose') });
     expect(telemetry.collector.size()).toBe(0);
     expect(doc.listenerCount('visibilitychange')).toBe(0);
+  });
+});
+
+describe('装配层：console.error 包装（第四类来源）', () => {
+  it('包装后的 console.error 进遥测，且原输出照旧', async () => {
+    const fake = fakeConsole();
+    const { transport, telemetry } = setup({ console: fake });
+
+    consoleErrorVia(fake, '保存失败', new Error('disk full'));
+    await telemetry.collector.flushNow();
+
+    // 原来的 console.error 行为不能变 —— 包装是为了多一条遥测，不是为了吞日志。
+    expect(fake.calls).toHaveLength(1);
+    expect(fake.calls[0][0]).toBe('保存失败');
+
+    const [event] = transport.batches[0];
+    expect(event.kind).toBe('error');
+    expect(event.source).toBe('consoleError');
+    // 首参是「这条日志说了什么」，Error 的 message 是底层原因，两者都要留。
+    expect(event.message).toBe('保存失败');
+    expect(event.stack).toContain('disk full');
+  });
+
+  it('只给字符串时 message 就是那个字符串，没有 stack', async () => {
+    const fake = fakeConsole();
+    const { transport, telemetry } = setup({ console: fake });
+
+    consoleErrorVia(fake, 'plain message');
+    await telemetry.collector.flushNow();
+
+    const [event] = transport.batches[0];
+    expect(event.message).toBe('plain message');
+    expect(event.stack).toBeUndefined();
+  });
+
+  it('不传 console 时连全局 console.error 都不碰', () => {
+    const original = globalThis.console.error;
+    const { telemetry } = setup();
+    expect(globalThis.console.error).toBe(original);
+    telemetry.dispose();
+    expect(globalThis.console.error).toBe(original);
+  });
+
+  it('dispose 只还原自己装的那一层：别人中途换过的 console.error 不覆盖回去', () => {
+    const fake = fakeConsole();
+    const { telemetry } = setup({ console: fake });
+    const replacement = vi.fn();
+    fake.error = replacement;
+
+    telemetry.dispose();
+    // 包装层已经不是当前值了，说明有人接替了它 —— 那就不要抢回去。
+    expect(fake.error).toBe(replacement);
+  });
+
+  it('dispose 还原 console.error，之后不再产生事件', async () => {
+    const fake = fakeConsole();
+    const { telemetry } = setup({ console: fake });
+    const wrapped = fake.error;
+
+    telemetry.dispose();
+    expect(fake.error).not.toBe(wrapped);
+
+    consoleErrorVia(fake, 'after dispose');
+    await Promise.resolve();
+    expect(telemetry.collector.size()).toBe(0);
+    // 还原后仍会走原实现，日志不丢。
+    expect(fake.calls).toHaveLength(1);
+  });
+
+  it('采集层自己抛错时静默吞掉，console.error 仍然执行', async () => {
+    const fake = fakeConsole();
+    const { telemetry } = setup({ console: fake });
+    // 让时钟抛错，模拟采集层内部故障。
+    const broken = installTelemetry({
+      window: fakeWindow(),
+      transport: fakeTransport(),
+      now: () => {
+        throw new Error('clock exploded');
+      },
+      setTimer: () => 0,
+      clearTimer: () => {},
+      console: fake,
+    });
+
+    expect(() => consoleErrorVia(fake, 'still logged')).not.toThrow();
+    expect(fake.calls.at(-1)?.[0]).toBe('still logged');
+    broken.dispose();
+    telemetry.dispose();
+  });
+});
+
+/** 走包装后的 console.error（setup 已经把 fake.error 换成包装版）。 */
+function consoleErrorVia(fake: TelemetryConsole, ...args: unknown[]) {
+  fake.error(...args);
+}
+
+describe('装配层：buildId 是事件的一等字段', () => {
+  it('注入 buildId 后每条事件都带上它，且不进 meta', async () => {
+    const { win, transport, telemetry } = setup({ buildId: 'b-20261208-1' });
+
+    win.emit('error', { error: new Error('with build') });
+    telemetry.reactErrorHandlers.onCaughtError(new Error('react with build'), {
+      componentStack: '\n    at LedgerPanel',
+    });
+    await telemetry.collector.flushNow();
+
+    const events = transport.batches[0] as (TelemetryEvent & { buildId?: string })[];
+    expect(events).toHaveLength(2);
+    for (const event of events) expect(event.buildId).toBe('b-20261208-1');
+    // meta 受白名单限制，buildId 塞进去会被服务端丢掉（spec:20）。
+    expect(events[1].meta).toEqual({ boundary: 'error-boundary', component: 'LedgerPanel' });
+  });
+
+  it('没注入 buildId 时事件里没有这个键（不是空串）', async () => {
+    const { win, transport, telemetry } = setup();
+    win.emit('error', { error: new Error('no build') });
+    await telemetry.collector.flushNow();
+
+    const [event] = transport.batches[0] as (TelemetryEvent & { buildId?: string })[];
+    expect('buildId' in event).toBe(false);
+  });
+
+  it('buildId 不污染 source：source 仍然只回答「哪类来源」', async () => {
+    const { win, transport, telemetry } = setup({ buildId: 'b-42' });
+    win.emit('error', { error: new Error('x') });
+    await telemetry.collector.flushNow();
+
+    const [event] = transport.batches[0];
+    expect(event.source).toBe('windowError');
+    expect(event.source).not.toContain('b-42');
+  });
+});
+
+describe('装配层：autoTrack 只做内存计数', () => {
+  it('默认关闭：track 是 undefined', () => {
+    const { telemetry } = setup();
+    expect(telemetry.track).toBeUndefined();
+    expect(telemetry.autoTrackStats()).toEqual({ count: 0, lastAt: null });
+  });
+
+  it('开启后 1 秒内调 5 次合并成一个窗口，且不产生任何遥测事件', async () => {
+    const { telemetry, transport, advance } = setup({ autoTrack: true });
+
+    for (let i = 0; i < 5; i += 1) {
+      telemetry.track?.('record-open');
+      advance(100);
+    }
+
+    expect(telemetry.autoTrackStats().count).toBe(1);
+    expect(telemetry.autoTrackStats().lastAt).toBe(new Date(BASE_TIME).toISOString());
+    // 关键：合并的是内存里的记录，不是遥测事件 —— 一条都不该进队列。
+    expect(telemetry.collector.size()).toBe(0);
+    await telemetry.collector.flushNow();
+    expect(transport.batches).toHaveLength(0);
+  });
+
+  it('跨过 1 秒窗口后重新计数', () => {
+    const { telemetry, advance } = setup({ autoTrack: true });
+
+    telemetry.track?.('a');
+    advance(1_001);
+    telemetry.track?.('b');
+    expect(telemetry.autoTrackStats().count).toBe(2);
+
+    advance(999);
+    telemetry.track?.('c');
+    // 距上一个窗口 999ms，仍在窗口内 → 合并。
+    expect(telemetry.autoTrackStats().count).toBe(2);
+    advance(2);
+    telemetry.track?.('d');
+    expect(telemetry.autoTrackStats().count).toBe(3);
+  });
+
+  it('埋点不记录内容：stats 里只有计数与时刻，没有名字', () => {
+    const { telemetry } = setup({ autoTrack: true });
+    telemetry.track?.('client-name-would-be-here');
+    const stats = telemetry.autoTrackStats();
+    expect(Object.keys(stats).sort()).toEqual(['count', 'lastAt']);
+    expect(JSON.stringify(stats)).not.toContain('client-name');
   });
 });

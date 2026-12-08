@@ -16,7 +16,7 @@
  * logger 由调用方给。模块内部不直接读 `Date.now()`，单测才能钉死时间。
  */
 import { readFileSync, readdirSync, statSync, truncateSync, unlinkSync, writeFileSync } from 'node:fs';
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { gzipSync } from 'node:zlib';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
