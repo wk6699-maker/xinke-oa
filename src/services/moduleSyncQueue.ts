@@ -1,6 +1,9 @@
 /**
  * 模块同步队列：按模块串行提交，冲突时做 base/local/remote 三方合并，并对 5xx 指数退避重试。
+ * 提交前先比对服务端已保存的内容，相同则跳过这次 PUT（远端没有任何变化）。
  */
+import { deepEqual, projectServerShape } from "./stateMerge";
+
 export type ApiFetch = (
   input: RequestInfo | URL,
   init?: RequestInit,
@@ -22,7 +25,7 @@ export function mergeModuleChanges(base: unknown[], local: unknown[], remote: un
   const merged = new Map(remote.map((item) => [item.id, item]));
   for (const id of before.keys()) if (!after.has(id)) merged.delete(id);
   for (const [id, item] of after) {
-    if (!before.has(id) || JSON.stringify(before.get(id)) !== JSON.stringify(item)) merged.set(id, item);
+    if (!before.has(id) || !deepEqual(before.get(id), item)) merged.set(id, item);
   }
   return [...merged.values()];
 }
@@ -87,6 +90,14 @@ export class ModuleSyncQueue {
         const remoteItems = payload?.[moduleKey];
         if (base === undefined && remoteItems) base = remoteItems;
         else if (base && remoteItems) proposed = mergeModuleChanges(base, items, remoteItems);
+        // 服务端已保存的内容与本次要写的一致：远端不会有任何变化，跳过 PUT。
+        if (
+          Array.isArray(remoteItems) &&
+          deepEqual(projectServerShape(proposed), projectServerShape(remoteItems))
+        ) {
+          this.serverVersion.current = version;
+          return true;
+        }
         const response = await this.apiFetch(`/api/state/${moduleKey}`, {
           method: "PUT",
           headers: {

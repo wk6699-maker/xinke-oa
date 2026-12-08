@@ -10,7 +10,7 @@ import { matchesPayment, syncCompletedPaymentInfo, upsertPaymentItems } from '..
 import { clearPaymentRecovery, readPaymentRecovery, writePaymentRecovery } from '../services/paymentRecovery';
 import { readConfirmedPayment, readSavedPayment } from '../services/confirmedPayment';
 import type { ApiFetch } from "../services/moduleSyncQueue";
-import { mergeStoredData, storedDataEqual } from "../services/stateMerge";
+import { mergeStoredData, storedDataEqual, storedDataMatchesBaseline } from "../services/stateMerge";
 import { canApplyRemotePoll, mergeLoadedState, mergePolledState, persistStateSnapshot } from "../services/serverStateSync";
 
 type VersionedState = { version: number; payload: StoredData | null };
@@ -110,6 +110,7 @@ export function useServerSync({
     const requestEpoch = loadEpoch.current;
     let saved = false;
     let rejected = false;
+    let unchanged = false;
     try {
       saved = await persistStateSnapshot({
         apiFetch,
@@ -122,6 +123,7 @@ export function useServerSync({
         onFailure,
         preparePayload: (candidate) => preparePayloadRef.current?.(candidate) ?? candidate,
         onSaved: (sent) => onSavedRef.current?.(sent),
+        onUnchanged: () => { unchanged = true; },
         onRejected: (candidate) => {
           rejected = true;
           rejectedSnapshot.current = candidate;
@@ -133,7 +135,8 @@ export function useServerSync({
     } finally {
       inFlight.current = false;
       if (saved) rejectedSnapshot.current = null;
-      if (saved && baseline.current && !storedDataEqual(dataRef.current, baseline.current)) {
+      // 短路保存（服务端已有相同内容）不产生新版本，也就不需要再触发一轮落盘。
+      if (saved && !unchanged && !storedDataMatchesBaseline(dataRef.current, baseline.current)) {
         setPulse((current) => current + 1);
       } else if (!saved && !rejected && sessionRef.current === requestSession && loadEpoch.current === requestEpoch && !retryTimer.current) {
         retryTimer.current = setTimeout(() => {
@@ -148,7 +151,7 @@ export function useServerSync({
   useEffect(() => {
     if (!hydrated || !sessionId || version.current === null) return;
     if (rejectedSnapshot.current && storedDataEqual(data, rejectedSnapshot.current)) return;
-    if (baseline.current && storedDataEqual(data, baseline.current) && !hasPending) return;
+    if (storedDataMatchesBaseline(data, baseline.current) && !hasPending) return;
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       timer.current = null;
@@ -222,7 +225,7 @@ export function useServerSync({
         if (Date.now() > deadline) throw new Error("数据正在同步，请稍后重试");
         await new Promise(resolve => setTimeout(resolve, 25));
       }
-      if ((hasPendingRef.current || !baseline.current || !storedDataEqual(dataRef.current, baseline.current)) && !await persist(dataRef.current)) {
+      if ((hasPendingRef.current || !storedDataMatchesBaseline(dataRef.current, baseline.current)) && !await persist(dataRef.current)) {
         throw new Error("未保存的修改同步失败，客户未删除，请重试");
       }
       if (sessionRef.current !== requestSession) throw new Error("登录状态已变更，请重试");
@@ -291,7 +294,7 @@ export function useServerSync({
         if (Date.now() > deadline) throw new Error("数据正在同步，请稍后重试");
         await new Promise(resolve => setTimeout(resolve, 25));
       }
-      if ((hasPendingRef.current || !baseline.current || !storedDataEqual(dataRef.current, baseline.current)) && !await persist(dataRef.current)) {
+      if ((hasPendingRef.current || !storedDataMatchesBaseline(dataRef.current, baseline.current)) && !await persist(dataRef.current)) {
         throw new Error("成本修改同步失败，请重试后付款");
       }
       if (sessionRef.current !== requestSession) throw new Error("登录状态已变更，请重试");
@@ -327,7 +330,7 @@ export function useServerSync({
         if (Date.now() > deadline) throw new Error('数据正在同步，请稍后重试');
         await new Promise(resolve => setTimeout(resolve, 25));
       }
-      if ((hasPendingRef.current || !baseline.current || !storedDataEqual(dataRef.current, baseline.current)) && !await persist(dataRef.current)) {
+      if ((hasPendingRef.current || !storedDataMatchesBaseline(dataRef.current, baseline.current)) && !await persist(dataRef.current)) {
         throw new Error('数据同步失败，请重试后登记收款');
       }
       if (sessionRef.current !== requestSession) throw new Error('登录状态已变更，请重试');

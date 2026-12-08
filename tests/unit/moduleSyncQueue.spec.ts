@@ -121,3 +121,35 @@ describe("ModuleSyncQueue", () => {
     expect(apiFetch).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("ModuleSyncQueue write-back short circuit", () => {
+  it("skips the module PUT when the server already holds the same items", async () => {
+    let writes = 0;
+    const apiFetch = vi.fn<ApiFetch>(async (input) => {
+      if (String(input) === "/api/state") {
+        return jsonResponse({ version: 6, payload: { clients: [{ id: "a", name: "same" }] } });
+      }
+      writes += 1;
+      return jsonResponse({ version: 7 });
+    });
+    const queue = new ModuleSyncQueue(apiFetch, { current: null });
+
+    await expect(queue.sync("clients", [{ name: "same", id: "a" }])).resolves.toBe(true);
+    expect(writes).toBe(0);
+  });
+
+  it("still writes module changes that differ from the server items", async () => {
+    const bodies: unknown[] = [];
+    const apiFetch = vi.fn<ApiFetch>(async (input, init) => {
+      if (String(input) === "/api/state") {
+        return jsonResponse({ version: 1, payload: { clients: [{ id: "a", name: "server" }] } });
+      }
+      bodies.push(JSON.parse(String(init?.body)).items);
+      return jsonResponse({ version: 2 });
+    });
+    const queue = new ModuleSyncQueue(apiFetch, { current: null });
+
+    await expect(queue.sync("clients", [{ id: "a", name: "local" }])).resolves.toBe(true);
+    expect(bodies).toEqual([[{ id: "a", name: "local" }]]);
+  });
+});
