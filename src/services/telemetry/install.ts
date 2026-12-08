@@ -16,7 +16,7 @@
  * 后者把观察器构造器、localStorage、performance 一并注入 `perf.ts` / `heartbeat.ts`。
  * 本文件只负责挂监听、起定时器、摘监听。
  */
-import { setSlowRequestReporter } from '../apiClient';
+import { setHttpErrorReporter, setSlowRequestReporter } from '../apiClient';
 import { createTelemetryCollector, type TelemetryCollector, type TelemetryTransport } from './collector';
 import { normalizeTelemetryEvent, pathnameOnly, type TelemetryEvent } from './event';
 import {
@@ -24,6 +24,7 @@ import {
   buildErrorEvent,
   componentNameFromStack,
   describeThrown,
+  httpErrorMessage,
   stackOfThrown,
   type ErrorInput,
   type ErrorSourceKind,
@@ -341,6 +342,26 @@ export function installTelemetry({
     perf.reportSlowRequest({ route, durationMs });
   });
 
+  // —— 第五套半：HTTP 错误（票 14）——
+  // 接口 500/4xx 由 apiFetch 在 `!response.ok` 时交出，这里把它翻成一条
+  // 普通错误事件（kind=error、source=httpError），走与其它四类来源同一条队列、
+  // 同一套截断与去重 —— 面板与落盘日志因此不需要为它加特例。
+  //
+  // 401 也会进这里：它同样是「请求没成」。前端另有 `xinke-auth-expired`
+  // 事件把用户送回登录页，两条路径互不替代。
+  setHttpErrorReporter(({ route, status, reqId, durationMs }) => {
+    capture('httpError', {
+      // 事件里的 route 保持「哪一页」的语义（与其它四类来源一致，面板按页面
+      // 分组才有意义），由 collector 用当前 location 统一填充。
+      // 「哪个接口失败」是另一个维度，进 message：HTTP 500 /api/state (reqId=…)。
+      message: httpErrorMessage(status, route, reqId),
+      status,
+      // 4ms 的 500 与 4s 的 500 是两种故障（后端立刻拒绝 vs 后端卡死后超时）。
+      // durationMs 是 TelemetryEvent 已有的一等字段，不必挤进 meta。
+      durationMs,
+    });
+  });
+
   // —— 第六套：心跳（票 07）——
   // 两条心跳语义不同（见 heartbeat.ts 头注释）：崩溃检测写 localStorage、
   // 存活信号发事件。没有 localStorage 时用 NULL_STORAGE：存活心跳照常起，
@@ -422,8 +443,9 @@ export function installTelemetry({
       doc?.removeEventListener('visibilitychange', onVisibilityChange);
       stopLoopSampling();
       // 慢请求旁路口要置 null：否则 perf 实例被 dispose 后，apiFetch 仍会往
-      // 一个已停掉的采集器里塞事件。
+      // 一个已停掉的采集器里塞事件。HTTP 错误口同理。
       setSlowRequestReporter(null);
+      setHttpErrorReporter(null);
       perf.dispose();
       heartbeat.dispose();
       // 只还原自己装上去的那个函数：别人中途换过 console.error 就不要覆盖回去。

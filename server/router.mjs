@@ -182,14 +182,19 @@ function createRouter(deps) {
       if (route.method !== "*" && route.method !== req.method) continue;
       const match = matchRoute(route, pathname);
       if (!match) continue;
-      route.handler(req, res, pathname, match, deps);
-      return;
+      // 必须把 handler 的返回值交出去：`createRequestBoundary` 靠
+      // 「返回值是 thenable」来决定是否挂 .catch。丢掉返回值，async handler
+      // 的拒绝就没人接，只能等 unhandledRejection —— 那时既没有 reqId，
+      // 也丢了 handler 的 stack。同步 handler 返回 undefined，行为不变。
+      return route.handler(req, res, pathname, match, deps);
     }
     if (pathname === STATE_PATH) {
       send(res, 405, { error: "Method not allowed" });
       return;
     }
-    serveStatic(req, res);
+    // 同步函数，返回 undefined，这里的 return 只是与上面保持同一套写法：
+    // 哪天 serveStatic 变成 async，拒绝会自动落到 boundary 而不是静默。
+    return serveStatic(req, res);
   };
 }
 
