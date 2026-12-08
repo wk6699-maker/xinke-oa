@@ -11,7 +11,7 @@ import { clearPaymentRecovery, readPaymentRecovery, writePaymentRecovery } from 
 import { readConfirmedPayment, readSavedPayment } from '../services/confirmedPayment';
 import type { ApiFetch } from "../services/moduleSyncQueue";
 import { mergeStoredData, storedDataEqual, storedDataMatchesBaseline } from "../services/stateMerge";
-import { canApplyRemotePoll, mergeLoadedState, mergePolledState, persistStateSnapshot } from "../services/serverStateSync";
+import { canApplyRemotePoll, flushStateSnapshot, mergeLoadedState, mergePolledState, persistStateSnapshot } from "../services/serverStateSync";
 
 type VersionedState = { version: number; payload: StoredData | null };
 
@@ -448,5 +448,25 @@ export function useServerSync({
     }
   };
 
-  return { hydrated, version, pulse, pollNow, deleteCustomer, deletingCustomer, payCosts, receivePayment, savePayment, restoreSavedPayment };
+  /**
+   * 等本次本地修改真正落盘（票 17）。
+   *
+   * 平时的落盘是上面那个 450ms 防抖 useEffect 的副作用，发生在保存动作返回之后，
+   * 所以「点保存 → 立刻关窗」的路径上数据其实还没发出去。显式保存（新增费用）
+   * 用这个入口在关窗之前等一次真实写，让「正在同步」持续到它成功或失败。
+   *
+   * 返回 `true` = 已与服务端一致（本次可能因写回短路而没发 PUT，或期间别的写已追平）；
+   * 返回 `false` = 需要写但没写成。**失败不抛异常**，由调用方决定怎么提示 ——
+   * 抛出去会被 saveRecord 的 finally 提前复位「正在同步」，用户反而看不到失败。
+   */
+  const flushSave = useCallback(() => flushStateSnapshot({
+    version,
+    baseline,
+    getLocal: () => dataRef.current,
+    persist: (initial) => persist(initial),
+    isPersisting: () => inFlight.current,
+    mustWrite: () => hasPendingRef.current,
+  }), [persist]);
+
+  return { hydrated, version, pulse, pollNow, flushSave, deleteCustomer, deletingCustomer, payCosts, receivePayment, savePayment, restoreSavedPayment };
 }
