@@ -49,6 +49,8 @@ type RecentContext = {
   staffToken: string;
   request: (path: string, cookie?: string) => Promise<Response>;
   json: (path: string, cookie?: string) => Promise<{ status: number; body: any }>;
+  /** 以管理员身份 POST 一批事件（走真实的写入路径，用于端到端用例）。 */
+  post: (path: string, payload: unknown) => Promise<Response>;
   /** 往当天的 JSONL 里写行，模拟票 05/06/07 已经落下的数据。 */
   seed: (records: Record<string, unknown>[], stamp?: string) => void;
   close: () => Promise<void>;
@@ -104,6 +106,13 @@ async function withRecentServer(
       const response = await request(path, cookie);
       const text = await response.text();
       return { status: response.status, body: text === '' ? null : JSON.parse(text) };
+    },
+    post(path, payload) {
+      return fetch(`${baseURL}${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: `xinke_session=${adminToken}` },
+        body: JSON.stringify(payload),
+      });
     },
     seed(records, stamp = dayStamp(new Date())) {
       writeFileSync(
@@ -331,6 +340,33 @@ it('buildId 是白名单字段：写入侧落了盘，读回来也要在', async
     expect(status).toBe(200);
     expect(body.events).toHaveLength(1);
     expect(body.events[0].buildId).toBe('b-20261209-abc123');
+  });
+});
+
+it('buildId 走完一整条路：POST 落盘后 GET recent 能读回来', async () => {
+  // 上一条用 seed 伪造磁盘行，只守住了读取侧的白名单。这一条真发一次 POST，
+  // 让 normalizeEvent 自己写盘，再读回来 —— 写入侧与读取侧必须对同一个字段名
+  // 达成一致，任何一侧改名都会让这条红。
+  await withRecentServer(async ({ post, json }) => {
+    const posted = await post('/api/telemetry', {
+      events: [
+        {
+          kind: 'error',
+          at: '2026-12-09T01:00:00.000Z',
+          route: '/records',
+          message: 'e2e buildId',
+          buildId: 'b-e2e-20261209',
+        },
+      ],
+    });
+    expect(posted.status).toBe(204);
+
+    const { body } = await json('/api/telemetry/recent');
+    const event = body.events.find(
+      (item: { message?: string }) => item.message === 'e2e buildId',
+    );
+    expect(event).toBeTruthy();
+    expect(event.buildId).toBe('b-e2e-20261209');
   });
 });
 
