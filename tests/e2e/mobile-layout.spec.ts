@@ -70,7 +70,8 @@ test('手机商品、损益、库存流水工具栏不挤压标题和搜索', as
     const group = page.locator('.app-sidebar').getByRole('button', { name: '进销存管理', exact: true });
     if (await group.getAttribute('aria-expanded') !== 'true') await group.click();
     await page.locator('.app-sidebar').getByRole('button', { name: ({ products: '商品管理', profitLoss: '库存损益', movements: '库存流水' })[inventoryView], exact: true }).evaluate((el: HTMLElement) => el.click());
-    const search = page.locator('.topbar .search-wrap');
+    // 工具栏已从顶栏下移到页面内的 supplier-accounting-header。
+    const search = page.locator('.supplier-accounting-header .search-wrap');
     await expect(search).toBeVisible();
     for (const width of [320, 390, 430]) {
       await page.setViewportSize({ width, height: 844 });
@@ -106,9 +107,10 @@ test('其他板块手机布局巡检', async ({ page }, testInfo) => {
   page.on('pageerror', error => errors.push(error.message));
   const pages: [string, string][] = [
     ['', '总览'], ['', '客户管理'], ['', '权限管理'],
-    ...['付款审批', '发票台账管理', '客户收款提醒', '客户利润分析', '客户退款管理', '供应商往来统计', '供应商采购结算', '供应商退款管理', '客户零星付款管理'].map(label => ['财务管理', label] as [string, string]),
-    ...['日常费用管理', '公司信息管理'].map(label => ['公司台账管理', label] as [string, string]),
-    ...['供应商', '采购入库', '客户出库', '退货管理', '库存管理', '期初与盘点'].map(label => ['进销存管理', label] as [string, string]),
+    ...['客户收款提醒', '客户利润分析', '供应商往来统计'].map(label => ['总览', label] as [string, string]),
+    ...['资金账户管理', '发票台账管理', '客户退款管理', '供应商采购结算', '供应商退款管理', '客户零星付款管理'].map(label => ['财务管理', label] as [string, string]),
+    ...['工资管理', '借款还款管理', '日常费用管理', '公司信息管理'].map(label => ['公司台账管理', label] as [string, string]),
+    ...['商品管理', '供应商', '采购入库', '商品出库', '退货管理', '库存管理', '库存损益', '库存流水', '期初与盘点'].map(label => ['进销存管理', label] as [string, string]),
   ];
   for (const [groupName, label] of pages) {
     await page.getByRole('button', { name: '打开菜单', exact: true }).click();
@@ -238,7 +240,7 @@ test('其他板块底部滑块支持触摸拖动', async ({ page }, testInfo) =>
   for (const route of routes) await test.step(route.selector, async () => {
     await page.getByRole('button', { name: '打开菜单', exact: true }).click();
     const sidebar = page.locator('.app-sidebar');
-    const groupName = route.active === 'financial' ? '财务管理'
+    const groupName = route.active === 'financial' ? (route.financialView === 'suppliers' ? '总览' : '财务管理')
       : route.active === 'inventory' ? '进销存管理'
       : ['dailyExpenses', 'companyInfo'].includes(route.active) ? '公司台账管理' : '';
     if (groupName) {
@@ -328,7 +330,8 @@ test('手机端主要页面和新增弹窗布局检查', async ({ page }, testIn
       if ('financialView' in state) localStorage.setItem('yunqiao-financial-view', String(state.financialView));
     }, route);
     await page.reload();
-    await expect(page.locator('.topbar')).toBeVisible();
+    // reload 后要重新登录态恢复并首屏渲染，多 spec 并发时 5s 默认超时会偶发不够。
+    await expect(page.locator('.topbar')).toBeVisible({ timeout: 15_000 });
     if (route.active === 'financial') {
       await expect(page.locator('.topbar h2')).toHaveText(route.name === 'profit' ? '客户利润分析' : '客户零星付款管理');
     }
@@ -341,10 +344,11 @@ test('手机端主要页面和新增弹窗布局检查', async ({ page }, testIn
     if (['client-fee', 'client-payment', 'client-cost'].includes(route.name)) {
       const table = page.locator('.records-table').first();
       await expect(table).toBeVisible();
-      for (const width of [360, 390, 430, 768, 820]) {
+      // ≤760px 横向滚动；≥761px 由 record-attachments.css 的 minmax(0,…) 压缩列宽，不滚动。
+      for (const width of [360, 390, 430]) {
       await page.setViewportSize({ width, height: 844 });
       const geometry = await table.evaluate(el => ({ overflow: getComputedStyle(el).overflowX, width: el.clientWidth, content: el.scrollWidth }));
-      expect(geometry.content).toBeGreaterThan(geometry.width);
+      expect(geometry.content, `${route.name} @${width}px`).toBeGreaterThan(geometry.width);
       expect(geometry.overflow).toMatch(/^(auto|scroll)$/);
       await table.scrollIntoViewIfNeeded();
       const box = (await table.boundingBox())!;
@@ -387,7 +391,8 @@ test('手机端主要页面和新增弹窗布局检查', async ({ page }, testIn
       expect(csv).toContain('"设备安装,""调试""\n完成"');
       expect(csv).toContain('"1000.00"');
       await page.getByRole('searchbox', { name: '搜索利润分析' }).fill('不存在的客户');
-      await expect(page.getByRole('button', { name: '导出 CSV', exact: true, includeHidden: true })).toBeDisabled();
+      // ToolbarExport 在 canExport=false 时整颗按钮不渲染，而非置灰。
+      await expect(page.getByRole('button', { name: '导出 CSV', exact: true, includeHidden: true })).toHaveCount(0);
       await page.getByRole('searchbox', { name: '搜索利润分析' }).fill('');
     }
     const commands: Record<string, string[]> = {

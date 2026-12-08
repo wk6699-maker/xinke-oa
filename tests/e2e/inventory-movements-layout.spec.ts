@@ -13,8 +13,8 @@ test('profit loss filters, totals and mobile width', async ({ page }) => {
   await page.locator('.app-sidebar').getByRole('button', { name: '库存损益', exact: true }).click();
   const inventoryLabels = await page.locator('.app-sidebar button').allTextContents();
   expect(inventoryLabels.findIndex(label => label.trim() === '库存流水')).toBe(inventoryLabels.findIndex(label => label.trim() === '库存损益') + 1);
-  await expect(page.getByRole('heading', { name: '库存损益', exact: true })).toBeVisible();
-  await expect(page.locator('#profit-loss-page-tools').getByRole('toolbar')).toBeVisible();
+  await expect(page.locator('.supplier-accounting-header').getByRole('heading', { name: '库存损益', exact: true })).toBeVisible();
+  await expect(page.getByRole('toolbar', { name: '库存损益筛选' })).toBeVisible();
   await expect(page.getByLabel('库存损益汇总')).toContainText('净损益');
   await expect(page.getByLabel('状态筛选')).toHaveCount(0);
   await page.getByLabel('库存损益业务筛选').selectOption('scrap');
@@ -64,9 +64,10 @@ test('movement filters, export and mobile scrolling', async ({ page }) => {
   await page.getByRole('button', { name: '进入工作台' }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '进销存管理', exact: true }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '库存流水', exact: true }).click();
-  await expect(page.locator('#movement-page-tools').getByRole('toolbar', { name: '库存流水筛选' })).toBeVisible();
-  const titleBox = await page.getByRole('heading', { name: '库存流水', exact: true }).boundingBox();
-  const filterBox = await page.getByRole('button', { name: '筛选', exact: true }).boundingBox();
+  await expect(page.getByRole('toolbar', { name: '库存流水筛选' })).toBeVisible();
+  const header = page.locator('.supplier-accounting-header');
+  const titleBox = await header.getByRole('heading', { name: '库存流水', exact: true }).boundingBox();
+  const filterBox = await header.getByRole('button', { name: '筛选', exact: true }).boundingBox();
   expect(titleBox && filterBox && filterBox.x > titleBox.x + titleBox.width && Math.abs((filterBox.y + filterBox.height / 2) - (titleBox.y + titleBox.height / 2)) < 5).toBeTruthy();
   await expect(page.getByRole('columnheader', { name: '变动后库存' })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: '库存成本变动' })).toBeVisible();
@@ -109,7 +110,7 @@ test('management toolbar, summary and blank count inputs', async ({ page }) => {
   await page.getByRole('button', { name: '进入工作台' }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '进销存管理', exact: true }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '期初与盘点', exact: true }).click();
-  await expect(page.locator('#manage-page-tools').getByRole('toolbar')).toBeVisible();
+  await expect(page.getByRole('toolbar', { name: '期初与盘点筛选' })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: '摘要', exact: true })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: '明细项数', exact: true })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: '版本', exact: true })).toHaveCount(0);

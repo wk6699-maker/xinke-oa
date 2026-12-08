@@ -32,9 +32,13 @@ test('purchase and dispatch actions open usable dialogs at zoomed desktop widths
     for (const [view, label] of [['purchase', '采购入库'], ['dispatch', '商品出库']]) {
       if (width <= 760) await page.getByRole('button', { name: '打开菜单', exact: true }).click();
       await page.locator('.app-sidebar').getByRole('button', { name: label, exact: true }).click();
-      const button = page.locator(`#${view}-page-tools`).getByRole('button', { name: label, exact: true });
+      const button = page.getByRole('toolbar', { name: `${label}筛选` }).getByRole('button', { name: label, exact: true });
       await expect(button).toBeVisible();
-      expect(await button.evaluate(element => element.getBoundingClientRect().bottom <= element.closest('.topbar')!.getBoundingClientRect().bottom)).toBe(true);
+      // 工具栏已从顶栏下移到页面内，改为校验按钮完整落在视口内且不被遮挡。
+      expect(await button.evaluate(element => {
+        const b = element.getBoundingClientRect();
+        return b.top >= 0 && b.left >= 0 && b.bottom <= innerHeight && b.right <= innerWidth;
+      })).toBe(true);
       await expect.poll(() => button.evaluate(element => {
         const b = element.getBoundingClientRect();
         return element.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));

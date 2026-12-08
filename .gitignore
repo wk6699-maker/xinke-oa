@@ -36,3 +36,6 @@ trace-extract.mjs
 # ��ʱ�ű�Ŀ¼
 tmp/
 dist.tar.gz
+
+# Agent worktrees（DSH 多 agent 协作产物，非本仓源码）
+.agents/

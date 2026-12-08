@@ -20,6 +20,9 @@ const IGNORES = [
   "backups/**",
   ".scratch/**",
   ".scratch-*/**",
+  // Agent worktrees 自带一份 tsconfig.json，会被 typescript-eslint 当成第二个
+  // TSConfigRootDir 候选，导致全仓解析报错；它不是本仓源码，一律不 lint。
+  ".agents/**",
   ".release-staging*/**",
   "playwright-report/**",
   "test-results*/**",

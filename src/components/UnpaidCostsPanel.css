@@ -13,6 +13,12 @@
 .unpaid-costs-panel > .panel-head > .financial-toolbar { flex: 1 1 auto; min-width: 0; margin: 0; flex-wrap: nowrap; }
 .unpaid-costs-panel > .panel-head > .financial-toolbar button,
 .unpaid-costs-panel > .panel-head > .financial-toolbar select { flex-shrink: 0; white-space: nowrap; }
+/* 窄屏下 nowrap 会把导出按钮挤出面板，改为换行并让搜索独占一行。 */
+@media (max-width: 760px) {
+  .unpaid-costs-panel > .panel-head > .financial-toolbar { flex-wrap: wrap; }
+  .unpaid-costs-panel > .panel-head > .financial-toolbar .search-wrap { flex: 1 1 100%; min-width: 0; }
+  .unpaid-costs-panel > .panel-head > .financial-toolbar select { max-width: 100%; }
+}
 .unpaid-costs-panel > .panel-head { overflow: visible; justify-content: flex-start; }
 .clients-profit-analysis .unpaid-costs-panel { overflow: visible; }
 .clients-profit-analysis .unpaid-costs-panel.is-collapsed > .panel-head { min-height: 56px; height: 56px; padding-top: var(--ui-space-2); padding-bottom: var(--ui-space-2); }

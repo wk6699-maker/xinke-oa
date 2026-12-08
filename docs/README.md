@@ -62,6 +62,7 @@
 | [ui-token-candidates.md](ui-token-candidates.md) | 剩余单次候选（每文件出现 1 次、仍未令牌化）清单（`node scripts/audit-token-candidates.mjs` 生成）。 |
 | [ui-token-appearance.md](ui-token-appearance.md) | 候选色在基线截图中的可见性记录（哪些色真实出现在页面、出现在哪几页）。 |
 | [optimization-review-2026-12-05.md](optimization-review-2026-12-05.md) | 零风险优化空间评估（传输、体积、样式、死代码），每条附实测证据、改法、收益与验证方式。 |
+| [../scripts/ego/README.md](../scripts/ego/README.md) | ego-browser 验证脚本的用法、能力对照与两个已知坑；本机（无 Playwright 浏览器）的浏览器验证入口。 |
 
 ## Agent 指南
 

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>付款账户选择 UI 校验</title>
+  </head>
+  <body>
+    <!--
+      付款账户选择校验页：把 UnpaidCostsPanel 单独挂到一个空壳页面上。
+
+      原本这段 HTML 由 check-payment-account-ui.mjs 用 page.route 动态伪造；
+      ego-browser 没有 page.route，改为一份真实存在的静态页，
+      由 Vite dev server 直接提供（dev 下 /scripts 会被当作静态目录）。
+    -->
+    <div id="root"></div>
+    <script type="module">
+      import React from 'react';
+      import ReactDOM from 'react-dom/client';
+      import { UnpaidCostsPanel } from '/src/components/UnpaidCostsPanel.tsx';
+      import '/src/styles.css';
+      import '/src/ui-ux-overrides.css';
+      import '/src/mobile-overrides.css';
+
+      // 页面级 mock：固定资金账户列表，避免依赖后端数据。
+      // 原脚本用 page.route 拦截，这里在应用层接管 fetch。
+      const realFetch = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const url = typeof input === 'string' ? input : input?.url ?? '';
+        if (url.includes('/api/funds/accounts')) {
+          return new Response(JSON.stringify({
+            version: 1,
+            audit: [],
+            accounts: [
+              { id: 'bank-a', name: 'Test corporate account', kind: 'bank', enabled: true, effectiveRights: ['post'] },
+              { id: 'cash-a', name: 'Test cash account', kind: 'cash', enabled: true, effectiveRights: ['post'] },
+            ],
+          }), { status: 200, headers: { 'content-type': 'application/json' } });
+        }
+        return realFetch(input, init);
+      };
+
+      ReactDOM.createRoot(document.getElementById('root')).render(
+        React.createElement(UnpaidCostsPanel, {
+          userId: 'ui-fixture',
+          costs: [{ id: 'fixture-cost', docId: '2026112500001', clientId: 'fixture-client', supplier: 'Test supplier', amount: 100, paymentStatus: 'unpaid', note: '', createdAt: '2026-11-25' }],
+          clients: [{ id: 'fixture-client', name: 'Test customer' }],
+          canPay: true,
+          canEditPayment: false,
+          canDeletePayment: false,
+          formatMoney: String,
+          onOpenClient: () => {},
+          upload: async () => ({ id: 'fixture-file', name: 'voucher.txt', url: '/fixture', size: 1, mime: 'text/plain' }),
+          removeUpload: async () => {},
+          onPay: async (command) => { window.fixtureCommand = command; },
+        }),
+      );
+    </script>
+  </body>
+</html>

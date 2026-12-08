@@ -25,7 +25,10 @@
     "test:site": "node scripts/test-site.mjs",
     "deploy:production": "powershell -ExecutionPolicy Bypass -File scripts/deploy-production.ps1",
     "preview": "vite preview",
-    "audit:hi": "node scripts/audit-hi.mjs"
+    "audit:hi": "node scripts/audit-hi.mjs",
+    "ui:screenshots": "node scripts/ui-screenshots.mjs",
+    "check:payment-ui": "node scripts/ego/run.mjs scripts/ego/payment-account-ui.ego.mjs",
+    "check:rejected-styles": "node scripts/ego/run.mjs scripts/ego/payment-rejected-styles.ego.mjs"
   },
   "dependencies": {
     "exceljs": "^4.4.0",

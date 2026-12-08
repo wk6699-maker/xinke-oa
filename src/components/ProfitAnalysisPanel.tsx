@@ -5,8 +5,8 @@ import { Banknote, ChevronDown, ChevronRight, Search, TrendingUp } from "lucide-
 import { ToolbarClear, ToolbarExport } from "./ui";
 import { DashboardPagination } from "./Common";
 
-export type { ProfitAnalysisRow, ProfitFilters };
 import type { ProfitAnalysisRow, ProfitFilters } from "../services/profitAnalysis";
+export type { ProfitAnalysisRow, ProfitFilters };
 
 export function ProfitAnalysisPanel({
   collapsed, onToggleCollapsed, search, onSearchChange, arrearsOnly,

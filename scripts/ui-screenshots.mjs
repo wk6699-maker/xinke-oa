@@ -1,61 +1,66 @@
-import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
-import { chromium } from "@playwright/test";
-import { inventoryFixture } from "../tests/inventory-fixture.mjs";
+/**
+ * UI 基线截图编排（ego-browser 版）。
+ *
+ * 原来的 Playwright 版本自己起 fixture、自己起 Vite、自己截图，三件事耦合在一个进程里。
+ * 这里拆开：本文件只负责「起服务 + 清理」，浏览器操作交给 scripts/ego/ui-screenshots.ego.mjs。
+ *
+ * 运行：npm run ui:screenshots
+ */
+import { spawn } from 'node:child_process';
+import { inventoryFixture } from '../tests/inventory-fixture.mjs';
 
 const API_PORT = 8788;
 const VITE_PORT = 5173;
-const OUT = "docs/ui-baseline";
-mkdirSync(OUT, { recursive: true });
+const baseURL = `http://127.0.0.1:${VITE_PORT}`;
 
 const fixture = await inventoryFixture(API_PORT);
-const vite = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--port", String(VITE_PORT), "--strictPort"], { stdio: "ignore" });
+let vite;
+let viteStopped;
 
-for (let i = 0; i < 60; i++) {
-  try {
-    if ((await fetch(`http://127.0.0.1:${VITE_PORT}/`)).ok) break;
-  } catch {}
-  await new Promise((r) => setTimeout(r, 500));
-}
-
-const cookie = fixture.cookie;
-const match = /(?:^|;\s*)([^=]+)=([^;]+)/.exec(cookie ?? "");
-const browser = await chromium.launch();
-const context = await browser.newContext({ viewport: { width: 1440, height: 960 } });
-await context.addCookies([{ name: match[1], value: match[2], domain: "127.0.0.1", path: "/" }]);
-const page = await context.newPage();
-await page.goto(`http://127.0.0.1:${VITE_PORT}/`, { waitUntil: "networkidle" });
-
-async function shot(name) {
-  await page.waitForLoadState("networkidle").catch(() => {});
-  for (let i = 0; i < 20; i++) {
-    const loading = await page.locator("text=正在加载").count().catch(() => 0);
-    if (loading === 0) break;
-    await page.waitForTimeout(300);
+/** 等待 URL 可访问。 */
+async function waitReady(url, attempts = 120) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      if ((await fetch(url)).ok) return true;
+    } catch { /* 启动中 */ }
+    await new Promise((resolve) => setTimeout(resolve, 500));
   }
-  await page.waitForTimeout(500);
-  await page.screenshot({ path: `${OUT}/${name}.png` });
-  console.log("shot", name, await page.locator("main h1, main .page-title, main h2").first().textContent().catch(() => "?"));
+  return false;
 }
 
-await shot("overview");
+try {
+  vite = spawn(
+    process.execPath,
+    ['node_modules/vite/bin/vite.js', '--port', String(VITE_PORT), '--strictPort'],
+    { stdio: 'inherit', env: { ...process.env, VITE_API_TARGET: fixture.baseURL } },
+  );
+  viteStopped = new Promise((resolve) => {
+    vite.once('error', resolve);
+    vite.once('exit', resolve);
+  });
 
-await page.getByRole("button", { name: /财务管理/ }).first().click({ timeout: 5000 }).catch(() => {});
-await page.getByRole("button", { name: /资金账户管理/ }).first().click({ timeout: 5000 }).catch(() => {});
-await shot("funds-accounts");
+  if (!(await waitReady(baseURL))) throw new Error(`前端未能在超时内启动：${baseURL}`);
 
-await page.getByRole("button", { name: /发票台账/ }).first().click({ timeout: 5000 }).catch(() => {});
-await shot("invoice-ledger");
+  const runner = spawn(
+    process.execPath,
+    ['scripts/ego/run.mjs', 'scripts/ego/ui-screenshots.ego.mjs'],
+    {
+      stdio: 'inherit',
+      env: { ...process.env, BASE_URL: baseURL, TEST_COOKIE: fixture.cookie ?? '' },
+    },
+  );
 
-await page.getByRole("button", { name: /进销存管理/ }).first().click({ timeout: 5000 }).catch(() => {});
-await page.getByRole("button", { name: /库存管理/ }).first().click({ timeout: 5000 }).catch(() => {});
-await shot("inventory");
-
-await page.getByRole("button", { name: /公司台账管理/ }).first().click({ timeout: 5000 }).catch(() => {});
-await page.getByRole("button", { name: /借款还款管理/ }).first().click({ timeout: 5000 }).catch(() => {});
-await shot("borrowing");
-
-await browser.close();
-vite.kill();
-await fixture.close();
-console.log("done");
+  process.exitCode = await new Promise((resolve, reject) => {
+    runner.once('error', reject);
+    runner.once('exit', (code) => resolve(code ?? 1));
+  });
+} finally {
+  try {
+    if (vite) {
+      vite.kill();
+      await viteStopped;
+    }
+  } finally {
+    await fixture.close();
+  }
+}

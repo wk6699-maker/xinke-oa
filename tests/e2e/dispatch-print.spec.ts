@@ -25,7 +25,7 @@ test('出库单打印分页、汇总及价格权限', async ({ page }) => {
 test('点击打印打开独立预览，不自动打印，关闭不影响原页面', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(async () => {
-    const modulePath = '/src/dispatchPrint.ts';
+    const modulePath = '/src/services/dispatchPrint.ts';
     const { printDispatch } = await import(/* @vite-ignore */ modulePath);
     const button = document.createElement('button');
     button.textContent = '测试打印预览';
@@ -35,7 +35,7 @@ test('点击打印打开独立预览，不自动打印，关闭不影响原页�
   const popupPromise = page.waitForEvent('popup');
   await page.getByRole('button', { name: '测试打印预览' }).click();
   const popup = await popupPromise;
-  await expect(popup.getByRole('heading', { name: '客户出库单' })).toBeVisible();
+  await expect(popup.getByRole('heading', { name: '商品出库单' })).toBeVisible();
   await expect(popup.getByRole('button', { name: '打印 / 保存 PDF' })).toBeVisible();
   expect(await popup.evaluate(() => window.opener)).toBeNull();
   await popup.evaluate(() => { window.print = () => { document.body.dataset.printed = 'yes'; }; });

@@ -130,6 +130,12 @@
 .supplier-accounting-header .inventory-toolbar { margin: 0; min-width: 0; flex-wrap: nowrap; }
 .supplier-accounting-header .inventory-toolbar button,
 .supplier-accounting-header .inventory-toolbar select { flex-shrink: 0; white-space: nowrap; }
+/* 工具栏已从顶栏下移到页面内，窄屏下改由组件自身换行，不再依赖顶栏的覆盖规则。 */
+@media (max-width: 760px) {
+  .inventory-page .supplier-accounting-header .inventory-toolbar { flex-wrap: wrap; width: 100%; }
+  .inventory-page .supplier-accounting-header .inventory-toolbar .search-wrap { flex: 1 1 100%; min-width: 0; max-width: none; }
+  .inventory-page .supplier-accounting-header .inventory-toolbar select { max-width: 100%; }
+}
 .supplier-accounting-header button.text-btn { border: 0; padding: var(--ui-space-1); background: transparent; color: var(--ui-brand, var(--ui-success)); font-size: var(--ui-font-body); font-weight: 600; }
 .supplier-accounting-header button.text-btn:hover { color: var(--ui-brand); text-decoration: underline; }
 .supplier-date-filter { position: relative; }
@@ -279,6 +285,12 @@
 .customer-refund-page .supplier-accounting-header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-3); }
 .customer-refund-page .supplier-accounting-header .financial-toolbar { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--ui-space-2); flex: 1; }
 .customer-refund-page .supplier-accounting-header input[type="search"] { flex: 1 1 220px; min-width: 110px; }
+/* 窄屏下 nowrap 会把搜索框与状态筛选叠在一起，改为换行并让搜索独占一行。 */
+@media (max-width: 760px) {
+  .customer-refund-page .supplier-accounting-header .financial-toolbar { flex-wrap: wrap; }
+  .customer-refund-page .supplier-accounting-header .financial-toolbar .search-wrap { flex: 1 1 100%; min-width: 0; }
+  .customer-refund-page .supplier-accounting-header .financial-toolbar select { max-width: 100%; }
+}
 
 /* Migrated from src/App.css (never imported): keeps the header action aligned. */
 .supplier-accounting-header .dashboard-filter-btn {

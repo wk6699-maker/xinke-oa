@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>拒收凭证样式校验</title>
+    <!--
+      渲染真实的 PaymentRecordRow 组件，再在真实浏览器里读 computed style。
+
+      原 Vitest 用例用 renderToStaticMarkup 把组件转成静态标记；这里改由 Vite 提供页面、
+      在浏览器里渲染同一组件，被测对象不变，只是换了渲染环境。
+      样式仍按原用例顺序整体加载，以复现真实的层叠结果。
+    -->
+    <link rel="stylesheet" href="/src/tokens.css" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/permission-panel-overrides.css" />
+    <link rel="stylesheet" href="/src/dashboard-overrides.css" />
+    <link rel="stylesheet" href="/src/region-directory.css" />
+    <link rel="stylesheet" href="/src/ui-ux-overrides.css" />
+    <link rel="stylesheet" href="/src/record-attachments.css" />
+    <link rel="stylesheet" href="/src/mobile-overrides.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <div class="records-table" id="root"></div>
+    </div>
+    <script type="module">
+      import React from 'react';
+      import ReactDOM from 'react-dom/client';
+      import { PaymentRecordRow } from '/src/components/ModulePages';
+
+      ReactDOM.createRoot(document.getElementById('root')).render(
+        React.createElement(PaymentRecordRow, {
+          record: {
+            id: 'receipt',
+            docId: '20260710001',
+            paymentDate: '2026-11-25',
+            method: '银行转账',
+            amount: 10000,
+            note: '备注',
+            operatorName: '操作员',
+            receiptReview: { status: 'rejected', version: 1, accountId: 'bank', rejectionReason: '原因' },
+            attachments: [{ id: 'proof', name: '凭证.txt', url: '/proof.txt' }],
+          },
+          formatMoney: String,
+          canEdit: true,
+          canDelete: true,
+          onEdit: () => {},
+          onDelete: () => {},
+        }),
+      );
+    </script>
+  </body>
+</html>
