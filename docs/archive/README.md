@@ -45,7 +45,7 @@
 | [overview-navigation-2026-11-25.md](acceptance/overview-navigation-2026-11-25.md) | 总览导航。 |
 | [purchase-payment-account-2026-11-25.md](acceptance/purchase-payment-account-2026-11-25.md) | 采购付款账户。 |
 | [receipt-review-state-sync-fix-2026-11-25.md](acceptance/receipt-review-state-sync-fix-2026-11-25.md) | 收款复核状态同步修复。 |
-| [runtime-diagnostics-232-2026-12-09.md](acceptance/runtime-diagnostics-232-2026-12-09.md) | 运行期诊断 232 端到端验收：四类故障、输入延迟、自激回路、sourcemap、同步反馈、保留期；含三条未通过项与缺陷。 |
+| [runtime-diagnostics-232-2026-12-09.md](acceptance/runtime-diagnostics-232-2026-12-09.md) | 运行期诊断 232 端到端验收（复验版）：四类故障、输入延迟、自激回路与 PUT 收敛、sourcemap、三条保存路径的「正在同步」、保留期与并发切分；七项全通过，上一轮五条缺陷（#14–#18）的修复已逐条验证。 |
 
 ## 溯源约定
 
