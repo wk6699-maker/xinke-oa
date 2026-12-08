@@ -1,0 +1,166 @@
+/**
+ * 登记工资付款弹窗：先拉只读上下文（应发/已登记/未登记与指纹），再登记一笔付款。
+ * 指纹按整条记录计算，所以每次打开与每次登记成功后都要重新拉上下文。
+ */
+import { useEffect, useRef, useState } from 'react';
+import { Check, Paperclip, X } from 'lucide-react';
+import { Modal } from './Common';
+import { PaymentAccountSelect } from './PaymentAccountSelect';
+import { fundsDecimalToMinor, fundsMinorToDecimal } from '../services/fundsMoney';
+import { randomUUID } from '../services/uuid';
+import type { InventoryAttachment } from '../types/inventory';
+import type { PayrollRecord } from '../types/payroll';
+import './PayrollPanel.css';
+
+export type PayrollPaymentContext = { id: string; docId: string; amountMinor: number; paidMinor: number; remainingMinor: number; fingerprint: string };
+
+export type PayrollPaymentDraft = {
+  amount: string;
+  date: string;
+  method: string;
+  accountId: string;
+  note: string;
+  attachments: InventoryAttachment[];
+};
+
+export const emptyPayrollPaymentDraft = (amount = ''): PayrollPaymentDraft => ({
+  amount, date: new Date().toLocaleDateString('sv-SE'), method: '银行转账', accountId: '', note: '', attachments: [],
+});
+
+// 与工资面板的金额口径一致：先精确转成两位小数，再加千分位。
+const money = (minor: number) => fundsMinorToDecimal(minor).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+// 前端只做友好提示：服务端仍会按「指纹 → 金额 → 方式 → 账户类型 → 日期」重算一遍。
+export function payrollPaymentIssue(draft: PayrollPaymentDraft, context: PayrollPaymentContext): string {
+  let amountMinor: number;
+  try { amountMinor = fundsDecimalToMinor(draft.amount); } catch { return '付款金额须为最多两位小数的金额'; }
+  if (amountMinor <= 0) return '付款金额须大于零';
+  if (amountMinor > context.remainingMinor) return `付款金额不得超过未登记金额 ${money(context.remainingMinor)}`;
+  if (!draft.method || !draft.accountId) return '请选择付款账户';
+  if (!draft.date) return '请选择付款日期';
+  if (!draft.attachments.length) return '请上传付款凭证';
+  return '';
+}
+
+export function PayrollPaymentForm({ record, context, draft, busy, error, canSubmit, onChange, onUpload, onRemoveAttachment, onClose, onSubmit }: {
+  record: Pick<PayrollRecord, 'id' | 'employeeName' | 'month'>;
+  context: Pick<PayrollPaymentContext, 'amountMinor' | 'paidMinor' | 'remainingMinor'>;
+  draft: PayrollPaymentDraft;
+  busy: boolean;
+  error: string;
+  canSubmit: boolean;
+  onChange: (patch: Partial<PayrollPaymentDraft>) => void;
+  onUpload: (files: FileList | null) => void;
+  onRemoveAttachment: (id: string) => void;
+  onClose: () => void;
+  onSubmit: () => void;
+}) {
+  return <Modal title="登记工资付款" onClose={() => { if (!busy) onClose(); }} className="payroll-modal payroll-editor">
+    <form onSubmit={event => { event.preventDefault(); if (canSubmit) onSubmit(); }}>
+      <div className="payroll-editor-body">
+        <p className="payroll-payment-target">{record.employeeName} · {record.month} 工资</p>
+        <div className="payroll-payment-figures" aria-live="polite">
+          <span>应发<strong>¥{money(context.amountMinor)}</strong></span>
+          <span>已登记<strong>¥{money(context.paidMinor)}</strong></span>
+          <span className="remaining">未登记<strong>¥{money(context.remainingMinor)}</strong></span>
+        </div>
+        <fieldset disabled={busy} className="payroll-section"><legend>付款信息</legend>
+          <div className="payroll-form">
+            <label>付款金额<input required aria-label="工资付款金额" type="number" min="0.01" max={context.remainingMinor / 100} step="0.01" value={draft.amount} onFocus={event => event.target.select()} onChange={event => onChange({ amount: event.target.value })} /></label>
+            <label>付款日期<input required aria-label="工资付款日期" type="date" value={draft.date} onChange={event => onChange({ date: event.target.value })} /></label>
+            <label>付款方式<PaymentAccountSelect label="工资付款方式" value={draft.method} accountId={draft.accountId} disabled={busy} onChange={(method, accountId) => onChange({ method, accountId })} /></label>
+            <label>付款备注<input maxLength={500} value={draft.note} onChange={event => onChange({ note: event.target.value })} /></label>
+          </div>
+          <div className="payroll-payment-upload">
+            <span className="secondary-btn attachment-upload-btn"><Paperclip size={15} />付款凭证<input hidden type="file" multiple aria-label="上传工资付款凭证" onChange={event => { onUpload(event.target.files); event.target.value = ''; }} /></span>
+            <div className="record-attachments">{draft.attachments.map(file => <span key={file.id}><a href={file.url} target="_blank" rel="noreferrer">{file.name}</a><button type="button" className="icon-btn" title="移除凭证" aria-label={`移除${file.name}`} onClick={() => onRemoveAttachment(file.id)}><X size={13} /></button></span>)}</div>
+          </div>
+        </fieldset>
+      </div>
+      <div className="payroll-editor-footer">
+        {error && <p className="payroll-error" role="alert">{error}</p>}
+        <div className="modal-actions">
+          <button type="button" className="small-btn" disabled={busy} onClick={onClose}>取消</button>
+          <button className="primary small-btn" disabled={busy || !canSubmit}>{busy ? '登记中...' : <><Check size={15} />登记付款</>}</button>
+        </div>
+      </div>
+    </form>
+  </Modal>;
+}
+
+export function PayrollPaymentDialog({ record, apiFetch, onClose, onSaved }: {
+  record: PayrollRecord;
+  apiFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+  onClose: () => void;
+  onSaved: () => Promise<void> | void;
+}) {
+  const [context, setContext] = useState<PayrollPaymentContext>();
+  const [draft, setDraft] = useState<PayrollPaymentDraft>(() => emptyPayrollPaymentDraft());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const locked = useRef(false);
+  // 同一份表单内容重试复用同一个操作 ID；内容变化才换新，避免重复登记两笔。
+  const pending = useRef<{ signature: string; operationId: string } | undefined>(undefined);
+  async function refresh() {
+    const response = await apiFetch(`/api/payroll/payment?id=${encodeURIComponent(record.id)}`);
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error || '工资付款上下文加载失败');
+    setContext(body);
+    setDraft(current => ({ ...current, amount: current.amount || fundsMinorToDecimal(body.remainingMinor) }));
+    return body as PayrollPaymentContext;
+  }
+  useEffect(() => {
+    let live = true;
+    setContext(undefined); setError(''); pending.current = undefined;
+    apiFetch(`/api/payroll/payment?id=${encodeURIComponent(record.id)}`).then(async response => {
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || '工资付款上下文加载失败');
+      if (!live) return;
+      setContext(body);
+      setDraft(emptyPayrollPaymentDraft(fundsMinorToDecimal(body.remainingMinor)));
+    }).catch(reason => { if (live) setError(reason instanceof Error ? reason.message : '工资付款上下文加载失败'); });
+    return () => { live = false; };
+  }, [record.id, apiFetch]);
+  async function upload(files: FileList | null) {
+    if (!files?.length || locked.current) return;
+    locked.current = true; setBusy(true); setError('');
+    try {
+      for (const file of Array.from(files)) {
+        const dataUrl = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(new Error('读取附件失败')); reader.readAsDataURL(file); });
+        const response = await apiFetch('/api/uploads', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: file.name, mime: file.type, dataUrl }) });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error || '上传凭证失败');
+        setDraft(current => ({ ...current, attachments: [...current.attachments, body.attachment as InventoryAttachment] }));
+      }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : '上传凭证失败'); }
+    finally { locked.current = false; setBusy(false); }
+  }
+  async function submit() {
+    if (!context || locked.current) return;
+    const issue = payrollPaymentIssue(draft, context);
+    if (issue) { setError(issue); return; }
+    locked.current = true; setBusy(true); setError('');
+    try {
+      // 提交前重拉上下文：指纹按整条记录算，期间任何改动都会让服务端拒绝。
+      const fresh = await refresh();
+      if (fresh.fingerprint !== context.fingerprint) throw new Error('数据已变化，请刷新后重试');
+      const data = { id: fresh.id, fingerprint: fresh.fingerprint, amount: Number(draft.amount), date: draft.date, method: draft.method, accountId: draft.accountId, note: draft.note, attachments: draft.attachments };
+      const signature = JSON.stringify(data);
+      if (pending.current?.signature !== signature) pending.current = { signature, operationId: randomUUID() };
+      const response = await apiFetch('/api/payroll/commands', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'payroll.payment.register', operationId: pending.current.operationId, data }) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || '登记付款失败');
+      pending.current = undefined;
+      onClose();
+      await onSaved();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : '登记付款失败'); }
+    finally { locked.current = false; setBusy(false); }
+  }
+  const issue = context ? payrollPaymentIssue(draft, context) : '正在加载工资付款信息';
+  return <PayrollPaymentForm record={record} context={context || { amountMinor: 0, paidMinor: 0, remainingMinor: 0 }} draft={draft}
+    busy={busy} error={error || (context && draft.amount ? '' : issue)} canSubmit={Boolean(context) && !issue && !busy}
+    onChange={patch => { setDraft(current => ({ ...current, ...patch })); }}
+    onUpload={files => { void upload(files); }}
+    onRemoveAttachment={id => setDraft(current => ({ ...current, attachments: current.attachments.filter(file => file.id !== id) }))}
+    onClose={onClose} onSubmit={() => { void submit(); }} />;
+}

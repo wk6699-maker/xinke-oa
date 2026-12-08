@@ -23,9 +23,7 @@
 .payroll-actions { display: flex; align-items: center; gap: 5px; min-height: 32px; }
 .payroll-status { font-size: var(--ui-font-label); color: var(--ui-payroll-ink-soft); }
 .payroll-status.paid { color: var(--ui-success-strong); }
-.payroll-status.pending { color: var(--ui-warning); }
-.payroll-status.rejected { color: #dc2626; }
-.payroll-status.approved { color: #0369a1; }
+.payroll-status.unpaid { color: var(--ui-warning); }
 .payroll-error { color: var(--ui-danger-deep); overflow-wrap: anywhere; }
 .payroll-modal { width: min(720px, calc(100vw - 32px)); }
 .payroll-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-space-4); }
@@ -78,4 +76,15 @@
 }
 @media (max-width: 380px) {
   .payroll-editor .payroll-form, .payroll-editor .payroll-section ~ .payroll-section .payroll-form { grid-template-columns: minmax(0, 1fr); }
+}
+/* 登记付款弹窗：三个数并排展示，与编辑器共用表单样式。 */
+.payroll-payment-target { margin: 0 0 8px; color: var(--ui-payroll-ink-soft); font-size: var(--ui-font-label); }
+.payroll-payment-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ui-space-3); padding: 0 0 12px; margin-bottom: 12px; border-bottom: 1px solid var(--ui-border); }
+.payroll-payment-figures span { display: flex; flex-direction: column; gap: 6px; font-size: var(--ui-font-label); color: var(--ui-payroll-ink-soft); }
+.payroll-payment-figures strong { font-size: var(--ui-font-heading); color: var(--ui-payroll-ink); overflow-wrap: anywhere; }
+.payroll-payment-figures .remaining strong { color: var(--ui-danger-deep); }
+.payroll-payment-upload { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-3); margin-top: var(--ui-space-3); }
+.payroll-payment-upload .attachment-upload-btn { cursor: pointer; }
+@media (max-width: 560px) {
+  .payroll-payment-figures { grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-2); }
 }
