@@ -6,7 +6,7 @@
 
 ## 基线数字
 
-**采集日期：2026-12-08。** 下表每个数字都来自 232 上当日 `npm run gate` 与各单项命令的真实输出，退出码 0。采集环境：`ssh xinke-232`，项目在 `~/xinke-oa`，Node v22.13.0 / npm 10.9.2。**跑之前先确认 232 上的文件集与工作区一致**——232 不是 git 仓库，靠 `scp` 同步，两边不一致时数字不可外推（本轮核对方式见本节末尾「采集环境核对」）。
+**采集日期：2026-12-09（北京时间；232 系统时区为 `Etc/UTC`，对应 2026-12-08 18:52–19:08 UTC）。** 下表每个数字都来自 232 上当日 `npm run gate` 与各单项命令的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码用 `rsync` 从集成分支 `feat/runtime-diagnostics`（`9e57031`）同步到 `~/xinke-oa-t19`（`node_modules` 软链到 `~/xinke-oa-t17` 的同一套依赖，`package.json`/`package-lock.json` 与集成分支逐字节一致），Node v22.23.5 / npm 10.9.9。**跑之前先确认 232 上的文件集与工作区一致**——232 不是 git 仓库，靠 `rsync`/`scp` 同步，两边不一致时数字不可外推（本轮核对方式见本节末尾「采集环境核对」）。
 
 这张表只记「跑这条命令会看到什么」。凡是命令输出里看不到的东西，不进这张表（见下方「为什么这两行只记判定」）。
 
@@ -16,19 +16,19 @@
 | --- | --- | --- |
 | `src/App.tsx` | 在上限内（`PER_FILE_LIMITS` 硬上限 3000） | `npm run check:size` |
 | `server.mjs` | 在上限内（全局上限 1200；#20 后路由表与业务 handler 全部外提，密码原语迁至 `server/passwords.mjs`，已低于上限、不再豁免） | 同上 |
-| ESLint | 0 error / 0 warning | `npm run lint` |
+| ESLint | 0 error / **1 warning**（`src/services/telemetry/install.ts:40` 的 `HEARTBEAT_STORAGE_KEYS` 未使用；本机与 232 两端同样出现，退出码仍为 0） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 170 文件 / 984 项通过 + 1 跳过（共 985 项）；耗时三次实测 51.67s / 52.35s / 52.80s（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
-| 规模检查 | 扫描 326 个文件，豁免 0 个 | `npm run check:size` |
-| import 边界 | 扫描 305 个文件，src 根仅 App/main | `npm run check:boundaries` |
+| 单元测试 | 187 文件 / 1267 项通过 + 1 跳过（共 1268 项）；耗时四次实测 70.37s（gate 内）/ 113.02s / 124.51s / 128.59s（`npm run test:unit`，`--maxWorkers` 未设、187 个 worker 每文件一个）。**同一份代码差出 1.8 倍是 232 负载所致（2 核、load average 3.5），不是代码问题**；文件数与用例数是硬数字，耗时不是 | `npm run test:unit` |
+| 规模检查 | 扫描 344 个文件，豁免 0 个 | `npm run check:size` |
+| import 边界 | 扫描 321 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
-| 构建 | 主 chunk 470.78KB / gzip 130.43KB；耗时 14.93s 与 16.22s 两次实测（耗时随负载波动，同一份代码跑出不同值属正常，主 chunk 体积两次一致） | `npm run build` |
+| 构建 | 主 chunk 493.72KB / gzip 139.29KB；耗时 18.43s / 19.50s / 27.14s 三次实测（耗时随负载波动，同一份代码跑出不同值属正常，主 chunk 体积三次一致） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |
 
 `npm run audit:hi` 的六项指标不在这张表里——它们的口径与 `gate` 各项完全不同，单列在下一节「审计指标口径」，具体数值见每次的运行报告。
 
-已知 warning：0 条（2026-12-05 晚已把 139 条 `exhaustive-deps`/`no-unused-vars` 全部清理，`lint` 现同时满足 0 error / 0 warning；修复方式为补依赖或用 `useCallback` / `useRef` 稳定引用，未使用禁用注释）。
+已知 warning：**1 条**（2026-12-09 实测）。`src/services/telemetry/install.ts:40` 从 `./heartbeat` 导入了 `HEARTBEAT_STORAGE_KEYS` 却从未使用，触发 `@typescript-eslint/no-unused-vars`（规则在 `eslint.config.mjs` 里是 `warn`，不改退出码）。本机与 232 两端输出一致，属代码本身而非环境差异。**这是 2026-12-05 清零 139 条之后新引入的第一条**，来源是票 07 的遥测心跳接线；是否清掉另开票处理，本行只记录当下事实。（历史：2026-12-05 晚曾把 139 条 `exhaustive-deps`/`no-unused-vars` 全部清理，此后服务端解锁时短暂出现 8 条，已由票 `#03` 同票清除。）
 
 **为什么这两行只记判定、不记单文件行数。** `check-size` 的通过输出只报扫描总数与上限（`check-size: OK（扫描 N 个文件，豁免 0 个，单文件上限 1200 行，App.tsx 目标上限 3000 行）`），**不报任何单文件的行数**；它的错误输出也只在超限时才会带出某个文件的行数。所以「命令列写 `npm run check:size`、数值列写某个文件的行数」这种组合是复现不出来的——读者照命令跑一遍，永远看不到那个数字。
 
@@ -43,9 +43,47 @@ grep -cv '^[[:space:]]*$' src/App.tsx         # 非空行，另一种常见口�
 
 ### 采集环境核对
 
-**232 不是 git 仓库，代码靠 `scp` 推上去，所以「232 上跑绿了」不等于「提交的东西是绿的」。** 采集数字前必须核对两边的文件集与内容，否则会采到只存在于 232 的残留文件造成的数字。
+**232 不是 git 仓库，代码靠 `rsync`/`scp` 推上去，所以「232 上跑绿了」不等于「提交的东西是绿的」。** 采集数字前必须核对两边的文件集与内容，否则会采到只存在于 232 的残留文件造成的数字。
 
-2026-12-08 这一轮核对的方法与结果（可复现）：
+#### 2026-12-09 这一轮（本轮采集所用）
+
+这一轮改用**内容哈希逐文件比对**，比只比文件集更硬：两边各算每个文件的 sha256 前 16 位，按相对路径排序后 `diff`，输出为空才算通过。脚本如下（临时脚本，未入库）：
+
+```bash
+# hashlist.mjs：递归遍历，跳过 .git/node_modules/dist/var/data/uploads/test-results/
+# playwright-report/tmp/.agents/.agent-teams/.scratch/production-backups 与 *.tsbuildinfo，
+# 对每个文件输出 "<sha256 前 16 位>  <相对路径>"，按路径排序。
+node hashlist.mjs <本地工作区>  > local.txt
+node hashlist.mjs <232 上的副本> > remote.txt
+diff local.txt remote.txt
+```
+
+同步与核对的做法：
+
+```bash
+# 1) 用 rsync 从集成分支工作区推到 232 的独立目录（不动 ~/xinke-oa 常驻副本）
+rsync -rlptz --delete \
+  --exclude='.git' --exclude='node_modules' --exclude='dist' --exclude='var' --exclude='data' \
+  --exclude='uploads' --exclude='test-results' --exclude='playwright-report' --exclude='tmp' \
+  --exclude='.agents' --exclude='.agent-teams' --exclude='.scratch' --exclude='production-backups' \
+  --exclude='*.tsbuildinfo' --exclude='.env' \
+  ./ xinke-232:/home/wangke/xinke-oa-t19/
+
+# 2) node_modules 软链到已有副本（版本先核对一致，见下）
+ln -s /home/wangke/xinke-oa-t17/node_modules /home/wangke/xinke-oa-t19/node_modules
+
+# 3) 两端各算哈希后逐文件比对
+```
+
+结果：**两端各 726 个文件，`diff` 输出为空，内容逐字节一致**。这一轮没有出现任何「只在 232 存在」的残留文件——因为用的是全新目录，不存在历史残留。
+
+依赖一致性单独核对过（避免「代码一致但依赖不同」这种隐性偏差）：
+
+- `package.json` 与 `package-lock.json` 在 `~/xinke-oa-t17` 与集成分支**逐字节一致**（`diff` 无输出）
+- 关键包版本两端一致：vitest 5.0.1 / eslint 10.16.0 / typescript 5.9.3 / pino 10.4.0 / pino-http 11.0.0
+- Node 版本不同（本机 v24.23.0、232 为 v22.23.5），这是既有的长期差异，`engines` 要求 `>=22.5.0`，两端都在范围内
+
+#### 2026-12-08 那一轮（历史，方法留档）
 
 ```bash
 # 1) 两端各列出代码文件（排除 node_modules/.git/dist/.scratch）
@@ -68,6 +106,10 @@ find . -path ./node_modules -prune -o -path ./.git -prune -o -path ./dist -prune
 `src/App.css` 的影响是实打实的：它在 `src/` 下且是 `.css`，会进 `audit:hi` 的 `ui` 分母，且**不在 `OFF` 白名单里**，于是被计入四项统计。清理前 232 报 `CSS 文件 23，硬编码颜色 171，间距 px 362，字号 px 67，尺寸 px 339`；清理后报 `22 / 85 / 209 / 49 / 203`，与本机一致。**这就是为什么数字必须来自核对过文件集的环境——同一份代码，多一个残留文件就能让 UI 指标翻倍。**
 
 处置：三个残留文件已移到 232 的 `/tmp/t11-backup-232/`（未删除，可复原），然后重跑采集。**以后再采集，先跑上面这段核对。**
+
+#### 采集环境的负载说明
+
+232 是 2 核 / 7.3GB 的机器，同时跑着常驻测试实例、vite preview、其它站点进程。2026-12-09 采集时 load average 为 3.51 / 3.22 / 2.16（1/5/15 分钟），**已超过核数**。这直接影响耗时类数字：同一份代码，gate 内那次单测跑 70.37s，单独跑四次分别是 113.02s / 124.51s / 128.59s / 130.66s，差出 1.8 倍。**所以耗时只能作参考区间，硬数字只有文件数、用例数、扫描数与构建体积。**
 
 ## 审计指标口径
 
@@ -155,7 +197,7 @@ PowerShell 直接跑 `npm`/`npx` 会被执行策略拦截；用 `cmd /c npm ...`
 
 - `App.tsx` 后续刀：`records`/`payments` 已由 `useRecordDomain` 接管（#17），`costs`/`dailyExpenses` 与类型名册已由 `useCostDomain`/`useDailyExpenseDomain`/`useTypeRegistryDomain` 接管（#18）；已在上限内（`check-size` 的 `PER_FILE_LIMITS` 硬上限即 3000；实际行数请现量，别引用旧数字，两种口径的区别见「基线数字」节）：批 6c 把页面标题映射（`src/services/pageTitles.ts`）、客户目录过滤/排序（`useClientDirectoryFilters`）、侧栏客户分组树（`ClientGroupTree`）、定时邮件域（`useEmailDomain`）、公司信息搜索分页（`useCompanyInfoSearch`）、toast（`useToastNotice`）、用户排序（`src/services/userSort.ts`）外提；剩余为启动/同步编排（`useServerSync`、`appBootstrap`）；P2 第五刀后 `<main>` 与弹窗装配均已外提（App 2231→1884 行），剩余闭包为页面级派生、页面状态与 JSX 渲染，JSX 分区测绘见 `docs/app-jsx-map.md`（#19）；#19 批 1 已外提 11 个纯 props 弹窗（`src/components/` 下 XxxManagerModal/ClientFormModal/RecordModal/DailyExpenseModal/PaymentModal，App 6539→5572），批 2 已外提审计日志面板（`AuditLogPanel.tsx`）、客户收款提醒面板（`FinancialRemindersPanel.tsx`）与公司信息编辑弹窗（`CompanyInfoEditModal.tsx`，App 5572→5441），批 3 已外提客户目录页（`CustomerDirectoryPanel.tsx`）、日常费用页（`DailyExpensesPage.tsx`）、客户详情运维资料 tab（`CustomerInfoTab.tsx`）与权限四弹窗（`PermissionGroupModal.tsx`/`PermissionSaveConfirmModal.tsx`/`UserModal.tsx`/`PasswordModal.tsx`，App 5441→4884，利润分析页因净省不足 30 行跳过），批 4 已外提顶栏（`AppTopBar.tsx`，`document.querySelector(".topbar h2")` 标题覆写改为显式 props 传标题；库存工具槽仍由 props 透传）、客户详情 fee/payment/cost 三个 tab（`CustomerFeeTab.tsx`/`CustomerPaymentTab.tsx`/`CustomerCostTab.tsx`）与定时邮件页（`EmailSchedulePage.tsx`，App 4884→4311；`AppTopBar` 的标题覆写改为 props 后，App 内 20 处外提残留的未用 import 一并清理，ESLint warning 123→103；资金页 profit 分支回传 props 后净省仅 4 行、funds 外壳 1 行与外提相抵、零星付款/公司信息列表/发票台账分支 props 过重，均按票面门槛跳过），批 5 已外提概览页（`OverviewPage.tsx`）、公司台账页（`CompanyExpensePage.tsx`）与权限管理页（`PermissionAdminPage.tsx`，App 4311→4039；页面块已基本搬完，剩余可搬 JSX 很少，缺口转由页面级 hooks 下沉承担）；目标 3000 行以内；见研究笔记第 6 节与票 `#15`、地图。
 - `server.mjs` 后续刀：`readState`/`writeState`/`getPool`/`initDatabase`（`server-layering-research.md` 的 B8）仍留在 `server.mjs`；路由分派已是 `server/router.mjs` 表驱动，新增接口只需在表里加一行 + 一个 handler。
-- ~~`lint` 有既有 warning 待清零~~ **已完成**（2026-12-05 晚清零 139 条，明细见本节上方「已知 warning」一行；此后服务端解锁时短暂出现 8 条 `no-unused-vars`，已由票 `#03` 同票清除，现为 0 error / 0 warning）。
+- ~~`lint` 有既有 warning 待清零~~ **已完成**（2026-12-05 晚清零 139 条，明细见本节上方「已知 warning」一行；此后服务端解锁时短暂出现 8 条 `no-unused-vars`，已由票 `#03` 同票清除）。**但 2026-12-09 实测又出现 1 条**：`src/services/telemetry/install.ts:40` 的 `HEARTBEAT_STORAGE_KEYS` 未使用，来源是票 07 的心跳接线，详见「已知 warning」一行。
 - UI 令牌化：硬编码颜色首轮 573 → 170（**均为 2026-12-01 数字**；两批共新增 42 个语义令牌，值均等于页面现行色，替换后 5 页截图逐像素零差异，映射见 [ui-token-map.md](ui-token-map.md)）；主表候选 **0** 条，单次候选 89 条（每文件出现 1 次、多为真实任意值）见 [ui-token-candidates.md](ui-token-candidates.md)；剩余间距 px 329、字号 px 61、尺寸 px 328 仍待单页核对（**同为 2026-12-01 数字**）。**2026-12-08 实测已明显低于这些数字**：`npm run audit:hi` 的 `ui` 项为硬编码颜色 85、间距 px 209、字号 px 49、尺寸 px 203（口径见「审计指标口径」节）。**这几个数当前都复现不出来**：573 / 170 / 329 / 61 / 328 都是 2026-12-01 那次运行的结果，此后 UI 令牌化改掉了大量硬编码色，现在的 `scripts/` 里没有任何脚本会输出这些值（`audit-token-candidates.mjs` 只统计颜色、不统计 px，而且它会**覆盖** `ui-token-candidates.md`，别顺手跑）。所以不要拿 573 与 170 相减算降幅——既对应不到今天的代码，两者的统计对象也不一定相同。**要当前值只看上面的 `audit:hi` 实测**，那五个数才是 2026-12-08 的。
 - E2E 未进 `gate`；是否纳入仍待决策（`#05` 裁决为“发布前必跑、不进 gate”）。（本条后面是历年复跑的流水记录，**数字全部带日期、只代表那一天**；要当前数字看「基线数字」节，别从这里摘。）232 上三条客户域 E2E 当前为 8 passed / 2 skipped（`customer-payment-editor` 的凭证断言已按 `#16` 路线 A 修正为“先传附件再保存”，双端通过，提交 `2152c99`；`#17` 后再次双端 8 passed / 2 skipped；`#19` 批 5 后本机与 232 双端复跑仍为 8 passed / 2 skipped（232 E2E 29.1s、单测 892 项 49.71s；批 6c 后双端复跑仍为 8 passed / 2 skipped、892 项全绿；借款还款管理新增 `borrowing chain` 全链路 E2E（建人 → 借出 → 核实 → 撤销 → 导出），本机与 232 均 1 passed（232 22.4s；借款相关单测 4 文件 24 项在 232 全透）；2026-12-01 UI 统一改造、资金核实缺证回款与借款核实链路修复后，232 全文件 `funds-accounts.spec.ts` **21 passed（2.8m）**（`TEST_EXTERNAL_SERVER=true` + fixture 19383 + vite 5223）；同日 232 `npm run gate` 全绿（169 文件 / 918 项、ESLint 0 error / 141 warning、check-size 270 文件、check-boundaries 258 文件、check-ui 通过），本机 gate 复跑为 170 文件 / 924 项、check-size 275 文件、check-boundaries 261 文件；批 3 全站工具栏迁移（11 个视图的「清除筛选」与日常费用「导出」改走 `ui/ToolbarClear`/`ui/ToolbarExport`，`check-ui` 豁免名单清空）后在 232 跑 6 个相关 spec：**18 passed / 9 failed（9.0m）**，9 条失败（cost-payments 7、invoice-ledger 1、payroll 1）已用 HEAD 版本在同一目录复跑确认同样失败，属 232 上的既有 fixture/交互债（侧栏组未展开、付款方式无可选账户、弹窗多 alert 严格匹配），与本次迁移无关；2026-12-02 批 4（`ui/InputNumber` 统一金额输入、资金账户「效验」导出、剩余导出迁移到 `ToolbarExport`）后，`tests/inventory-fixture.mjs` 种子不再预置 `invoiceRequirement`/`invoiceSourceVersion`（改由需要它的 E2E 通过 `setupPayload` 注入，`invoice-ledger.spec.ts` 已注入），本机 gate 全绿（172 文件 / 933 项、ESLint 0 error / 141 warning、check-size 277 文件、check-boundaries 261 文件、check-ui 通过）；232 上 `funds-accounts.spec.ts` **21 passed（2.9m）**、`invoice-ledger.spec.ts` 1 passed（30.6s）、`payroll.spec.ts` 2 passed（26.8s）；232 既有失败已按项建票并关闭（当时的既有失败票 01–03，该票目录未纳入版本库）；2026-12-02 批 5（资金域新增「账目审计」第五板块 `fundsAuditView` 与 `/api/funds/audit`，页内按期初/收入/支出/内部转账/反转/期末汇总 + 分类汇总 + 异常清单 + 明细，支持 CSV 与打印/PDF）后，本机 gate 全绿（173 文件 / 936 项、ESLint 0 error / 141 warning、check-size 278 文件、check-boundaries 262 文件、check-ui 通过）；232 上 `funds-accounts.spec.ts` 21 passed + `funds-audit.spec.ts` 1 passed（合计 3.1m，该板块与其 E2E 已于 2026-12-04 移除）；`borrowing chain` 断言已按借款页新页签布局（`BorrowingLedger` 顶行页签 + 借还人面板插槽）更新。
 - 领域行为问题不属本轮结构治理，明确不在范围内：权限逐模块读取过滤、客户删除命令语义、预计/实际收款日期命名、欠款/可退口径、供应商退货来源、单据关联唯一性（清单见 [domain-model-analysis.md](domain-model-analysis.md) 第 3 节）。
