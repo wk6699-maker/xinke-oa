@@ -23,7 +23,7 @@ type Command = { type: 'funds.reconcile' | 'funds.reconcile.revoke' | 'funds.rec
 const deletePrompts: Record<string, string> = {
   customerReceipt: '确定删除这条已驳回回款吗？对应回款将删除，费用单欠款将重新计算。',
   costPayment: '确定删除这条已驳回的零星付款吗？该付款记录将删除，成本费用的未付金额将重新计算。',
-  payrollPayment: '确定删除这条已驳回的工资付款吗？对应工资记录将一并删除。',
+  payrollPayment: '确定删除这条已驳回的工资付款吗？只删除这一笔付款，工资记录本身保留。',
   dailyExpensePayment: '确定删除这条已驳回的日常费用付款吗？该付款记录将删除。',
   borrowing: '确定删除这条已驳回的借款记录吗？该记录将从借款还款记录中移除。',
 };

@@ -1,11 +1,12 @@
 /**
- * 费用统计页的工资记录页签：按月区间、状态与员工筛选工资记录，汇总已审批/已发放工资费用。
+ * 费用统计页的工资记录页签：按月区间、状态与员工筛选工资记录，汇总工资费用与已发放工资。
+ * 两个口径都落在明细上：工资费用是应计口径（草稿以外全计），已发放工资是已核实明细之和。
  */
 import { useEffect, useMemo, useState } from "react";
 import { ToolbarClear } from "./ui";
 import { DashboardPagination } from "./Common";
 import { usePagination } from "../hooks/usePagination";
-import { payrollExpenseSummary } from "../services/payrollExpenseSummary";
+import { payrollExpenseSummary, payrollPaidSummary } from "../services/payrollExpenseSummary";
 import type { PayrollRecord } from "../types/payroll";
 
 const statusLabels: Record<PayrollRecord["status"], string> = {
@@ -77,17 +78,10 @@ export function CompanyPayrollSummary({
       );
   }, [records, filters, search, monthDescending]);
 
-  // 与总览 KPI 同一口径：只计已审批与已发放，应发减考勤扣款。
+  // 工资费用：应计口径，草稿不计、其余全计，金额是应发减缺勤。
   const salaryTotal = useMemo(() => payrollExpenseSummary(filtered), [filtered]);
-  const paidTotal = useMemo(
-    () =>
-      filtered.reduce(
-        (sum, record) =>
-          sum + (record.status === "paid" ? Math.round(record.net * 100) : 0),
-        0,
-      ) / 100,
-    [filtered],
-  );
+  // 已发放工资：所有已核实付款明细之和，部分发放如实显示。
+  const paidTotal = useMemo(() => payrollPaidSummary(filtered), [filtered]);
   const { pageCount, entries } = usePagination(filtered, page, pageSize);
 
   useEffect(() => {
@@ -172,6 +166,9 @@ export function CompanyPayrollSummary({
         <div>
           <span>工资费用</span>
           <strong className="red">{formatMoney(salaryTotal)}</strong>
+          <small title="按工资所属月份统计；应发工资减考勤扣款，草稿以外的工资都计入，代扣项不重复扣">
+            草稿以外的工资都计入
+          </small>
         </div>
         <div>
           <span>记录笔数</span>
@@ -180,6 +177,9 @@ export function CompanyPayrollSummary({
         <div>
           <span>已发放工资</span>
           <strong>{formatMoney(paidTotal)}</strong>
+          <small title="所有已核实付款明细的金额合计，部分发放如实显示">
+            已核实明细之和
+          </small>
         </div>
       </div>
       <div className="profit-analysis-table company-expense-analysis-table">
