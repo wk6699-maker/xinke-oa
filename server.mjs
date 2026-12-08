@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { resolve } from "node:path";
 import { assignRecordNumbers } from './server/record-numbering.mjs';
 import { payrollView } from './server/payroll.mjs';
 import { payrollFundsCommand } from './server/payroll-funds-command.mjs';
@@ -19,7 +20,7 @@ import { borrowersView, borrowingRecordsView, borrowingOptionsView, saveBorrower
 import { deleteCustomer, protectCustomerDeletion, cleanCustomerAttachments, customerCleanupPending } from "./server/customer-lifecycle.mjs";
 import { inventoryView, customerRefundView, protectInventorySync, redactInventory, permits } from "./server/inventory.mjs";
 import { dailyExpensePaymentView } from './server/daily-expense-payments.mjs';
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { createCompanyInfoCipher, resolveEncryptionKey } from './server/company-info-crypto.mjs';
 import { passwordHash, verifyPassword, validPassword } from './server/passwords.mjs';
 import { port, dbConfig, sqlitePath, allowSqliteFallback, storagePreference, smtpConfig, uploadsDir } from './server/config.mjs';
@@ -27,6 +28,13 @@ import { pendingUploads } from './server/session.mjs';
 import { publicPayload, requireAnyPermission, requireArrayChangePermission, sameValue } from './server/access.mjs';
 import { uploadFilePath } from './server/uploads.mjs';
 import { createRouter } from './server/router.mjs';
+import { createLogger, createHttpLogger, createRequestBoundary, attachProcessErrorHooks, startEventLoopMonitor } from './server/logging.mjs';
+
+// 票 04：结构化日志。必须在模块体里创建（而不是在 logging.mjs 顶层读环境变量），
+// 因为 ./server/config.mjs 的 loadDotEnv() 发生在它的模块求值阶段；所有 import 都
+// 先于本行执行，所以此时 .env 里的 LOG_LEVEL 已经生效。
+const log = createLogger();
+const reportsDir = resolve(process.cwd(), process.env.NODE_REPORTS_DIR || "data/reports");
 
 let sqliteDb;
 let storageMode = "mysql";
@@ -432,7 +440,10 @@ async function initDatabase() {
       throw new Error(`SQLite file not found: ${sqlitePath}`);
     sqliteDb = new sqliteModule.DatabaseSync(sqlitePath);
     storageMode = "sqlite";
-    console.log(`Using local SQLite state at ${sqlitePath}.`);
+    log.info(
+      { event: "storage_ready", storage: "sqlite", sqlitePath },
+      `Using local SQLite state at ${sqlitePath}.`,
+    );
     return;
   }
   try {
@@ -456,7 +467,13 @@ async function initDatabase() {
     if (!sqliteModule?.DatabaseSync) throw error;
     sqliteDb = new sqliteModule.DatabaseSync(sqlitePath);
     storageMode = "sqlite";
-    console.warn(
+    log.warn(
+      {
+        event: "storage_fallback",
+        storage: "sqlite",
+        sqlitePath,
+        reason: error.message,
+      },
       `MySQL unavailable (${error.message}); using local SQLite state at ${sqlitePath}.`,
     );
   }
@@ -598,16 +615,25 @@ async function runScheduledEmail() {
       },
     };
     if (!(await writeState(state.version, nextPayload)))
-      console.warn(
+      log.warn(
+        { event: "scheduled_email_version_conflict", recipients: recipients.length },
         "Scheduled email sent, but state version changed before last-send timestamp could be saved.",
       );
     else
-      console.log(
+      log.info(
+        { event: "scheduled_email_sent", recipients: recipients.length },
         `Scheduled reminder email sent to ${recipients.length} recipient(s).`,
       );
   } catch (error) {
     if (error?.message === "SMTP_NOT_CONFIGURED") return;
-    console.error("Scheduled reminder email failed:", error?.message || error);
+    log.error(
+      {
+        err: error instanceof Error ? error : undefined,
+        event: "scheduled_email_failed",
+        message: error?.message || String(error),
+      },
+      "Scheduled reminder email failed",
+    );
   }
 }
 
@@ -665,10 +691,26 @@ const router = createRouter({
   uploadFilePath,
 });
 
-const server = createServer((req, res) => router(req, res));
+// 票 04：router 内部 183 行一行不动，只在装配层外套请求日志与错误边界。
+//   - httpLogger 给每个请求生成 reqId、记一条完成行（含 method/url/statusCode/responseTime）；
+//   - requestBoundary 截住 handler 的同步抛错与 rejected Promise，统一回 500 且进程不崩。
+const httpLogger = createHttpLogger(log);
+const requestBoundary = createRequestBoundary({
+  handler: router,
+  httpLogger,
+  log,
+});
+const server = createServer(requestBoundary);
+// 请求上限 55 秒：比前置 nginx 的 60 秒短，卡死的请求由本进程主动释放，
+// 而不是等客户端断开后 nginx 记一条 504。
+server.requestTimeout = 55_000;
+attachProcessErrorHooks(server, log, { port });
 
 async function shutdown(signal) {
-  console.log(`${signal} received, closing ${storageMode} storage`);
+  log.info(
+    { event: "shutdown", signal, storage: storageMode },
+    `${signal} received, closing ${storageMode} storage`,
+  );
   if (schedulerTimer) clearInterval(schedulerTimer);
   if (cleanupTimer) clearInterval(cleanupTimer);
   server.close(() =>
@@ -685,6 +727,26 @@ process.on("SIGTERM", () => {
   void shutdown("SIGTERM");
 });
 
+try {
+  // 崩溃报告目录（Node --report-directory 的落点）：默认放在 data/reports，
+  // 该目录已被 .gitignore 忽略，绝不进版本库；systemd 部署时用 NODE_REPORTS_DIR
+  // 指到仓库外的持久目录（见 deploy/systemd/xinke-oa.service）。
+  mkdirSync(reportsDir, { recursive: true });
+} catch (error) {
+  log.warn(
+    { err: error, reportsDir, event: "reports_dir_unavailable" },
+    "crash report directory is not writable, crash reports may be lost",
+  );
+}
+log.info(
+  {
+    event: "runtime_started",
+    reportsDir,
+    crashReports: process.execArgv.includes("--report-uncaught-exception"),
+  },
+  "runtime started",
+);
+
 initDatabase()
   .then(() => {
     // 票 07：密钥缺失（或仍是那个随源码公开的兜底）时拒绝启动。
@@ -696,6 +758,10 @@ initDatabase()
     try {
       companyInfoCipher = createCompanyInfoCipher(resolveEncryptionKey());
     } catch (error) {
+      log.fatal(
+        { event: "encryption_key_missing", message: error?.message || String(error) },
+        "encryption key unusable, refusing to start",
+      );
       console.error(error.message);
       console.error(
         "Refusing to start: company information passwords would otherwise be stored without real encryption.",
@@ -708,9 +774,12 @@ initDatabase()
         storageMode === "sqlite"
           ? `SQLite ${sqlitePath}`
           : `MySQL ${dbConfig.host}:${dbConfig.port}/${dbConfig.database}`;
-      console.log(
+      log.info(
+        { event: "server_listening", port, storage: storageLabel },
         `Xinke state API listening on http://127.0.0.1:${port} (${storageLabel})`,
       );
+      // 事件循环延迟常驻采样：每 60 秒一条 p50/p99/max（毫秒）。
+      startEventLoopMonitor(log);
       void runScheduledEmail();
       void cleanCustomerFiles();
       cleanupTimer = setInterval(() => void cleanCustomerFiles(), 5000);
@@ -720,6 +789,18 @@ initDatabase()
     });
   })
   .catch((error) => {
+    // 结构化行给 journalctl + jq 用；下面两行 stderr 原文保持不变：
+    // tests/unit/localDatabaseStartup.spec.ts 断言的就是它，也是人眼最直接的提示。
+    log.fatal(
+      {
+        event: "database_unavailable",
+        database: dbConfig.database,
+        host: dbConfig.host,
+        port: dbConfig.port,
+        message: error?.message || String(error),
+      },
+      "database unavailable, refusing to start",
+    );
     console.error(
       `Unable to initialize MySQL database ${dbConfig.database} at ${dbConfig.host}:${dbConfig.port}:`,
       error.message,

@@ -1,0 +1,55 @@
+# 票 04：带崩溃报告与重启上限的服务单元。
+#
+# 与 infra/xinke-oa.service 的关系：infra/ 下那份是同一台生产机（/home/xinke-oa）
+# 的既有单元，票 04 的 inScope 不含 infra/，所以这里放一份可直接替换的完整版；
+# 部署到那台机器时用它覆盖 /etc/systemd/system/xinke-oa.service 即可，不需要手工拼参数。
+#
+# 注意：232 测试机不用这份。它跑的是用户级单元
+# ~/.config/systemd/user/xinke-oa-232-test.service（WorkingDirectory=/home/wangke/xinke-oa），
+# 路径、用户、作用域都不同，直接拷过去跑不起来。详见本目录 README。
+#
+# 崩溃报告落点与保留策略：
+#   - --report-directory 与 NODE_REPORTS_DIR 必须指向同一个目录，否则 Node 写报告
+#     的位置和 server.mjs 启动时创建/记录的位置会不一致（后者只负责建目录，
+#     Node 自己不会创建缺失的目录，实测会直接丢报告）。
+#   - 报告目录刻意放在 /home/xinke-oa/shared/var/reports，即仓库之外：报告含完整
+#     内存与堆栈，属于运行时产物，不能进版本库，也不能被下一次部署覆盖。
+#   - 保留策略：崩溃报告只在进程真崩溃时产生，量级是「每次崩溃一个 JSON」。保留
+#     最近 30 天由 systemd-tmpfiles 负责（见 deploy/systemd/xinke-oa-reports.conf），
+#     不在应用里做清理，避免把「崩溃后还能不能写盘」这件事耦合进崩溃路径。
+#
+# StartLimitIntervalSec / StartLimitBurst 显式设置的理由：systemd 默认「10 秒内
+# 启动 5 次即永久停住」，一次代码级崩溃循环会把它从「崩溃」升级成「整站下线」。
+# 这里放宽到 10 分钟内 20 次，仍然能在真死循环时停手，但不会因为偶发连续崩溃
+# 就要求人工 systemctl reset-failed。
+
+[Unit]
+Description=Xinke OA
+After=network.target mariadb.service
+Requires=mariadb.service
+StartLimitIntervalSec=10min
+StartLimitBurst=20
+
+[Service]
+Type=simple
+User=xinke-email
+Group=xinke-email
+WorkingDirectory=/home/xinke-oa/current
+EnvironmentFile=/home/xinke-oa/shared/.env
+Environment=TZ=Asia/Shanghai
+Environment=NODE_REPORTS_DIR=/home/xinke-oa/shared/var/reports
+# 崩溃报告：进程异常退出时把完整现场（堆栈、内存、命令行）写成 report.*.json。
+# 不试图恢复，交给 systemd 重启，这是 Node 官方推荐的做法。
+ExecStart=/usr/bin/node --report-uncaught-exception --report-directory=/home/xinke-oa/shared/var/reports server.mjs
+# 日志走 stdout → journald，轮转与压缩由 systemd 负责，应用侧不再维护切割配置。
+StandardOutput=journal
+StandardError=journal
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/home/xinke-oa/current /home/xinke-oa/shared/var
+
+[Install]
+WantedBy=multi-user.target

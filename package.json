@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "node dev.mjs",
     "dev:vite": "vite",
-    "api": "node server.mjs",
+    "api": "node --report-uncaught-exception --report-directory=data/reports server.mjs",
     "test:unit": "vitest run tests/unit --pool=threads",
     "migrate:mysql": "node scripts/migrate-sqlite-to-mysql.mjs",
     "build": "tsc -b && vite build",
@@ -36,6 +36,8 @@
     "lucide-react": "^0.538.0",
     "mysql2": "3.23.4",
     "nodemailer": "7.0.6",
+    "pino": "10.4.0",
+    "pino-http": "11.0.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"
   },
