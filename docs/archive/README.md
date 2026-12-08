@@ -1,6 +1,6 @@
 # 归档索引
 
-这里只存放历史计划与单日验收/修复记录。**只读**：不再更新，也不作为当前规则的依据。当前状态看 [../current-state.md](../current-state.md)，业务规则看 [../README.md](../README.md) 里登记的有效文档。
+这里只存放历史计划、单日验收/修复记录与审计运行快照。**只读**：不再更新，也不作为当前规则的依据。当前状态看 [../current-state.md](../current-state.md)，业务规则看 [../README.md](../README.md) 里登记的有效文档。
 
 归档中的行数、测试数字、状态均为当日快照，与当前仓库不一致属正常。
 
@@ -10,6 +10,14 @@
 | --- | --- |
 | [development-plan-2026-11-20.md](plans/development-plan-2026-11-20.md) | V1.0 开发计划与验收跟踪：需求映射 DB-01…I-01、待确认 Q-01…Q-08、各阶段执行记录。原文件名为 `development-plan.md`。 |
 | [development-baseline-2026-11-20.md](plans/development-baseline-2026-11-20.md) | P0-01/P0-02 基线：起始提交、工作区差异、数据量与附件指纹、隔离验证命令。 |
+
+## audit/
+
+审计运行记录：`npm run audit:hi` 的单次运行快照。与 `acceptance/` 的区别是**语义**——`acceptance/` 记的是「某次改动被验收通过」，这里记的是「某次审计跑了什么、当时算出什么」。两者都是只读快照，但审计记录的用途是复核口径与历史对比，不是证明某个改动合格。
+
+| 文档 | 内容 |
+| --- | --- |
+| [audit-2026-12-01.md](audit/audit-2026-12-01.md) | 结构与可读性审计（2026-12-01）：`npm run audit:hi` 首轮与收口轮数据、六项指标口径、与上一批审计的口径差异。**口径说明已抽进 [../current-state.md](../current-state.md) 的「审计指标口径」一节**，本文只保留当日原始数字。 |
 
 ## acceptance/
 

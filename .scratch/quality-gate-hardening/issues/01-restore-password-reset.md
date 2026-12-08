@@ -3,7 +3,7 @@
 Type: work
 Status: resolved
 Blocked by: none
-Close reason: 缺陷已修复并有反向验证的回归测试保护；232 门禁全绿。
+Close reason: 缺陷已修复并有反向验证的回归测试保护；232 门禁全绿。已知遗留：本次只修「漏导入」这一处具体缺陷，未给服务端加静态检查——同类缺陷（调用未导入的函数）仍可能被 catch 吞掉，直到 #03 接入 `checkJs` 才具备拦截能力；`requireAnyPermission` 的孤例核查结论（全仓仅此一处调用）记在方案文档「孤例核查」节，不是本票产物。
 
 ## What to build
 

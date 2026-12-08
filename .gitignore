@@ -35,9 +35,12 @@ probe-*.mjs
 _probe-*.mjs
 trace-extract.mjs
 
-# ��ʱ�ű�Ŀ¼
+# 临时脚本目录
 tmp/
 dist.tar.gz
 
 # Agent worktrees（DSH 多 agent 协作产物，非本仓源码）
 .agents/
+
+# AgentTeams 协作状态（队伍与任务快照，非本仓源码）
+.agent-teams/

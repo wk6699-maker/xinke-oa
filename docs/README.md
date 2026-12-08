@@ -6,11 +6,12 @@
 
 | 文档 | 作用 |
 | --- | --- |
-| [current-state.md](current-state.md) | 唯一的状态真源：基线数字、命令表、生效决策摘要、未完成事项。任何文档里的数字与它冲突时，以它为准。 |
+| [current-state.md](current-state.md) | 唯一的状态真源：基线数字、审计指标口径、命令表、生效决策摘要、未完成事项。任何文档里的数字与它冲突时，以它为准。 |
 | [module-boundaries.md](module-boundaries.md) | 模块分层与 import 边界规则；`scripts/check-boundaries.mjs` 是它的可执行版本，两者必须同一提交修改。 |
+| [server/README.md](../server/README.md) | 服务端（`server.mjs` + `server/`）的目录约定与依赖约束：处理器形状、`deps` 注入、权限守卫与状态码翻译。 |
+| [shared/README.md](../shared/README.md) | 双端共享纯逻辑（`shared/`）的写法规则：`.mjs` 与 `.d.mts` 成对、纯函数约束、type-only 回指的唯一例外。 |
 | [../GLOSSARY.md](../GLOSSARY.md) | 业务词汇表（客户、费用、库存、资金、权限）。这是本仓唯一的词汇表，不存在 per-context glossary。 |
-| [audit-2026-12-01.md](audit-2026-12-01.md) | 结构与可读性审计基线：`npm run audit:hi` 的首次数据与口径说明，数字冲突时以它和 current-state 的最新一次为准。 |
-| [tests-registry.md](tests-registry.md) | 测试登记表：单元 168 个、E2E 39 个文件的全清单；新增用例必须在这里加一行。 |
+| [tests-registry.md](tests-registry.md) | 测试登记表：单测与 E2E 的全文件清单；新增用例必须在这里加一行。**文件数以本文件表体为准**——开头的汇总句会滞后。 |
 
 ## 决策记录
 
@@ -62,7 +63,7 @@
 | [ui-token-candidates.md](ui-token-candidates.md) | 剩余单次候选（每文件出现 1 次、仍未令牌化）清单（`node scripts/audit-token-candidates.mjs` 生成）。 |
 | [ui-token-appearance.md](ui-token-appearance.md) | 候选色在基线截图中的可见性记录（哪些色真实出现在页面、出现在哪几页）。 |
 | [optimization-review-2026-12-05.md](optimization-review-2026-12-05.md) | 零风险优化空间评估（传输、体积、样式、死代码），每条附实测证据、改法、收益与验证方式。 |
-| [observability-spec.md](observability-spec.md) | 排错能力方案规格：卡死归因实测、P0/P1/P2 能力清单、开源集成决策、遥测接口契约、脱敏白名单、存储与保留期、查看入口、232 四类故障验收线。 |
+| [observability-spec.md](observability-spec.md) | 排错能力方案规格：卡死归因实测、P0/P1/P2 能力清单、开源集成决策、遥测接口契约、脱敏白名单、存储与保留期、查看入口、232 四类故障验收线。**回答「为什么值得做」**；测试决策与外部行为验收线在实施版 [.scratch/runtime-diagnostics/spec.md](../.scratch/runtime-diagnostics/spec.md)，两者分工见该文件头部「实施版」一行。 |
 | [optimization-plan-2026-12-08.md](optimization-plan-2026-12-08.md) | 开发规范与质量门禁优化方案，拆两篇：安全篇 S1/S2（登录防暴破、密钥 fail-fast）、规范篇 G1–G4（server 静态检查、tests 纳入 lint、两份层内 README 与跨层命名、components 归属规则）。每项含实测证据、命中判据、inScope/acceptance/verify 与反向回归命令；含一个已上线的重置密码缺陷。 |
 | [../scripts/ego/README.md](../scripts/ego/README.md) | ego-browser 验证脚本的用法、能力对照与两个已知坑；本机（无 Playwright 浏览器）的浏览器验证入口。 |
 
@@ -72,7 +73,7 @@
 
 ## 归档
 
-[archive/](archive/) 是历史计划与单日验收/修复记录，只读、不再更新。索引见 [archive/README.md](archive/README.md)。当前生效的规则与数字一律不在归档里找。
+[archive/](archive/) 是历史计划、单日验收/修复记录与审计运行快照，只读、不再更新。索引见 [archive/README.md](archive/README.md)。当前生效的规则与数字一律不在归档里找。**唯一的例外是审计指标的口径**：归档里的 `audit/` 快照只保留当日算出的数字，口径定义属于当前规则，在 [current-state.md](current-state.md) 的「审计指标口径」一节——要理解历史快照里的数字怎么来的，去那里，不要去快照里找。
 
 ## 写入规则
 
@@ -80,4 +81,5 @@
 2. 改代码结构必须同提交更新 [module-boundaries.md](module-boundaries.md) 或对应 ADR。
 3. 新文档必须在上面登记；单日验收/修复记录一律写进 `archive/acceptance/`，不堆在 `docs/` 根。
 4. 同一主题只保留一份当前有效文档；历史版本进归档并在本文件注明。
-5. `src/components`、`src/services`、`src/hooks`、`src/types` 各有一份 README，是该层的写法规则；改这一层时同提交更新对应 README。
+5. 六个代码层各有一份层内 README，是该层的写法规则；改这一层时同提交更新对应 README。前端的 [components/](../src/components/README.md)、[services/](../src/services/README.md)、[hooks/](../src/hooks/README.md)、[types/](../src/types/README.md)，服务端的 [server/](../server/README.md)、[shared/](../shared/README.md)。六份都是**规则摘要**，不是完整规范——完整的分层与 import 方向只在 [module-boundaries.md](module-boundaries.md)，跨层命名约定也只在那边，层内 README 不复述，避免同一规则两处各写一份而分叉。
+
