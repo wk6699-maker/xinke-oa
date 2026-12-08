@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { send, sendUnauthorized, sendWithHeaders, readJsonBody } from "../http.mjs";
 import { currentSession, sessions, sessionCookie } from "../session.mjs";
-import { permissionSet, publicUser } from "../access.mjs";
+import { permissionSet, publicUser, requireAnyPermission } from "../access.mjs";
 
 function handleLogout(req, res) {
   const session = currentSession(req);

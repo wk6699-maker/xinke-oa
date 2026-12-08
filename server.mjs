@@ -23,7 +23,8 @@ import { inventoryView, customerRefundView, protectInventorySync, redactInventor
 import { canReadAllocatedInvoice, canReadInvoiceHistory } from './server/invoice-access.mjs';
 import { dailyExpensePaymentView } from './server/daily-expense-payments.mjs';
 import { existsSync } from "node:fs";
-import { createCipheriv, createDecipheriv, createHash, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomUUID } from "node:crypto";
+import { passwordHash, verifyPassword, validPassword } from './server/passwords.mjs';
 import { port, dbConfig, sqlitePath, allowSqliteFallback, storagePreference, smtpConfig, uploadsDir, STATE_MAX_BYTES } from './server/config.mjs';
 import { send, sendWithHeaders, sendUnauthorized, readJsonBody, requestPath } from './server/http.mjs';
 import { sessions, pendingUploads, sessionCookie, currentSession } from './server/session.mjs';
@@ -67,38 +68,6 @@ function decryptCompanyInfoPassword(value) {
   const decipher = createDecipheriv("aes-256-gcm", companyInfoEncryptionKey, Buffer.from(ivText, "base64url"));
   decipher.setAuthTag(Buffer.from(tagText, "base64url"));
   return Buffer.concat([decipher.update(Buffer.from(dataText, "base64url")), decipher.final()]).toString("utf8");
-}
-
-function passwordHash(password) {
-  const salt = randomUUID();
-  return `scrypt$${salt}$${scryptSync(password, salt, 64).toString("hex")}`;
-}
-
-function verifyPassword(password, stored) {
-  if (typeof stored !== "string" || !stored) return false;
-  if (!stored.startsWith("scrypt$")) {
-    const supplied = Buffer.from(password);
-    const expected = Buffer.from(stored);
-    return (
-      supplied.length === expected.length && timingSafeEqual(supplied, expected)
-    );
-  }
-  const [, salt, encoded] = stored.split("$");
-  if (!salt || !encoded) return false;
-  const expected = Buffer.from(encoded, "hex");
-  const actual = scryptSync(password, salt, expected.length);
-  return expected.length === actual.length && timingSafeEqual(expected, actual);
-}
-
-function validPassword(value) {
-  const password = String(value || "");
-  const kinds = [
-    /[a-z]/.test(password),
-    /[A-Z]/.test(password),
-    /\d/.test(password),
-    /[^A-Za-z0-9\s]/.test(password),
-  ].filter(Boolean).length;
-  return password.length >= 8 && kinds >= 3;
 }
 
 function normalizeCompanyName(value) {
