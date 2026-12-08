@@ -8,6 +8,11 @@ import {
 } from '../../../src/services/telemetry/install';
 import type { TelemetryTransport } from '../../../src/services/telemetry/collector';
 import type { TelemetryEvent } from '../../../src/services/telemetry/event';
+import type { HeartbeatStorage } from '../../../src/services/telemetry/heartbeat';
+import {
+  CRASH_HEARTBEAT_STALE_MS,
+  HIDDEN_RETURN_GRACE_MS,
+} from '../../../src/services/telemetry/heartbeat';
 
 /**
  * 装配层验收点（票 05 第 3 条、票 06 第 1 条）：两套捕获都在，四类来源能区分。
@@ -84,6 +89,21 @@ function fakeTransport() {
   return transport;
 }
 
+function fakeStorage(initial: Record<string, string> = {}) {
+  const map = new Map(Object.entries(initial));
+  const storage: HeartbeatStorage & { map: Map<string, string> } = {
+    map,
+    getItem: (key) => map.get(key) ?? null,
+    setItem: (key, value) => {
+      map.set(key, value);
+    },
+    removeItem: (key) => {
+      map.delete(key);
+    },
+  };
+  return storage;
+}
+
 const BASE_TIME = 1_700_000_000_000;
 
 function setup(
@@ -92,12 +112,15 @@ function setup(
     buildId?: string;
     console?: TelemetryConsole;
     autoTrack?: boolean;
+    storage?: HeartbeatStorage;
+    /** 起始时钟。默认 `BASE_TIME`；跨会话用例用它把「下次开页」推到未来。 */
+    startAt?: number;
   } = {},
 ) {
   const win = fakeWindow(overrides.pathname);
   const doc = fakeDocument();
   const transport = fakeTransport();
-  let current = BASE_TIME;
+  let current = overrides.startAt ?? BASE_TIME;
   const telemetry = installTelemetry({
     window: win,
     document: doc,
@@ -109,6 +132,7 @@ function setup(
     buildId: overrides.buildId,
     console: overrides.console,
     autoTrack: overrides.autoTrack,
+    storage: overrides.storage,
   });
   return {
     win,
@@ -233,6 +257,71 @@ describe('装配层：页面隐藏与卸载', () => {
     await Promise.resolve();
     expect(transport.batches).toHaveLength(0);
     expect(telemetry.collector.size()).toBe(1);
+  });
+
+  it('hidden 只落 softHidden，绝不落 cleanExit（hidden ≠ 关闭）', () => {
+    // 票 22 / R-04：切标签页、最小化、锁屏都触发 hidden。早先的接线把它当成
+    // 「用户要关页面」，无条件写 cleanExit；打过标记之后即使真崩溃，下次开页也
+    // 判 recovered = false —— 崩溃恢复检测静默退化。
+    const storage = fakeStorage();
+    const { doc } = setup({ storage });
+
+    doc.visibilityState = 'hidden';
+    doc.emit('visibilitychange');
+
+    expect(storage.map.get('telemetry.softHidden')).toBe(String(BASE_TIME));
+    expect(storage.map.has('telemetry.cleanExit')).toBe(false);
+  });
+
+  it('hidden 之后回到 visible，cleanExit 依然没有落过', () => {
+    const storage = fakeStorage();
+    const { doc } = setup({ storage });
+
+    doc.visibilityState = 'hidden';
+    doc.emit('visibilitychange');
+    doc.visibilityState = 'visible';
+    doc.emit('visibilitychange');
+
+    expect(storage.map.has('telemetry.cleanExit')).toBe(false);
+    // 回来时 start() 会把 softHidden 清掉，下一次判定不受它影响。
+    expect(storage.map.has('telemetry.softHidden')).toBe(false);
+  });
+
+  it('hidden 之后真崩溃，下次装配仍报 crash-recovered（端到端）', async () => {
+    // 现场：第一段会话跑起来 → 心跳写了 lastBeat → 用户切走（hidden）→
+    // 页面被丢弃，心跳不再写 → 很久之后重新打开。必须报 crash-recovered。
+    const storage = fakeStorage();
+    const first = setup({ storage });
+    first.doc.visibilityState = 'hidden';
+    first.doc.emit('visibilitychange');
+    first.telemetry.dispose();
+
+    // 换一个「新页面」：时间往前推，超出宽限窗口也超出崩溃阈值。
+    const second = setup({
+      storage,
+      startAt: BASE_TIME + HIDDEN_RETURN_GRACE_MS + CRASH_HEARTBEAT_STALE_MS + 1,
+    });
+    await second.telemetry.collector.flushNow();
+    const recovered = second.transport.batches
+      .flat()
+      .filter((event) => event.kind === 'crash-recovered');
+    expect(recovered).toHaveLength(1);
+    expect(recovered[0].message).toMatch(/^recovered after \d+s without heartbeat$/);
+  });
+
+  it('hidden 之后很快回来（宽限窗口内）不误报 crash-recovered', async () => {
+    const storage = fakeStorage();
+    const first = setup({ storage });
+    first.doc.visibilityState = 'hidden';
+    first.doc.emit('visibilitychange');
+    first.telemetry.dispose();
+
+    // 只过 5 秒：切走又切回来，页面从头到尾活着。
+    const second = setup({ storage, startAt: BASE_TIME + 5_000 });
+    await second.telemetry.collector.flushNow();
+    expect(
+      second.transport.batches.flat().filter((event) => event.kind === 'crash-recovered'),
+    ).toHaveLength(0);
   });
 
   it('dispose 之后不再收事件，监听也摘干净', () => {

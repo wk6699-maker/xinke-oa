@@ -4,6 +4,7 @@ import {
   CRASH_HEARTBEAT_INTERVAL_MS,
   CRASH_HEARTBEAT_STALE_MS,
   HEARTBEAT_INTERVAL_MS,
+  HIDDEN_RETURN_GRACE_MS,
   LIVENESS_HEARTBEAT_INTERVAL_MS,
   createHeartbeat,
   type HeartbeatClock,
@@ -168,6 +169,104 @@ describe('崩溃检测心跳（spec:27）', () => {
 
     beat.start();
     expect(storage.map.has('telemetry.cleanExit')).toBe(false);
+    beat.dispose();
+  });
+
+  // -------------------------------------------------------------------------
+  // hidden ≠ 关闭（票 22 / R-04）
+  //
+  // 切标签页、最小化、锁屏都触发 visibilityState === 'hidden'。把它一律当成
+  // 「正常关闭」去落 cleanExit 标记，会让隐藏之后真发生的崩溃在下次开页时被判
+  // recovered = false —— 崩溃恢复检测静默退化，而且没有任何日志暴露。
+  // -------------------------------------------------------------------------
+
+  it('markHidden 只落 softHidden 时间戳，绝不落 cleanExit', () => {
+    const clock = fakeClock();
+    const storage = fakeStorage();
+    const { emit } = fakeEmit();
+    const beat = createHeartbeat({ clock, storage, emit });
+
+    beat.markHidden();
+    expect(storage.map.get('telemetry.softHidden')).toBe(String(clock.now()));
+    // 关键断言：hidden 不是关闭，不能留下「正常关闭」的证据。
+    expect(storage.map.has('telemetry.cleanExit')).toBe(false);
+    beat.dispose();
+  });
+
+  it('hidden 之后真崩溃，下次开页仍报 crash-recovered（验收主用例）', () => {
+    // 现场：页面活着 → 心跳写 lastBeat → 用户切走（hidden）→ 页面被丢弃/崩溃，
+    // 心跳不再写 → 过了很久用户重新打开。此时必须报出来。
+    const clock = fakeClock();
+    const storage = fakeStorage();
+    const { events, emit } = fakeEmit();
+
+    const first = createHeartbeat({ clock, storage, emit });
+    first.start();
+    const lastBeat = Number(storage.map.get('telemetry.lastBeat'));
+    first.markHidden();
+    expect(storage.map.has('telemetry.cleanExit')).toBe(false);
+    // 崩溃：不再有任何心跳写入。
+    first.dispose();
+
+    // 用户很久之后才回来，远超宽限窗口。
+    clock.advance(HIDDEN_RETURN_GRACE_MS + CRASH_HEARTBEAT_STALE_MS + 1);
+
+    const second = createHeartbeat({ clock, storage, emit });
+    const result = second.start();
+    expect(result).toMatchObject({ recovered: true, lastBeatAt: lastBeat });
+    expect(events.filter((event) => event.kind === 'crash-recovered')).toHaveLength(1);
+    second.dispose();
+  });
+
+  it('hidden 之后很快回来（宽限窗口内）不误报 crash-recovered', () => {
+    // 切标签页再切回来：页面从头到尾活着，不该被当成崩溃。
+    const clock = fakeClock();
+    const storage = fakeStorage();
+    const { events, emit } = fakeEmit();
+
+    const first = createHeartbeat({ clock, storage, emit });
+    first.start();
+    first.markHidden();
+    first.dispose();
+
+    clock.advance(5_000);
+
+    const second = createHeartbeat({ clock, storage, emit });
+    expect(second.start()).toMatchObject({ recovered: false });
+    expect(events.filter((event) => event.kind === 'crash-recovered')).toHaveLength(0);
+    second.dispose();
+  });
+
+  it('同一页切走很久再切回来也不误报（hidden 期间心跳被停不是崩溃）', () => {
+    // 现场：开会时把标签页切到后台 10 分钟，回来继续用。页面从头到尾活着，
+    // 只是 hidden 期间崩溃心跳被 markHidden 停了 —— lastBeat 停在切走那一刻，
+    // 必然超过 staleMs。同一个实例上不能因此报崩溃。
+    const clock = fakeClock();
+    const storage = fakeStorage();
+    const { events, emit } = fakeEmit();
+
+    const beat = createHeartbeat({ clock, storage, emit });
+    beat.start();
+    beat.markHidden();
+    clock.advance(10 * 60_000);
+
+    const result = beat.start();
+    expect(result).toMatchObject({ recovered: false });
+    expect(events.filter((event) => event.kind === 'crash-recovered')).toHaveLength(0);
+    beat.dispose();
+  });
+
+  it('start 之后清掉 softHidden，避免它影响下一次判定', () => {
+    const clock = fakeClock();
+    const storage = fakeStorage({
+      'telemetry.lastBeat': String(clock.now() - 5_000),
+      'telemetry.softHidden': String(clock.now() - 5_000),
+    });
+    const { emit } = fakeEmit();
+    const beat = createHeartbeat({ clock, storage, emit });
+
+    beat.start();
+    expect(storage.map.has('telemetry.softHidden')).toBe(false);
     beat.dispose();
   });
 
