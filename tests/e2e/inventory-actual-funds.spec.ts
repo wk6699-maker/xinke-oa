@@ -225,10 +225,13 @@ test('supplier refund confirms accounts and resumes exactly once after lost resp
   expect(ledger.closingMinor).toBe(16000);
 });
 
-test('salary actual issue preserves the original debit across a lost response and refresh', async ({ page }, testInfo) => {
+// 工资付款改成笔级模型后，「登记工资发放」这条记录级审批链不复存在：
+// 资金写入点从「确认已发放」挪到了「核实这一笔付款」，所以这条用例守的幂等语义
+// （响应丢失后刷新重试，只入账一次）现在挂在核实命令上。
+test('salary payment verification preserves the original debit across a lost response and refresh', async ({ page }, testInfo) => {
   test.setTimeout(120000);
   const state = (await api.request('/api/state')).body;
-  state.payload.permissionGroups[0].permissions.push('payroll', 'payrollApprove');
+  state.payload.permissionGroups[0].permissions.push('payroll', 'payrollPay');
   expect((await api.request('/api/state', { payload: state.payload }, 'PUT', { 'if-match': String(state.version) })).status).toBe(200);
   const accounts = (await api.request('/api/funds/accounts')).body;
   const createdAccount = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-salary-account', version: accounts.version, data: { name: 'Browser salary cash', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, enabled: true, grants: [{ userId: 'admin', rights: ['view', 'post', 'reconcile', 'export'] }] } });
@@ -237,36 +240,39 @@ test('salary actual issue preserves the original debit across a lost response an
   await api.request('/api/payroll/commands', { type: 'employeeCreate', name: '仓管' });
   const saved = await api.request('/api/payroll/commands', { type: 'save', data: { employeeId: 'operator', month: '2026-11', ...Object.fromEntries(salaryFields.map((key: string) => [key, 0])), base: 60 } });
   expect(saved.status, JSON.stringify(saved.body)).toBe(200);
-  const submitted = await api.request('/api/payroll/commands', { type: 'submit', id: saved.body.result.id, version: saved.body.result.version });
-  const login = await api.request('/api/auth/login', { identifier: 'operator', password: api.password });
-  const cookie = login.response.headers.get('set-cookie')!.split(';')[0];
-  expect(submitted.status, JSON.stringify(submitted.body)).toBe(200);
-  const approved = await api.request('/api/payroll/commands', { type: 'approve', id: saved.body.result.id, version: submitted.body.result.version }, 'POST', { cookie });
-  expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+  // 保存只产出草稿：没有付款明细，也没有资金证据。
+  expect(saved.body.result.paymentRecords).toEqual([]);
+  expect((await api.request('/api/funds/history')).body.pending.filter((item: { sourceType: string }) => item.sourceType === 'payrollPayment')).toEqual([]);
+  const proof = await api.request('/api/uploads', { name: 'salary-payment-proof.txt', mime: 'text/plain', dataUrl: 'data:text/plain;base64,dGVzdA==' });
+  const context = (await api.request(`/api/payroll/payment?id=${saved.body.result.id}`)).body;
+  const registered = await api.request('/api/payroll/commands', { type: 'payroll.payment.register', operationId: 'browser-salary-payment', data: { id: context.id, fingerprint: context.fingerprint, amount: 60, date: '2026-11-15', method: '现金', accountId: account.id, note: '', attachments: [proof.body.attachment] } });
+  expect(registered.status, JSON.stringify(registered.body)).toBe(200);
+  // 登记付款只写业务状态，未核实之前不动资金账。
+  expect((await api.request(`/api/funds/ledger?accountId=${account.id}`)).body.closingMinor).toBe(10000);
   await page.goto('http://127.0.0.1:5229');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
   const sidebar = page.locator('.app-sidebar');
-  await sidebar.getByRole('button', { name: '公司台账管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '工资管理', exact: true }).click();
-  const row = page.locator('tr').filter({ hasText: '仓管' });
-  await row.getByRole('button', { name: /发放/ }).click();
-  const form = page.locator('.modal').filter({ has: page.getByRole('heading', { name: '登记工资发放', exact: true }) });
-  await form.getByLabel('发放日期', { exact: true }).fill('2026-11-15');
-  await form.getByLabel('付款账户', { exact: true }).selectOption(account.id);
-  await form.getByRole('button', { name: '确认已发放', exact: true }).click();
-  const modal = page.getByRole('dialog', { name: '确认资金收付', exact: true });
-  await modal.getByLabel('收付账户1', { exact: true }).selectOption(account.id);
+  await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
+  await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
+  await page.getByRole('tab', { name: '资金核实', exact: true }).click();
+  const panel = page.getByRole('tabpanel', { name: '资金核实', exact: true });
+  const evidence = panel.locator('.funds-history-table tbody tr').filter({ hasText: '工资发放' });
+  await expect(evidence).toHaveCount(1);
+  await evidence.getByRole('button', { name: '核实归属', exact: true }).click();
+  const modal = page.locator('.modal').filter({ has: page.getByRole('heading', { name: '核实归属', exact: true }) });
+  await modal.getByLabel('核实依据 / 驳回原因').fill('工资已从现金账户发放');
+  await modal.getByLabel('上传核实凭证', { exact: true }).setInputFiles({ name: 'salary-verification.txt', mimeType: 'text/plain', buffer: Buffer.from('verified salary payment') });
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false);
-    await modal.getByRole('button', { name: '确认收付', exact: true }).scrollIntoViewIfNeeded();
-    await expect(modal.getByRole('button', { name: '确认收付', exact: true })).toBeInViewport();
-    await page.screenshot({ path: testInfo.outputPath(`salary-actual-${width}.png`), fullPage: true });
+    await modal.getByRole('button', { name: '确认核实', exact: true }).scrollIntoViewIfNeeded();
+    await expect(modal.getByRole('button', { name: '确认核实', exact: true })).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath(`salary-verify-${width}.png`), fullPage: true });
   }
   const requests: unknown[] = [];
-  await page.route('**/api/payroll/commands', async route => {
+  await page.route('**/api/funds/commands', async route => {
     requests.push(route.request().postDataJSON());
     if (requests.length === 1) {
       const response = await route.fetch();
@@ -274,12 +280,12 @@ test('salary actual issue preserves the original debit across a lost response an
       await route.abort('failed');
     } else await route.continue();
   });
-  await modal.getByRole('button', { name: '确认收付', exact: true }).click();
-  await expect(modal.getByRole('button', { name: '关闭资金收付', exact: true })).toBeDisabled();
+  await modal.getByRole('button', { name: '确认核实', exact: true }).click();
+  await expect(modal.getByRole('button', { name: '重试原核实请求', exact: true })).toBeVisible();
   await page.reload();
-  await expect(modal.getByRole('button', { name: '重试原收付', exact: true })).toBeVisible();
-  await modal.getByRole('button', { name: '重试原收付', exact: true }).click();
-  await expect(modal).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: '重试原核实请求', exact: true })).toBeVisible();
+  await panel.getByRole('button', { name: '重试原核实请求', exact: true }).click();
+  await expect(panel.getByRole('button', { name: '重试原核实请求', exact: true })).toHaveCount(0);
   expect(requests).toHaveLength(2);
   expect(requests[0]).toEqual(requests[1]);
   expect((await api.request('/api/payroll')).body.records[0].status).toBe('paid');
