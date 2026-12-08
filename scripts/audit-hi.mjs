@@ -3,6 +3,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { findUnregistered } from "./check-registry.mjs";
+
 const root = fileURLToPath(new URL("..", import.meta.url));
 const src = join(root, "src");
 const quiet = process.argv.includes("--quiet");
@@ -61,24 +63,16 @@ docStats.moduleDocs = moduleDirs.map((dir) => ({
 // 3) 测试登记：tests/unit 与 tests/e2e 下每个用例是否被 docs/ 下任一 md 引用（提到完整相对路径）。
 // 两个目录都要查。此前只查 tests/unit，导致 e2e 新增文件漏登记永远不会被门禁发现，
 // 而 docs/tests-registry.md 开头承诺的是「test:unit 与 test:e2e 的全部用例都登记在此」（t30 F-02）。
-const testDirs = ["tests/unit", "tests/e2e"].map((name) => join(root, name));
-const testFilesByDir = testDirs.map((dir) => ({
-  dir: rel(dir),
-  files: walk(dir).filter((f) => /\.(spec|test)\.(ts|tsx)$/.test(f)),
-}));
-const tests = testFilesByDir.flatMap((entry) => entry.files);
-const docs = walk(join(root, "docs")).filter((f) => f.endsWith(".md"));
-const docsText = docs.map((file) => readFileSync(file, "utf8")).join("\n");
-const unregistered = tests.filter((file) => !docsText.includes(relative(root, file).replaceAll("\\", "/")));
-const unregisteredSet = new Set(unregistered);
+// 判定逻辑与 `npm run check:registry`（gate 里跑的那个）共用同一份实现，避免两处口径漂移。
+const registry = findUnregistered();
 const unregisteredTests = {
-  total: tests.length,
-  unregistered: unregistered.length,
-  names: unregistered.map(rel),
-  byDir: testFilesByDir.map((entry) => ({
+  total: registry.total,
+  unregistered: registry.unregistered.length,
+  names: registry.unregistered,
+  byDir: registry.byDir.map((entry) => ({
     dir: entry.dir,
-    total: entry.files.length,
-    unregistered: entry.files.filter((file) => unregisteredSet.has(file)).length,
+    total: entry.total,
+    unregistered: entry.unregistered.length,
   })),
 };
 
@@ -151,3 +145,15 @@ const summary = [
 
 if (quiet) console.log(JSON.stringify(report, null, 2));
 else console.log(summary);
+
+// 退出码只对「测试登记」这一项负责：未登记的用例是真错误（违反 docs/tests-registry.md
+// 开头的承诺），必须让调用方看得见。其余各项（lint 分布、文档覆盖率、UI 样式计数、
+// 规模红线）是观测指标，阈值该定多少还没共识，让它们决定退出码会把审计变成第二个 gate。
+// `--quiet` 是给程序读的 JSON 模式，不参与判定。
+if (!quiet && unregisteredTests.unregistered > 0) {
+  console.error(
+    `\n审计失败：${unregisteredTests.unregistered} 个测试用例未登记在 docs/ 下。` +
+      `\n新增用例必须在 docs/tests-registry.md 加一行（写完整相对路径），否则此处会一直报错。`,
+  );
+  process.exit(1);
+}

@@ -93,12 +93,13 @@ done
 ```powershell
 node scripts/check-boundaries.mjs   # 层级全序（只管 import 方向）
 node scripts/check-size.mjs         # 单文件上限（只数行数）
+node scripts/check-registry.mjs     # 每个用例文件是否登记在 docs/（字符串包含判定）
 node node_modules/eslint/bin/eslint.js . --quiet   # 含服务端段：no-undef 为 error
 npm run typecheck:server            # 服务端非严格类型检查（tsconfig.server.json）
-npm run gate                       # lint → typecheck → typecheck:server → unit → size → boundaries → ui
+npm run gate                       # lint → typecheck → typecheck:server → unit → size → boundaries → ui → registry
 ```
 
-上面三条脚本各自只回答一个问题，**互不替代**：`check-boundaries` 管 import 方向、`check-size` 管行数、`typecheck:server` 管类型与未定义标识符。`eslint` 的 `no-undef` 与服务端类型检查在「未定义标识符」上重叠是有意的——前者按语法作用域判断，后者按模块解析判断，两者漏报的集合不重合。`gate` 末尾还有 `check-ui`（令牌、公共组件、列表类、按钮白名单），它管的是界面契约，与本文件的分层规则无关，此处不展开。
+上面四条脚本各自只回答一个问题，**互不替代**：`check-boundaries` 管 import 方向、`check-size` 管行数、`typecheck:server` 管类型与未定义标识符、`check-registry` 管「新增用例有没有登记」。`check-registry` 的判定是纯字符串包含（`docs/` 下任一 md 出现该文件的完整相对路径即算登记），**不校验登记表里的计数行**——把「E2E：41 个文件」改成 40 不会报错，因为它只回答「文件被提到没有」，不回答「数字对不对」。这也是它必须排在最后、且与 `audit:hi` 共用同一份实现（`scripts/check-registry.mjs` 导出的 `findUnregistered()`）的原因：口径只能有一处。`eslint` 的 `no-undef` 与服务端类型检查在「未定义标识符」上重叠是有意的——前者按语法作用域判断，后者按模块解析判断，两者漏报的集合不重合。`gate` 末尾还有 `check-ui`（令牌、公共组件、列表类、按钮白名单），它管的是界面契约，与本文件的分层规则无关，此处不展开。
 
 ## 怎么改
 
