@@ -91,6 +91,14 @@ export class ModuleSyncQueue {
         if (base === undefined && remoteItems) base = remoteItems;
         else if (base && remoteItems) proposed = mergeModuleChanges(base, items, remoteItems);
         // 服务端已保存的内容与本次要写的一致：远端不会有任何变化，跳过 PUT。
+        //
+        // 这里沿用 `projectServerShape` 的默认口径（各层都丢空数组），**不**跟着
+        // `storedDataMatchesBaseline` 改成「有对照的归一」（#20）。理由是两侧对称：
+        // 本地清空某条记录的 `attachments`（`[]`）时，服务端那一侧仍是 `[{id}]`，
+        // 投影后差异照样存在，PUT 不会被吞；两边同时投影成缺键的场景，只可能是
+        // 服务端本来也没有内容，那时短路正是对的。整表写回不一样——它比的是
+        // 「本地快照」与「上一次 GET 的 baseline」，形状差异只来自服务端省略空数组，
+        // 一侧有一侧没有，才会把真实编辑误判成一致。
         if (
           Array.isArray(remoteItems) &&
           deepEqual(projectServerShape(proposed), projectServerShape(remoteItems))

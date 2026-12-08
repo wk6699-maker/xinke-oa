@@ -102,6 +102,27 @@ describe("serverStateSync", () => {
     ]);
   });
 
+  it("refuses to apply a remote poll while the local snapshot just emptied a nested array", () => {
+    // #20：移除某条记录的最后一个附件后，本地 attachments 变成 []。
+    // 这是未同步的编辑，轮询回来的旧 baseline 不能盖掉它，否则服务端仍留着断链附件，
+    // 用户的删除被悄悄撤销。
+    const base = state({
+      records: [{ id: "r1", fee: 100, attachments: [{ id: "a1", name: "凭证.pdf" }] } as never],
+    });
+    const local = state({ records: [{ id: "r1", fee: 100, attachments: [] } as never] });
+
+    expect(canApplyRemotePoll(base, base)).toBe(true);
+    expect(canApplyRemotePoll(local, base)).toBe(false);
+  });
+
+  it("still applies a remote poll when the server merely omits an empty nested array", () => {
+    // 对照组：服务端存档本来就没有 attachments 键，客户端补出 [] 不是编辑，轮询照常放行。
+    const base = state({ records: [{ id: "r1", fee: 100 } as never] });
+    const local = state({ records: [{ id: "r1", fee: 100, attachments: [] } as never] });
+
+    expect(canApplyRemotePoll(local, base)).toBe(true);
+  });
+
   it("rebases a concurrent whole-state write and retries with merged latest data", async () => {
     const base = state({ clients: [{ id: "a", name: "old", company: "A", phone: "", email: "", startDate: "", endDate: "", createdAt: "", groupId: "g" }] });
     const local = state({ clients: [{ ...base.clients[0], phone: "local" }] });

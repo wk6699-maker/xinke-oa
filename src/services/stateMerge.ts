@@ -152,28 +152,65 @@ export function storedDataEqual(left: StoredData, right: StoredData) {
 }
 
 /**
- * 服务端视角的形状：**条目内部**的空数组成员一律视为缺键，顶层键保持原样。
+ * 服务端视角的形状：把空数组成员视为缺键（服务端写库时会省略它们）。
  *
  * 服务端自己就是这么比较的：`protectInventorySync` 的 comparable 过滤的是单条记录里的
  * 空数组字段，自动账目（带 sourceId）还会被存档内容覆盖回来。于是客户端快照里补出来的
  * `attachments: []`、`paymentRecords: []` 永远不会出现在 GET payload 上；不把这类形状差异
  * 归一，短路判断永远不成立，回路照旧。
  *
- * 顶层不能丢：顶层键就是各个集合本身，丢掉会让「本地清空某集合」与「baseline 仍有内容」
- * 双双变成「键不存在」而被误判为相等，删除操作会被短路吞掉。`dropEmptyArrays` 只对当前层生效。
+ * `dropEmptyArrays` 管当前层，`nestedDropEmptyArrays` 管递归下去的每一层。两者分开是因为
+ * 两个调用方要的形状不同：
+ *
+ * - `moduleSyncQueue`（单模块短路）与旧调用点：默认 `true/true`，按服务端口径丢空数组；
+ * - `storedDataMatchesBaseline`：传 `false/false` **保留所有层的空数组键**。那里的
+ *   「空数组 ≡ 缺键」由 `dropEmptyArraysMissingFrom` 显式表达——它只在**服务端确实没有
+ *   该键**时才归一。若在这里就把嵌套空数组丢掉，本地「把 attachments 由 [{id}] 清空」
+ *   会被投影成「键不存在」，与服务端省略空数组的形状混淆，短路误判为一致（#20）。
  *
  * 只用于「本地与服务端」的比较，不改变 `equal` 的通用语义——本地前后比较仍须区分空集合与缺键。
  */
-export function projectServerShape(value: unknown, dropEmptyArrays = true): unknown {
-  if (Array.isArray(value)) return value.map((entry) => projectServerShape(entry, dropEmptyArrays));
+export function projectServerShape(
+  value: unknown,
+  dropEmptyArrays = true,
+  nestedDropEmptyArrays = dropEmptyArrays,
+): unknown {
+  if (Array.isArray(value)) {
+    return value.map((entry) => projectServerShape(entry, dropEmptyArrays, nestedDropEmptyArrays));
+  }
   if (!isRecord(value)) return value;
   const projected: Record<string, unknown> = {};
   for (const [key, entry] of Object.entries(value)) {
     if (dropEmptyArrays && Array.isArray(entry) && entry.length === 0) continue;
-    // 进入下一层后一律按服务端口径丢弃空数组：集合内的条目始终是嵌套层。
-    projected[key] = projectServerShape(entry, true);
+    projected[key] = projectServerShape(entry, nestedDropEmptyArrays, nestedDropEmptyArrays);
   }
   return projected;
+}
+
+/**
+ * 服务端会**省略**空数组：`attachments: []`、`paymentRecords: []` 不会出现在 GET payload 上
+ * （`server/inventory.mjs:699` 的 comparable 过滤；自动账目由服务端直接生成，本来就不写这个键）。
+ * 所以客户端快照里补出来的空数组不是编辑——但**只在服务端确实没有该键时**成立：
+ * 服务端留着非空内容而本地清空，是真实编辑，差异必须保留（#20）。
+ *
+ * 与 `trimToReferenceShape` 的分工：那个负责「服务端多出来的键」，这个负责「本地多出来的
+ * 空数组键」，两边都不做无差别裁剪——否则「本地删除」会被当成「服务端补字段」吞掉。
+ */
+function dropEmptyArraysMissingFrom(value: unknown, reference: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((entry, index) =>
+      dropEmptyArraysMissingFrom(entry, Array.isArray(reference) ? reference[index] : undefined),
+    );
+  }
+  if (!isRecord(value)) return value;
+  const kept: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    const counterpart = isRecord(reference) ? reference[key] : undefined;
+    // 本地是空数组、服务端连键都没有：服务端省略空数组的合法形状，不算编辑。
+    if (Array.isArray(entry) && entry.length === 0 && counterpart === undefined) continue;
+    kept[key] = dropEmptyArraysMissingFrom(entry, counterpart);
+  }
+  return kept;
 }
 
 /**
@@ -192,19 +229,32 @@ export function projectServerShape(value: unknown, dropEmptyArrays = true): unkn
  *   是真实编辑，长度不同时原样返回 `value`，让长度差异继续被判定为不同；
  * - `reference` 是标量/`null`/数组而 `value` 是对象时不做裁剪，直接返回 `value`，
  *   让类型不一致继续暴露为差异。
+ *
+ * 唯一例外是**嵌套层的非空数组**（`depth > 0`）：本地把 `attachments` 键整个删掉、
+ * 服务端还留着 `[{id:'a1'}]`，这也是真实编辑，不能因为「本地没有这个键」就裁成一致
+ * （#20 场景二）。顶层不走这条——顶层键就是各个集合本身，`borrowingBorrowers` 这类
+ * 服务端专属集合必须照旧丢掉，否则短路永久失效（#18）。
  */
-function trimToReferenceShape(value: unknown, reference: unknown): unknown {
+function trimToReferenceShape(value: unknown, reference: unknown, depth = 0): unknown {
   if (Array.isArray(reference)) {
     if (!Array.isArray(value)) return value;
     // 长度不同即条目增删：不裁剪，保留原值让比较看到长度差异。
     if (value.length !== reference.length) return value;
-    return reference.map((entry, index) => trimToReferenceShape(value[index], entry));
+    return reference.map((entry, index) => trimToReferenceShape(value[index], entry, depth + 1));
   }
   if (!isRecord(reference)) return value;
   if (!isRecord(value)) return value;
   const trimmed: Record<string, unknown> = {};
   for (const key of Object.keys(reference)) {
-    trimmed[key] = trimToReferenceShape(value[key], reference[key]);
+    trimmed[key] = trimToReferenceShape(value[key], reference[key], depth + 1);
+  }
+  // 本地删掉了整个键、服务端仍有内容：条目内容被删减，是真实编辑（#20 场景二）。
+  if (depth > 0) {
+    for (const key of Object.keys(value)) {
+      if (key in trimmed) continue;
+      const entry = value[key];
+      if (Array.isArray(entry) && entry.length > 0) trimmed[key] = entry;
+    }
   }
   return trimmed;
 }
@@ -264,20 +314,23 @@ function stripServerOwnedKeys(value: unknown): unknown {
 /**
  * 判断本地快照是否仍与服务端 baseline 一致。
  *
- * 两个形状差异都要归一，缺一不可：
+ * 三个形状差异都要归一，缺一不可：
  * 1. **本地键集裁剪**（`trimToReferenceShape`）：服务端 payload 会带客户端不持有的键，
  *    顶层如 `borrowingBorrowers`，集合条目内部如 `recordNumber`；
  * 2. **剥离服务端所有权字段**（`stripServerOwnedKeys`）：这些键两边都有但值永远不等，
- *    按键集裁剪裁不掉。
+ *    按键集裁剪裁不掉；
+ * 3. **服务端省略的空数组**（`dropEmptyArraysMissingFrom`）：服务端写库时丢掉空数组，
+ *    客户端快照里补出来的 `attachments: []` 不是编辑——但只在服务端没有该键时成立。
  *
  * 只做第一项时短路仍然失效——#18 的 25 秒 37 次 PUT 就是这么来的。
- * 本地有未同步编辑时必然不等，删除（本地集合清空）也照旧算差异。
+ * 本地有未同步编辑时必然不等，删除（本地集合或嵌套数组清空）也照旧算差异（#20）。
  */
 export function storedDataMatchesBaseline(local: StoredData, baseline: StoredData | null): boolean {
   if (!baseline) return false;
-  // 顶层按 StoredData 的键集比对：集合被清空必须算作差异，因此顶层不丢空数组键。
-  const own = projectServerShape(local, false);
-  const remote = projectServerShape(baseline, false);
+  // 所有层都保留空数组键：本地清空嵌套数组（移除最后一个附件）必须算作差异（#20）。
+  // 「服务端省略空数组」由 dropEmptyArraysMissingFrom 单独归一，不在这里丢键。
+  const own = projectServerShape(local, false, false);
+  const remote = projectServerShape(baseline, false, false);
   const comparable = stripServerOwnedKeys(trimToReferenceShape(remote, own));
-  return deepEqual(stripServerOwnedKeys(own), comparable);
+  return deepEqual(stripServerOwnedKeys(dropEmptyArraysMissingFrom(own, remote)), comparable);
 }
