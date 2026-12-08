@@ -70,15 +70,15 @@ node -e "const {SourceMap}=require('node:module');
 
 **Status:** ready-for-agent
 
-- [ ] 生产构建产出 `.map` 文件，且**未被外发到公网**：`curl` 请求 `.map` 返回 **404**（当前是 200 + index.html，必须改掉）
-- [ ] 缺失的 `assets/*.js` 不再 fallback 成 200 + HTML；但**前端路由路径仍 fallback 到 index.html**（别把 SPA 路由一起砍了）
-- [ ] 给一段压缩后的 stack 与 `buildId`，能还原出原文文件名与行列（1-based）
-- [ ] 还原失败的 frame 原样保留并标「未能还原」，**不丢帧**；多帧混排（部分成功、部分失败）全部保留
-- [ ] `buildId` 能定位到 `var/sourcemaps/<buildId>/`，归档位置固定且**不在发布产物目录内**
-- [ ] **零新增 dependency**：还原用 `node:module` 的 `SourceMap`，`package.json` 的 `dependencies` 一行不变
-- [ ] 单测覆盖：还原成功、还原失败（目录不存在/JSON 坏/空 mappings 三种）、多帧混排、`findEntry` 返回 `{}` 的判定、三种帧 URL 形态，**且不需要浏览器环境**（spec:42）
-- [ ] `server/static.mjs` 的四条判定各有单测（dist 外 404、`.map` 404、assets 缺失 404、其余 fallback）
-- [ ] 门禁全绿
+- [x] 生产构建产出 `.map` 文件，且**未被外发到公网**：`curl` 请求 `.map` 返回 **404**（当前是 200 + index.html，必须改掉）
+- [x] 缺失的 `assets/*.js` 不再 fallback 成 200 + HTML；但**前端路由路径仍 fallback 到 index.html**（别把 SPA 路由一起砍了）
+- [x] 给一段压缩后的 stack 与 `buildId`，能还原出原文文件名与行列（1-based）
+- [x] 还原失败的 frame 原样保留并标「未能还原」，**不丢帧**；多帧混排（部分成功、部分失败）全部保留
+- [x] `buildId` 能定位到 `var/sourcemaps/<buildId>/`，归档位置固定且**不在发布产物目录内**
+- [x] **零新增 dependency**：还原用 `node:module` 的 `SourceMap`，`package.json` 的 `dependencies` 一行不变
+- [x] 单测覆盖：还原成功、还原失败（目录不存在/JSON 坏/空 mappings 三种）、多帧混排、`findEntry` 返回 `{}` 的判定、三种帧 URL 形态，**且不需要浏览器环境**（spec:42）
+- [x] `server/static.mjs` 的四条判定各有单测（dist 外 404、`.map` 404、assets 缺失 404、其余 fallback）
+- [x] 门禁全绿
 
 ## Comments
 
