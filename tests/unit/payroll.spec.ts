@@ -61,6 +61,14 @@ describe('工资管理', () => {
     state = payrollCommand(state.payload, 'admin', { type: 'save', id: state.result.id, version: state.result.version, data: salary({ base: 8100 }) });
     expect(state.result).toMatchObject({ status: 'draft', net: 7200, paymentRecords: [] });
   });
+  it('复制到其他月份只带工资数据，不带付款明细', () => {
+    // 复制是前端拿原记录当表单再存一次，所以这里直接模拟：带明细的记录原样回传，服务端必须清空明细。
+    const saved = payrollCommand(seed(), 'admin', { type: 'save', data: salary() });
+    const withPayment = { ...saved.payload, payroll: { records: [{ ...saved.result, paymentRecords: [{ id: 'p1', amount: 100, date: '2026-11-16', method: '现金', accountId: 'cash', status: 'verified', version: 2 }], status: 'paid' }] } };
+    const copied = payrollCommand(withPayment, 'admin', { type: 'save', data: { ...salary({ month: '2026-12' }), paymentRecords: [{ id: 'p1', amount: 100 }], status: 'paid', accountId: 'cash', method: '现金' } });
+    expect(copied.result).toMatchObject({ month: '2026-12', status: 'draft', paymentRecords: [] });
+    expect(copied.payload.payroll.records.find((item: { month: string }) => item.month === '2026-12').paymentRecords).toEqual([]);
+  });
   it('有付款明细的工资不可直接修改或删除', () => {
     const saved = payrollCommand(seed(), 'admin', { type: 'save', data: salary() });
     const withPayment = { ...saved.payload, payroll: { records: [{ ...saved.result, paymentRecords: [{ id: 'p1', amount: 100, date: '2026-11-16', method: '现金', status: 'pending', version: 1 }], status: 'unpaid' }] } };

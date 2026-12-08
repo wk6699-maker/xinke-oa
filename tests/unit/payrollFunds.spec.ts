@@ -154,10 +154,16 @@ describe('payroll installment payments', () => {
       verificationAttachments: proof, splits: [{ accountId: 'cash', amountMinor: 6000 }],
     }).payload;
     const stored = state.funds.events.find((event: { sourceType: string }) => event.sourceType === 'payrollPayment');
+    // 核实前后的指纹必须相同：核实本身会改这一笔的状态与经办人，这些都不能进证据，
+    // 否则票 02 的撤销核实（把状态改回去）会再也找不到证据。
+    expect(stored.evidenceFingerprint).toBe(item.fingerprint);
     const record = state.payroll.records[0];
     record.employeeName = '改名后的员工';
     record.month = '2026-12';
     record.recordNumber = 'GZ-20261209-00001';
+    // 明细自己身上会变、但属于「事后状态」的字段同样不能进证据：单号由发号器补、
+    // 核实人与核实时间由核实动作写、版本每次落笔都加一。
+    Object.assign(record.paymentRecords[0], { recordNumber: 'FK-20261209-00001', verifiedBy: '另一个经办', verifiedAt: '2026-12-09T00:00:00.000Z', version: 9 });
     expect(() => protectReconciledFundsHistory(state, structuredClone(state))).not.toThrow();
     const stillThere = fundsHistoryView(state, 'admin').verified.find(row => row.key === item.key);
     expect(stillThere!.fingerprint).toBe(stored.evidenceFingerprint);
