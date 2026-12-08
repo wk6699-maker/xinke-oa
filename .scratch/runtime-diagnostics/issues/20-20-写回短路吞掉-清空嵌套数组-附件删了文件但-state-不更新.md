@@ -8,7 +8,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 上述四个探针场景的单测，前三条断言为 `false`、对照组为 `true`
 - [ ] 一条端到端：移除某条记录的最后一个附件 → 断言**确实发出了 PUT**，且 PUT 体里该记录 `attachments` 为空
@@ -55,6 +55,15 @@
 - `deepEqual` / `storedDataEqual` / `equal` 一行都不能动：本地前后比较必须区分「空集合」与「缺键」。
 
 ## 验收
+
+## Comments
+
+### local — 2026-12-08T23:37:57.607Z
+**做了什么**：`src/services/stateMerge.ts:177` 的 `projectServerShape(value, dropEmptyArrays = true)` 递归两处改为透传 `dropEmptyArrays`，`storedDataMatchesBaseline` 的两处投影（`:332-333`）都传 `false`，于是所有层都保留空数组键。`deepEqual` / `storedDataEqual` / `equal` 一行未动。`moduleSyncQueue.ts` 的单模块短路保持默认 `true` 不变。
+
+**怎么验证**：单测 `tests/unit/stateMerge.spec.ts` 四例探针（嵌套 attachments 清空、整键删除、costs[].paymentRecords 清空 → 均断言 false；baseline 本就省略空数组的对照组 → true）；端到端 `tests/e2e/recordAttachmentRemoval.spec.ts`（移除记录最后一个附件 → 断言真发出 PUT 且体内 attachments 为空）；`canApplyRemotePoll` 在本地清空嵌套数组时返回 false 的用例。门禁 exit=0（189 文件 / 1316 passed | 1 skipped），232 上跑过一次。
+
+**已知遗留（重要，写给后来者）**：复核第三轮（t32）用破坏性实验纠正了分工——把 own 投影改回 `projectServerShape(local, true)` 时红的是「顶层集合清空」那 2 条，**不是**那四条嵌套探针。嵌套场景实际由 `dropEmptyArraysMissingFrom`（`:199-214`）与 `trimToReferenceShape` 的 `if (depth > 0)` 分支（`:252-258`）守着，`projectServerShape` 的第二参守的是顶层集合清空。另外该函数曾有第三个参数 `nestedDropEmptyArrays`，已因冗余删除；要加回来必须同时给出「只有该参数在场才能过」的用例。
 
 
 ## 进度

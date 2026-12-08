@@ -8,7 +8,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `/api/telemetry/recent` 返回的事件里带 `buildId`，且诊断面板显示正确的构建号
 - [ ] 切标签页（hidden）后真崩溃，下次开页仍能报 `crash-recovered`
@@ -47,6 +47,19 @@
 `server/telemetry.mjs:542` 的 `clientAddress` 导入后本模块零使用，只原样 re-export，而唯一导入方 `server/router.mjs:27` 并不需要它。删掉。
 
 ## 验收
+
+## Comments
+
+### local — 2026-12-08T23:38:10.349Z
+**做了什么**（四条全修）：
+- R-03：`server/telemetry.mjs:396` 的 `TELEMETRY_RECENT_EVENT_KEYS` 白名单补 `buildId`，`/api/telemetry/recent` 现在能返回它，诊断面板的 `build=${event.buildId}` 不再是 `undefined`。
+- R-04：`src/services/telemetry/install.ts:416-422` 的 `onVisibilityChange` 改为 hidden 时只 `flushNow()` + `stopLoopSampling()`，**不再**调 `heartbeat.markCleanExit()`，注释写明「hidden ≠ 关闭：切标签页、最小化、锁屏都会走到这里」。
+- R-06：`tests/unit/telemetry/endpoint.spec.ts:225` 补 chunked、无 content-length、50KB → 413 的用例。
+- R-07：`clientAddress` 的无用 re-export 已删。
+
+**怎么验证**：每条都做了反向验证——把 `markCleanExit` 加回去 → `install.spec.ts` 2 条红；拆掉 `!hiddenSinceStart` 判定 → `heartbeat.spec.ts` 红；删掉 `readJsonBody` 的累积长度判定 → 只有 chunked 用例红（17 项其他用例不受影响，正是这条用例存在的意义）。`heartbeat.spec.ts` 22 条全绿。门禁 exit=0。
+
+**已知遗留**：`clientAddress` 删掉 re-export 后，`server/handlers/email.mjs:75` 与 `server/handlers/auth.mjs:76` 改为直接从原模块导入，不是死导出。
 
 
 ## 进度

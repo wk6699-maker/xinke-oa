@@ -8,7 +8,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 头部计数与 `ls tests/unit/*.spec.* tests/e2e/*.spec.ts | wc -l` 一致
 - [ ] 上述三个文件已登记，且每条说明能看出它守的是什么
@@ -36,6 +36,18 @@
 3. 顺带核对本批其他票新增的文件是否都已登记——不要只补这三个就交差。已知本批新增的还有 `tests/unit/telemetry/*.spec.ts`（票 05/06/07/08）、`tests/unit/stateMerge.spec.ts`（票 03/18）、`tests/unit/serverStateSync.spec.ts`、`tests/unit/serverLogging.spec.ts`（票 04）、`tests/unit/telemetryRetention.spec.ts`（票 10）等，逐个核。
 
 ## 验收
+
+## Comments
+
+### local — 2026-12-08T23:38:17.077Z
+**做了什么**：`docs/tests-registry.md:5` 的计数改为「单元：189 个文件；E2E：41 个文件」，补登本批漏掉的全部用例文件（`tests/e2e/clientTimestampOwnership.spec.ts`、`tests/unit/clientTimestampOwnership.spec.tsx`、`tests/unit/recordSyncLifecycle.spec.ts`、`tests/e2e/recordAttachmentRemoval.spec.ts` 等），每条都写清「守什么」。**顺带把这类问题变成门禁问题**（见下）。
+
+**怎么验证**：递归比对磁盘与登记表——`tests/unit` 189 个、`tests/e2e` 41 个，两侧未登记差集均为 0；`npm run audit:hi` 输出「测试用例 230（tests/unit 189 / tests/e2e 41），未被 docs 引用 0」。
+
+**已知遗留（票面外的两处结构性缺口，已在本轮一并补掉）**：
+1. `scripts/audit-hi.mjs` 原来只 walk `tests/unit`，不覆盖 `tests/e2e`，所以 e2e 漏登记永远不会被发现；已扩到两个目录。
+2. 更要紧的是它**退出码恒 0 且不在 gate 链路里**，所以「未登记」从来不会让任何门禁变红。已新增 `scripts/check-registry.mjs`（导出 `findUnregistered()`，`audit:hi` 复用同一份实现，口径只此一处），并把它接进 `npm run gate` 末尾。实测：造一个未登记用例 → gate exit=1、audit:hi exit=1；删除后恢复 exit=0。
+3. 计数行本身仍不校验——把「E2E：41」改成 40 不会报错，因为判定是纯字符串包含。这是有意的（计数是给人看的摘要），已写进 `docs/module-boundaries.md` 的验证段，避免下次有人误以为它会守数字。
 
 
 ## 进度

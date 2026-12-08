@@ -8,7 +8,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## 现象
 
@@ -58,6 +58,19 @@ impl-d 在 #21 的收口报告里主动标注的 inScope 外缺口，`infra/READ
 
 ### local — 2026-12-08T21:59:46.006Z
 修复已合并（`7ad1bbb`），但实现过程中发现票面给的修法本身不够，这里记一笔，避免以后有人照着票面「精简」回去。
+
+### local — 2026-12-08T23:38:24.402Z
+**做了什么**（提交 `7ad1bbb`，已合并进 main）：
+1. `infra/xinke-oa.service` 的 `ReadWritePaths` 追加 `/home/xinke-oa/shared/var`，与 `deploy/systemd/xinke-oa.service:52` 对齐。
+2. `scripts/deploy-production.ps1` 的远端脚本补建 `shared/var/telemetry` 与 `current/var -> ../shared/var` 软链。
+
+**票面给的修法本身不够，实现时改了写法**（这一点最重要，写下来免得以后有人照着票面「精简」回去）：票面那行 `ln -sfn ../shared/var "$current_dir/var"` 在 `current/var` 是**真实目录**时（生产上正是如此）**exit=0 但静默建错地方**——链接落在 `current/var/var`，`current/var` 仍是真实目录，问题原样保留且无任何告警。三种 `ln` 实现实测一致：BSD ln（macOS 本机）、GNU coreutils 9.12（brew `gln`）、uutils coreutils 0.10.0（232 上的 `ln`）。GNU 文档原文的 `-n` 只覆盖「LINK_NAME 是符号链接」的情形，不覆盖真实目录，所以这不是 BSD 特有的坑。
+
+实际采用的写法先用 `-L` / `-d` 分支判断：是软链就 `rm -f`；是真实目录就先 `cp -a` 把现场搬进 `shared/var` 再 `rm -rf` 让位（`rm -rf "${current_dir:?}/var"`，`current_dir` 为空时 `set -u` + `:?` 直接中止，不会变成 `rm -rf /var`），最后才 `ln -sfn`。
+
+**怎么验证**：本机四种现场实测（干净 / 旧真实目录 / 已有软链 / 连跑两次）全部 exit=0 且终态一致；旧目录里的 `2026-12-08.jsonl` 确实迁到了 `shared/var/telemetry/`。
+
+**已知遗留**：生产机没有可用 SSH 入口，两行改动要等下次发版才生效，验收记录里写的是「待下次发版生效」，没有声称「已生效」。232 不用这套（用户级 unit，路径不同），未在 232 上装。PowerShell 语法检查本机未装 `pwsh`，已在验收记录里如实写明「未做语法检查」及原因。
 
 ## 票面那两行在旧布局下会静默失效
 

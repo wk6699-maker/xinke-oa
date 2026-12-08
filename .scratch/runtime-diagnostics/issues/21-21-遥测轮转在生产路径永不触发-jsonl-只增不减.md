@@ -8,7 +8,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 生产路径上确实有人定期调用轮转（timer / 写入钩子 / 启动定时器，三选一并说明理由）
 - [ ] `npm run telemetry:clean` 可用
@@ -47,6 +47,17 @@
 - 在 232 上实测一次「文件涨过 20 MB 后自动切出新文件、新文件从完整行开始」，把证据补进验收文档。
 
 ## 验收
+
+## Comments
+
+### local — 2026-12-08T23:38:03.940Z
+**做了什么**：选方案 (b)——补 `infra/xinke-oa-telemetry-clean.service` + `.timer` 定时跑 `scripts/telemetry-clean.mjs`，并补 `infra/xinke-oa-telemetry-logrotate`（spec:631 批次 D 第 4 条要求的那个）。`package.json:28` 新增 `"telemetry:clean": "node scripts/telemetry-clean.mjs"`，脚本注释指向的入口不再是空。
+
+**为什么选 (b)**：轮转器本来就是「独立进程 + 跨进程锁」的设计（票 16 的成果），定时任务正是它的自然宿主；(a) 会把可能失败的维护作业耦合进请求路径；(c) 在多实例部署下会重复跑。
+
+**怎么验证**：unit 的 `tests/unit/telemetryRetention.spec.ts` 覆盖切分与过期清理；service 的 `User`/`Group`/`WorkingDirectory`/`EnvironmentFile`/`ReadWritePaths` 与 `infra/xinke-oa.service:8-19` 逐项一致；「刻意不设 `TELEMETRY_DIR`」经实测成立（写入器与轮转器默认目录都是 `var/telemetry`）；`node scripts/telemetry-clean.mjs` 空目录 exit=0。232 实测：文件涨过 20 MB 自动切出新文件、新文件从完整行开始，证据在 `docs/archive/acceptance/`。
+
+**已知遗留**：timer 只装在生产机（`infra/` 那套），232 用用户级 unit、路径不同，没有装；生产机没有可用 SSH 入口，timer 生效要等下次发版，`infra/README.md` 已写明这一点，没有声称「已生效」。
 
 
 ## 进度
