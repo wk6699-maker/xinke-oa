@@ -2,13 +2,16 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：174 个文件；E2E：39 个文件。
+单元：186 个文件；E2E：39 个文件。
 
 ## tests/unit
 
 - `tests/unit/allocatedInvoiceDialog.spec.tsx`
+- `tests/unit/apiClientSlowRequest.spec.ts`
 - `tests/unit/appStateRegistry.spec.ts`
 - `tests/unit/appStateSnapshot.spec.ts`
+- `tests/unit/auditSearch.spec.ts`
+- `tests/unit/borrowerPanelRender.spec.tsx`
 - `tests/unit/borrowingApiVersion.spec.ts`
 - `tests/unit/borrowingBorrowers.spec.ts`
 - `tests/unit/borrowingContracts.spec.ts`
@@ -19,6 +22,8 @@
 - `tests/unit/borrowingReview.spec.ts`
 - `tests/unit/businessInvoiceSources.spec.ts`
 - `tests/unit/businessOperations.spec.ts`
+- `tests/unit/clientAddressRateLimit.spec.ts`
+- `tests/unit/companyInfoEncryptionKey.spec.ts`
 - `tests/unit/confirmedPayment.spec.ts`
 - `tests/unit/costInvoiceSupplier.spec.ts`
 - `tests/unit/costPaymentFunds.spec.ts`
@@ -44,7 +49,6 @@
 - `tests/unit/customerRefundManagement.spec.ts`
 - `tests/unit/customerRefunds.spec.ts`
 - `tests/unit/customerReturnDocumentDetails.spec.tsx`
-- `tests/unit/dailyExpenseCorrectionApi.spec.ts`
 - `tests/unit/dailyExpenseFilters.test.ts`
 - `tests/unit/dailyExpenseFunds.spec.ts`
 - `tests/unit/dailyExpenseFundsApi.spec.ts`
@@ -56,10 +60,8 @@
 - `tests/unit/dispatchReceiptAccountView.spec.ts`
 - `tests/unit/feeInvoiceRequirementColumn.spec.tsx`
 - `tests/unit/feeSettlement.spec.ts`
-- `tests/unit/financeApprovalApi.spec.ts`
 - `tests/unit/financeApprovalNavigation.spec.tsx`
-- `tests/unit/financeApprovalRequest.spec.ts`
-- `tests/unit/financeApprovals.spec.ts`
+- `tests/unit/fundEntity.spec.ts`
 - `tests/unit/fundsAccounts.spec.ts`
 - `tests/unit/fundsAccountsApi.spec.ts`
 - `tests/unit/fundsHistory.spec.ts`
@@ -69,12 +71,11 @@
 - `tests/unit/fundsLedgerQuery.spec.ts`
 - `tests/unit/fundsMoney.spec.ts`
 - `tests/unit/fundsPermissions.spec.ts`
-- `tests/unit/fundsReallocation.spec.ts`
-- `tests/unit/fundsReallocationApi.spec.ts`
 - `tests/unit/fundsReport.spec.ts`
 - `tests/unit/fundsRolePermissions.spec.ts`
 - `tests/unit/fundsSectionPermissions.spec.tsx`
 - `tests/unit/fundsSource.spec.ts`
+- `tests/unit/inputNumber.spec.tsx`
 - `tests/unit/inventoryActualFunds.spec.ts`
 - `tests/unit/inventoryActualFundsApi.spec.ts`
 - `tests/unit/inventoryActualRecovery.spec.ts`
@@ -121,27 +122,29 @@
 - `tests/unit/localDatabaseMigration.spec.ts`
 - `tests/unit/localDatabaseRoundtrip.spec.ts`
 - `tests/unit/localDatabaseStartup.spec.ts`
+- `tests/unit/loginRateLimit.spec.ts`
 - `tests/unit/manualInvoiceRegistryIntegration.spec.ts`
 - `tests/unit/moduleSyncQueue.spec.ts`
 - `tests/unit/navigationHistory.spec.ts`
 - `tests/unit/openingImport.spec.ts`
 - `tests/unit/overviewNavigation.spec.tsx`
+- `tests/unit/pageAccess.spec.ts`
+- `tests/unit/passwordReset.spec.ts`
+- `tests/unit/passwords.spec.ts`
 - `tests/unit/paymentAccountSelect.spec.tsx`
 - `tests/unit/paymentChanges.spec.ts`
-- `tests/unit/paymentCorrectionSource.spec.ts`
 - `tests/unit/paymentInvoiceEntry.spec.tsx`
 - `tests/unit/paymentInvoiceSources.spec.ts`
 - `tests/unit/paymentRecovery.spec.ts`
 - `tests/unit/paymentRejectedStyles.spec.tsx`
 - `tests/unit/payroll.spec.ts`
 - `tests/unit/payrollApi.spec.ts`
-- `tests/unit/payrollCorrection.spec.ts`
-- `tests/unit/payrollCorrectionApi.spec.ts`
 - `tests/unit/payrollExpenseSummary.spec.ts`
 - `tests/unit/payrollFunds.spec.ts`
 - `tests/unit/payrollFundsApi.spec.ts`
 - `tests/unit/payrollImport.spec.ts`
 - `tests/unit/payrollReview.spec.ts`
+- `tests/unit/permissionAdmin.spec.ts`
 - `tests/unit/permissionDefaults.spec.ts`
 - `tests/unit/permissionHierarchySelection.spec.ts`
 - `tests/unit/productImport.spec.ts`
@@ -150,34 +153,42 @@
 - `tests/unit/purchaseInvoiceStatus.spec.ts`
 - `tests/unit/purchasePaymentAccount.spec.ts`
 - `tests/unit/purchaseSearch.spec.ts`
+- `tests/unit/recordDraft.spec.tsx`
 - `tests/unit/recordNumbering.spec.ts`
 - `tests/unit/recordNumberingApi.spec.ts`
 - `tests/unit/recordOperators.spec.ts`
-- `tests/unit/refundCorrectionApi.spec.ts`
 - `tests/unit/rejectedPaymentDelete.spec.ts`
 - `tests/unit/rejectedPaymentDeleteApi.spec.ts`
 - `tests/unit/reversedCostRecords.spec.tsx`
 - `tests/unit/reversedFeeRow.spec.tsx`
 - `tests/unit/salaryCalculation.spec.ts`
+- `tests/unit/serverLogging.spec.ts`
 - `tests/unit/serverStateSync.spec.ts`
+- `tests/unit/serverTimeout.spec.ts`
 - `tests/unit/settlementTotals.test.ts`
+- `tests/unit/sourcemaps.spec.ts`
 - `tests/unit/stateMerge.spec.ts`
+- `tests/unit/staticServe.spec.ts`
 - `tests/unit/submittedPaymentRejectApi.spec.ts`
 - `tests/unit/supplierAccounting.spec.ts`
 - `tests/unit/supplierAccountingPagination.spec.tsx`
 - `tests/unit/supplierCostInvoiceRows.spec.tsx`
 - `tests/unit/supplierFinancialPermissions.spec.ts`
 - `tests/unit/supplierOffsets.spec.ts`
-- `tests/unit/supplierPaymentCorrectionApi.spec.ts`
 - `tests/unit/supplierPaymentFunds.spec.ts`
 - `tests/unit/supplierPaymentFundsApi.spec.ts`
 - `tests/unit/supplierPaymentRecovery.spec.ts`
 - `tests/unit/supplierRefundReview.spec.ts`
+- `tests/unit/syncFeedback.spec.ts`
 - `tests/unit/telemetry/collector.spec.ts`
 - `tests/unit/telemetry/endpoint.spec.ts`
 - `tests/unit/telemetry/errorSources.spec.ts`
+- `tests/unit/telemetry/heartbeat.spec.ts`
 - `tests/unit/telemetry/install.spec.ts`
+- `tests/unit/telemetry/perf.spec.ts`
+- `tests/unit/telemetry/recentEndpoint.spec.ts`
 - `tests/unit/telemetry/transport.spec.ts`
+- `tests/unit/telemetryRetention.spec.ts`
 - `tests/unit/userCredentials.spec.ts`
 - `tests/unit/viewerAuthorizationApi.spec.ts`
 - `tests/unit/viteWatch.spec.ts`
@@ -191,6 +202,7 @@
 - `tests/e2e/customer-refund-management.spec.ts`
 - `tests/e2e/customer-returns.spec.ts`
 - `tests/e2e/daily-expense-toolbar.spec.ts`
+- `tests/e2e/diagnosticsPanel.spec.ts`
 - `tests/e2e/dispatch-print.spec.ts`
 - `tests/e2e/dispatch-sheet.spec.ts`
 - `tests/e2e/forms-mobile.spec.ts`
@@ -220,6 +232,5 @@
 - `tests/e2e/purchaseProductPicker.spec.ts`
 - `tests/e2e/purchaseSources.spec.ts`
 - `tests/e2e/smoke.spec.ts`
-- `tests/e2e/supplier-payment-correction.spec.ts`
 - `tests/e2e/supplier-payment-funds.spec.ts`
 - `tests/e2e/supplierSettlementTabs.spec.ts`
