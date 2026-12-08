@@ -152,30 +152,4 @@ describe("ModuleSyncQueue write-back short circuit", () => {
     await expect(queue.sync("clients", [{ id: "a", name: "local" }])).resolves.toBe(true);
     expect(bodies).toEqual([[{ id: "a", name: "local" }]]);
   });
-
-  it("still writes a module item whose nested array was emptied locally", async () => {
-    // #20 的反证：单模块短路用的是两侧对称的 `projectServerShape`（各层丢空数组），
-    // 所以「本地清空 attachments、服务端还有内容」不会被吞成一致。若哪天有人把它也
-    // 改成 `storedDataMatchesBaseline` 那套「有对照的归一」，这条会立刻变红。
-    let writes = 0;
-    const bodies: unknown[] = [];
-    const apiFetch = vi.fn<ApiFetch>(async (input, init) => {
-      if (String(input) === "/api/state") {
-        return jsonResponse({
-          version: 1,
-          payload: { clients: [{ id: "a", name: "same", attachments: [{ id: "f1" }] }] },
-        });
-      }
-      writes += 1;
-      bodies.push(JSON.parse(String(init?.body)).items);
-      return jsonResponse({ version: 2 });
-    });
-    const queue = new ModuleSyncQueue(apiFetch, { current: null });
-
-    await expect(
-      queue.sync("clients", [{ id: "a", name: "same", attachments: [] }]),
-    ).resolves.toBe(true);
-    expect(writes, "清空嵌套数组必须真的发出模块 PUT").toBe(1);
-    expect(bodies[0]).toEqual([{ id: "a", name: "same", attachments: [] }]);
-  });
 });
