@@ -22,6 +22,8 @@ node_modules
 dist/
 playwright-report/
 test-results/
+# vitest 的 --reporter=json --outputFile 落点（调试用，不进仓库）
+.vitest/
 _shots/
 *.log
 *.tsbuildinfo
