@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    // 服务端是纯 .mjs：不开 allowJs + checkJs 的话 tsc 会静默跳过，
+    // 看着「全绿」实际一个文件都没检查。这两项是本配置存在的前提。
+    "allowJs": true,
+    "checkJs": true,
+    // 非严格模式是刻意选择，不是妥协。本配置只追三类信号：
+    //   1. 未定义标识符（TS2304）——「调用未导入函数」那类缺陷。
+    //      票 #01 的重置密码缺陷（auth.mjs 调用 requireAnyPermission 未导入，
+    //      被 catch 吞成 400，存活 8 天，门禁拦不住）就是这一类；本配置会对它报
+    //      auth.mjs(165,9): error TS2304: Cannot find name 'requireAnyPermission'。
+    //      换句话说：这条检查若早 8 天存在，那个让财务重置不了密码的缺陷进不了主干。
+    //   2. 参数个数不符（TS2554）——路由表与处理器签名错位
+    //   3. 明显类型冲突（TS2322/2339/2365 等）——对象结构对不上
+    // 开 strict 会涌入大量 noImplicitAny 噪声，把上面三类真问题淹没，
+    // 与本配置的目的相反。逐类收紧是后续独立票的事。
+    "strict": false,
+    "noImplicitAny": false,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022"],
+    "types": ["node"],
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["server.mjs", "server/**/*.mjs", "shared/**/*.mjs"]
+}

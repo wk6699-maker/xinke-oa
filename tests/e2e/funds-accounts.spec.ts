@@ -849,7 +849,6 @@ test('transfer restores a lost response and ledger separates transfers from oper
   expect(commands[0]).toEqual(commands[1]);
   await page.getByRole('tab', { name: '账户流水', exact: true }).click();
   await page.getByLabel('查看账户流水', { exact: true }).selectOption(from.id);
-  const ledger = page.getByRole('tabpanel', { name: '账户流水', exact: true });
   const summary = (label: string) => page.locator('.funds-statistics-slot .funds-ledger-summary > div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd');
   await expect(summary('本期实际收入')).toHaveText('12.00');
   await expect(summary('本期实际支出')).toHaveText('0.25');
