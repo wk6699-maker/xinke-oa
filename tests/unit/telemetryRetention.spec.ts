@@ -80,6 +80,35 @@ function daysAgoKey(days: number): string {
   return telemetryDateKey(() => date);
 }
 
+/**
+ * 距离真实此刻 n 天前的日期键。
+ *
+ * 「手动清理脚本」那组用例跑的是真实子进程，`scripts/telemetry-clean.mjs`
+ * 用的是 `now: () => new Date()`，注入时钟对它无效 —— 那组的日期必须跟着
+ * 真实时钟走，否则写死的日期一过午夜就会被脚本当成「昨天」归档（票 13）。
+ */
+function realDaysAgoKey(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() - days);
+  return telemetryDateKey(() => date);
+}
+
+/**
+ * 距下一个本地午夜不足 5 秒时，等到跨过午夜再返回。
+ *
+ * 用例要在同一天内完成「算键 → 写盘 → 起子进程 → 断言」，而脚本用的是
+ * 真实时钟。只在这 5 秒的窗口内等一下，其他时候零开销 —— 这样既不会在
+ * 午夜前后抖动，也不用为了躲抖动而放宽任何断言。5 秒余量覆盖 232 这类
+ * 负载较高的机器上子进程启动 + 目录扫描的耗时。
+ */
+async function waitOutMidnightBoundary(): Promise<void> {
+  const now = new Date();
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const remaining = midnight.getTime() - now.getTime();
+  if (remaining > 5000) return;
+  await new Promise((done) => setTimeout(done, remaining + 100));
+}
+
 function listFiles(directory: string): string[] {
   return readdirSync(directory).sort();
 }
@@ -434,15 +463,28 @@ describe('手动清理脚本', () => {
   it('执行后磁盘占用下降，stdout 里能 jq 出删除记录', async () => {
     const directory = tempDirectory();
     mkdirSync(directory, { recursive: true });
-    // 三个过期文件各 4 KB，一个今天的文件
+    // 这组用例起的是真实子进程，脚本内部用 `now: () => new Date()`，
+    // 注入的固定 NOW 对它无效 —— 日期必须跟着真实时钟现算（票 13）。
+    //
+    // 写盘到子进程读时钟之间若恰好跨过午夜，「今天」在脚本眼里就成了「昨天」
+    // 而被归档 —— 那是真实时钟跨日，不是被测逻辑的问题。先等过临近的午夜，
+    // 让「算键 → 写盘 → 起进程 → 断言」整轮落在同一天内。
+    await waitOutMidnightBoundary();
+
+    const todayKey = telemetryDateKey(() => new Date());
+    // 三个过期文件各 4 KB（相对上面这个 todayKey 的 40/41/42 天前），
+    // 一个今天的活文件。
     for (const days of [40, 41, 42]) {
-      writeFileSync(join(directory, `${daysAgoKey(days)}.jsonl`), 'x'.repeat(4096), 'utf8');
+      writeFileSync(join(directory, `${realDaysAgoKey(days)}.jsonl`), 'x'.repeat(4096), 'utf8');
     }
-    writeFileSync(join(directory, `${TODAY}.jsonl`), '{"n":1}\n', 'utf8');
+    writeFileSync(join(directory, `${todayKey}.jsonl`), '{"n":1}\n', 'utf8');
 
     const before = directoryBytes(directory);
     const run = await runCleanScript(directory, { TELEMETRY_KEEP_DAYS: '30' });
     const after = directoryBytes(directory);
+
+    // 运行期间不允许跨日：跨了说明等待余量不足，应当显式失败而不是放过。
+    expect(telemetryDateKey(() => new Date())).toBe(todayKey);
 
     expect(run.code).toBe(0);
     expect(after).toBeLessThan(before);
@@ -461,7 +503,7 @@ describe('手动清理脚本', () => {
     }
     const summary = records.find((record) => record.event === 'telemetry_retention_summary');
     expect(summary?.freedBytes).toBe(4096 * 3);
-    expect(listFiles(directory)).toEqual([`${TODAY}.jsonl`]);
+    expect(listFiles(directory)).toEqual([`${todayKey}.jsonl`]);
   });
 
   it('配置非法时脚本以非零码退出并打印明确原因', async () => {
