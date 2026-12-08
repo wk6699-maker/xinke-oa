@@ -16,7 +16,7 @@ RestartSec=5
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
-ReadWritePaths=/home/xinke-oa/current
+ReadWritePaths=/home/xinke-oa/current /home/xinke-oa/shared/var
 
 [Install]
 WantedBy=multi-user.target
