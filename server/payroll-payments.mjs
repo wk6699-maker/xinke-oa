@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { paymentAttachments, permits } from './inventory.mjs';
 import { requireFundsAccount } from './funds-accounts.mjs';
 import { payrollRecordStatus } from './payroll.mjs';
+import { backfillLegacyPayrollPayments } from './payroll-legacy-backfill.mjs';
 
 // 付款方式与账户类型必须一一对应，登记时按账户类型反推允许的方式。
 const methodsByKind = { bank: '银行转账', cash: '现金', wechat: '微信支付', alipay: '支付宝' };
@@ -32,8 +33,11 @@ function salaryRecord(payload, userId, id) {
 }
 
 // 只读上下文：未付金额与指纹都由服务端算，前端不参与口径。
+// 上下文同样先跑历史归一化：否则历史已发放记录会报出「未登记 8000」，
+// 而且它的指纹与命令入口归一化后的记录对不上，登记时必然被判成「已变化」。
 export function payrollPaymentView(payload, userId, id) {
-  const record = salaryRecord(payload, userId, id);
+  const healed = backfillLegacyPayrollPayments(payload);
+  const record = salaryRecord(healed, userId, id);
   const totalMinor = minor(record.net);
   if (totalMinor === null) fail('工资实发金额异常，请先修正工资');
   // 被驳回的一笔没有付出去，不占未付金额：否则驳回之后既不能更正重登，

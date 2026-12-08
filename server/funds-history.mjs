@@ -26,6 +26,23 @@ function businessDocumentNumbers(document) {
   };
 }
 
+// 单笔付款的证据指纹：算法只有这一份，预览、核实与历史归一化都从这里取，
+// 否则归一化写进去的指纹会和预览算出来的对不上，保护逻辑立刻判成篡改。
+export function evidenceFingerprint(evidence, omitRecordNumbers = false) {
+  return createHash('sha256').update(JSON.stringify(evidence, omitRecordNumbers ? (key, value) => key === 'recordNumber' ? undefined : value : undefined)).digest('hex');
+}
+
+// 工资付款的证据只收这一笔自己的稳定事实——记录级展示字段（员工名、月份）与状态、
+// 版本、单号都不进来，否则改工资数据或核实这一笔都会改掉已入账事件的指纹。
+export function payrollPaymentEvidence(record, payment) {
+  return {
+    recordId: record.id, paymentId: payment.id,
+    amount: payment.amount, date: payment.date, method: payment.method,
+    accountId: payment.accountId, note: payment.note || '',
+    attachments: (payment.attachments || []).map(file => file && file.id),
+  };
+}
+
 // Read-only evidence inventory. Never infer an account, payment date or cash flow.
 export function previewFundsHistory(payload, { includePosted = false, omitRecordNumbers = false } = {}) {
   const pending = [];
@@ -35,7 +52,7 @@ export function previewFundsHistory(payload, { includePosted = false, omitRecord
   const activePosted = (sourceType, sourceId) => posted.some(event => event.sourceType === sourceType && event.sourceId === sourceId && !event.reversesEventId && !revoked.has(event.id));
   function add(sourceType, sourceId, facts, evidence, issues = []) {
     const key = JSON.stringify([sourceType, sourceId]);
-    const fingerprint = createHash('sha256').update(JSON.stringify(evidence, omitRecordNumbers ? (key, value) => key === 'recordNumber' ? undefined : value : undefined)).digest('hex');
+    const fingerprint = evidenceFingerprint(evidence, omitRecordNumbers);
     if (!includePosted && activePosted(sourceType, sourceId)) return;
     if (typeof sourceId !== 'string' || !sourceId || sourceId.includes('undefined')) issues.push('sourceIdentityMissing');
     if (!Number.isSafeInteger(facts.amountMinor) || facts.amountMinor <= 0) issues.push('amountEvidenceMissing');
@@ -127,12 +144,7 @@ export function previewFundsHistory(payload, { includePosted = false, omitRecord
     for (const payment of record.paymentRecords || []) {
       add('payrollPayment', `payroll:${record.id}:${payment.id}`,
         { amountMinor: minor(payment.amount), occurredOn: payment.date, method: payment.method || null },
-        {
-          recordId: record.id, paymentId: payment.id,
-          amount: payment.amount, date: payment.date, method: payment.method,
-          accountId: payment.accountId, note: payment.note || '',
-          attachments: (payment.attachments || []).map(file => file && file.id),
-        });
+        payrollPaymentEvidence(record, payment));
     }
   }
   for (const expense of payload.dailyExpenses || []) {
@@ -300,7 +312,7 @@ export function fundsHistoryView(payload, userId) {
       // existence still represents a historical verification; only an
       // explicitly reversed event is excluded by activeFundsEvent().
       return event
-        ? [{ ...item, status: 'verified', eventId: event.id, eventVersion: event.version, occurredOn: event.occurredOn || item.occurredOn, method: event.method || item.method, issues: [] }]
+        ? [{ ...item, status: 'verified', canRevoke: true, eventId: event.id, eventVersion: event.version, occurredOn: event.occurredOn || item.occurredOn, method: event.method || item.method, issues: [] }]
         : [];
     });
   // A borrowing record can be verified before (or without) a posted funds event
@@ -308,13 +320,20 @@ export function fundsHistoryView(payload, userId) {
   // so surface it in the verified list instead of leaving it "pending".
   const verifiedBorrowing = previewFundsHistory(payload, { includePosted: true }).pending
     .filter(item => item.sourceType === 'borrowing' && borrowingRecordOf(payload, item.sourceId)?.status === 'verified' && !activeFundsEvent(payload, item.sourceType, item.sourceId))
-    .map(item => ({ ...item, status: 'verified', issues: [] }));
-  const verified = [...verifiedPostings, ...verifiedBorrowing];
+    .map(item => ({ ...item, status: 'verified', canRevoke: false, issues: [] }));
+  // 历史归一化补出来的工资明细自带「已核实」，但没有对应的资金事件（钱是当年发的，
+  // 没有走过这套核实流程）。明细自己的状态是权威的，所以它直接算已核实：
+  // 既不能留在待核实里被核实第二次（那会重复入账），也不该在「已核实」里凭空消失。
+  const verifiedPayroll = previewFundsHistory(payload, { includePosted: true }).pending
+    .filter(item => item.sourceType === 'payrollPayment' && payrollPaymentOf(payload, item.sourceId)?.payment.status === 'verified' && !activeFundsEvent(payload, item.sourceType, item.sourceId))
+    .map(item => ({ ...item, status: 'verified', canRevoke: false, issues: [] }));
+  const verified = [...verifiedPostings, ...verifiedBorrowing, ...verifiedPayroll];
   return {
     ...preview, version: fundsAccountState(payload).version,
     verified: verified.map(withSource),
     pending: preview.pending.filter(item => canReview(payload, user, item.sourceType)
       && !(item.sourceType === 'borrowing' && borrowingRecordOf(payload, item.sourceId)?.status === 'verified')
+      && !(item.sourceType === 'payrollPayment' && payrollPaymentOf(payload, item.sourceId)?.payment.status === 'verified')
       && Number.isSafeInteger(item.amountMinor) && item.amountMinor > 0
       && (validDate(item.occurredOn) || item.issues.includes('dateEvidenceMissing') && item.sourceType === 'customerReceipt' && item.sourceId.startsWith('payment:'))
       && (typeof item.method === 'string' && Boolean(item.method.trim()) || item.sourceType === 'borrowing' || item.issues.includes('methodEvidenceMissing') && item.sourceType === 'customerReceipt' && item.sourceId.startsWith('payment:'))
@@ -376,6 +395,11 @@ export function reconcileFundsHistory(payload, userId, command) {
     if (command.splits?.length !== 1 || command.splits[0].accountId !== dailyPayment.accountId) throw new Error('核实账户须与日常费用付款账户一致');
   }
   if (salary) {
+    // 历史归一化补出来的明细本身就已经是「已核实」，它带着证据指纹留在待核实预览里
+    // （前端列表靠 verifiedPayroll 挡掉了）。命令入口必须同样挡住，否则同一笔工资会被核实两次、重复入账。
+    // 同一 operationId 的重放要先放行：重试不是第二次核实，落库仍由 postFundsEvent 的幂等分支跳过。
+    const replayed = Object.hasOwn(payload.funds?.operations || {}, command.operationId);
+    if (salary.status === 'verified' && !replayed) throw new Error('该付款已核实，请勿重复核实');
     if (!Array.isArray(command.verificationAttachments) || !command.verificationAttachments.length || command.verificationAttachments.some(file => !file?.id || file.url !== `/uploads/${encodeURIComponent(file.id)}` || !file.name?.trim())) throw new Error('请上传核实凭证附件');
     if (command.splits?.length !== 1 || command.splits[0].accountId !== salary.accountId) throw new Error('核实账户须与工资付款账户一致');
   }
