@@ -11,10 +11,14 @@
  * 分工（票 06 起）：「哪类来源 → 哪个 kind / source / meta」由 `errorSources.ts`
  * 的一张表回答；本文件只负责挂监听、摘监听，以及把原值递给那张表。
  *
- * 只做错误路径（票 05、06）。longtask、心跳、slow-request 归票 07。
+ * 错误路径（票 05、06）与性能/心跳路径（票 07）都在这里装配：
+ * 前者把「哪类来源 → 哪个 kind / source / meta」交给 `errorSources.ts` 的一张表，
+ * 后者把观察器构造器、localStorage、performance 一并注入 `perf.ts` / `heartbeat.ts`。
+ * 本文件只负责挂监听、起定时器、摘监听。
  */
+import { setSlowRequestReporter } from '../apiClient';
 import { createTelemetryCollector, type TelemetryCollector, type TelemetryTransport } from './collector';
-import { pathnameOnly, type TelemetryEvent } from './event';
+import { normalizeTelemetryEvent, pathnameOnly, type TelemetryEvent } from './event';
 import {
   REACT_BOUNDARIES,
   buildErrorEvent,
@@ -24,6 +28,20 @@ import {
   type ErrorInput,
   type ErrorSourceKind,
 } from './errorSources';
+import {
+  createPerfCollector,
+  type PerfCollector,
+  type PerfObserverCtor,
+  type PerfObserverEntry,
+  type PerfObserverLike,
+} from './perf';
+import {
+  HEARTBEAT_STORAGE_KEYS,
+  createHeartbeat,
+  readMemoryFrom,
+  type Heartbeat,
+  type HeartbeatStorage,
+} from './heartbeat';
 
 // 票 05 时这三个工具函数住在 install.ts，index.ts 从 './install' 导出它们。
 // 现在实现搬到了 errorSources.ts，这里转出一层，免得对外入口跟着改。
@@ -61,6 +79,24 @@ export type AutoTrackStats = {
   lastAt: string | null;
 };
 
+/**
+ * `PerformanceObserver` 的最小可用形状。不传就是不采集长任务/首屏 ——
+ * node 环境里没有它，`perf.ts` 的 `observe*` 会返回 false 静默跳过。
+ */
+export type TelemetryPerformanceObserverCtor = new (
+  callback: (list: { getEntries: () => PerfObserverEntry[] }) => void,
+) => PerfObserverLike;
+
+/**
+ * `performance` 只用来看内存占用；不可用返回 null（不是 0）。
+ *
+ * 类型是 `unknown` 而不是 `{ memory?: ... }`：`memory` 是 Chrome 的非标准
+ * 扩展，不在 lib.dom 的 `Performance` 上，收窄成结构类型会让浏览器传进来的
+ * `Performance` 因「没有共同属性」被拒。真正读字段的 `readMemoryFrom`
+ * 自己做了结构校验，这里不必也不该提前收窄。
+ */
+export type TelemetryPerformance = unknown;
+
 export type InstallTelemetryOptions = {
   window: TelemetryWindow;
   document?: TelemetryDocument;
@@ -77,6 +113,17 @@ export type InstallTelemetryOptions = {
   autoTrack?: boolean;
   /** 定时 flush 间隔，默认 5 秒。 */
   flushIntervalMs?: number;
+  /**
+   * 性能采集用的观察器构造器。传了才观测长任务与首屏；
+   * 不传（node 环境）就只保留 `inputDelayStats()` 之类的本地聚合能力。
+   */
+  performanceObserver?: TelemetryPerformanceObserverCtor;
+  /** `PerformanceObserver.supportedEntryTypes`；缺省视为「不支持任何类型」。 */
+  supportedEntryTypes?: readonly string[];
+  /** `performance` 对象，用来读内存占用。缺省视为不可用（心跳里写 `mem=null`）。 */
+  performance?: TelemetryPerformance;
+  /** `localStorage`，崩溃检测心跳写这里。缺省则跳过崩溃检测（只发存活心跳）。 */
+  storage?: HeartbeatStorage;
 };
 
 export type ReactErrorHandlers = {
@@ -89,6 +136,10 @@ export type InstalledTelemetry = {
   collector: TelemetryCollector;
   /** 传给 createRoot 的三个钩子，必须与 window 监听同时生效。 */
   reactErrorHandlers: ReactErrorHandlers;
+  /** 性能聚合：长任务条数/最长一条、首屏、LCP、输入延迟分位（票 07）。 */
+  perf: PerfCollector;
+  /** 崩溃检测心跳的「正常关闭」标记入口；存活心跳由 `start()` 起定时器。 */
+  heartbeat: Heartbeat;
   /** `autoTrack` 开启时才有；关闭时是 undefined，调用方不必判断开关。 */
   track?: (name: string) => void;
   /** 埋点窗口计数，任何模式下都能读（关闭时恒为 `{ count: 0, lastAt: null }`）。 */
@@ -101,6 +152,20 @@ const DEFAULT_FLUSH_INTERVAL_MS = 5_000;
 /** `autoTrack` 的合并窗口（票面第 37 行：1 秒内多次埋点合并为一条）。 */
 const AUTO_TRACK_THROTTLE_MS = 1_000;
 
+/** 事件循环延迟采样间隔。1 秒够密（能抓到 1 秒级的卡顿），也不至于自己成为负担。 */
+const LOOP_DELAY_SAMPLE_MS = 1_000;
+
+/**
+ * 没有 localStorage 时的替身。崩溃检测心跳只在 `storage` 真的传进来时才起
+ * （见 `installTelemetry` 里的 `if (storage)`），这个替身只是为了让
+ * `createHeartbeat` 的依赖项不必是可选的 —— 它永远不会被用到。
+ */
+const NULL_STORAGE: HeartbeatStorage = {
+  getItem: () => null,
+  setItem: () => {},
+  removeItem: () => {},
+};
+
 export function installTelemetry({
   window: win,
   document: doc,
@@ -112,6 +177,10 @@ export function installTelemetry({
   console: consoleImpl,
   autoTrack = false,
   flushIntervalMs = DEFAULT_FLUSH_INTERVAL_MS,
+  performanceObserver,
+  supportedEntryTypes,
+  performance: perfImpl,
+  storage,
 }: InstallTelemetryOptions): InstalledTelemetry {
   const clock = { now, setTimer, clearTimer };
 
@@ -121,6 +190,19 @@ export function installTelemetry({
     route: () => pathnameOnly(win.location?.pathname),
     flushIntervalMs,
   });
+
+  /**
+   * perf / heartbeat 的事件出口：与错误路径同一条队列、同一套归一化。
+   *
+   * 这里**不**直接 `collector.capture(raw)`：`perf.ts` 与 `heartbeat.ts` 发的是
+   * `Partial<TelemetryEvent>`，缺 `route` 与 `at`（它们刻意不摸全局）。归一化
+   * 在这一层补齐，`kind` 不在枚举内的直接返回 null 丢弃 —— 服务端遇到未知
+   * `kind` 会整批 400，一条坏事件会毒化同批的错误事件。
+   */
+  function emitTelemetry(raw: Partial<TelemetryEvent>) {
+    const event = normalizeTelemetryEvent(raw, new Date(now()).toISOString());
+    if (event) collector.capture(event);
+  }
 
   /** 一条来源的原值 → 事件。来源差异全在 errorSources.ts 的表里。 */
   function capture(source: ErrorSourceKind, input: ErrorInput) {
@@ -241,22 +323,109 @@ export function installTelemetry({
       }
     : undefined;
 
+  // —— 第五套：性能采集（票 07）——
+  // 长任务与慢请求默认就发事件（kind 在枚举内）；输入延迟与首屏/LCP 默认
+  // 只做本地聚合 —— 它们的 kind 不在 spec:108 钉死的 7 个里，硬发会被服务端
+  // 整批 400。seam 留给将来扩枚举的票。
+  const perf = createPerfCollector({
+    clock,
+    emit: emitTelemetry,
+    observerCtor: performanceObserver as PerfObserverCtor | undefined,
+    supportedEntryTypes,
+  });
+  perf.observeLongTasks();
+  perf.observePaint();
+
+  // 慢请求：把 apiFetch 的旁路口接到 perf 上。`route` 由 apiFetch 归一化后传入。
+  setSlowRequestReporter(({ route, durationMs }) => {
+    perf.reportSlowRequest({ route, durationMs });
+  });
+
+  // —— 第六套：心跳（票 07）——
+  // 两条心跳语义不同（见 heartbeat.ts 头注释）：崩溃检测写 localStorage、
+  // 存活信号发事件。没有 localStorage 时用 NULL_STORAGE：存活心跳照常起，
+  // 崩溃检测读不到上次时间戳，自然永不误报 `crash-recovered`。
+  //
+  // 事件循环延迟采样：每 1 秒一个 tick，量「实际触发时刻 − 预期触发时刻」。
+  // 页面卡住时 tick 被推迟，差值就是卡顿时长 —— 这正是存活心跳要暴露的信号
+  // （「客户端卡死但没报错」与「客户端还活着」的区别）。第一次 tick 之前是
+  // null，不是 0：0 是一个合法的延迟值，缺数据不是。
+  //
+  // 页面隐藏时停采样：隐藏的标签页会被浏览器 throttle timer，测出来的延迟
+  // 是节流造成的，不是页面卡顿，留着只会污染判读。
+  let loopDelayMs: number | null = null;
+  let loopTickExpectedAt = 0;
+  let loopTimer: unknown = null;
+
+  function startLoopSampling() {
+    if (loopTimer !== null) return;
+    loopTickExpectedAt = now() + LOOP_DELAY_SAMPLE_MS;
+    loopTimer = setTimer(function sampleLoopDelay() {
+      const at = now();
+      const delay = at - loopTickExpectedAt;
+      loopDelayMs = delay >= 0 ? delay : null;
+      loopTickExpectedAt = at + LOOP_DELAY_SAMPLE_MS;
+      loopTimer = setTimer(sampleLoopDelay, LOOP_DELAY_SAMPLE_MS);
+    }, LOOP_DELAY_SAMPLE_MS);
+  }
+
+  function stopLoopSampling() {
+    if (loopTimer === null) return;
+    clearTimer(loopTimer);
+    loopTimer = null;
+    loopDelayMs = null;
+  }
+
+  const heartbeat = createHeartbeat({
+    clock,
+    storage: storage ?? NULL_STORAGE,
+    emit: emitTelemetry,
+    readMemory: () => readMemoryFrom(perfImpl),
+    readLoopDelay: () => loopDelayMs,
+  });
+  // spec §23：采集层自身异常一律静默吞掉。`start()` 会读 `clock.now()`，
+  // 注入的时钟坏掉时不能因此让整个应用起不来 —— 装配失败就只是没有心跳。
+  try {
+    heartbeat.start();
+    startLoopSampling();
+  } catch {
+    // 静默：没有心跳也要让页面跑起来。
+  }
+
   // —— 页面隐藏时立即 flush（spec §28：不用 beforeunload / pagehide）——
   const onVisibilityChange = () => {
-    if (doc?.visibilityState !== 'hidden') return;
-    void collector.flushNow();
+    if (doc?.visibilityState === 'hidden') {
+      // 用户可能就此关掉页面 —— 先落「正常关闭」标记，避免下次开页把它误判成
+      // 崩溃恢复。标记只是本地写，不发网络请求。
+      heartbeat.markCleanExit();
+      stopLoopSampling();
+      void collector.flushNow();
+      return;
+    }
+    // 回来了：start() 会清掉刚落的标记并重新计时，往返一次状态就回到原样。
+    // 它幂等 —— 已经起着的定时器不会叠加（heartbeat.ts 里的 `if (!started)`）。
+    heartbeat.start();
+    startLoopSampling();
   };
   doc?.addEventListener('visibilitychange', onVisibilityChange);
 
   return {
     collector,
     reactErrorHandlers,
+    perf,
+    heartbeat,
     track,
     autoTrackStats: () => ({ count: autoTrackCount, lastAt: autoTrackLastAt }),
     dispose() {
       win.removeEventListener('error', onWindowError);
       win.removeEventListener('unhandledrejection', onUnhandledRejection);
       doc?.removeEventListener('visibilitychange', onVisibilityChange);
+      stopLoopSampling();
+      // 慢请求旁路口要置 null：否则 perf 实例被 dispose 后，apiFetch 仍会往
+      // 一个已停掉的采集器里塞事件。
+      setSlowRequestReporter(null);
+      perf.dispose();
+      heartbeat.dispose();
       // 只还原自己装上去的那个函数：别人中途换过 console.error 就不要覆盖回去。
       if (consoleImpl && consoleImpl.error === onConsoleError) {
         consoleImpl.error = originalConsoleError as TelemetryConsole['error'];

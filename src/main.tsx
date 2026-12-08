@@ -31,6 +31,21 @@ function readBuildId(): string | undefined {
   return typeof __BUILD_ID__ === 'string' && __BUILD_ID__ ? __BUILD_ID__ : undefined;
 }
 
+/**
+ * 取 localStorage，取不到就返回 undefined。
+ *
+ * 无痕模式与部分企业策略下，读 `window.localStorage` 这个动作本身就会抛
+ * SecurityError —— 所以必须 try。返回 undefined 时心跳会退回空实现：
+ * 存活心跳照常发，崩溃检测因为没有上次时间戳而永不误报。
+ */
+function readLocalStorage(): Storage | undefined {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 const telemetry = installTelemetry({
   window,
   document,
@@ -38,6 +53,14 @@ const telemetry = installTelemetry({
   // 第四类来源：业务代码里的 console.error 也进遥测（票 06）。
   console,
   buildId: readBuildId(),
+  // 性能采集（票 07）：浏览器没有 PerformanceObserver 时传 undefined，
+  // 采集器会跳过长任务观测而不是抛错（老 Safari）。
+  performanceObserver: typeof PerformanceObserver === 'undefined' ? undefined : PerformanceObserver,
+  supportedEntryTypes:
+    typeof PerformanceObserver === 'undefined' ? undefined : PerformanceObserver.supportedEntryTypes,
+  performance: typeof performance === 'undefined' ? undefined : performance,
+  // 心跳的本地存储：无痕模式下访问 localStorage 可能抛错，探测一次再传。
+  storage: readLocalStorage(),
 });
 
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement, {
