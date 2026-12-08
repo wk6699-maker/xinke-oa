@@ -14,7 +14,7 @@ import { appendFile, mkdir, open } from "node:fs/promises";
 import { resolve } from "node:path";
 import { projectRoot } from "./config.mjs";
 import { currentRequestContext } from "./logging.mjs";
-import { clientAddress, readJsonBody, send, sendUnauthorized } from "./http.mjs";
+import { readJsonBody, send, sendUnauthorized } from "./http.mjs";
 import { currentSession, sessions } from "./session.mjs";
 import { permissionSet } from "./access.mjs";
 
@@ -393,6 +393,10 @@ const TELEMETRY_RECENT_EVENT_KEYS = [
   "durationMs",
   "meta",
   "reqId",
+  // 写入侧 `normalizeEvent` 明确落盘 buildId（票 06 的一等字段）。白名单漏了
+  // 它就等于把它挡在查询端点外面：诊断面板的 `build=…` 恒为 undefined，
+  // 票 09 靠 buildId 定位 sourcemap 目录的那条路直接断掉。
+  "buildId",
 ];
 
 /**
@@ -539,5 +543,4 @@ export {
   createTelemetryLimiter,
   handleTelemetry,
   handleTelemetryRecent,
-  clientAddress,
 };

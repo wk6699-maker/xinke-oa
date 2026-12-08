@@ -320,6 +320,20 @@ it('只透传白名单字段：磁盘上多出来的键不会跟着响应出去'
   });
 });
 
+it('buildId 是白名单字段：写入侧落了盘，读回来也要在', async () => {
+  // 写入侧 `normalizeEvent` 明确把 buildId 落盘（票 06 的一等字段），票 09 靠它
+  // 定位对应的 sourcemap 目录。但 `recentEvent` 按白名单重建对象——白名单漏了
+  // 它，`/api/telemetry/recent` 就永远不返回 buildId，诊断面板上的 `build=…`
+  // 恒为 undefined，sourcemap 定位在这条路上断掉。
+  await withRecentServer(async ({ json, seed }) => {
+    seed([record({ message: 'with build', buildId: 'b-20261209-abc123' })]);
+    const { status, body } = await json('/api/telemetry/recent');
+    expect(status).toBe(200);
+    expect(body.events).toHaveLength(1);
+    expect(body.events[0].buildId).toBe('b-20261209-abc123');
+  });
+});
+
 // ---------------------------------------------------------------------------
 // 只读尾部：不把 20 MB 的文件整个读进内存
 // ---------------------------------------------------------------------------
