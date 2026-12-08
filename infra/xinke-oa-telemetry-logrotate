@@ -1,0 +1,56 @@
+# 遥测 JSONL 的 logrotate 模板（spec 6.3 / 批次 D 第 4 条要求的那份）。
+#
+# 安装位置：/etc/logrotate.d/xinke-oa-telemetry
+#
+# ## 先读这段：这份模板**默认不装**
+#
+# spec 6.3 写它的时候，假设 logrotate 是唯一的轮转者。票 16 之后不是了：
+# `server/telemetryRetention.mjs` 自己做了「rename 原子切分 → gzip 归档 →
+# 按保留期删除」，并由 `xinke-oa-telemetry-clean.timer` 每天调一次。
+# 两套轮转器盯同一个目录会打架，原因是**命名**：
+#
+#   - 我们的轮转器只认 `YYYY-MM-DD.jsonl` 与 `YYYY-MM-DD.<n>.jsonl[.gz]`
+#     （`server/telemetryRetention.mjs` 的 `TELEMETRY_NAME`），过期删除只删
+#     认得出的文件。
+#   - logrotate 轮转后会把 `2026-12-08.1.jsonl` 改名叫 `2026-12-08.1.jsonl.1.gz`
+#     （加 `dateext` 则是 `...jsonl-20261208.gz`）。这两种名字**都匹配不上**
+#     我们的正则 —— 于是这些文件既不会被 `archiveSealedFiles` 跳过（它是按
+#     清单遍历，压根看不见），也不会被 `pruneExpired` 删除。结果是永久垃圾，
+#     磁盘只增不减，正是票 21 要修的病换了个地方复发。
+#
+# 所以：**默认用 systemd timer，不要装这份。** 它留在这里是为了两种情况：
+#   1. spec 6.3 点名要这个文件，仓库里要有据可查；
+#   2. 某台机器上 systemd timer 用不了（容器、非 systemd 发行版）时，
+#      可以用它替代 —— 替代时**必须**同时停用 timer，见下面的步骤。
+#
+# ## 如果确实要改用 logrotate 替代 timer
+#
+#   systemctl disable --now xinke-oa-telemetry-clean.timer
+#   install -m 644 infra/xinke-oa-telemetry-logrotate /etc/logrotate.d/xinke-oa-telemetry
+#   logrotate --debug /etc/logrotate.d/xinke-oa-telemetry   # 先 dry-run 看它要动哪些文件
+#
+# ## 模板本身相对 spec 6.3 的两处改动
+#
+# 1. **匹配 `*.*.jsonl` 而不是 `*.jsonl`。** 前者只命中封存段
+#    （`2026-12-08.1.jsonl`），不命中当天的活动文件 `2026-12-08.jsonl` ——
+#    活动文件还在被 `appendFile` 写，任何轮转动作（rename / copytruncate）
+#    都会切进写入窗口。票 21 验收第 5 条「不误伤当天正在写的文件」就靠这个通配符。
+# 2. **保留 copytruncate 是安全的。** 封存段在 rename 那一刻起就没有写入者了
+#    （票 16 的 `rotateIfNeeded` 之后只会有一个迟到的 fd 可能再写一笔），
+#    不存在 spec 6.3 里「copy 与 truncate 之间丢行」的窗口。
+#
+# 保留期 30 天、单文件 20 MB，与 `server/telemetryRetention.mjs` 的
+# `DEFAULT_KEEP_DAYS` / `DEFAULT_MAX_BYTES` 保持同一口径（spec 6.3）。
+
+/home/xinke-oa/shared/var/telemetry/*.*.jsonl {
+    daily
+    maxsize 20M
+    rotate 30
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+    nocreate
+    su xinke-email xinke-email
+}

@@ -415,16 +415,27 @@ export function installTelemetry({
   // —— 页面隐藏时立即 flush（spec §28：不用 beforeunload / pagehide）——
   const onVisibilityChange = () => {
     if (doc?.visibilityState === 'hidden') {
-      // 用户可能就此关掉页面 —— 先落「正常关闭」标记，避免下次开页把它误判成
-      // 崩溃恢复。标记只是本地写，不发网络请求。
-      heartbeat.markCleanExit();
-      stopLoopSampling();
+      // 先落盘再停采集：flush 是异步的，但 send 已经同步被调用。
       void collector.flushNow();
+      stopLoopSampling();
+      // hidden ≠ 关闭：切标签页、最小化、锁屏都会走到这里。只记「此刻被隐藏」，
+      // **不**落「正常关闭」标记 —— 否则隐藏之后真发生的崩溃在下次开页时会被
+      // 判成 recovered = false，崩溃恢复检测静默退化（票 22 / R-04）。
+      try {
+        heartbeat.markHidden();
+      } catch {
+        // 静默：心跳是旁路，不能因为标记失败影响 flush。
+      }
       return;
     }
-    // 回来了：start() 会清掉刚落的标记并重新计时，往返一次状态就回到原样。
-    // 它幂等 —— 已经起着的定时器不会叠加（heartbeat.ts 里的 `if (!started)`）。
-    heartbeat.start();
+    // 回来了：start() 会依据 softHidden 距今的远近区分「切走了又切回来」与
+    // 「在 hidden 状态下消失过」，并重新计时。它幂等 —— 已经起着的定时器不会
+    // 叠加（heartbeat.ts 里的 `if (!started)`）。
+    try {
+      heartbeat.start();
+    } catch {
+      // 同上。
+    }
     startLoopSampling();
   };
   doc?.addEventListener('visibilitychange', onVisibilityChange);

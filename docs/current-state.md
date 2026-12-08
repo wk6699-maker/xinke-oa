@@ -19,11 +19,11 @@
 | ESLint | 0 error / **0 warning**（票 07 遗留的 `src/services/telemetry/install.ts:40` 未使用导入已由 `473691b` 清掉，2026-12-09 232 实测 `LINT_EXIT=0` 且无任何输出行） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 189 文件 / 1296 项通过 + 1 跳过（共 1297 项）；本轮 gate 内耗时 68.77s（232，189 个 worker 每文件一个）。**同一份代码在 232 上能差出 1.8 倍是负载所致（2 核、load average 3.5），不是代码问题**；文件数与用例数是硬数字，耗时不是 | `npm run test:unit` |
+| 单元测试 | 189 文件 / 1310 项通过 + 1 跳过（共 1311 项）；本机 gate 内耗时 15.30s（2026-12-09，189 个 worker 每文件一个）。**本机与 232 的耗时不可直接比**（232 是 2 核共享机，实测曾差出 1.8 倍）；文件数与用例数是硬数字，耗时不是。**同一份代码在 232 上能差出 1.8 倍是负载所致（2 核、load average 3.5），不是代码问题**；文件数与用例数是硬数字，耗时不是 | `npm run test:unit` |
 | 规模检查 | 扫描 344 个文件，豁免 0 个 | `npm run check:size` |
 | import 边界 | 扫描 321 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
-| 构建 | 主 chunk 494.94KB / gzip 139.74KB；本轮 232 实测 18.64s（耗时随负载波动，同一份代码跑出不同值属正常，主 chunk 体积才是硬数字） | `npm run build` |
+| 构建 | 主 chunk 495.12KB / gzip 139.79KB；本机实测 2.18s（耗时随负载波动，同一份代码跑出不同值属正常，主 chunk 体积才是硬数字） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |
 
 `npm run audit:hi` 的六项指标不在这张表里——它们的口径与 `gate` 各项完全不同，单列在下一节「审计指标口径」，具体数值见每次的运行报告。

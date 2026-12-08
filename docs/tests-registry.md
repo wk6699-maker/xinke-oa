@@ -2,7 +2,9 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：186 个文件；E2E：39 个文件。
+单元：189 个文件；E2E：40 个文件。
+
+计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/` 下 9 个）与非 `.spec` 命名（`*.test.ts` 2 个）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 会数出 178，与这里的 189 不等 —— 差的正是那 11 个，不是账错了。
 
 ## tests/unit
 
@@ -23,6 +25,7 @@
 - `tests/unit/businessInvoiceSources.spec.ts`
 - `tests/unit/businessOperations.spec.ts`
 - `tests/unit/clientAddressRateLimit.spec.ts`
+- `tests/unit/clientTimestampOwnership.spec.tsx` —— 守「客户端不伪造服务端时间戳」：本地新建/编辑记录只带 operatorId/Name，不带 `operatorUpdatedAt`；三个真实列表行组件缺该字段时不崩、不出 `Invalid Date`。
 - `tests/unit/companyInfoEncryptionKey.spec.ts`
 - `tests/unit/confirmedPayment.spec.ts`
 - `tests/unit/costInvoiceSupplier.spec.ts`
@@ -157,6 +160,7 @@
 - `tests/unit/recordNumbering.spec.ts`
 - `tests/unit/recordNumberingApi.spec.ts`
 - `tests/unit/recordOperators.spec.ts`
+- `tests/unit/recordSyncLifecycle.spec.ts` —— 守「新增费用先落盘再关窗」：无待删附件时也要等过 450ms 防抖写一次，成功才返回 true 并关窗；失败不关窗、给专门的失败文案；有待确认操作时不被写回短路挡掉。
 - `tests/unit/rejectedPaymentDelete.spec.ts`
 - `tests/unit/rejectedPaymentDeleteApi.spec.ts`
 - `tests/unit/reversedCostRecords.spec.tsx`
@@ -197,6 +201,7 @@
 ## tests/e2e
 
 - `tests/e2e/business.spec.ts`
+- `tests/e2e/clientTimestampOwnership.spec.ts` —— 守「客户端不伪造服务端时间戳」在真实链路上成立：挂 `page.on('request')` 截 PUT 请求体，断言请求发出前那一刻记录里没有客户端自盖的 `operatorUpdatedAt`；编辑已有费用不覆盖服务端已给的值；本地新建在服务端确认前显示操作员而不是 `Invalid Date`。
 - `tests/e2e/cost-payments.spec.ts`
 - `tests/e2e/customer-deletion.spec.ts`
 - `tests/e2e/customer-payment-editor.spec.ts`

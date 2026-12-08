@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
@@ -221,6 +221,70 @@ it('请求体超过 64 KB 时返回 413', async () => {
     expect(jsonlFiles()).toEqual([]);
   });
 });
+
+it('chunked 且没有 content-length 的超大请求也返回 413', async () => {
+  // 上面那条用例只守住 content-length 那道闸：客户端老实报了长度，服务端在
+  // 读第一个字节之前就能拒绝。但 `Transfer-Encoding: chunked` 的请求**没有**
+  // content-length，长度只能在边读边判里发现。把 readJsonBody 的累积判定删掉
+  // 只留 content-length 判断，这条会红、上面那条不会 —— 两道闸各有一条用例。
+  await withTelemetryServer(async ({ baseURL, token, jsonlFiles }) => {
+    const payload = JSON.stringify({
+      events: [sampleEvent({ message: 'y'.repeat(50 * 1024) })],
+    });
+    // 50 KB < 64 KB 上限本身不超，所以这里必须真的超：用一个明显越过上限的体，
+    // 同时确认「没有 content-length 时服务端仍能凭累积长度拒绝」。
+    const oversized = JSON.stringify({
+      events: [sampleEvent({ message: 'z'.repeat(TELEMETRY_MAX_BODY_BYTES) })],
+    });
+    expect(payload.length).toBeLessThan(TELEMETRY_MAX_BODY_BYTES);
+    expect(oversized.length).toBeGreaterThan(TELEMETRY_MAX_BODY_BYTES);
+
+    const response = await postChunked(baseURL, '/api/telemetry', oversized, token);
+    expect(response.status).toBe(413);
+    expect(jsonlFiles()).toEqual([]);
+  });
+});
+
+/**
+ * 用 `Transfer-Encoding: chunked` 发请求：不设 content-length，分多段写出。
+ *
+ * fetch 对字符串 body 会自动补 content-length，所以这里必须落到 node:http。
+ */
+function postChunked(
+  baseURL: string,
+  path: string,
+  body: string,
+  token: string,
+): Promise<{ status: number }> {
+  const { hostname, port } = new URL(baseURL);
+  return new Promise((resolveResponse, rejectResponse) => {
+    const req = httpRequest(
+      {
+        hostname,
+        port: Number(port),
+        path,
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie: `xinke_session=${token}`,
+          // 显式声明 chunked：node 见到它就一定不会补 content-length。
+          'transfer-encoding': 'chunked',
+        },
+      },
+      (res) => {
+        res.resume();
+        res.on('end', () => resolveResponse({ status: res.statusCode ?? 0 }));
+      },
+    );
+    req.on('error', rejectResponse);
+    // 分 4 段写，确保服务端走的是「边读边累积」而不是「一次读全」。
+    const chunkSize = Math.ceil(body.length / 4);
+    for (let offset = 0; offset < body.length; offset += chunkSize) {
+      req.write(body.slice(offset, offset + chunkSize));
+    }
+    req.end();
+  });
+}
 
 it('同一会话超过每分钟条数上限时返回 429，且超限那批不落盘', async () => {
   await withTelemetryServer(

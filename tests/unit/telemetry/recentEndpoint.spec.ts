@@ -49,6 +49,8 @@ type RecentContext = {
   staffToken: string;
   request: (path: string, cookie?: string) => Promise<Response>;
   json: (path: string, cookie?: string) => Promise<{ status: number; body: any }>;
+  /** 以管理员身份 POST 一批事件（走真实的写入路径，用于端到端用例）。 */
+  post: (path: string, payload: unknown) => Promise<Response>;
   /** 往当天的 JSONL 里写行，模拟票 05/06/07 已经落下的数据。 */
   seed: (records: Record<string, unknown>[], stamp?: string) => void;
   close: () => Promise<void>;
@@ -104,6 +106,13 @@ async function withRecentServer(
       const response = await request(path, cookie);
       const text = await response.text();
       return { status: response.status, body: text === '' ? null : JSON.parse(text) };
+    },
+    post(path, payload) {
+      return fetch(`${baseURL}${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: `xinke_session=${adminToken}` },
+        body: JSON.stringify(payload),
+      });
     },
     seed(records, stamp = dayStamp(new Date())) {
       writeFileSync(
@@ -320,6 +329,47 @@ it('只透传白名单字段：磁盘上多出来的键不会跟着响应出去'
   });
 });
 
+it('buildId 是白名单字段：写入侧落了盘，读回来也要在', async () => {
+  // 写入侧 `normalizeEvent` 明确把 buildId 落盘（票 06 的一等字段），票 09 靠它
+  // 定位对应的 sourcemap 目录。但 `recentEvent` 按白名单重建对象——白名单漏了
+  // 它，`/api/telemetry/recent` 就永远不返回 buildId，诊断面板上的 `build=…`
+  // 恒为 undefined，sourcemap 定位在这条路上断掉。
+  await withRecentServer(async ({ json, seed }) => {
+    seed([record({ message: 'with build', buildId: 'b-20261209-abc123' })]);
+    const { status, body } = await json('/api/telemetry/recent');
+    expect(status).toBe(200);
+    expect(body.events).toHaveLength(1);
+    expect(body.events[0].buildId).toBe('b-20261209-abc123');
+  });
+});
+
+it('buildId 走完一整条路：POST 落盘后 GET recent 能读回来', async () => {
+  // 上一条用 seed 伪造磁盘行，只守住了读取侧的白名单。这一条真发一次 POST，
+  // 让 normalizeEvent 自己写盘，再读回来 —— 写入侧与读取侧必须对同一个字段名
+  // 达成一致，任何一侧改名都会让这条红。
+  await withRecentServer(async ({ post, json }) => {
+    const posted = await post('/api/telemetry', {
+      events: [
+        {
+          kind: 'error',
+          at: '2026-12-09T01:00:00.000Z',
+          route: '/records',
+          message: 'e2e buildId',
+          buildId: 'b-e2e-20261209',
+        },
+      ],
+    });
+    expect(posted.status).toBe(204);
+
+    const { body } = await json('/api/telemetry/recent');
+    const event = body.events.find(
+      (item: { message?: string }) => item.message === 'e2e buildId',
+    );
+    expect(event).toBeTruthy();
+    expect(event.buildId).toBe('b-e2e-20261209');
+  });
+});
+
 // ---------------------------------------------------------------------------
 // 只读尾部：不把 20 MB 的文件整个读进内存
 // ---------------------------------------------------------------------------
@@ -421,6 +471,42 @@ it('报告文本包含 route、buildId 与最近 20 条日志', () => {
   expect(text.split('\n').filter((line) => line.includes('boom-'))).toHaveLength(
     DIAGNOSTICS_REPORT_EVENT_LIMIT,
   );
+});
+
+it('每条日志行都带自己的 build=，而不只是报告头部那一个', () => {
+  // 报告头部的 buildId 是「本次构建」，来自 __BUILD_ID__；日志行里的 build=
+  // 来自事件本身的 buildId，是「那条错误发生时的构建」。两者不能混：服务端
+  // 白名单漏了 buildId，事件行就永远拼不出 build=…（票 22 / R-03 的可见后果）。
+  const text = buildReportText({
+    description: '构建号对不上',
+    route: '/records',
+    buildId: 'current-build',
+    reportedAt: '2026-12-09T01:00:00.000Z',
+    events: [
+      event({ message: 'from old build', buildId: 'b-20261208-old' }),
+      event({ message: 'from current build', buildId: 'current-build' }),
+    ],
+  });
+
+  const logLines = text.split('\n').filter((line) => line.startsWith('- '));
+  expect(logLines).toHaveLength(2);
+  expect(logLines[0]).toContain('build=b-20261208-old');
+  expect(logLines[1]).toContain('build=current-build');
+});
+
+it('事件没有 buildId 时日志行不拼 build=（不是 build=undefined）', () => {
+  const text = buildReportText({
+    description: '旧构建',
+    route: '/records',
+    buildId: 'current-build',
+    reportedAt: '2026-12-09T01:00:00.000Z',
+    events: [event({ message: 'no build id' })],
+  });
+
+  const logLine = text.split('\n').find((line) => line.startsWith('- ')) ?? '';
+  expect(logLine).toContain('no build id');
+  expect(logLine).not.toContain('build=');
+  expect(text).not.toContain('undefined');
 });
 
 it('报告文本只取事件白名单字段，不夹带载荷', () => {
