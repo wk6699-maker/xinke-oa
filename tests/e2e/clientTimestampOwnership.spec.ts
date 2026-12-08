@@ -72,9 +72,16 @@ async function openCustomerFees(page: import('@playwright/test').Page) {
  * `body: JSON.stringify({ payload: sent })`），不是模块化端点 `/api/state/records`
  * ——232 上抓包确认过，新增一条费用时发出的就是 `PUT /api/state`。
  */
-function captureNextStatePut(page: import('@playwright/test').Page) {
+function captureNextStatePut(
+  page: import('@playwright/test').Page,
+  predicate: (records: Record<string, unknown>[]) => boolean = () => true,
+) {
   const captured: Promise<Record<string, unknown>[]> = page.waitForRequest(
-    request => request.method() === 'PUT' && request.url().endsWith('/api/state'),
+    request => {
+      if (request.method() !== 'PUT' || !request.url().endsWith('/api/state')) return false;
+      const body = request.postDataJSON() as { payload?: { records?: Record<string, unknown>[] } };
+      return predicate(body.payload?.records ?? []);
+    },
     { timeout: 60_000 },
   ).then(request => (request.postDataJSON() as { payload: { records: Record<string, unknown>[] } }).payload.records);
   return captured;
@@ -126,11 +133,16 @@ test('新增费用：发出去的请求体里没有客户端自盖的 operatorUp
   await expect(modal).toBeVisible();
   await fillNewFeeModal(modal);
 
-  const put = captureNextStatePut(page);
+  // 只认「出现了新 id」的那一次 PUT：页面在保存前后还可能有别的自动落盘
+  // （防抖写回、轮询后的补写），按「下一次 PUT」抓会抓错那一次。
+  const knownIds = new Set(
+    ((await api.request('/api/state')).body.payload.records as { id: string }[]).map(record => record.id),
+  );
+  const put = captureNextStatePut(page, records => records.some(record => !knownIds.has(String(record.id))));
   await modal.getByRole('button', { name: '保存费用明细' }).click();
 
   const records = await put;
-  const created = records.find(record => record.id !== 'fee');
+  const created = records.find(record => !knownIds.has(String(record.id)));
   expect(created, '新增的费用记录应该出现在 PUT 请求体里').toBeTruthy();
   // 身份保留：UI 要乐观显示「谁操作的」。
   expect(created.operatorId).toBe('admin');
@@ -196,6 +208,18 @@ test('本地新建的记录在服务端确认前，列表里显示操作员而�
     if (message.type() === 'error') errors.push(message.text());
   });
 
+  // 把整表 PUT 压后 3 秒再真正发出，制造出「本地已写入、服务端还没确认」的窗口。
+  // 不加这一层，PUT 几百毫秒就回来了，断言到的是服务端已盖戳之后的状态——
+  // 那时 `operatorUpdatedAt` 有值，缺字段的路径根本没被走到。
+  let putHeld = false;
+  await page.route('**/api/state', async route => {
+    if (route.request().method() === 'PUT') {
+      putHeld = true;
+      await new Promise(resolve => setTimeout(resolve, 3_000));
+    }
+    await route.continue();
+  });
+
   await loginAs(page);
   await openCustomerFees(page);
   await page.getByRole('button', { name: '增加费用' }).click();
@@ -203,11 +227,19 @@ test('本地新建的记录在服务端确认前，列表里显示操作员而�
   await expect(modal).toBeVisible();
   await fillNewFeeModal(modal);
   await modal.getByRole('button', { name: '保存费用明细' }).click();
-  await expect(modal).toHaveCount(0);
 
-  // 列表里不能出现 Invalid Date / NaN，也不该有未捕获异常。
+  // 窗口期：PUT 被扣住，弹窗还在（保存要等真实落盘才关），但列表已经在渲染本地记录。
+  await expect.poll(() => putHeld, { timeout: 30_000 }).toBe(true);
+  // 弹窗仍在 = 落盘还没确认，此刻看到的就是「本地已写入、服务端未确认」的形状。
+  await expect(modal).toBeVisible();
   const body = page.locator('body');
   await expect(body).not.toContainText('Invalid Date');
   await expect(body).not.toContainText('NaN');
+  // 乐观显示「谁操作的」：客户端仍带 operatorId / operatorName，不该退化成「未记录」。
+  await expect(body).toContainText('测试管理员');
+
+  // 放行后照常收敛：弹窗关闭，仍然没有 Invalid Date。
+  await expect(modal).toHaveCount(0, { timeout: 60_000 });
+  await expect(body).not.toContainText('Invalid Date');
   expect(errors.filter(text => /Invalid Date|Invalid time/i.test(text))).toHaveLength(0);
 });
