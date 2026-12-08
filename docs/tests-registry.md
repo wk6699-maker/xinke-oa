@@ -2,7 +2,9 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：175 个文件；E2E：38 个文件。（2026-12-09 按 `tests/unit` 与 `tests/e2e` 实际文件数更正；本表登记行数仍少于实际，缺口是此前若干票新增用例未补登记的历史欠账，待统一收口。）
+单元：176 个文件；E2E：39 个文件。（2026-12-09 按 `tests/unit` 与 `tests/e2e` 实际文件数更正；本表登记行数仍少于实际，缺口是此前若干票新增用例未补登记的历史欠账，待统一收口。）
+
+**登记缺口现状（2026-12-09 实测，`ls` + 精确差集）**：单元未登记 16 个、E2E 未登记 1 个。其中只有 `tests/e2e/payroll-payments.spec.ts`（工资笔级付款改造，票 07）属本批交付物、已补登记；其余 16 个单元文件是历史欠账，不在本批补，另开票处理。另有 11 行登记指向仓库中不存在的文件（`dailyExpenseCorrectionApi`、`financeApprovalApi`、`financeApprovalRequest`、`financeApprovals`、`fundsReallocation`、`fundsReallocationApi`、`paymentCorrectionSource`、`payrollCorrection`、`payrollCorrectionApi`、`refundCorrectionApi`、`supplierPaymentCorrectionApi`），`git log --all --diff-filter=D` 查不到删除记录，同样属历史欠账，一并另开票。
 
 ## tests/unit
 
@@ -208,6 +210,7 @@
 - `tests/e2e/mobile-layout.spec.ts`
 - `tests/e2e/navigation.spec.ts`
 - `tests/e2e/openingImport.spec.ts`
+- `tests/e2e/payroll-payments.spec.ts`
 - `tests/e2e/payroll-submit.spec.ts`
 - `tests/e2e/payroll.spec.ts`
 - `tests/e2e/productImport.spec.ts`
