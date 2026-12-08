@@ -33,4 +33,6 @@ export type PayrollPayment = {
 };
 // 记录级状态只由明细重算：无明细为草稿、有未核实为未付清、全部核实为已发放。
 export type PayrollStatus = 'draft' | 'unpaid' | 'paid';
-export type PayrollRecord = SalaryAmounts & { id: string; version: number; employeeId: string; employeeName: string; month: string; note: string; gross: number; deduction: number; net: number; status: PayrollStatus; operatorName: string; recordNumber?: string; paymentRecords: PayrollPayment[] };
+// 旧模型记录没有 paymentRecords（发放事实在记录自己的 paymentDate/method/accountId/paidBy 上），
+// 所以这里必须是可选：类型层如实反映运行期，裸调用会由 tsc 逐个报出来。
+export type PayrollRecord = SalaryAmounts & { id: string; version: number; employeeId: string; employeeName: string; month: string; note: string; gross: number; deduction: number; net: number; status: PayrollStatus; operatorName: string; recordNumber?: string; paymentRecords?: PayrollPayment[] };
