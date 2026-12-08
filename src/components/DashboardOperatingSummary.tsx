@@ -38,7 +38,7 @@ export function DashboardOperatingSummary({ revenue, received, dailyExpenses, co
   const unavailable = !canViewPayroll ? '无工资查看权限' : error ? '工资统计加载失败' : '工资统计加载中';
   return <section className="kpi-grid" aria-label="经营收支统计">
     <div className="kpi"><span>应收总额</span><strong>{formatMoney(revenue)}</strong><small>所有维护服务周期</small><CircleDollarSign size={20} /></div>
-    <div className="kpi"><span>公司费用统计</span><strong className="red">{available ? formatMoney(companyExpenses) : '统计不完整'}</strong><small>日常费用：{formatMoney(dailyExpenses)}</small><small title="已审核及已发放工资，按工资所属月份统计；应发工资减考勤扣款，包含个人社保、公积金及个税">工资费用：{available ? formatMoney(salary) : unavailable}</small><Banknote size={20} /></div>
+    <div className="kpi"><span>公司费用统计</span><strong className="red">{available ? formatMoney(companyExpenses) : '统计不完整'}</strong><small>日常费用：{formatMoney(dailyExpenses)}</small><small title="草稿以外的工资都计入，按工资所属月份统计；应发工资减考勤扣款，代扣项已在实发里扣过、不重复扣">工资费用：{available ? formatMoney(salary) : unavailable}</small><Banknote size={20} /></div>
     <div className="kpi"><span>客户成本统计</span><strong className="red">{canViewCosts ? formatMoney(costs) : '无查看权限'}</strong><small>客户成本支出合计</small><CircleDollarSign size={20} /></div>
     <div className="kpi"><span>利润统计</span><strong className="green">{!canViewCosts ? '无查看权限' : available ? formatMoney(revenue - companyExpenses - costs) : '统计不完整'}</strong><small>应收总额减去公司费用及客户成本</small><TrendingUp size={20} /></div>
     <div className="kpi"><span>待收款</span><strong className="red">{formatMoney(revenue - received)}</strong><small>需要跟进的余额</small><Banknote size={20} /></div>
