@@ -28,7 +28,7 @@ import { pendingUploads } from './server/session.mjs';
 import { publicPayload, requireAnyPermission, requireArrayChangePermission, sameValue } from './server/access.mjs';
 import { uploadFilePath } from './server/uploads.mjs';
 import { createRouter } from './server/router.mjs';
-import { createLogger, createHttpLogger, createRequestBoundary, attachProcessErrorHooks, startEventLoopMonitor } from './server/logging.mjs';
+import { createLogger, createHttpLogger, createRequestBoundary, applyRequestTimeout, attachProcessErrorHooks, startEventLoopMonitor } from './server/logging.mjs';
 
 // 票 04：结构化日志。必须在模块体里创建（而不是在 logging.mjs 顶层读环境变量），
 // 因为 ./server/config.mjs 的 loadDotEnv() 发生在它的模块求值阶段；所有 import 都
@@ -701,8 +701,24 @@ const requestBoundary = createRequestBoundary({
   log,
 });
 const server = createServer(requestBoundary);
-// 请求上限 55 秒：比前置 nginx 的 60 秒短，卡死的请求由本进程主动释放，
-// 而不是等客户端断开后 nginx 记一条 504。
+// 请求超时：handler 卡住时由本进程给出 503，而不是一直挂着等客户端放弃。
+//
+// 这里刻意用 server.timeout + 'timeout' 事件，**不是** requestTimeout：
+// requestTimeout 只管「接收请求头与请求体」的时长，请求体读完就停止计时，
+// 完全不管 handler 处理时长。实测（Node v22.23.5）：handler 内慢 3000ms +
+// requestTimeout=1000 → 3011ms 后照常 200；慢 6000ms + requestTimeout=2000 →
+// 6006ms 后照常 200。换成 server.timeout=1000 后，慢 8000ms 的 handler 在
+// 1010ms 时收到 503。
+//
+// 取值 55 秒（见 .scratch/runtime-diagnostics/spec.md 第 34 行）：232 上前置
+// nginx 实测 proxy_read_timeout 120s（/etc/nginx/sites-enabled/20-xinke-oa.conf:7-8），
+// 55 秒比它短，卡住的请求由我们自己给出错误，而不是等 nginx 记一条 504。
+// 55 秒是 applyRequestTimeout 的默认值；REQUEST_TIMEOUT_MS 可覆盖，只为验证与调优。
+// requestTimeout 保留在下面：它防的是慢速请求体攻击（另一个问题），
+// 但它不承担「释放卡死 handler」的职责。
+applyRequestTimeout(server, log);
+// 慢速请求体（Slowloris 一类）：收不完的请求头/体在 55 秒内切断。
+// 注意这一行与上面的 server.timeout 管的是两件不同的事，不能互相替代。
 server.requestTimeout = 55_000;
 attachProcessErrorHooks(server, log, { port });
 

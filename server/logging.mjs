@@ -30,6 +30,11 @@ const SILENT = "silent";
 
 const requestContext = new AsyncLocalStorage();
 
+// socket → 当前请求的超时上下文。
+// server 的 'timeout' 事件只给 socket，要写 503 就得找回对应的 res 与 reqId。
+// 用 WeakMap 而不是挂在 socket 上：连接关闭后条目随 socket 一起被回收，不需要手工清理。
+const timeoutContextBySocket = new WeakMap();
+
 function requestPath(req) {
   const raw = typeof req?.url === "string" ? req.url : "/";
   const queryAt = raw.indexOf("?");
@@ -256,6 +261,25 @@ export function createRequestBoundary({ handler, httpLogger, log }) {
         res.log = requestLog;
         requestLog.info({ event: "request_started" }, "request started");
       }
+      // 超时处理要用到「这个 socket 上正在进行哪个请求」：server 的 'timeout'
+      // 事件只给 socket，拿不到 req/res。在这里登记是唯一一处已经同时握有
+      // reqId、method、url 与请求级 logger 的地方。没有 reqId（未挂 httpLogger）
+      // 时同样登记：超时该给的 503 与日志不能因为缺一个 id 就消失。
+      const socket = res.socket ?? req.socket;
+      if (socket) {
+        timeoutContextBySocket.set(socket, {
+          res,
+          reqId,
+          method: req.method,
+          url: requestPath(req),
+          log: requestLog,
+        });
+        // 请求正常结束就摘掉：keep-alive 连接会被下一个请求复用，
+        // 留着旧条目会让「空闲连接上的 timeout」读到已经结束的请求。
+        res.once("close", () => {
+          timeoutContextBySocket.delete(socket);
+        });
+      }
       if (reqId && !res.headersSent) {
         try {
           res.setHeader("x-request-id", reqId);
@@ -296,6 +320,86 @@ export function createRequestBoundary({ handler, httpLogger, log }) {
  */
 export function currentRequestContext() {
   return requestContext.getStore() ?? null;
+}
+
+/**
+ * 请求超时：handler 卡住超过 timeoutMs 时由本进程给出 503，而不是一直挂着。
+ *
+ * 为什么不是 requestTimeout：Node 的 requestTimeout 只约束「接收请求头与请求体」
+ * 的时长，请求体读完就停止计时，**完全不管 handler 跑多久**。实测（Node v22.23.5，
+ * 本机）：handler 内慢 3000ms + requestTimeout=1000 → 3011ms 后照常 200；
+ * 慢 6000ms + requestTimeout=2000 → 6006ms 后照常 200。真正对 handler 时长
+ * 生效的是 server.timeout + 'timeout' 事件：handler 慢 8000ms + timeout=1000
+ * → 1010ms 后收到 503。
+ *
+ * requestTimeout 仍然保留在装配层（它防的是慢速请求体这类攻击，是另一回事），
+ * 但它不再被当作「释放卡死 handler」的手段。
+ *
+ * @param {import('node:http').Server} server
+ * @param {object} log pino 日志器（兜底用；请求上下文里的 logger 优先）
+ * @param {{ timeoutMs?: number }} [options] 缺省读 REQUEST_TIMEOUT_MS，再缺省 55 秒
+ */
+export function applyRequestTimeout(server, log, { timeoutMs } = {}) {
+  const limit = Number(timeoutMs ?? process.env.REQUEST_TIMEOUT_MS) || 55_000;
+  server.timeout = limit;
+  // 启动时记一条：装配是否真的生效要能从日志里看出来，而不是只能读源码。
+  log.info(
+    { event: "request_timeout_configured", timeoutMs: limit },
+    "request timeout configured",
+  );
+
+  server.on("timeout", (socket) => {
+    const context = timeoutContextBySocket.get(socket);
+    // 拿不到请求上下文（空闲的 keep-alive 连接、或 socket 尚未进入请求处理）：
+    // 没有请求可答复，按 Node 的默认语义直接断开。
+    if (!context) {
+      log.debug(
+        { event: "idle_socket_timeout", timeoutMs: limit },
+        "idle connection timed out",
+      );
+      socket.destroy();
+      return;
+    }
+
+    const { res, reqId, log: requestLog } = context;
+    const headersSent = res.headersSent;
+    const writableEnded = res.writableEnded;
+
+    requestLog.warn(
+      {
+        event: "request_timeout",
+        timeoutMs: limit,
+        // 头已发出时状态码改不了，只能断开连接。日志里记下来，
+        // 让排障时能区分「我们给了 503」与「响应写到一半被掐断」。
+        headersSent,
+      },
+      "request timed out",
+    );
+
+    if (headersSent || writableEnded) {
+      // handler 已经写了一部分响应：不能再改状态码，唯一正确的做法是掐断连接，
+      // 避免客户端把半截响应当成完整响应。
+      socket.destroy();
+      return;
+    }
+
+    try {
+      res.statusCode = 503;
+      res.setHeader("content-type", "application/json; charset=utf-8");
+      res.setHeader("cache-control", "no-store");
+      // connection: close 让客户端知道这条连接到此为止；
+      // destroy 放在 end 的回调里，保证字节先发出去再断，否则可能截断响应体。
+      res.setHeader("connection", "close");
+      res.end(
+        JSON.stringify({ error: "request_timeout", reqId: reqId ?? null }),
+        () => socket.destroy(),
+      );
+    } catch {
+      socket.destroy();
+    }
+  });
+
+  return server;
 }
 
 function failRequest(error, req, res, log, loggerStarted) {
