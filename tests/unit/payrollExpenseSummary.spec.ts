@@ -90,3 +90,39 @@ describe('已发放工资', () => {
     ])).toBe(0.3);
   });
 });
+
+// 旧模型记录：记录级 paid，但一条明细都没有，发放事实落在记录自己身上。
+// 这个形状是线上真实数据，不是构造出来的极端值——工厂默认 paymentRecords: [] 曾把这条路径漏掉。
+const legacyPaid = (overrides: Partial<PayrollRecord> = {}): PayrollRecord => {
+  const { paymentRecords: _omitted, ...rest } = record({ status: 'paid', net: 780, ...overrides });
+  return rest as PayrollRecord;
+};
+
+describe('旧模型已发放记录（没有 paymentRecords）', () => {
+  it('不抛错，且按记录级已发放的实发金额计入已发放工资，不是返回 0', () => {
+    const legacy = legacyPaid();
+    expect(legacy).not.toHaveProperty('paymentRecords');
+    expect(() => payrollPaidSummary([legacy])).not.toThrow();
+    expect(payrollPaidSummary([legacy])).toBe(780);
+  });
+  it('工资费用口径本来就不碰明细，老记录同样按应计全额计入', () => {
+    expect(payrollExpenseSummary([legacyPaid()])).toBe(900);
+  });
+  it('与归一化后的同一记录算出的已发放金额一致，不会重复计也不会少计', () => {
+    // 服务端归一化会给老记录补一笔 amount = net、status = verified 的 legacy 明细。
+    const healed = record({ status: 'paid', net: 780, paymentRecords: [payment({ id: 'legacy', amount: 780, status: 'verified' })] });
+    expect(payrollPaidSummary([legacyPaid()])).toBe(payrollPaidSummary([healed]));
+  });
+  it('未发放的老记录没有明细时仍计 0，不能凭空算成已发放', () => {
+    expect(payrollPaidSummary([legacyPaid({ status: 'draft' })])).toBe(0);
+    expect(payrollPaidSummary([legacyPaid({ status: 'unpaid' })])).toBe(0);
+  });
+  it('票面复现输入：老记录 net 11000 计为 11000（修复前抛 TypeError，即便不崩也是 0）', () => {
+    const reproduced = { id: 'r1', status: 'paid', net: 11000, gross: 11500, deduction: 500, month: '2026-09' } as PayrollRecord;
+    expect(payrollPaidSummary([reproduced])).toBe(11000);
+  });
+  it('老记录与正常记录混在一张表里时各自按自己的口径累加', () => {
+    const healed = record({ status: 'paid', paymentRecords: [payment({ id: 'p1', amount: 400, status: 'verified' })] });
+    expect(payrollPaidSummary([legacyPaid({ net: 780 }), healed])).toBe(1180);
+  });
+});

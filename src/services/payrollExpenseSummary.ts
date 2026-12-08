@@ -16,12 +16,20 @@ export function payrollExpenseSummary(records: PayrollRecord[], start = '', end 
 }
 
 export function payrollPaidSummary(records: PayrollRecord[]) {
-  return records.reduce(
-    (sum, record) =>
-      sum + record.paymentRecords.reduce(
-        (paid, payment) => paid + (payment.status === 'verified' ? Math.round(payment.amount * 100) : 0),
-        0,
-      ),
+  return records.reduce((sum, record) => sum + paidMinor(record), 0) / 100;
+}
+
+// 已核实明细之和。旧模型记录没有 paymentRecords（发放事实落在记录自己的
+// paymentDate / method / accountId / paidBy 上），此时按记录级「已发放」的实发金额计：
+// 钱当年确实发出去了，返回 0 就是漏算。服务端读路径已补归一化，这里是第二道防线——
+// 缓存或旧接口送来的老形状数据也不会被静默漏掉。
+// 口径与服务端归一化补出的 legacy 明细一致（那一笔的金额就是 record.net），
+// 所以无论数据是否已被归一化，这里算出的数相同，不会重复计。
+function paidMinor(record: PayrollRecord): number {
+  const payments = record.paymentRecords || [];
+  if (!payments.length) return record.status === 'paid' ? Math.round(record.net * 100) : 0;
+  return payments.reduce(
+    (paid, payment) => paid + (payment.status === 'verified' ? Math.round(payment.amount * 100) : 0),
     0,
-  ) / 100;
+  );
 }
