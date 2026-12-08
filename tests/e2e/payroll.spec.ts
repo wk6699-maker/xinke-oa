@@ -9,7 +9,7 @@ test.beforeAll(async () => {
   api = await inventoryFixture(18895);
   await api.request('/api/payroll/commands', { type: 'employeeCreate', name: '仓管' });
   const funds = await api.request('/api/funds/accounts');
-  const saved = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'payroll-account', version: funds.body.version, data: { name: '工资发放账户', kind: 'bank', ownership: 'corporate', custodian: 'Fixture', institution: 'Bank', last4: '0000', currency: 'CNY', openingDate: '2026-01-01', openingBalanceMinor: 100000, enabled: true, grants: [] } });
+  const saved = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'payroll-account', version: funds.body.version, data: { name: '工资发放账户', kind: 'bank', ownership: 'corporate', custodian: 'Fixture', institution: 'Bank', last4: '0000', currency: 'CNY', openingDate: '2026-01-01', openingBalanceMinor: 100000, enabled: true, grants: [{ userId: 'admin', rights: ['view', 'post', 'reconcile', 'export'] }] } });
   expect(saved.status).toBe(200);
   payrollAccountId = (await api.request('/api/funds/accounts')).body.accounts.find((account: { name: string }) => account.name === '工资发放账户').id;
   expect(payrollAccountId).toBeTruthy();
@@ -22,12 +22,14 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { if (vite && vite.exitCode === null) { vite.kill(); await new Promise(resolve => vite.once('exit', resolve)); } await api?.close(); });
 
-test('总览公司费用包含审核工资并随月份筛选', async ({ page }, testInfo) => {
+// 记录级只有三态：草稿不计费用，未付清与已发放都按「应发减缺勤」计入。
+// 这条用例同时锁住票 05 的费用口径：已登记付款但未核实（未付清）不能漏计。
+test('总览公司费用把未付清工资也计入并随月份筛选', async ({ page }, testInfo) => {
   await page.route('**/api/payroll', route => route.fulfill({ json: { records: [
-    { month: '2026-11', status: 'approved', gross: 1000, absence: 100, net: 780 },
-    { month: '2026-11', status: 'paid', gross: 2000, absence: 0, net: 1800 },
-    { month: '2026-11', status: 'draft', gross: 9000, absence: 0 },
-    { month: '2026-11', status: 'pending', gross: 9000, absence: 0 },
+    { month: '2026-11', status: 'unpaid', gross: 1000, absence: 100, net: 900 },
+    { month: '2026-11', status: 'paid', gross: 2000, absence: 0, net: 2000 },
+    { month: '2026-11', status: 'draft', gross: 9000, absence: 0, net: 9000 },
+    { month: '2026-11', status: 'unpaid', gross: 9000, absence: 0, net: 9000 },
   ] } }));
   await page.goto('http://127.0.0.1:5196');
   await page.getByLabel(/用户名|账号/).fill('admin');
@@ -35,10 +37,10 @@ test('总览公司费用包含审核工资并随月份筛选', async ({ page }, 
   await page.getByRole('button', { name: '进入工作台' }).click();
   const summary = page.getByRole('region', { name: '经营收支统计', exact: true });
   const expenses = summary.locator('.kpi').filter({ has: page.locator('span', { hasText: /^公司费用统计$/ }) });
-  await expect(expenses).toContainText('工资费用：¥2,900.00');
+  await expect(expenses).toContainText('工资费用：¥11,900.00');
   const daily = await expenses.locator('small').first().innerText();
   const dailyAmount = Number(daily.replace(/[^\d.]/g, ''));
-  await expect(expenses.locator('strong')).toHaveText(`¥${(dailyAmount + 2900).toLocaleString('en-US', { minimumFractionDigits: 2 })}`);
+  await expect(expenses.locator('strong')).toHaveText(`¥${(dailyAmount + 11900).toLocaleString('en-US', { minimumFractionDigits: 2 })}`);
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(expenses).toBeVisible();
@@ -52,7 +54,7 @@ test('总览公司费用包含审核工资并随月份筛选', async ({ page }, 
   await page.locator('.dashboard-filter-dropdown').getByRole('button', { name: '确定', exact: true }).click();
   await expect(expenses).toContainText('工资费用：¥0.00');
   await page.getByRole('button', { name: '清除筛选', exact: true }).click();
-  await expect(expenses).toContainText('工资费用：¥2,900.00');
+  await expect(expenses).toContainText('工资费用：¥11,900.00');
 });
 
 test('工资登记筛选导出刷新及移动端滑动', async ({ page }, testInfo) => {
@@ -116,12 +118,27 @@ test('工资登记筛选导出刷新及移动端滑动', async ({ page }, testIn
   expect(await modal.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('payroll-editor-mobile.png'), fullPage: true });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await modal.getByLabel('付款账户', { exact: true }).selectOption(payrollAccountId);
+  // 编辑弹窗只承载工资数据：付款一律走登记付款弹窗，这里不再有「付款账户」字段。
   await modal.getByRole('button', { name: '确定提交', exact: true }).click();
   await expect(modal).toHaveCount(0);
   await expect(page.locator('.payroll-table tbody tr')).toHaveCount(1);
   await expect(page.locator('.payroll-table tbody')).toContainText('7,100.00');
   await expect(page.locator('.payroll-summary')).toContainText('7,100.00');
+  // 刚保存的记录一笔付款都没有，状态必须是草稿。
+  await expect(page.locator('.payroll-table tbody .payroll-status')).toHaveText('草稿');
+  // 草稿 + 登记付款路径：登记一笔后转未付清，且付款不再经过记录级审批。
+  await page.getByRole('button', { name: '登记付款', exact: true }).click();
+  // Modal 组件没有 role="dialog"，只能按标题过滤 .modal。
+  const payment = page.locator('.modal').filter({ has: page.getByRole('heading', { name: '登记工资付款', exact: true }) });
+  await expect(payment.locator('.payroll-payment-target')).toHaveText(/^仓管 · \d{4}-\d{2} 工资$/);
+  await expect(payment.locator('.payroll-payment-figures')).toContainText('未登记');
+  await expect(payment.getByLabel('工资付款金额', { exact: true })).toHaveValue('7100.00');
+  await payment.getByLabel('工资付款方式', { exact: true }).selectOption(payrollAccountId);
+  await payment.getByLabel('上传工资付款凭证', { exact: true }).setInputFiles({ name: '工资付款凭证.txt', mimeType: 'text/plain', buffer: Buffer.from('proof') });
+  await payment.getByRole('button', { name: '登记付款', exact: true }).click();
+  await expect(payment).toHaveCount(0);
+  await expect(page.locator('.payroll-table tbody .payroll-status')).toHaveText('未付清');
+  await expect(page.locator('.payroll-table tbody .payroll-paid-date')).toContainText('共 1 笔');
   await page.getByRole('button', { name: '登记工资', exact: true }).click();
   await employee.fill('仓管');
   await modal.getByRole('option', { name: '仓管', exact: true }).click();
@@ -150,7 +167,6 @@ test('工资登记筛选导出刷新及移动端滑动', async ({ page }, testIn
   await page.getByRole('button', { name: '添加员工', exact: true }).click();
   await expect(employee).toHaveValue('新员工');
   await expect(modal.getByRole('button', { name: '确定提交', exact: true })).toBeEnabled();
-  await modal.getByLabel('付款账户', { exact: true }).selectOption(payrollAccountId);
   await modal.getByRole('button', { name: '确定提交', exact: true }).click();
   await expect(modal).toHaveCount(0);
   await page.reload();

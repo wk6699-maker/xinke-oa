@@ -1,9 +1,17 @@
-import { test, expect } from '@playwright/test';
+/**
+ * 工资保存与登记付款拆开之后的端到端路径：
+ * 保存只产生草稿，登记一笔付款才是「未付清」，核实那一笔之后才是「已发放」。
+ */
+import { test, expect, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { inventoryFixture } from '../inventory-fixture.mjs';
 
 let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
+const VITE = 'http://127.0.0.1:5248';
+// 工资面板默认按当前月份筛选，种子记录必须落在同一个月才看得见。
+const MONTH = new Date().toLocaleDateString('sv-SE').slice(0, 7);
+
 test.beforeAll(async () => {
   api = await inventoryFixture(18948);
   await api.request('/api/payroll/commands', { type: 'employeeCreate', name: '仓管' });
@@ -11,7 +19,7 @@ test.beforeAll(async () => {
   expect(account.status, JSON.stringify(account.body)).toBe(200);
   vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', '5248', '--strictPort'], { windowsHide: true, env: { ...process.env, VITE_API_TARGET: api.baseURL }, stdio: 'ignore' });
   for (let i = 0; i < 100; i++) {
-    try { if ((await fetch('http://127.0.0.1:5248')).ok) return; } catch { /* Wait for Vite. */ }
+    try { if ((await fetch(VITE)).ok) return; } catch { /* Wait for Vite. */ }
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   throw new Error('Vite未启动');
@@ -21,41 +29,73 @@ test.afterAll(async () => {
   await api?.close();
 });
 
-test('selecting a payroll account saves wages and creates pending funds verification', async ({ page }) => {
+// Modal 组件没有 role="dialog"，只能按标题过滤 .modal。
+const paymentDialog = (page: Page) => page.locator('.modal').filter({ has: page.getByRole('heading', { name: '登记工资付款', exact: true }) });
+const reviewDialog = (page: Page) => page.locator('.modal').filter({ has: page.getByRole('heading', { name: '核实归属', exact: true }) });
+
+test('saving wages keeps the record a draft and registering a payment makes it unpaid until verified', async ({ page }) => {
   test.setTimeout(120000);
-  await page.goto('http://127.0.0.1:5248');
+  await page.goto(VITE);
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '公司台账管理', exact: true }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '工资管理', exact: true }).click();
+
   await page.getByRole('button', { name: '登记工资', exact: true }).click();
   const modal = page.locator('.payroll-editor');
   await modal.getByRole('combobox', { name: '员工', exact: true }).fill('仓管');
   await modal.getByRole('option', { name: '仓管', exact: true }).click();
   await modal.getByLabel('基本工资', { exact: true }).fill('3500');
-  await modal.getByLabel('付款账户', { exact: true }).selectOption({ label: '工资付款账户' });
+  // 编辑弹窗里已经没有付款字段：付款只能走登记付款弹窗。
+  await expect(modal.getByLabel('付款账户', { exact: true })).toHaveCount(0);
   const responsePromise = page.waitForResponse(response => response.url().endsWith('/api/payroll/commands') && response.request().method() === 'POST');
   await modal.getByRole('button', { name: '确定提交', exact: true }).click();
   const response = await responsePromise;
   expect(response.status(), await response.text()).toBe(200);
   await expect(modal).toHaveCount(0);
-  await expect(page.locator('.payroll-table tbody')).toContainText('待核实');
+
+  // 保存不产生任何付款明细，所以既不是「未付清」也不是「待核实」，而是草稿。
+  const row = page.locator('.payroll-table tbody tr').filter({ hasText: '仓管' });
+  await expect(row.locator('.payroll-status')).toHaveText('草稿');
+  await expect(row.locator('.payroll-paid-date')).toHaveText('—');
+  const saved = (await api.request('/api/payroll')).body.records.find((item: { employeeName: string }) => item.employeeName === '仓管');
+  expect(saved.month).toBe(MONTH);
+  expect(saved.paymentRecords).toEqual([]);
+  const historyBefore = await api.request('/api/funds/history');
+  expect(historyBefore.status, JSON.stringify(historyBefore.body)).toBe(200);
+  expect(historyBefore.body.pending.filter((item: { sourceType: string }) => item.sourceType === 'payrollPayment')).toEqual([]);
+
+  // 登记一笔付款之后才是「未付清」，此时资金核实列表出现一条待核实证据。
+  await row.getByRole('button', { name: '登记付款', exact: true }).click();
+  const payment = paymentDialog(page);
+  await expect(payment.getByLabel('工资付款金额', { exact: true })).toHaveValue('3500.00');
+  await payment.getByLabel('工资付款方式', { exact: true }).selectOption({ label: '工资付款账户' });
+  await payment.getByLabel('上传工资付款凭证', { exact: true }).setInputFiles({ name: '工资付款凭证.txt', mimeType: 'text/plain', buffer: Buffer.from('payroll proof') });
+  await payment.getByRole('button', { name: '登记付款', exact: true }).click();
+  await expect(payment).toHaveCount(0);
+  await expect(row.locator('.payroll-status')).toHaveText('未付清');
   const history = await api.request('/api/funds/history');
   expect(history.status, JSON.stringify(history.body)).toBe(200);
   expect(history.body.pending).toEqual(expect.arrayContaining([expect.objectContaining({ sourceType: 'payrollPayment', amountMinor: 350000, status: 'pending' })]));
+
+  // 核实这一笔之后才变「已发放」。
   await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '资金账户管理', exact: true }).click();
-  const row = page.locator('.funds-history-table tbody tr').filter({ hasText: '工资发放' });
-  await expect(row.locator('td').first()).toHaveText('仓管');
-  await row.getByRole('button', { name: '核实归属', exact: true }).click();
-  await page.getByLabel('核实依据 / 驳回原因').fill('工资账户需要更正');
-  await page.getByRole('button', { name: '驳回并退回更正', exact: true }).click();
-  await expect(row).toContainText('已驳回');
+  await page.getByRole('tab', { name: '资金核实', exact: true }).click();
+  const panel = page.getByRole('tabpanel', { name: '资金核实', exact: true });
+  const evidence = panel.locator('.funds-history-table tbody tr').filter({ hasText: '工资发放' });
+  await expect(evidence.locator('td').first()).toHaveText('仓管');
+  await evidence.getByRole('button', { name: '核实归属', exact: true }).click();
+  const review = reviewDialog(page);
+  await review.getByLabel('核实依据 / 驳回原因').fill('工资已从工资账户发放');
+  await review.getByLabel('上传核实凭证', { exact: true }).setInputFiles({ name: 'verification.txt', mimeType: 'text/plain', buffer: Buffer.from('verified payroll') });
+  await review.getByRole('button', { name: '确认核实', exact: true }).click();
+  await expect(review).toHaveCount(0);
+  await expect(evidence).toContainText('已核实');
+
   await page.locator('.app-sidebar').getByRole('button', { name: '工资管理', exact: true }).click();
-  await page.getByRole('button', { name: '编辑工资', exact: true }).click();
-  await expect(modal).toContainText('驳回原因：工资账户需要更正');
-  await modal.getByRole('button', { name: '确定提交', exact: true }).click();
-  await expect(modal).toHaveCount(0);
-  await expect(page.locator('.payroll-table tbody')).toContainText('待核实');
+  await expect(row.locator('.payroll-status')).toHaveText('已发放');
+  await expect(row.locator('.payroll-paid-date')).toContainText('共 1 笔');
+  expect((await api.request('/api/payroll')).body.records.find((item: { employeeName: string }) => item.employeeName === '仓管').status).toBe('paid');
 });
