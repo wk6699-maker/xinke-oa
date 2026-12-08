@@ -297,13 +297,17 @@ test('其他板块底部滑块支持触摸拖动', async ({ page }, testInfo) =>
   });
 });
 
-test('手机端主要页面和新增弹窗布局检查', async ({ page }, testInfo) => {
+test('手机端主要页面和新增弹窗布局检查', async ({ browser, page: firstPage }, testInfo) => {
   test.setTimeout(180_000);
-  await page.goto('http://127.0.0.1:5198');
-  await page.getByLabel(/用户名|账号/).fill('admin');
-  await page.locator('input[autocomplete="current-password"]').fill(api.password);
-  await page.getByRole('button', { name: '进入工作台' }).click();
-  await expect(page.locator('.topbar')).toBeVisible();
+  let page = firstPage;
+  const login = async (target: Page) => {
+    await target.goto('http://127.0.0.1:5198');
+    await target.getByLabel(/用户名|账号/).fill('admin');
+    await target.locator('input[autocomplete="current-password"]').fill(api.password);
+    await target.getByRole('button', { name: '进入工作台' }).click();
+    await expect(target.locator('.topbar')).toBeVisible();
+  };
+  await login(page);
   const reports: Record<string, string[]> = {};
   const routes = [
     { name: 'dashboard', active: 'dashboard' },
@@ -322,7 +326,18 @@ test('手机端主要页面和新增弹窗布局检查', async ({ page }, testIn
       if (width === 390) await page.screenshot({ path: testInfo.outputPath(`${name}.png`), fullPage: true });
     }
   };
-  for (const route of routes) {
+  for (let index = 0; index < routes.length; index++) {
+    // dev server 每次 reload 发 ~229 个模块请求；连续 22 次 reload 会顶到 Chromium
+    // 的资源上限（第 10 次起 20+ 模块 net::ERR_INSUFFICIENT_RESOURCES，页面白屏，
+    // topbar 永不出现——放大超时救不了）。每 5 次换新 context 重置累积。
+    if (index > 0 && index % 5 === 0) {
+      const storage = await page.context().storageState();
+      await page.context().close();
+      page = await (await browser.newContext({ storageState: storage, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
+      await page.goto('http://127.0.0.1:5198');
+      await expect(page.locator('.topbar')).toBeVisible();
+    }
+    const route = routes[index];
     await page.evaluate(state => {
       sessionStorage.removeItem('yunqiao-page-history-v1');
       history.replaceState({}, '');
@@ -330,8 +345,10 @@ test('手机端主要页面和新增弹窗布局检查', async ({ page }, testIn
       if ('financialView' in state) localStorage.setItem('yunqiao-financial-view', String(state.financialView));
     }, route);
     await page.reload();
-    // reload 后要重新登录态恢复并首屏渲染，多 spec 并发时 5s 默认超时会偶发不够。
-    await expect(page.locator('.topbar')).toBeVisible({ timeout: 15_000 });
+    // 根因不是这个超时不够：dev server 每次 reload 约 229 个模块请求，连续 reload 累积会
+    // 耗尽 Chromium 资源、页面白屏（net::ERR_INSUFFICIENT_RESOURCES），此时放大到 15s 也救不了。
+    // 修法是每 5 次换新 context（见循环开头）；单次首屏实测 1.5–2.5s，默认 5s 足够。
+    await expect(page.locator('.topbar')).toBeVisible();
     if (route.active === 'financial') {
       await expect(page.locator('.topbar h2')).toHaveText(route.name === 'profit' ? '客户利润分析' : '客户零星付款管理');
     }
