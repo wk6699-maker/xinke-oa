@@ -56,7 +56,7 @@ Type: spec
 21. 作为运维人员，我希望日志进 journald 由 systemd 负责轮转，不需要我再维护一套文件切割配置。
 22. 作为运维人员，我希望 event loop 的延迟被周期性地记录下来，以便在「服务变慢但没报错」时有一个客观指标。
 23. 作为运维人员，我希望慢查询和慢请求的时间阈值口径一致，不要一个 1 秒一个 5 秒。
-24. 作为运维人员，我希望服务端的请求超时比 nginx 短，这样客户端拿到的错误是我们自己给的，而不是 nginx 的 504。
+24. 作为运维人员，我希望服务端的请求超时比 nginx 的 120 秒短，这样客户端拿到的错误是我们自己给的，而不是 nginx 的 504。
 
 ### 日志与隐私边界
 
@@ -145,7 +145,7 @@ Type: spec
 31. `pino` 输出到 stdout，由 systemd 收进 journald，轮转与压缩免维护。选它不是为了性能，而是因为 NDJSON 能被 `journalctl` + `jq` 直接消费。
 32. 进程崩溃后按官方推荐方式退出，不试图恢复；同时开启崩溃报告（`--report-uncaught-exception` + 报告目录）。
 33. 显式设置 systemd 的 `StartLimitIntervalSec` 与 `StartLimitBurst`，避免默认的「5 次/10 秒后永久停住」。
-34. `server.requestTimeout` 设为 55 秒，比 nginx 的 60 秒短，让超时错误由我们自己给出。
+34. 请求超时用 `server.timeout` + `server.on('timeout')` 实现，设为 55 秒，比 nginx 的 120 秒短，让超时错误由我们自己给出（503 + reqId）。**`server.requestTimeout` 不承担这件事**：实测（2026-12-08）它只管接收请求头与请求体的时长，请求体收完之后就不再计时 —— handler 慢 20 秒 + `requestTimeout=3000` 仍 20.0 秒返回 200，慢 90 秒 + `requestTimeout=55000` 仍 90.0 秒返回 200。而 `server.timeout = 5000` + `on('timeout')` 实测 5.0 秒返回 503。`requestTimeout` 保留，防的是慢速请求体（Slowloris）。另：232 上 nginx 实测 `proxy_read_timeout 120s`（`/etc/nginx/sites-enabled/20-xinke-oa.conf:7-8`），不是此前误记的 60 秒。**已知限制**：`server.timeout` 只在 socket 有活动后计时，纯同步阻塞事件循环的 handler 打不断（超时回调本身也要排队），本规格只覆盖异步卡住（等 IO / 等 body）这一实际场景。
 35. event loop 延迟用 `monitorEventLoopDelay` **常驻**采样（不进出重活时开关），每 60 秒输出 p50/p99/max 后 `reset()`。232 实测表明动态开关会永远读到 0 或 NaN。
 
 ### 体验止血三条
