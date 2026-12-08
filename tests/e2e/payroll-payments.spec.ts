@@ -41,15 +41,19 @@ async function signIn(page: Page) {
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
 }
-async function openPayroll(page: Page) {
+// 侧栏父级按钮是 toggle：用例会在同一条链路里来回切换工资页与资金核实页，
+// 直接点父级会把已展开的子项折叠掉，所以按 aria-expanded 判一次再点，做成幂等。
+async function openSub(page: Page, parent: string, child: string) {
   const sidebar = page.locator('.app-sidebar');
-  await sidebar.getByRole('button', { name: '公司台账管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '工资管理', exact: true }).click();
+  const parentButton = sidebar.getByRole('button', { name: parent, exact: true });
+  if ((await parentButton.getAttribute('aria-expanded')) !== 'true') await parentButton.click();
+  await sidebar.getByRole('button', { name: child, exact: true }).click();
+}
+async function openPayroll(page: Page) {
+  await openSub(page, '公司台账管理', '工资管理');
 }
 async function openHistory(page: Page) {
-  const sidebar = page.locator('.app-sidebar');
-  await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
+  await openSub(page, '财务管理', '资金账户管理');
   await page.getByRole('tab', { name: '资金核实', exact: true }).click();
 }
 // Modal 组件没有 role="dialog"，只能按标题过滤 .modal。
