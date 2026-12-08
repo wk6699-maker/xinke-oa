@@ -259,6 +259,9 @@ export function rejectSubmittedPayment(payload, userId, command) {
   }
   if (typeof command.reason !== 'string' || !command.reason.trim() || command.reason.length > 500) throw new Error('请填写驳回原因（最多500字）');
   if (activeFundsEvent(payload, item.sourceType, item.sourceId)) throw new Error('已入账付款不能驳回');
+  // 历史归一化补出来的工资明细自带「已核实」却没有资金事件，上面那道事件门拦不住它。
+  // 已核实的笔只能先撤销核实再驳回，否则一条驳回命令就能把历史已发放记录打回草稿。
+  if (payment.status === 'verified') throw new Error('已核实的付款不能驳回，请先撤销核实');
   if (payment.status === 'rejected' || command.version !== payload.funds.version || command.fingerprint !== item.fingerprint || command.reviewVersion !== (payment.version || 1)) throw new Error('付款核实状态已变化，请刷新');
   const next = structuredClone(payload);
   const rejected = paymentTargetOf(next, item);
