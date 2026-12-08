@@ -148,6 +148,15 @@ export function createHeartbeat(deps: HeartbeatDeps): Heartbeat {
   let livenessTimer: unknown = null;
   let started = false;
   let disposed = false;
+  /**
+   * 本实例是否经历过一次 hidden。
+   *
+   * 这是「同一个页面里切走了又切回来」与「新开一页」的分水岭：前者页面从头到尾
+   * 活着，`lastBeat` 之所以显得陈旧只是因为 hidden 期间心跳被主动停了（浏览器会
+   * throttle 定时器，不写反而更诚实）。这种情况下无论切走多久都不该报崩溃 ——
+   * localStorage 里的 softHidden 会被别的东西覆盖，内存里的这个标志不会。
+   */
+  let hiddenSinceStart = false;
 
   function safeRead(key: string): string | null {
     try {
@@ -234,8 +243,14 @@ export function createHeartbeat(deps: HeartbeatDeps): Heartbeat {
         Number.isFinite(softHiddenAt) &&
         clock.now() - softHiddenAt < hiddenReturnGraceMs;
 
+      // 同一个页面里经历过 hidden：页面从头到尾活着，lastBeat 陈旧只是因为
+      // hidden 期间心跳被主动停了。切走多久都不算崩溃（`hiddenSinceStart`）。
       const recovered =
-        validLastBeat !== null && !hadCleanExit && !hiddenJustNow && clock.now() - validLastBeat > staleMs;
+        validLastBeat !== null &&
+        !hadCleanExit &&
+        !hiddenSinceStart &&
+        !hiddenJustNow &&
+        clock.now() - validLastBeat > staleMs;
 
       // 本次会话一旦开始，上次的「正常关闭」与「刚被隐藏」标记就都失效了。
       safeRemove(HEARTBEAT_STORAGE_KEYS.cleanExit);
@@ -268,6 +283,7 @@ export function createHeartbeat(deps: HeartbeatDeps): Heartbeat {
 
     markHidden() {
       // 只记「此刻被隐藏」，不写 cleanExit：hidden 不是关闭。
+      hiddenSinceStart = true;
       safeWrite(HEARTBEAT_STORAGE_KEYS.softHidden, String(clock.now()));
       // 隐藏期间浏览器会 throttle 定时器，崩溃心跳再写下去只会把「被节流」
       // 记成「还活着」。停掉它，让 lastBeat 停在被隐藏的那一刻 ——

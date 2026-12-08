@@ -237,6 +237,25 @@ describe('崩溃检测心跳（spec:27）', () => {
     second.dispose();
   });
 
+  it('同一页切走很久再切回来也不误报（hidden 期间心跳被停不是崩溃）', () => {
+    // 现场：开会时把标签页切到后台 10 分钟，回来继续用。页面从头到尾活着，
+    // 只是 hidden 期间崩溃心跳被 markHidden 停了 —— lastBeat 停在切走那一刻，
+    // 必然超过 staleMs。同一个实例上不能因此报崩溃。
+    const clock = fakeClock();
+    const storage = fakeStorage();
+    const { events, emit } = fakeEmit();
+
+    const beat = createHeartbeat({ clock, storage, emit });
+    beat.start();
+    beat.markHidden();
+    clock.advance(10 * 60_000);
+
+    const result = beat.start();
+    expect(result).toMatchObject({ recovered: false });
+    expect(events.filter((event) => event.kind === 'crash-recovered')).toHaveLength(0);
+    beat.dispose();
+  });
+
   it('start 之后清掉 softHidden，避免它影响下一次判定', () => {
     const clock = fakeClock();
     const storage = fakeStorage({
