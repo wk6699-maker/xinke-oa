@@ -179,6 +179,46 @@ describe("persistStateSnapshot write-back short circuit", () => {
     expect(apiFetch).not.toHaveBeenCalled();
   });
 
+  it("skips the follow-up PUT after the server stamped fields the client never holds", async () => {
+    // #18 的真实链路：用户新增一条费用 → 第一次 PUT 成功，响应 payload 里服务端已补上
+    // recordNumber / invoiceSourceVersion，票 03 把它采纳为新 baseline；本地快照仍然只有
+    // 自己提交的字段。下一轮同步循环比较 local 与 baseline 时若判为不同，就会再发一次
+    // PUT，如此每 ~650ms 一次永不收敛。服务端补的字段必须被裁掉。
+    const local = state({ records: [{ id: "r1", amount: 100 } as never] });
+    const stamped = state({
+      records: [{ id: "r1", amount: 100, recordNumber: "FY-20261209-00022", invoiceSourceVersion: 1 } as never],
+    });
+    const version = { current: 5 as number | null };
+    const baseline = { current: stamped as StoredData | null };
+    const apiFetch = vi.fn<ApiFetch>(async () => jsonResponse({ version: 6 }));
+    const onUnchanged = vi.fn();
+
+    await expect(persistStateSnapshot({
+      apiFetch, version, baseline, initial: local, getLocal: () => local,
+      apply: () => {}, onUnchanged,
+    })).resolves.toBe(true);
+
+    expect(apiFetch).not.toHaveBeenCalled();
+    expect(onUnchanged).toHaveBeenCalledTimes(1);
+    expect(version.current).toBe(5);
+  });
+
+  it("still writes when the local edit only changes a value inside a stamped collection entry", async () => {
+    // 裁剪只丢弃「本地没有的键」，本地真改过的值必须照旧触发写入，否则编辑会丢。
+    const baselineData = state({ records: [{ id: "r1", amount: 100, recordNumber: "FY-1" } as never] });
+    const local = state({ records: [{ id: "r1", amount: 250 } as never] });
+    const version = { current: 3 as number | null };
+    const baseline = { current: baselineData as StoredData | null };
+    const saved = state({ records: [{ id: "r1", amount: 250, recordNumber: "FY-1" } as never] });
+    const apiFetch = vi.fn<ApiFetch>(async () => jsonResponse({ version: 4, payload: saved }));
+
+    await expect(persistStateSnapshot({
+      apiFetch, version, baseline, initial: local, getLocal: () => local, apply: () => {},
+    })).resolves.toBe(true);
+
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+  });
+
   it("writes when the local content diverges from the baseline and adopts the saved payload as the new baseline", async () => {
     const base = state();
     const local = state({ feeTypes: ["local"] });

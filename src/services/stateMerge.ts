@@ -177,18 +177,100 @@ export function projectServerShape(value: unknown, dropEmptyArrays = true): unkn
 }
 
 /**
+ * 按「参考形状」递归裁剪：只保留 `reference` 也拥有的键，值取自 `value`。
+ *
+ * 用途是把服务端 baseline 裁剪成客户端快照的形状后再比较。服务端在写入时会补一批
+ * 客户端从不持有的字段——`recordNumber`（`server/record-numbering.mjs`）、
+ * `invoiceSourceVersion`（`server/customer-invoice-sources.mjs`）、
+ * `operatorId`/`operatorName`/`operatorUpdatedAt`（`server/record-operators.mjs`）——
+ * 它们出现在**集合条目的内部**，只对齐顶层键时整个数组被原样搬过去，深比较必为假，
+ * 写回短路永久失效（#18：保存后每 ~650ms 一次全量 PUT）。
+ *
+ * 裁剪的边界：
+ * - 对象按 `reference` 的键集裁剪，`reference` 没有的键一律丢弃；
+ * - 数组按**下标**对齐逐项裁剪，但**长度必须一致**：条目数变化（本地新增或删除一条）
+ *   是真实编辑，长度不同时原样返回 `value`，让长度差异继续被判定为不同；
+ * - `reference` 是标量/`null`/数组而 `value` 是对象时不做裁剪，直接返回 `value`，
+ *   让类型不一致继续暴露为差异。
+ */
+function trimToReferenceShape(value: unknown, reference: unknown): unknown {
+  if (Array.isArray(reference)) {
+    if (!Array.isArray(value)) return value;
+    // 长度不同即条目增删：不裁剪，保留原值让比较看到长度差异。
+    if (value.length !== reference.length) return value;
+    return reference.map((entry, index) => trimToReferenceShape(value[index], entry));
+  }
+  if (!isRecord(reference)) return value;
+  if (!isRecord(value)) return value;
+  const trimmed: Record<string, unknown> = {};
+  for (const key of Object.keys(reference)) {
+    trimmed[key] = trimToReferenceShape(value[key], reference[key]);
+  }
+  return trimmed;
+}
+
+/**
+ * 服务端所有权字段：权威完全在服务端，客户端没有任何合法修改途径。
+ *
+ * - `recordNumber`：`server/record-numbering.mjs` 按单据顺序编号，库存单据（`inventory.documents`
+ *   与 `inventory.lines`）也归它编号，所以要**递归**剥，不能只剥 `records`；
+ * - `invoiceSourceVersion`：`server/customer-invoice-sources.mjs`；
+ * - `operatorId` / `operatorName` / `operatorUpdatedAt`：`server/record-operators.mjs`。
+ *
+ * 为什么必须整类剔除，而不是按值比较：客户端在本地写入时会自己盖一次
+ * `operatorUpdatedAt = new Date().toISOString()`（`src/hooks/useFeeOperations.ts:16`、
+ * `src/hooks/useClientDomain.ts:674`），服务端落盘时又盖一次，两个时间戳必然差几毫秒。
+ * 于是 `mergeValue` 的四级回落里 `equal(local, base)`、`equal(remote, base)`、
+ * `equal(local, remote)` 全不成立，标量一路落到最后的 `return local`——本地永远不收敛到
+ * 服务端时间戳，每一轮轮询都会把它判成「本地有未同步改动」，短路永久失效。
+ * 这类字段「永远不可能相等」，任何按值比较的方案都治不了，只能不参与比较。
+ *
+ * 剔除不丢失信息：这 5 个字段在 UI 上一个编辑入口都没有（`recordNumber` 只在
+ * `BorrowingLedger.tsx` 里展示，`invoiceSourceVersion` 只读），本地值本来就不是「改动」。
+ */
+const SERVER_OWNED_KEYS = new Set([
+  "recordNumber",
+  "invoiceSourceVersion",
+  "operatorId",
+  "operatorName",
+  "operatorUpdatedAt",
+]);
+
+/**
+ * 递归剥掉服务端所有权字段。
+ *
+ * **只用于 `storedDataMatchesBaseline` 这条「本地 vs 服务端」的路径**，
+ * 绝不能用它改写 `deepEqual` / `storedDataEqual` / `equal`：本地前后比较必须保留这些字段，
+ * 否则「本地 A 状态 vs 本地 B 状态」只差一个操作人时间戳时会被误判相等，编辑会丢。
+ */
+function stripServerOwnedKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stripServerOwnedKeys);
+  if (!isRecord(value)) return value;
+  const stripped: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (SERVER_OWNED_KEYS.has(key)) continue;
+    stripped[key] = stripServerOwnedKeys(entry);
+  }
+  return stripped;
+}
+
+/**
  * 判断本地快照是否仍与服务端 baseline 一致。
- * 服务端下发的 payload 可能带客户端不持有的顶层字段（如 borrowingBorrowers），
- * 因此先按服务端视角投影、再按本地快照拥有的键集对齐后深比较；本地有未同步编辑时必然不等。
+ *
+ * 两个形状差异都要归一，缺一不可：
+ * 1. **本地键集裁剪**（`trimToReferenceShape`）：服务端 payload 会带客户端不持有的键，
+ *    顶层如 `borrowingBorrowers`，集合条目内部如 `recordNumber`；
+ * 2. **剥离服务端所有权字段**（`stripServerOwnedKeys`）：这些键两边都有但值永远不等，
+ *    按键集裁剪裁不掉。
+ *
+ * 只做第一项时短路仍然失效——#18 的 25 秒 37 次 PUT 就是这么来的。
+ * 本地有未同步编辑时必然不等，删除（本地集合清空）也照旧算差异。
  */
 export function storedDataMatchesBaseline(local: StoredData, baseline: StoredData | null): boolean {
   if (!baseline) return false;
   // 顶层按 StoredData 的键集比对：集合被清空必须算作差异，因此顶层不丢空数组键。
-  const own = projectServerShape(local, false) as Record<string, unknown>;
-  const remote = projectServerShape(baseline, false) as Record<string, unknown>;
-  const projected: Record<string, unknown> = {};
-  for (const key of Object.keys(own)) {
-    projected[key] = remote[key];
-  }
-  return deepEqual(own, projected as StoredData);
+  const own = projectServerShape(local, false);
+  const remote = projectServerShape(baseline, false);
+  const comparable = stripServerOwnedKeys(trimToReferenceShape(remote, own));
+  return deepEqual(stripServerOwnedKeys(own), comparable);
 }

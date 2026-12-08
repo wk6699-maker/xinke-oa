@@ -118,4 +118,119 @@ describe("storedDataMatchesBaseline", () => {
 
     expect(storedDataMatchesBaseline(local, remote)).toBe(true);
   });
+
+  it("ignores server-assigned fields nested inside collection entries", () => {
+    // 服务端在 PUT 时才补 recordNumber / invoiceSourceVersion（server/record-numbering.mjs、
+    // server/customer-invoice-sources.mjs），客户端本地条目永远没有这两个键。
+    // 只对齐顶层键的话 records 整个数组被原样搬过去，deepEqual 必为假 —— 短路永久失效，
+    // 客户端进入每 ~650ms 一次的全量 PUT 循环（#18）。
+    const local = state({ records: [{ id: "r1", amount: 100 } as never] });
+    const remote = state({
+      records: [{ id: "r1", amount: 100, recordNumber: "FY-20261209-00022", invoiceSourceVersion: 1 } as never],
+    });
+
+    expect(storedDataMatchesBaseline(local, remote)).toBe(true);
+  });
+
+  it("ignores server-assigned fields inside nested arrays of collection entries", () => {
+    // 递归要一直往下：entries 里的 attachments 也是数组，元素同样是对象。
+    const local = state({
+      costs: [{ id: "c1", amount: 20, attachments: [{ id: "a1", name: "凭证.pdf" }] } as never],
+    });
+    const remote = state({
+      costs: [{
+        id: "c1",
+        amount: 20,
+        attachments: [{ id: "a1", name: "凭证.pdf", uploadedBy: "admin", uploadedAt: "2026-12-09T00:00:00.000Z" }],
+      } as never],
+    });
+
+    expect(storedDataMatchesBaseline(local, remote)).toBe(true);
+  });
+
+  it("still reports a real local edit inside a collection entry as a difference", () => {
+    // 嵌套键集对齐只裁剪「本地没有的键」，本地改过的值必须照旧判为不同，否则编辑会丢。
+    const remote = state({ records: [{ id: "r1", amount: 100, recordNumber: "FY-1" } as never] });
+
+    expect(storedDataMatchesBaseline(state({ records: [{ id: "r1", amount: 200 } as never] }), remote)).toBe(false);
+    expect(
+      storedDataMatchesBaseline(state({ records: [{ id: "r1", amount: 100, note: "新备注" } as never] }), remote),
+    ).toBe(false);
+  });
+
+  it("still reports added or removed entries as a difference", () => {
+    // 条目数变化是真实编辑：本地新增 / 删除一条都不能被裁剪成「相等」。
+    const remote = state({ records: [{ id: "r1", amount: 100, recordNumber: "FY-1" } as never] });
+
+    expect(storedDataMatchesBaseline(state({ records: [] }), remote)).toBe(false);
+    expect(
+      storedDataMatchesBaseline(
+        state({ records: [{ id: "r1", amount: 100 } as never, { id: "r2", amount: 5 } as never] }),
+        remote,
+      ),
+    ).toBe(false);
+  });
+
+  it("ignores an operator timestamp the client stamped differently from the server", () => {
+    // 真实形状（232 抓包，2026-12-08）：客户端本地写入时盖 19:35:46.989Z，
+    // 服务端落盘时盖 19:35:47.724Z，两个值必然差几毫秒。两边都有这个键、值都不同于
+    // base，mergeValue 的四级回落全不成立，标量落到最后的 `return local`——
+    // 本地永远不收敛，每一轮轮询都判成「有未同步改动」。按值比较治不了，只能不参与比较。
+    const local = state({
+      records: [{ id: "r1", fee: 100, operatorUpdatedAt: "2026-12-08T19:35:46.989Z" } as never],
+    });
+    const remote = state({
+      records: [{
+        id: "r1",
+        fee: 100,
+        operatorUpdatedAt: "2026-12-08T19:35:47.724Z",
+        recordNumber: "FY-20261209-00007",
+        invoiceSourceVersion: 1,
+      } as never],
+    });
+
+    expect(storedDataMatchesBaseline(local, remote)).toBe(true);
+  });
+
+  it("ignores server-owned fields on inventory documents and lines, not just records", () => {
+    // recordNumber 也出现在库存单据上（server/record-numbering.mjs 一并编号），
+    // 只在 records 上剥不够，必须递归。
+    const local = state({
+      inventory: {
+        documents: [{ id: "d1", amount: 10 }],
+        lines: [{ id: "l1", qty: 2 }],
+      } as never,
+    });
+    const remote = state({
+      inventory: {
+        documents: [{ id: "d1", amount: 10, recordNumber: "FY-INV-00001", operatorId: "u1" }],
+        lines: [{ id: "l1", qty: 2, recordNumber: "FY-INV-00001-1", operatorName: "王科" }],
+      } as never,
+    });
+
+    expect(storedDataMatchesBaseline(local, remote)).toBe(true);
+  });
+
+  it("still reports a business field change on an entry that also carries operator fields", () => {
+    // 剥离只丢服务端所有权字段，业务字段改过必须照旧判不等——防止剥过头把真改动也吞了。
+    const remote = state({
+      records: [{ id: "r1", fee: 100, operatorUpdatedAt: "2026-12-08T19:35:47.724Z", recordNumber: "FY-1" } as never],
+    });
+    const local = state({
+      records: [{ id: "r1", fee: 250, operatorUpdatedAt: "2026-12-08T19:35:46.989Z" } as never],
+    });
+
+    expect(storedDataMatchesBaseline(local, remote)).toBe(false);
+  });
+
+  it("keeps operator fields meaningful for local-to-local comparison", () => {
+    // 边界：剥离只发生在「本地 vs 服务端」这条路径上。
+    // deepEqual / storedDataEqual 是本地前后比较，必须保留这些字段——
+    // 否则只差一个操作人时间戳的两份本地快照会被误判相等，编辑会丢。
+    const before = state({ records: [{ id: "r1", fee: 100, operatorUpdatedAt: "2026-12-08T19:35:46.989Z" } as never] });
+    const after = state({ records: [{ id: "r1", fee: 100, operatorUpdatedAt: "2026-12-08T19:35:47.724Z" } as never] });
+
+    expect(deepEqual(before, after)).toBe(false);
+    expect(storedDataEqual(before, after)).toBe(false);
+  });
 });
