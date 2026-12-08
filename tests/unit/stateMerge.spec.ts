@@ -234,3 +234,58 @@ describe("storedDataMatchesBaseline", () => {
     expect(storedDataEqual(before, after)).toBe(false);
   });
 });
+
+/**
+ * #20（复核 BLOCKER R-01）：写回短路曾吞掉「清空嵌套数组」。
+ *
+ * `projectServerShape` 递归时硬编码了 `projectServerShape(entry, true)`，把嵌套层的
+ * 空数组一律当成「服务端会省略的缺键」丢掉。于是「本地把某个嵌套数组清空」被判成
+ * 「与 baseline 一致」——`useRecordDomain.ts:512-520` 移除最后一个附件后
+ * `flushStateSnapshot` 的 `upToDate()` 返回 true，PUT 根本不发，服务端 state 里
+ * 留下指向已删文件的断链附件，刷新后附件「复活」但打不开。
+ *
+ * 四个探针场景取自票面（队长在 232 上复现，前三条当时断言为 true 是 bug）。
+ */
+describe("storedDataMatchesBaseline 与嵌套空数组（#20）", () => {
+  it("reports emptying attachments inside a record as a difference", () => {
+    // 移除最后一个附件：本地 [{id:'a1'}] → []，服务端 baseline 仍留着 [{id:'a1'}]。
+    // 这是真实编辑，必须发 PUT 把服务端的附件清掉，否则文件删了、state 还指着它。
+    const local = state({ records: [{ id: "r1", fee: 100, attachments: [] } as never] });
+    const baseline = state({ records: [{ id: "r1", fee: 100, attachments: [{ id: "a1", name: "凭证.pdf" }] } as never] });
+
+    expect(storedDataMatchesBaseline(local, baseline)).toBe(false);
+  });
+
+  it("reports dropping the attachments key inside a record as a difference", () => {
+    // 整个删掉 attachments 键同样是编辑（条目整体被替换），不能因为「键不存在」
+    // 与「服务端省略该键」形状相同就被归一掉。
+    const local = state({ records: [{ id: "r1", fee: 100 } as never] });
+    const baseline = state({ records: [{ id: "r1", fee: 100, attachments: [{ id: "a1", name: "凭证.pdf" }] } as never] });
+
+    expect(storedDataMatchesBaseline(local, baseline)).toBe(false);
+  });
+
+  it("reports emptying paymentRecords inside a cost as a difference", () => {
+    // 同一条后果链也适用于成本付款记录：清空是真实编辑，不能短路。
+    const local = state({ costs: [{ id: "c1", amount: 20, paymentRecords: [] } as never] });
+    const baseline = state({
+      costs: [{
+        id: "c1",
+        amount: 20,
+        paymentRecords: [{ id: "p1", amount: 20, paymentDate: "2026-12-01" }],
+      } as never],
+    });
+
+    expect(storedDataMatchesBaseline(local, baseline)).toBe(false);
+  });
+
+  it("still treats a client-side empty array as unchanged when the baseline omits the key", () => {
+    // 对照组（设计意图，必须保持 true）：服务端存档本来就没有 attachments 键
+    // （自动账目由服务端生成，写库时省略空数组），客户端快照补出 [] 不是编辑。
+    // 修 #20 不能把这条也判成差异，否则短路永久失效，回到 #18 的 PUT 循环。
+    const local = state({ costs: [{ id: "c1", amount: 20, note: "", attachments: [] } as never] });
+    const baseline = state({ costs: [{ id: "c1", amount: 20, note: "" } as never] });
+
+    expect(storedDataMatchesBaseline(local, baseline)).toBe(true);
+  });
+});
