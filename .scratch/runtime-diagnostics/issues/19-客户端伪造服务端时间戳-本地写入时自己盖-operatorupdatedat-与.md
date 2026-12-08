@@ -8,7 +8,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## 现象
 
@@ -39,5 +39,16 @@
 ## 关联
 
 #18（保存后无限 PUT）用 A 方案绕开了这个字段，本票是根因修复。两票都做完后，`storedDataMatchesBaseline` 里的字段剥离可以再评估是否还需要保留（大概率仍需要——服务端补的 `recordNumber`、`invoiceSourceVersion` 客户端本来就不产生）。
+
+## Comments
+
+### local — 2026-12-08T20:52:46.132Z
+客户端不再伪造服务端时间戳。
+
+做了什么：`src/hooks/useFeeOperations.ts` 的 operator 快照只保留 `operatorId`/`operatorName`，去掉 `operatorUpdatedAt: new Date().toISOString()`；`src/hooks/useClientDomain.ts:668` 运维资料保存同样去掉。`server/` 一行未碰。顺带更正 `src/services/stateMerge.ts:220-226` 的失效注释（只改注释，`SERVER_OWNED_KEYS`/`stripServerOwnedKeys`/`deepEqual` 逻辑未动）。
+
+怎么验证的：提交 `0a465df`（代码+单测）、`80b295b`（e2e）、`7cd436c`（注释）。`npm run gate` exit=0，189 文件 / 1296 passed | 1 skipped。232 上 `npx playwright test tests/e2e/clientTimestampOwnership.spec.ts` 3 passed（新增费用不带时间戳 14.3s、编辑不覆盖服务端时间戳 8.0s、本地新建记录显示操作员而非 Invalid Date 11.2s），前一轮 `--repeat-each=2` 6 项全绿。反向验证：把 `operatorUpdatedAt` 补回去 → 单测 2 红、e2e 1 红（`Received: "2026-12-08T20:45:15.499Z"`）。`tests/unit/stateMerge.spec.ts` 19 条全绿，含 #18 的边界用例。
+
+已知遗留：e2e 用例 3 靠 `page.route` 把整表 PUT 压后 3 秒才造出「服务端未确认」窗口——真实网络下这个窗口极短，用例属强化验证而非日常回归路径。
 
 ## 进度
