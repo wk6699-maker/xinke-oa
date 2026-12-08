@@ -175,6 +175,7 @@
 - `tests/unit/supplierRefundReview.spec.ts`
 - `tests/unit/telemetry/collector.spec.ts`
 - `tests/unit/telemetry/endpoint.spec.ts`
+- `tests/unit/telemetry/errorSources.spec.ts`
 - `tests/unit/telemetry/install.spec.ts`
 - `tests/unit/telemetry/transport.spec.ts`
 - `tests/unit/userCredentials.spec.ts`
