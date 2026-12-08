@@ -3,7 +3,7 @@ import { currentSession } from "../session.mjs";
 import { STATE_MAX_BYTES } from "../config.mjs";
 
 function handlePayroll(req, res, pathname, deps) {
-  const { readState, writeState, payrollView, payrollFundsCommand } = deps;
+  const { readState, writeState, payrollView, payrollPaymentView, payrollFundsCommand } = deps;
   const session = currentSession(req, res);
   if (!session) {
     sendUnauthorized(res);
@@ -14,6 +14,12 @@ function handlePayroll(req, res, pathname, deps) {
       if (pathname === '/api/payroll' && req.method === 'GET') {
         const state = await readState();
         send(res, 200, payrollView(state.payload, session.userId));
+        return;
+      }
+      if (pathname === '/api/payroll/payment' && req.method === 'GET') {
+        // 只读上下文：未付金额与指纹都由服务端算，前端只负责展示与回传。
+        const state = await readState();
+        send(res, 200, payrollPaymentView(state.payload, session.userId, new URL(req.url, 'http://localhost').searchParams.get('id')));
         return;
       }
       if (pathname === '/api/payroll/commands' && req.method === 'POST') {

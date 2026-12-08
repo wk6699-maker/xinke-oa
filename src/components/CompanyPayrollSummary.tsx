@@ -10,10 +10,8 @@ import type { PayrollRecord } from "../types/payroll";
 
 const statusLabels: Record<PayrollRecord["status"], string> = {
   draft: "草稿",
-  pending: "待核实",
-  approved: "待登记付款",
+  unpaid: "未付清",
   paid: "已发放",
-  rejected: "已驳回",
 };
 
 type PayrollFilters = { startMonth: string; endMonth: string; status: string };

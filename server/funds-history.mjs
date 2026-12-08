@@ -6,6 +6,7 @@ import { fundsSourceIndex } from './funds-source.mjs';
 import { purchasePaymentEvidence } from './purchase-payment-evidence.mjs';
 import { activeFundsEvent } from './funds-active-event.mjs';
 import { canDeleteRejected } from './rejected-payment-delete.mjs';
+import { payrollRecordStatus } from './payroll.mjs';
 
 function minor(value) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || !Number.isSafeInteger(Math.round(value * 100)) || Math.abs(value * 100 - Math.round(value * 100)) > 0.00001) return null;
@@ -119,11 +120,20 @@ export function previewFundsHistory(payload, { includePosted = false, omitRecord
       amountMinor: minor(refund.amount), occurredOn: refund.date, method: refund.method,
     }, { refund, mirrors }, issues);
   }
+  // 工资付款按笔展开：一条工资登记多笔就产生多条待核实证据，key 与指纹都落在单笔明细上。
+  // 证据只收这一笔自己的稳定事实——记录级展示字段（员工名、月份）与状态、版本、单号都不进来，
+  // 否则改工资数据或核实这一笔都会改掉已入账事件的指纹，收付保护会误判为篡改。
   for (const record of payload.payroll?.records || []) {
-    if (record.status !== 'paid' && !(['pending', 'rejected'].includes(record.status) && record.fundsSubmitted && record.accountId)) continue;
-    const evidence = record.fundsSubmitted ? { ...record, status: 'pending' } : record;
-    if (record.fundsSubmitted) delete evidence.paidBy;
-    add('payrollPayment', `payroll:${record.id}`, { amountMinor: minor(record.net), occurredOn: record.paymentDate, method: record.method || null }, evidence);
+    for (const payment of record.paymentRecords || []) {
+      add('payrollPayment', `payroll:${record.id}:${payment.id}`,
+        { amountMinor: minor(payment.amount), occurredOn: payment.date, method: payment.method || null },
+        {
+          recordId: record.id, paymentId: payment.id,
+          amount: payment.amount, date: payment.date, method: payment.method,
+          accountId: payment.accountId, note: payment.note || '',
+          attachments: (payment.attachments || []).map(file => file && file.id),
+        });
+    }
   }
   for (const expense of payload.dailyExpenses || []) {
     if (!expense.paymentRecords?.length) add('dailyExpensePayment', `expense:${expense.id}`, { amountMinor: null, occurredOn: null, method: null }, expense, ['paymentEvidenceMissing']);
@@ -164,6 +174,16 @@ export function previewFundsHistory(payload, { includePosted = false, omitRecord
 
 export { activeFundsEvent };
 
+// 工资付款的 sourceId 是「记录 + 明细」两级，解析一次供驳回、核实、账户取用。
+function payrollPaymentOf(payload, sourceId) {
+  const parts = String(sourceId).split(':');
+  if (parts[0] !== 'payroll' || parts.length !== 3) return null;
+  const [, recordId, paymentId] = parts;
+  const record = (payload.payroll?.records || []).find(item => item.id === recordId);
+  const payment = (record?.paymentRecords || []).find(item => item.id === paymentId);
+  return payment ? { record, payment } : null;
+}
+
 const historyPermissions = {
   customerReceipt: ['payment', 'paymentEdit'],
   customerRefund: ['customerRefunds', 'customerRefundEdit'],
@@ -190,11 +210,25 @@ function canReview(payload, user, sourceType) {
   return true;
 }
 
-function submittedPayment(payload, item) {
-  if (item.sourceType === 'borrowing') return (payload.funds?.borrowingRecords || []).find(record => item.sourceId === `borrowing:${record.id}`);
-  if (item.sourceType === 'payrollPayment') return payload.payroll?.records?.find(record => item.sourceId === `payroll:${record.id}` && record.fundsSubmitted);
-  if (item.sourceType === 'dailyExpensePayment') return (payload.dailyExpenses || []).flatMap(expense => (expense.paymentRecords || []).filter(payment => item.sourceId === `expense:${expense.id}:${payment.id}` && payment.fundsSubmitted))[0];
+// 被核实/被驳回的对象统一定位到这里：工资是记录下的单笔明细，借款与日常费用付款各是自己的对象。
+function paymentTargetOf(payload, item) {
+  if (item.sourceType === 'borrowing') {
+    const record = (payload.funds?.borrowingRecords || []).find(record => item.sourceId === `borrowing:${record.id}`);
+    return record ? { payment: record, record: null } : null;
+  }
+  if (item.sourceType === 'payrollPayment') {
+    const found = payrollPaymentOf(payload, item.sourceId);
+    return found ? { payment: found.payment, record: found.record } : null;
+  }
+  if (item.sourceType === 'dailyExpensePayment') {
+    const payment = (payload.dailyExpenses || []).flatMap(expense => (expense.paymentRecords || []).filter(payment => item.sourceId === `expense:${expense.id}:${payment.id}` && payment.fundsSubmitted))[0];
+    return payment ? { payment, record: null } : null;
+  }
   return null;
+}
+
+function submittedPayment(payload, item) {
+  return paymentTargetOf(payload, item)?.payment || null;
 }
 
 export function rejectSubmittedPayment(payload, userId, command) {
@@ -203,7 +237,8 @@ export function rejectSubmittedPayment(payload, userId, command) {
   const signature = createHash('sha256').update(JSON.stringify({ userId, command })).digest('hex');
   const previous = payload.funds?.paymentRejections?.[command.operationId];
   const item = previewFundsHistory(payload, { includePosted: true }).pending.find(value => value.key === command.key);
-  const payment = item && submittedPayment(payload, item);
+  const target = item && paymentTargetOf(payload, item);
+  const payment = target?.payment || null;
   if (!payment || !canReview(payload, user, item.sourceType)) throw Object.assign(new Error('付款来源不存在或无业务权限'), { status: 403 });
   requireFundsAccount(payload, userId, payment.accountId, 'reconcile');
   if (previous) {
@@ -214,13 +249,17 @@ export function rejectSubmittedPayment(payload, userId, command) {
   if (activeFundsEvent(payload, item.sourceType, item.sourceId)) throw new Error('已入账付款不能驳回');
   if (payment.status === 'rejected' || command.version !== payload.funds.version || command.fingerprint !== item.fingerprint || command.reviewVersion !== (payment.version || 1)) throw new Error('付款核实状态已变化，请刷新');
   const next = structuredClone(payload);
-  const record = submittedPayment(next, item);
+  const rejected = paymentTargetOf(next, item);
   const at = new Date().toISOString();
-  record.status = 'rejected'; record.rejectionReason = command.reason.trim(); record.version = (record.version || 1) + 1;
-  record.reviewHistory = [...(record.reviewHistory || []), { action: 'rejected', actorId: userId, at, reason: record.rejectionReason }];
+  // 驳回落在被驳回的那一笔上；工资的记录级状态随后按笔级重算。
+  rejected.payment.status = 'rejected';
+  rejected.payment.rejectionReason = command.reason.trim();
+  rejected.payment.version = (rejected.payment.version || 1) + 1;
+  rejected.payment.reviewHistory = [...(rejected.payment.reviewHistory || []), { action: 'rejected', actorId: userId, at, reason: rejected.payment.rejectionReason }];
+  if (rejected.record) rejected.record.status = payrollRecordStatus(rejected.record);
   next.funds.version++;
   next.funds.paymentRejections = { ...next.funds.paymentRejections, [command.operationId]: signature };
-  next.funds.audit.push({ id: command.operationId, action: 'rejected', actorId: userId, sourceType: item.sourceType, sourceId: item.sourceId, reason: record.rejectionReason, at });
+  next.funds.audit.push({ id: command.operationId, action: 'rejected', actorId: userId, sourceType: item.sourceType, sourceId: item.sourceId, reason: rejected.payment.rejectionReason, at });
   return { payload: next, replay: false };
 }
 
@@ -243,7 +282,7 @@ export function fundsHistoryView(payload, userId) {
       ? [...new Set((fundsAccountState(payload).entries || []).filter(entry => entry.eventId === event.id).map(entry => entry.accountId))]
       : review?.accountId ? [review.accountId] : ['customerRefund', 'supplierRefund'].includes(item.sourceType) && item.sourceId.startsWith('refund:')
         ? (payload.inventory?.refunds || []).filter(refund => item.sourceId === `refund:${refund.id}`).map(refund => refund.accountId).filter(Boolean)
-        : item.sourceType === 'payrollPayment' ? (payload.payroll?.records || []).filter(record => item.sourceId === `payroll:${record.id}`).map(record => record.accountId).filter(Boolean)
+        : item.sourceType === 'payrollPayment' ? (payrollPaymentOf(payload, item.sourceId) ? [payrollPaymentOf(payload, item.sourceId).payment.accountId].filter(Boolean) : [])
         : item.sourceType === 'dailyExpensePayment' ? (payload.dailyExpenses || []).flatMap(expense => (expense.paymentRecords || []).filter(payment => item.sourceId === `expense:${expense.id}:${payment.id}`).map(payment => payment.accountId)).filter(Boolean)
         : item.sourceType === 'borrowing' ? (payload.funds?.borrowingRecords || []).filter(record => item.sourceId === `borrowing:${record.id}`).map(record => record.accountId).filter(Boolean)
         : purchasePayment.flatMap(payment => payment.fundsSubmission?.splits?.map(split => split.accountId) || [payment.accountId]).filter(Boolean);
@@ -322,7 +361,8 @@ export function reconcileFundsHistory(payload, userId, command) {
   if (!item || !canReview(payload, user, item.sourceType)) throw Object.assign(new Error('历史来源不存在或无业务权限'), { status: 403 });
   if (item.fingerprint !== command.fingerprint) throw new Error('历史来源证据已变化，请重新核对');
   const facts = historicalFacts(item, command.supplement);
-  const salary = item.sourceType === 'payrollPayment' ? payload.payroll?.records?.find(record => item.sourceId === `payroll:${record.id}` && record.fundsSubmitted) : null;
+  const salaryPayment = item.sourceType === 'payrollPayment' ? payrollPaymentOf(payload, item.sourceId) : null;
+  const salary = salaryPayment?.payment || null;
   const dailyPayment = item.sourceType === 'dailyExpensePayment' ? (payload.dailyExpenses || []).flatMap(expense => (expense.paymentRecords || []).filter(payment => item.sourceId === `expense:${expense.id}:${payment.id}` && payment.fundsSubmitted))[0] : null;
   if ((salary || dailyPayment)?.status === 'rejected') throw new Error('付款已驳回，请更正并重新提交后核实');
   const borrowing = item.sourceType === 'borrowing' ? (payload.funds?.borrowingRecords || []).find(record => item.sourceId === `borrowing:${record.id}`) : null;
@@ -393,8 +433,12 @@ export function reconcileFundsHistory(payload, userId, command) {
     event.evidenceFingerprint = item.fingerprint;
     event.verificationReason = command.reason.trim();
     if (salary) {
-      const record = result.payload.payroll.records.find(record => record.id === salary.id);
-      record.status = 'paid'; record.paidBy = userId;
+      // 核实只落这一笔：状态与经办人写回明细，记录级状态按笔级重算。
+      const record = result.payload.payroll.records.find(record => record.id === salaryPayment.record.id);
+      const payment = record.paymentRecords.find(payment => payment.id === salary.id);
+      payment.status = 'verified'; payment.verifiedBy = userId; payment.verifiedAt = new Date().toISOString();
+      payment.version = (payment.version || 1) + 1;
+      record.status = payrollRecordStatus(record);
       event.evidenceFingerprint = previewFundsHistory(result.payload, { includePosted: true }).pending.find(value => value.key === item.key).fingerprint;
       event.verificationAttachments = structuredClone(command.verificationAttachments);
     }

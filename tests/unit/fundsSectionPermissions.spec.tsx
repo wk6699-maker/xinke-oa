@@ -103,7 +103,7 @@ describe('four funds sections', () => {
         documents: [{ id: 'purchase', kind: 'purchase', status: 'confirmed', supplierPaidAmount: 20, supplierPayments: [{ id: 'p', amount: 20, date: '2026-11-26', method: '现金' }] }],
         refunds: [{ id: 'customer-refund', clientId: 'client', amount: 20, date: '2026-11-26', method: '现金' }, { id: 'supplier-refund', supplierId: 'supplier', amount: 20, date: '2026-11-26', method: '现金' }],
       },
-      payroll: { records: [{ id: 'salary', status: 'paid', net: 20, paymentDate: '2026-11-26', method: '现金' }] },
+      payroll: { records: [{ id: 'salary', status: 'unpaid', net: 20, paymentRecords: [{ id: 'payroll-payment', amount: 20, date: '2026-11-26', method: '现金' }] }] },
       dailyExpenses: [{ id: 'expense', paymentRecords: [{ id: 'expense-payment', amount: 20, date: '2026-11-26', method: '现金' }] }],
       funds: { schemaVersion: 1, version: 1, accounts: [], entries: [], audit: [], operations: {}, receiptReviews: { receipt: { status: 'pending', version: 1 } }, costPaymentReviews: { 'cost-payment': { status: 'pending', version: 1 } } },
     };

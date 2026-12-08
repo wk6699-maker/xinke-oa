@@ -19,9 +19,9 @@
 | ESLint | 0 error / 0 warning | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 170 文件 / 984 项通过 + 1 跳过（共 985 项）；耗时三次实测 51.67s / 52.35s / 52.80s（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
-| 规模检查 | 扫描 326 个文件，豁免 0 个 | `npm run check:size` |
-| import 边界 | 扫描 305 个文件，src 根仅 App/main | `npm run check:boundaries` |
+| 单元测试 | 170 文件 / 991 项通过 + 1 跳过（共 992 项）；耗时本机实测 10.25s（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
+| 规模检查 | 扫描 327 个文件，豁免 0 个 | `npm run check:size` |
+| import 边界 | 扫描 306 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
 | 构建 | 主 chunk 470.78KB / gzip 130.43KB；耗时 14.93s 与 16.22s 两次实测（耗时随负载波动，同一份代码跑出不同值属正常，主 chunk 体积两次一致） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |

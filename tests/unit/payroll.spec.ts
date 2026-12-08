@@ -49,16 +49,23 @@ describe('工资管理', () => {
     const payload = { ...first.payload, payroll: { records: [{ ...first.result, status: 'paid' }, { ...first.result, id: 'other', employeeId: 'admin', status: 'paid' }] } };
     expect(payrollView(payload, 'employee').records.map((item: { id: string }) => item.id)).toEqual([first.result.id]);
   });
-  it('提交账户后等待资金核实，旧审批入口和直接发放不可绕过核实', () => {
+  it('保存只写工资数据，旧审批入口与直接发放都不存在', () => {
     let state = payrollCommand(seed(), 'admin', { type: 'save', data: salary() });
     for (const type of ['submit', 'approve', 'reject']) expect(() => payrollCommand(state.payload, 'admin', { type, id: state.result.id, version: state.result.version })).toThrow('FORBIDDEN');
     expect(() => payrollCommand(state.payload, 'reviewer', { type: 'pay', id: state.result.id, version: state.result.version, paymentDate: '2026-11-16' })).toThrow('FORBIDDEN');
-    const submission = salary({ accountId: 'cash', method: '现金', paymentDate: '2026-11-16' });
-    expect(() => payrollCommand(state.payload, 'admin', { type: 'save', id: state.result.id, version: state.result.version, data: { ...submission, paymentDate: '2026-02-30' } })).toThrow('有效');
-    state = payrollCommand(state.payload, 'admin', { type: 'save', id: state.result.id, version: state.result.version, data: submission });
-    expect(state.result).toMatchObject({ status: 'pending', fundsSubmitted: true, paymentDate: '2026-11-16', net: 7100 });
+    expect(() => payrollCommand(state.payload, 'admin', { type: 'pay', id: state.result.id, version: state.result.version, paymentDate: '2026-11-16' })).toThrow('FORBIDDEN');
+    // 记录级状态只由明细重算：保存不产生任何付款明细，因此停在草稿。
+    expect(state.result).toMatchObject({ status: 'draft', paymentRecords: [] });
+    expect(state.result.fundsSubmitted).toBeUndefined();
     expect(payrollView(state.payload, 'employee').records).toHaveLength(0);
-    for (const type of ['pay', 'delete']) expect(() => payrollCommand(state.payload, 'admin', { type, id: state.result.id, version: state.result.version })).toThrow('资金核实');
+    state = payrollCommand(state.payload, 'admin', { type: 'save', id: state.result.id, version: state.result.version, data: salary({ base: 8100 }) });
+    expect(state.result).toMatchObject({ status: 'draft', net: 7200, paymentRecords: [] });
+  });
+  it('有付款明细的工资不可直接修改或删除', () => {
+    const saved = payrollCommand(seed(), 'admin', { type: 'save', data: salary() });
+    const withPayment = { ...saved.payload, payroll: { records: [{ ...saved.result, paymentRecords: [{ id: 'p1', amount: 100, date: '2026-11-16', method: '现金', status: 'pending', version: 1 }], status: 'unpaid' }] } };
+    expect(() => payrollCommand(withPayment, 'admin', { type: 'save', id: saved.result.id, version: saved.result.version, data: salary({ base: 8100 }) })).toThrow('已登记付款');
+    expect(() => payrollCommand(withPayment, 'admin', { type: 'delete', id: saved.result.id, version: saved.result.version })).toThrow('已登记付款的工资不可删除');
   });
   it('草稿可修改和删除，不修改其他账务数据', () => {
     const before = { ...seed(), costs: [{ id: 'cost' }], dailyExpenses: [{ id: 'expense' }] };

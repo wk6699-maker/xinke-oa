@@ -13,4 +13,24 @@ export const payrollPermissions = [
 export type PayrollPermission = typeof payrollPermissions[number]['key'];
 export const salaryLabels = { base: '基本工资', performance: '绩效工资', allowance: '津贴补助', bonus: '奖金', other: '其他收入', absence: '考勤扣款', insurance: '个人社保', housingFund: '个人公积金', tax: '个人所得税' };
 export type SalaryAmounts = Record<keyof typeof salaryLabels, number>;
-export type PayrollRecord = SalaryAmounts & { id: string; version: number; employeeId: string; employeeName: string; month: string; note: string; gross: number; deduction: number; net: number; status: 'draft' | 'pending' | 'approved' | 'paid' | 'rejected'; rejectionReason?: string; operatorName: string; paymentDate?: string; submittedBy?: string; accountId?: string; method?: string; fundsSubmitted?: boolean };
+// 付款明细是记录下的一笔笔实际付款，形状与日常费用付款对齐；状态只落在明细上。
+export type PayrollPaymentStatus = 'pending' | 'verified' | 'rejected';
+export type PayrollPayment = {
+  id: string;
+  version: number;
+  amount: number;
+  date: string;
+  method: string;
+  accountId: string;
+  note: string;
+  attachments: { id: string; name: string; url: string }[];
+  operatorId: string;
+  operatorName: string;
+  createdAt: string;
+  status: PayrollPaymentStatus;
+  rejectionReason?: string;
+  recordNumber?: string;
+};
+// 记录级状态只由明细重算：无明细为草稿、有未核实为未付清、全部核实为已发放。
+export type PayrollStatus = 'draft' | 'unpaid' | 'paid';
+export type PayrollRecord = SalaryAmounts & { id: string; version: number; employeeId: string; employeeName: string; month: string; note: string; gross: number; deduction: number; net: number; status: PayrollStatus; operatorName: string; recordNumber?: string; paymentRecords: PayrollPayment[] };

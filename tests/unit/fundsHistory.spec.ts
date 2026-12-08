@@ -7,9 +7,10 @@ it('omits incomplete historical evidence from verification until the original pa
     records: [{ id: 'legacy-receipt', paid: 500, method: '银行转账' }],
     dailyExpenses: [{ id: 'legacy-expense', amount: 100 }],
     inventory: { documents: [{ id: 'legacy-purchase', kind: 'purchase', status: 'confirmed', supplierPaidAmount: 50 }] },
+    // 工资记录上的付款字段不再产生证据：付款只在 paymentRecords 明细上，明细证据不完整时才缺字段。
     payroll: { records: [
-      { id: 'missing-date', status: 'paid', net: 20, method: '现金' },
-      { id: 'missing-method', status: 'paid', net: 30, paymentDate: '2026-11-26' },
+      { id: 'missing-date', status: 'unpaid', net: 20, paymentRecords: [{ id: 'p1', amount: 20, method: '现金' }] },
+      { id: 'missing-method', status: 'unpaid', net: 30, paymentRecords: [{ id: 'p2', amount: 30, date: '2026-11-26' }] },
     ] },
   };
   const before = structuredClone(payload);
@@ -18,8 +19,8 @@ it('omits incomplete historical evidence from verification until the original pa
   expect(payload).toEqual(before);
   payload.dailyExpenses[0].paymentRecords = [{ id: 'actual', amount: 100, date: '2026-11-26', method: '实际账户' }];
   payload.inventory.documents[0].supplierPayments = [{ id: 'actual', amount: 50, date: '2026-11-26', method: '实际账户' }];
-  payload.payroll.records[0].paymentDate = '2026-11-26';
-  payload.payroll.records[1].method = '实际账户';
+  payload.payroll.records[0].paymentRecords[0].date = '2026-11-26';
+  payload.payroll.records[1].paymentRecords[0].method = '实际账户';
   expect(fundsHistoryView(payload, 'admin').pending.map(item => item.sourceType).sort()).toEqual([
     'dailyExpensePayment', 'payrollPayment', 'payrollPayment', 'supplierPayment',
   ]);
@@ -68,7 +69,7 @@ it('previews evidence without guessing dates, accounts or changing payload', () 
     records: [{ id: 'fee', paid: 12, paymentDate: '2026-11-01', method: '现金' }],
     payments: [{ id: 'receipt', amount: 20, paymentDate: '2026-11-02', method: '银行转账' }, { id: 'offset', amount: 5, paymentDate: '2026-11-02', method: '来往顶账' }],
     dailyExpenses: [{ id: 'expense', amount: 100, recordDate: '2026-11-01' }],
-    payroll: { records: [{ id: 'salary', status: 'paid', net: 200, paymentDate: '2026-11-02' }, { id: 'approved', status: 'approved', net: 200 }] },
+    payroll: { records: [{ id: 'salary', status: 'unpaid', net: 200, paymentRecords: [{ id: 'part', amount: 200, date: '2026-11-02', method: '现金' }] }, { id: 'draft', status: 'draft', net: 200 }] },
   };
   const before = structuredClone(payload);
   const preview = previewFundsHistory(payload);
