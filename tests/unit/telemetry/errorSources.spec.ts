@@ -34,6 +34,8 @@ describe('来源 → kind/source 映射（票面四行表）', () => {
     { source: 'unhandledrejection', kind: 'rejection' },
     { source: 'windowError', kind: 'error' },
     { source: 'consoleError', kind: 'error' },
+    // 票 14 加进来的第五类：接口非 2xx。没有自己的 kind，复用 error。
+    { source: 'httpError', kind: 'error' },
   ];
 
   for (const { source, kind } of cases) {
@@ -48,11 +50,11 @@ describe('来源 → kind/source 映射（票面四行表）', () => {
     });
   }
 
-  it('四类来源两两不同，日志里能只靠 source 区分', () => {
+  it('五类来源两两不同，日志里能只靠 source 区分', () => {
     const sources = (Object.keys(ERROR_SOURCE_KINDS) as ErrorSourceKind[]).map(
       (source) => buildErrorEvent(source, { thrown: new Error('same') }, context())!.source,
     );
-    expect(new Set(sources).size).toBe(4);
+    expect(new Set(sources).size).toBe(5);
   });
 
   it('三个 React 钩子的边界名互不相同', () => {

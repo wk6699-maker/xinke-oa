@@ -6,11 +6,20 @@ import { currentSession, pendingUploads, SESSION_IDLE_TIMEOUT_MS } from "../sess
 import { maxUploadBodyBytes, maxUploadFileBytes, uploadsDir } from "../config.mjs";
 import { attachmentPermission, isAllowedUpload, serveUpload, uploadFilePath } from "../uploads.mjs";
 
+/**
+ * 附件读取。
+ *
+ * 这里**不再**自己 `.catch` 兜底。原先的本地 catch 会把 `deps.readState()`
+ * 抛出的真异常降级成一句 `console.error` + 500，于是 `createRequestBoundary`
+ * 永远看不到它：pino 只记下 `error:{type,message}` 而不带 stack，排查时
+ * 无从知道是哪一行炸的。改成把 promise 交回去，让 boundary 统一记录
+ * `event=request_handler_error`（带 stack）并回 `internal_error` + reqId。
+ *
+ * 用户可见行为不变：`serveUpload` 内部已把「文件不存在/无权限」降级成
+ * 404，冒泡出来的只有真正的服务端故障，而那种情况原本也是 500。
+ */
 function handleUploadRead(req, res, pathname, deps) {
-  void serveUpload(req, res, pathname, deps).catch((error) => {
-    console.error("Upload read failed:", error?.message || error);
-    send(res, 500, { error: "File read failed" });
-  });
+  return serveUpload(req, res, pathname, deps);
 }
 
 function handleUploadCreate(req, res) {

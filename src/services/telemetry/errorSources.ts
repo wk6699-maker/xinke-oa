@@ -15,6 +15,11 @@
  * | `unhandledrejection`  | `rejection` | `unhandledrejection` |
  * | window 的 `error`     | `error`     | `windowError`     |
  * | `console.error` 包装  | `error`     | `consoleError`    |
+ * | HTTP 非 2xx 响应      | `error`     | `httpError`       |
+ *
+ * 第五行由票 14 补上：接口 500 既不是「慢请求」（一次 4ms 的 500 根本不到
+ * 3 秒阈值），也不属于前四类来源里的任何一类 —— 它是浏览器拿到的**一个响应**，
+ * 没有人「抛」过。所以 `apiClient` 在 `!response.ok` 时直接造这条事件。
  *
  * 这里的四个 `source` 是**取值**，不是前缀：票 05 曾把它们拼成 `web/<buildId>/window`
  * 这样的复合串，结果是同一个构建里区分来源要靠解析字符串。`buildId` 现在是事件的
@@ -27,7 +32,8 @@ export type ErrorSourceKind =
   | 'errorBoundary'
   | 'unhandledrejection'
   | 'windowError'
-  | 'consoleError';
+  | 'consoleError'
+  | 'httpError';
 
 /** 每条来源固定的 `kind`（票面表格中列）。 */
 export const ERROR_SOURCE_KINDS: Readonly<Record<ErrorSourceKind, TelemetryEvent['kind']>> = {
@@ -35,6 +41,7 @@ export const ERROR_SOURCE_KINDS: Readonly<Record<ErrorSourceKind, TelemetryEvent
   unhandledrejection: 'rejection',
   windowError: 'error',
   consoleError: 'error',
+  httpError: 'error',
 };
 
 /**
@@ -54,6 +61,22 @@ export type ErrorInput = {
   boundary?: string;
   /** 页面 pathname。调用点给的是完整 location 也行，归一化在 event.ts 里。 */
   route?: string;
+  /**
+   * HTTP 状态码，仅 httpError 来源携带。
+   *
+   * 落在 `meta.status` 而不是单独的一等字段：`meta` 白名单里本来就有 `status`
+   * （spec §20），而复用一个已允许的键不需要改服务端契约。它同时是
+   * `jq 'select(.meta.status == 500)'` 这类查询的抓手。
+   */
+  status?: number;
+  /**
+   * 请求耗时，仅 httpError 来源携带。
+   *
+   * 4ms 的 500 与 4s 的 500 是两种故障（后端立刻拒绝 vs 后端卡死后超时），
+   * 只有状态码分不开。`durationMs` 是 `TelemetryEvent` 已有的一等字段，
+   * 不需要动 meta 白名单。
+   */
+  durationMs?: number;
 };
 
 /** 事件的定位维度：来源、构建、路由。三者一起才能回答「哪个版本的哪个页面」。 */
@@ -113,6 +136,9 @@ export function buildErrorEvent(
   const meta: NonNullable<TelemetryEvent['meta']> = {};
   if (input.component) meta.component = input.component;
   if (input.boundary) meta.boundary = input.boundary;
+  // status 只对 httpError 有意义；其他来源即便误传也不写，免得 meta 里多一个
+  // 与来源无关的键让下游判读分不清。
+  if (source === 'httpError' && typeof input.status === 'number') meta.status = input.status;
 
   const raw: Partial<TelemetryEvent> & { buildId?: string } = {
     kind: ERROR_SOURCE_KINDS[source],
@@ -121,6 +147,9 @@ export function buildErrorEvent(
     source,
     stack: stackOfThrown(input.thrown),
   };
+  if (typeof input.durationMs === 'number' && Number.isFinite(input.durationMs)) {
+    raw.durationMs = input.durationMs;
+  }
   if (Object.keys(meta).length) raw.meta = meta;
 
   const event = normalizeTelemetryEvent(raw, context.at());
@@ -134,6 +163,20 @@ export function buildErrorEvent(
 
 /** 带 `buildId` 的事件形状。与 `TelemetryEvent` 的差别只有这一个字段。 */
 export type ErrorEvent = TelemetryEvent & { buildId?: string };
+
+/**
+ * HTTP 错误的 `message`。
+ *
+ * 只拼状态码、路由与 reqId 三样，**不读响应体**：500 的响应体可能是
+ * `{"error":"internal_error","reqId":...}`，也可能是某些中间件回显的请求片段，
+ * 前者没有信息量、后者可能把用户数据写进日志。要细节就按 reqId 去后端日志取。
+ *
+ * 没有 reqId 时不追加空括号 —— 空的关联位会让读者以为「有 id 但丢了」。
+ */
+export function httpErrorMessage(status: number, route: string, reqId: string | null): string {
+  const head = `HTTP ${status} ${route}`;
+  return reqId ? `${head} (reqId=${reqId})` : head;
+}
 
 /**
  * React 钩子的 `errorInfo` 只保证有 `componentStack`。
