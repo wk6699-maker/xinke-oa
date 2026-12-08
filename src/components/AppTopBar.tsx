@@ -1,7 +1,9 @@
 /**
  * 应用顶部栏：展示当前模块标题与页面切换按钮，提供前进后退、移动端菜单开关和账户菜单。
  */
-import { ArrowLeft, ArrowRight, CalendarDays, LogOut, Menu, ShieldCheck } from "lucide-react";
+import { useCallback, useState } from "react";
+import { Activity, ArrowLeft, ArrowRight, CalendarDays, LogOut, Menu, ShieldCheck } from "lucide-react";
+import DiagnosticsPanel, { useDiagnosticsHotkey } from "./DiagnosticsPanel";
 
 export default function AppTopBar({
   canBack,
@@ -42,6 +44,12 @@ export default function AppTopBar({
   onOpenPasswordModal: () => void;
   onLogout: () => void;
 }) {
+  // 诊断面板（票 08）：只有管理员有入口（spec:102），非管理员连快捷键都不挂。
+  const isAdmin = session.role === "管理员";
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const toggleDiagnostics = useCallback(() => setDiagnosticsOpen((current) => !current), []);
+  useDiagnosticsHotkey(isAdmin, toggleDiagnostics);
+
   return (
     <header className="topbar">
       <nav className="page-history-controls" aria-label="页面历史">
@@ -99,6 +107,18 @@ export default function AppTopBar({
                 <span>{session.role}</span>
               </div>
               <div className="account-menu-divider" />
+              {/* 诊断入口放在账户菜单里而不是 top-actions：移动端第 4 列只有 40px，
+                  再塞一个按钮会撑破顶栏（mobile-overrides.css:33/43），
+                  而账户菜单在移动端是 fixed 定位，不受该列宽度限制。 */}
+              {isAdmin && (
+                <button
+                  className="account-menu-diagnostics"
+                  onClick={() => { onToggleAccountMenu(); setDiagnosticsOpen(true); }}
+                >
+                  <Activity size={16} />
+                  诊断面板
+                </button>
+              )}
               <button onClick={onOpenPasswordModal}>
                 <ShieldCheck size={16} />
                 修改密码
@@ -114,6 +134,7 @@ export default function AppTopBar({
           )}
         </div>
       </div>
+      {isAdmin && <DiagnosticsPanel open={diagnosticsOpen} onClose={() => setDiagnosticsOpen(false)} />}
     </header>
   );
 }
