@@ -4,7 +4,11 @@
     "outDir": ".scratch/typescript-node",
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "allowSyntheticDefaultImports": true
+    "allowSyntheticDefaultImports": true,
+    // vite.config.ts 会 import 'vitest/config'，其 .d.ts 使用 private 字段。
+    // 未声明 target 时 tsc 按 ES5 处理，会报 TS18028，故显式对齐 tsconfig.json。
+    "target": "ES2022",
+    "skipLibCheck": true
   },
   "include": ["vite.config.ts"]
 }

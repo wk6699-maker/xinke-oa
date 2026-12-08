@@ -74,7 +74,7 @@
 
 ## 5. 验收与守卫
 
-- `npm run gate`：lint/tsc/unit/size/boundaries/check-ui；新/改动页零新增，存量按账本只降不升。
+- `npm run gate`：lint/tsc/unit/size/boundaries/check-ui；类型检查用 `tsc -b`（同时覆盖 `src/` 与 `vite.config.ts`）；新/改动页零新增，存量按账本只降不升。
 - `check-ui` 目标：拦裸 hex/`rgb()`/任意 px、`.btn*`、`.ledger-*`、h1/page-header；存量豁免账本 `docs/ui-baseline/check-ui-ledger.md`（`file | rule | count | allowance | owner | ticket | updated`），只降不升；新文件不得入账本。当前脚本只拦 `.btn`/`.ledger-`/h1/page-header/清除筛选，扩展在批次 0。
 - 视觉：232 Linux + Chromium + 1440×960；5 页 `toHaveScreenshot`，0.1% + 几何指纹；760×960 5 页单独基线；actual/diff 进 `test-results/ui-visual/`；预期差异记 `docs/ui-baseline/diff-notes.md`。
 - 高风险页（资金/发票/库存/借款）不自动通过；未声明 diff 零容忍；已批准并更新基线不算失败。
