@@ -58,12 +58,29 @@ docStats.moduleDocs = moduleDirs.map((dir) => ({
   hasDoc: walk(dir).some((file) => /README|\.md$/i.test(file) || rel(file) === `${rel(dir)}/index.ts`),
 }));
 
-// 3) 测试登记：每个 tests/unit 用例是否被 docs/ 下任一 md 引用（提到文件名）。
-const tests = walk(join(root, "tests/unit")).filter((f) => /\.(spec|test)\.(ts|tsx)$/.test(f));
+// 3) 测试登记：tests/unit 与 tests/e2e 下每个用例是否被 docs/ 下任一 md 引用（提到完整相对路径）。
+// 两个目录都要查。此前只查 tests/unit，导致 e2e 新增文件漏登记永远不会被门禁发现，
+// 而 docs/tests-registry.md 开头承诺的是「test:unit 与 test:e2e 的全部用例都登记在此」（t30 F-02）。
+const testDirs = ["tests/unit", "tests/e2e"].map((name) => join(root, name));
+const testFilesByDir = testDirs.map((dir) => ({
+  dir: rel(dir),
+  files: walk(dir).filter((f) => /\.(spec|test)\.(ts|tsx)$/.test(f)),
+}));
+const tests = testFilesByDir.flatMap((entry) => entry.files);
 const docs = walk(join(root, "docs")).filter((f) => f.endsWith(".md"));
 const docsText = docs.map((file) => readFileSync(file, "utf8")).join("\n");
 const unregistered = tests.filter((file) => !docsText.includes(relative(root, file).replaceAll("\\", "/")));
-const unregisteredTests = { total: tests.length, unregistered: unregistered.length, names: unregistered.map(rel) };
+const unregisteredSet = new Set(unregistered);
+const unregisteredTests = {
+  total: tests.length,
+  unregistered: unregistered.length,
+  names: unregistered.map(rel),
+  byDir: testFilesByDir.map((entry) => ({
+    dir: entry.dir,
+    total: entry.files.length,
+    unregistered: entry.files.filter((file) => unregisteredSet.has(file)).length,
+  })),
+};
 
 // 4) UI 样式：硬编码颜色/间距/字号/尺寸（排除设计令牌与覆盖层）。
 const OFF = new Set([
@@ -120,7 +137,10 @@ const summary = [
   `- 缺文件头文档（前 40）：${docStats.missing.slice(0, 40).join("，") || "无"}`,
   "",
   `## 测试登记`,
-  `- 单元用例 ${unregisteredTests.total}，未被 docs 引用 ${unregisteredTests.unregistered}`,
+  `- 测试用例 ${unregisteredTests.total}（${unregisteredTests.byDir.map((d) => `${d.dir} ${d.total}`).join(" / ")}），未被 docs 引用 ${unregisteredTests.unregistered}`,
+  ...(unregisteredTests.unregistered
+    ? [`- 未登记：${unregisteredTests.names.join("，")}`]
+    : []),
   "",
   `## UI 样式`,
   `- CSS 文件 ${ui.files}，硬编码颜色 ${ui.hex}，间距 px ${ui.pxSpacing}，字号 px ${ui.pxFont}，尺寸 px ${ui.pxSizes}，check-ui ${ui.violations ? "未通过" : "通过"}`,

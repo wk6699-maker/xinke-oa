@@ -159,30 +159,30 @@ export function storedDataEqual(left: StoredData, right: StoredData) {
  * `attachments: []`、`paymentRecords: []` 永远不会出现在 GET payload 上；不把这类形状差异
  * 归一，短路判断永远不成立，回路照旧。
  *
- * `dropEmptyArrays` 管当前层，`nestedDropEmptyArrays` 管递归下去的每一层。两者分开是因为
- * 两个调用方要的形状不同：
+ * `dropEmptyArrays` 对**递归下去的每一层**同样生效，没有「当前层一种、嵌套层另一种」的开关：
+ * 两个调用方各自只要一种统一口径——
  *
- * - `moduleSyncQueue`（单模块短路）与旧调用点：默认 `true/true`，按服务端口径丢空数组；
- * - `storedDataMatchesBaseline`：传 `false/false` **保留所有层的空数组键**。那里的
- *   「空数组 ≡ 缺键」由 `dropEmptyArraysMissingFrom` 显式表达——它只在**服务端确实没有
- *   该键**时才归一。若在这里就把嵌套空数组丢掉，本地「把 attachments 由 [{id}] 清空」
- *   会被投影成「键不存在」，与服务端省略空数组的形状混淆，短路误判为一致（#20）。
+ * - `moduleSyncQueue`（单模块短路）：默认 `true`，各层都按服务端口径丢空数组；
+ * - `storedDataMatchesBaseline`：传 `false`，**各层都保留空数组键**。那里的「空数组 ≡ 缺键」
+ *   由 `dropEmptyArraysMissingFrom` 显式表达——它只在**服务端确实没有该键**时才归一。若在
+ *   这里就把嵌套空数组丢掉，本地「把 attachments 由 [{id}] 清空」会被投影成「键不存在」，
+ *   与服务端省略空数组的形状混淆，短路误判为一致（#20）。
+ *
+ * 曾有第三个参数 `nestedDropEmptyArrays` 用来分别控制两层，实测全部调用点都传
+ * `false/false` 或默认的 `true/true`，两个方向都没有调用方，属于无覆盖的死参数，已删除
+ * （t30 F-03）。要加回来必须同时给出「只有该参数在场才能过」的用例，否则先证明有需求。
  *
  * 只用于「本地与服务端」的比较，不改变 `equal` 的通用语义——本地前后比较仍须区分空集合与缺键。
  */
-export function projectServerShape(
-  value: unknown,
-  dropEmptyArrays = true,
-  nestedDropEmptyArrays = dropEmptyArrays,
-): unknown {
+export function projectServerShape(value: unknown, dropEmptyArrays = true): unknown {
   if (Array.isArray(value)) {
-    return value.map((entry) => projectServerShape(entry, dropEmptyArrays, nestedDropEmptyArrays));
+    return value.map((entry) => projectServerShape(entry, dropEmptyArrays));
   }
   if (!isRecord(value)) return value;
   const projected: Record<string, unknown> = {};
   for (const [key, entry] of Object.entries(value)) {
     if (dropEmptyArrays && Array.isArray(entry) && entry.length === 0) continue;
-    projected[key] = projectServerShape(entry, nestedDropEmptyArrays, nestedDropEmptyArrays);
+    projected[key] = projectServerShape(entry, dropEmptyArrays);
   }
   return projected;
 }
@@ -329,8 +329,8 @@ export function storedDataMatchesBaseline(local: StoredData, baseline: StoredDat
   if (!baseline) return false;
   // 所有层都保留空数组键：本地清空嵌套数组（移除最后一个附件）必须算作差异（#20）。
   // 「服务端省略空数组」由 dropEmptyArraysMissingFrom 单独归一，不在这里丢键。
-  const own = projectServerShape(local, false, false);
-  const remote = projectServerShape(baseline, false, false);
+  const own = projectServerShape(local, false);
+  const remote = projectServerShape(baseline, false);
   const comparable = stripServerOwnedKeys(trimToReferenceShape(remote, own));
   return deepEqual(stripServerOwnedKeys(dropEmptyArraysMissingFrom(own, remote)), comparable);
 }
