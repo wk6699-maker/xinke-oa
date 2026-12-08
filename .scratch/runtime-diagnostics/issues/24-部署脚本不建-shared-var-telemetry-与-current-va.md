@@ -1,0 +1,59 @@
+<!-- DSH-FORMAT: md-v1 -->
+<!-- DSH-LABELS: needs-triage, bug -->
+<!-- DSH-IDEMPOTENCY-KEY: deck-84178d52-5989222 -->
+<!-- DSH-CREATED: 2026-12-08T21:52:21.071Z -->
+# 24: 部署脚本不建 shared/var/telemetry 与 current/var 软链，遥测现场每次发版丢失
+
+**What to build:** 把 spec 6.1 的三条配套改动里剩下的两条落实：`infra/xinke-oa.service` 的 `ReadWritePaths` 补 `/home/xinke-oa/shared/var`，`scripts/deploy-production.ps1` 的远端脚本补 `mkdir -p /home/xinke-oa/shared/var/telemetry` 与 `ln -sfn ../shared/var "$current_dir/var"`。
+
+**Blocked by:** None (can start immediately)
+
+**Status:** ready-for-agent
+
+## 现象
+
+遥测 JSONL 在生产上的落点与 spec 6.1 规定的不一致，导致「装了 timer 也救不回现场」。
+
+spec 6.1（`docs/observability-spec.md:474-495`）要求落在 `/home/xinke-oa/shared/var/telemetry/`，并列了三条配套改动。其中第 1、2 条至今未落实：
+
+1. **`infra/xinke-oa.service` 的 `ReadWritePaths` 只有 `/home/xinke-oa/current`**（`infra/xinke-oa.service:19`），没有 `/home/xinke-oa/shared/var`。`deploy/systemd/xinke-oa.service:52` 那一份已经追加了，两份不一致。
+2. **`scripts/deploy-production.ps1` 的远端脚本既没有 `mkdir -p /home/xinke-oa/shared/var/telemetry`，也没有建 `current/var -> ../shared/var` 软链**（`grep -c "shared/var" scripts/deploy-production.ps1` → 0）。
+
+## 后果
+
+写入器 `server/telemetry.mjs:63-64` 的 `telemetryDirectory()` 是 `resolve(projectRoot, "var", "telemetry")`，`projectRoot` 锚在模块位置（`server/config.mjs:22`）→ 生产上是 `/home/xinke-oa/current/var/telemetry`。
+
+而 `current` 是部署目标目录，`scripts/deploy-production.ps1:190-193` 每次发版都对它做 `cp -a` 覆盖重建。**每次发版都会把遥测现场带走**——崩溃前的错误日志正好是最需要留下的那部分。
+
+轮转器 `resolveRetentionConfig()`（`server/telemetryRetention.mjs:92`）的默认值锚在同一处，所以 #21 装的 timer 在「没有软链」的情况下确实能跑，只是跑在 `current/var/telemetry` 上，发版即失。
+
+## 修法
+
+1. `infra/xinke-oa.service` 的 `ReadWritePaths` 追加 `/home/xinke-oa/shared/var`，与 `deploy/systemd/xinke-oa.service:52` 对齐。
+2. `scripts/deploy-production.ps1` 的远端脚本（`$remoteScript` here-doc 内，建议紧接 `mkdir -p "$backup_dir/files" "$release_dir"` 之后）加两行：
+
+```bash
+mkdir -p /home/xinke-oa/shared/var/telemetry
+ln -sfn ../shared/var "$current_dir/var"
+```
+
+**软链必须每次发版都重建**：`current` 被 `cp -a` 覆盖后，`current/var` 这个软链会不会留下取决于 `cp -a` 的行为，不能假设它活着。
+
+## 注意
+
+- 232 测试机不用这套（用户级 unit，路径不同），改完不需要在 232 上装。
+- 生产机没有可用 SSH 入口时，这两行只能靠下次发版生效——在验收记录里写清这一点，别声称「已生效」。
+- PowerShell 脚本改完要能通过语法检查。本机是 macOS，`pwsh` 可能没装；装了就 `pwsh -NoProfile -Command '[System.Management.Automation.Language.Parser]::ParseFile(...)'` 验一次，没装就在验收记录里写明「未做语法检查」并说明原因，别假装验过。
+
+## 来源
+
+impl-d 在 #21 的收口报告里主动标注的 inScope 外缺口，`infra/README.md` 已把它列为已知问题。
+
+## Comments
+
+### local — 2026-12-08T21:53:02.691Z
+票面 `**What to build:**` 原本是空的（建票时工具自动补的骨架留了空位），已补上：把 spec 6.1 剩下的两条配套改动写清楚，并加了一条「PowerShell 语法检查要么真验要么如实说明没验」。
+
+补的原因：票面只写「现象 / 后果 / 修法」，执行者容易只改 `ReadWritePaths` 就交差，漏掉部署脚本那两行——而那两行才是「发版丢现场」的根因。
+
+## 进度
