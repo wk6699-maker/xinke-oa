@@ -9,7 +9,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## 现象
 
@@ -52,5 +52,10 @@
 ## 证据
 
 `.agents/worktrees/t11/docs/archive/acceptance/runtime-diagnostics-232-2026-12-09.md` 第六节「并发写入时切分会丢行」与「缺陷 D3」。
+
+## Comments
+
+### local — 2026-12-08T19:22:31.261Z
+t18 提交 9e57031（fast-forward 合并）修好：rotateIfNeeded 从「readFileSync 全量 → writeFileSync 写段 → truncateSync(0)」改成 renameSync 整段搬进封存段 + wx 补空活动文件（EEXIST 即写入器已先建好，不碰），并加 .telemetry.lock 跨进程锁保证「切分 → 归档 → 删除」整轮单进程。232 实测 9000 行 + 22 次轮转：修复前 lost:978，修复后 lost:0；4 进程 × 25 次压测 lostUpdates:0（无锁对照 17/100）。43 个单测在 232 全绿。
 
 ## 进度

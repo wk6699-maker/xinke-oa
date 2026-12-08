@@ -9,7 +9,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## 维护者原话
 
@@ -62,4 +62,58 @@ closeRecordModal();
 
 `#15` 的 232 实测记录，impl-b 报告（t17）。回退版对照：`{"t":5616,"text":"正在保存","disabled":true}`。
 
+## Comments
+
+### local — 2026-12-08T19:22:11.085Z
+
+### local — 2026-12-08T19:22:16.931Z
+t20 提交 a20ad31（合并 a58ee0a）修好：flushSave 暴露成可 await 的 promise，新增费用路径「正在同步」可见 498ms，首个 PUT 966ms 早于关窗 1110ms；失败时弹窗不关并给专门文案。六条验收 232 实测全过，gate exit=0（1278 passed | 1 skipped）。
+## 已修复（t20，提交 `a20ad31`，合并 `a58ee0a`）
+
+### 修法
+
+`flushSave: () => Promise<boolean>` 加进 `ServerSyncPort`，实现落在 `src/hooks/useServerSync.ts`（timer/`inFlight`/`version`/`baseline` 都在 `:59-64`，防抖 useEffect 在 `:166-179`，只有这里能承担）。语义：
+
+1. 先 `setTimeout(0)` 让事件处理器里的 `setState` 提交进 `dataRef`（否则读到旧快照）；
+2. 若 `hasPending || !storedDataMatchesBaseline(dataRef.current, baseline.current)` 才需要写，否则直接返回 `true`——**票 03 的写回短路原样保留，一行未动**；
+3. 清掉自己的 timer 后等一个防抖窗口（450ms）再 `persist(dataRef.current)`，让「正在同步」的时长天然 ≥450ms，与真实落盘对齐；
+4. 期间若 `inFlight` 已有别的写，等它结束；结束后若已与 baseline 一致就视为成功，避免误报失败。
+
+`src/hooks/useRecordDomain.ts`：`ServerSyncPort` 加 `flushSave`，`saveRecord` 里**落盘成功才 `closeRecordModal()`**；失败不关弹窗并给专门文案。
+
+### 两处 inScope 修正（都是我先前判断错）
+
+1. **`src/hooks/useServerSync.ts`**：我原以为 `serverStateSync.ts` 的纯函数能承担，实际它不知道防抖窗口；`useRecordDomain.ts` 拿不到 `version`/`baseline`。只有 `useServerSync.ts` 能改。
+2. **`src/App.tsx`**：我原说「`getServerSync: () => serverSync` 会自动带上 `flushSave`，不用改 App.tsx」——**只在真实返回值那条路径成立**。`App.tsx:374-392` 是 `useRef<RecordDomainCallbacks>` 的**初始占位对象**，`getServerSync` 返回三个空方法，`ServerSyncPort` 加 `flushSave` 后必然 TS2769：
+
+```
+src/App.tsx(380,26): error TS2769: No overload matches this call.
+  Property 'flushSave' is missing in type '{ restoreSavedPayment: ...; }'
+  but required in type 'ServerSyncPort'.
+```
+
+补一行 `flushSave: async () => false,` 即可，语义与其他占位方法一致（永不真被调用，真实 `serverSync` 会覆盖）。
+
+### 232 六条验收实测
+
+| 场景 | 实测 |
+|---|---|
+| 新增路径「正在同步」可见 | **498ms** |
+| 首个 PUT 早于关窗 | PUT 966ms < 关窗 1110ms，落盘先于关窗 `true` |
+| 失败路径 | 6000ms 起弹窗仍开 + toast「保存失败，费用明细尚未同步到服务端，请重试」 |
+| 编辑路径 | 同步可见 491ms |
+
+本机 gate `1278 passed | 1 skipped (1279)` exit=0；232 gate `188 passed` / `1278 passed | 1 skipped` exit=0，`npm run build` exit=0。
+
+### 顺带发现的既有缺陷（已开票 #18）
+
+保存后客户端每 ~650ms 持续 `PUT /api/state` 不收敛，静置 25 秒 39 次（baseline 对照 37 次，间隔同为 ~646ms）——**不是本票引入**。根因：`src/services/stateMerge.ts:184-194` 的 `storedDataMatchesBaseline` 只对齐顶层键，嵌套数组元素未按本地键集裁剪，服务端补的 `recordNumber`/`invoiceSourceVersion` 让 `deepEqual` 永远为假。这条推翻了票 03 的部分成果：票 03 测的是「零操作」状态，一旦编辑过就短路失效。
+
+### 232 环境两条
+
+- `~/.cache/ms-playwright` 现为 chromium-1255，`~/xinke-oa-t15/node_modules` 的 playwright 1.63.0 起不来；改用 `~/xinke-oa-t02/node_modules/playwright/index.js`（1.65.2）。
+- rsync 时误删了 232 上 t17 目录的 `.env`，已重建并跑通全部验收。
+
 ## 进度
+
+- 进度：100%（2026-12-09T03:22:11+08:00）：t20 提交 a20ad31 已合并（a58ee0a），六条验收 232 实测全过，gate exit=0
