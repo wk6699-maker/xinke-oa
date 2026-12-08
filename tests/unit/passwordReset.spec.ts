@@ -14,7 +14,9 @@ function createState() {
     users: [
       { id: 'admin', username: 'admin', role: '管理员', status: '正常', password: 'admin123' },
       { id: 'clerk', username: 'clerk', role: '文员', status: '正常', password: 'clerk123' },
-      { id: 'target', username: 'target', role: '文员', status: '正常', password: 'old12345' },
+      // id 与 username 故意取不同值：生产库里 id 是 u3、username 是 xunmian，
+      // 接口按 id 匹配。若两者相同，测试就分不出 handler 用的是哪个字段。
+      { id: 'u3', username: 'target', role: '文员', status: '正常', password: 'old12345' },
     ],
     permissionGroups: [],
   });
@@ -87,9 +89,9 @@ it('lets an administrator reset another user password and the new password logs 
   const admin = await login('admin', 'admin123');
   expect(admin.status).toBe(200);
 
-  const reset = await resetPassword(admin.cookie, 'target', 'Reset123!');
+  const reset = await resetPassword(admin.cookie, 'u3', 'Reset123!');
   expect(reset.status).toBe(200);
-  expect(reset.body.user).toMatchObject({ id: 'target' });
+  expect(reset.body.user).toMatchObject({ id: 'u3', username: 'target' });
   expect(reset.body.user.passwordHash).toBeUndefined();
   expect(reset.body.user.password).toBeUndefined();
 
@@ -101,7 +103,7 @@ it('refuses the reset for a signed-in user without the users permission', async 
   const clerk = await login('clerk', 'clerk123');
   expect(clerk.status).toBe(200);
 
-  const reset = await resetPassword(clerk.cookie, 'target', 'Reset123!');
+  const reset = await resetPassword(clerk.cookie, 'u3', 'Reset123!');
   expect(reset.status).toBe(403);
 
   expect((await login('target', 'old12345')).status).toBe(200);
