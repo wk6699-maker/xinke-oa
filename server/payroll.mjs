@@ -84,7 +84,10 @@ export function payrollCommand(payload, userId, command) {
     record = { id: current?.id || randomUUID(), employeeId: employee.id, employeeName: employee.name, month: data.month, ...calculateSalary(data), note: String(data.note || '').slice(0, 2000), status: 'draft', paymentRecords: [], createdAt: current?.createdAt || now };
   } else {
     record = { ...current };
-    if (command.type === 'delete' && payrollRecordStatus(current) !== 'draft') fail('已登记付款的工资不可删除，请先撤销核实');
+    // 已驳回的明细表示「这一笔不成立」，没有任何真实收付挂在上面，等同于草稿。
+    // 所以只剩已驳回明细的记录可以整条删除；只要还有一笔待核实或已核实，就得先走撤销核实。
+    if (command.type === 'delete' && payrollRecordStatus(current) !== 'draft' &&
+      (current.paymentRecords || []).some(payment => payment.status !== 'rejected')) fail('已登记付款的工资不可删除，请先撤销核实');
   }
   record.status = payrollRecordStatus(record);
   record.version = (current?.version || 0) + 1;
