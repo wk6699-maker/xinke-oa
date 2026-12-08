@@ -85,7 +85,7 @@ GET /uploads/__t11_500__.png → {"status":500,"body":"{\"error\":\"File read fa
 
 根因（只读定位，未改）：`src/services/apiClient.ts:31-45` 的 `apiFetch` 只在 `durationMs > SLOW_REQUEST_THRESHOLD_MS`（3000 ms）时上报慢请求，**完全不检查 `response.status`**；`src/services/telemetry/errorSources.ts:26-30` 的 `ErrorSourceKind` 只有 `errorBoundary | unhandledrejection | windowError | consoleError` 四种，没有「HTTP 错误」来源。所以 500 从来不会进前端遥测。
 
-结论：票面「每类都能在诊断面板**与**日志文件里查到带时间、路由、堆栈的记录」这条，**第 4 类不成立**。详见文末缺陷 D1。
+结论：票面「每类都能在诊断面板**与**日志文件里查到带时间、路由、堆栈的记录」这条，**第 4 类不成立**。详见文末缺陷 D1（已开票 #14）。
 
 ## 二、输入延迟回归
 
@@ -177,7 +177,7 @@ POST 拦截次数: 1
 
 按钮文案在请求在飞期间变成「正在同步」且 `disabled=true`，请求完成后弹窗关闭。实测可见，不用等 20 秒。
 
-**但费用明细弹窗没有接入票 02**：同一条路径上点「保存费用明细」并延迟请求，全程 `正在同步=false`，按钮文案始终是「保存费用明细」、`disabled=false`。`src/components/RecordModal.tsx:240` 用的是自己的 `recordSaving ? "正在保存" : "保存费用明细"`，没走 `syncFeedback.ts` 的 `saveFeedback/saveButtonLabel`。票 02 的接线点只有 `CostEditModal.tsx` 与 `PaymentModal.tsx` 两处。详见缺陷 D2。
+**但费用明细弹窗没有接入票 02**：同一条路径上点「保存费用明细」并延迟请求，全程 `正在同步=false`，按钮文案始终是「保存费用明细」、`disabled=false`。`src/components/RecordModal.tsx:240` 用的是自己的 `recordSaving ? "正在保存" : "保存费用明细"`，没走 `syncFeedback.ts` 的 `saveFeedback/saveButtonLabel`。票 02 的接线点只有 `CostEditModal.tsx` 与 `PaymentModal.tsx` 两处。详见缺陷 D2（已开票 #15）。
 
 ## 六、票 10 保留期与手动清理
 
@@ -229,7 +229,7 @@ TELEMETRY_MAX_BYTES=0   → exit=1 stderr="遥测清理中止：TELEMETRY_MAX_BY
 丢失 seq: [1960,1961,...,1979]   丢失是否连续块: true
 ```
 
-丢的是**一段连续 20 行**，正好落在「读全量 → 写封存段 → truncate 原文件」三步之间：`rotateIfNeeded`（`server/telemetryRetention.mjs:162-172`）先 `readFileSync` 取快照、再 `writeFileSync` 写段、最后 `truncateSync(path, 0)`；快照之后、truncate 之前写进来的行既不在快照里，又被 truncate 抹掉。代码注释里写的是「三步都是同步的，单进程写入下没有窗口」——单进程写入确实没窗口，但**写入器与轮转器是两个进程**（票 05 的写入器常驻，清理脚本/定时轮转是另一个进程），这个前提不成立。详见缺陷 D3。
+丢的是**一段连续 20 行**，正好落在「读全量 → 写封存段 → truncate 原文件」三步之间：`rotateIfNeeded`（`server/telemetryRetention.mjs:162-172`）先 `readFileSync` 取快照、再 `writeFileSync` 写段、最后 `truncateSync(path, 0)`；快照之后、truncate 之前写进来的行既不在快照里，又被 truncate 抹掉。代码注释里写的是「三步都是同步的，单进程写入下没有窗口」——单进程写入确实没窗口，但**写入器与轮转器是两个进程**（票 05 的写入器常驻，清理脚本/定时轮转是另一个进程），这个前提不成立。详见缺陷 D3（已开票 #16）。
 
 ## 七、`LOG_LEVEL` / `NODE_REPORTS_DIR` 配置留痕
 
@@ -242,27 +242,40 @@ TELEMETRY_MAX_BYTES=0   → exit=1 stderr="遥测清理中止：TELEMETRY_MAX_BY
 
 `/home/wangke/xinke-oa-var/reports` 目录已建（`drwxrwxr-x wangke wangke`），当前为空——本次验收没有触发崩溃报告落盘。
 
+**这两个键尚未被 8788 常驻进程加载**，这是本次验收必须留痕的一条：
+
+```
+systemctl --user show xinke-oa-232-test -p ExecMainStartTimestamp
+→ Tue 2026-12-08 15:20:27 UTC
+stat -c "%y" ~/xinke-oa/.env
+→ 2026-12-08 16:11:31 UTC          ← 比进程启动晚 51 分钟
+tr '\0' '\n' < /proc/353300/environ | grep -E '^(LOG_LEVEL|NODE_REPORTS_DIR)='
+→ (空)
+```
+
+`.env` 由 dotenv 在进程启动时读取，写入之后没有重启过 8788（票面要求不动常驻实例），所以 `MainPID=353300` 的环境里没有这两个键。**要让配置对 8788 生效需要一次重启**——本次没做，留给部署环节。本次所有依赖这两个键的实测都在 `API_PORT=18999` 的临时实例上完成，该实例是写入 `.env` 之后新起的，能读到。
+
 `COMPANY_INFO_ENCRYPTION_KEY` 已在票面 Comment 记录为配好，本次未碰、未重启 8788。
 
 ## 八、发现的缺陷
 
-三条都不属于本票 inScope（本票只产证据），按票面要求开票由队长处理。
+三条都不属于本票 inScope（本票只产证据），已按票面要求各开一张缺陷票：#14、#15、#16，均由队长 triage。
 
-### D1（高）HTTP 500 不进前端遥测，票 11 验收①第 4 类无法满足
+### D1（高，已开票 #14）HTTP 500 不进前端遥测，票 11 验收①第 4 类无法满足
 
 - 现象：真实 500 在后端 pino 有记录（含 statusCode/url/reqId/耗时，但无堆栈），在诊断面板与 `var/telemetry/*.jsonl` 里**完全没有**。
 - 根因：`src/services/apiClient.ts:31-45` 只看耗时不看 `response.status`；`src/services/telemetry/errorSources.ts:26-30` 没有 HTTP 错误来源。
 - 影响：用户侧看到「保存失败」时，前端遥测里查不到那次 500；只能靠后端日志对时间，而两端没有共同的关联键（前端 reqId 与后端 reqId 不是同一个）。
 - 建议：`apiFetch` 在 `!response.ok` 时上报一条 `httpError` 事件，带 `status`、`route`、`reqId`（读响应头或 `x-request-id`）。
 
-### D2（中）费用明细弹窗未接入票 02 的同步反馈
+### D2（中，已开票 #15）费用明细弹窗未接入票 02 的同步反馈
 
 - 现象：点「保存费用明细」并延迟请求 3 秒，按钮全程是「保存费用明细」、`disabled=false`，不出现「正在同步」。
 - 根因：`src/components/RecordModal.tsx:240` 用自己的 `recordSaving ? "正在保存" : "保存费用明细"`，未走 `syncFeedback.ts`。票 02 只接了 `CostEditModal.tsx` 与 `PaymentModal.tsx`。
 - 影响：费用明细是最高频的录入路径，恰恰是票 02 想解决的那个场景，反而没有覆盖。
 - 建议：`RecordModal` 改用 `saveFeedback/saveButtonLabel/saveButtonBlocked`，与另两个弹窗一致。
 
-### D3（中）轮转与写入器是两进程，切分窗口内丢行
+### D3（中，已开票 #16）轮转与写入器是两进程，切分窗口内丢行
 
 - 现象：并发写入时切分丢 20 行，且是连续块（seq 1960–1979）。
 - 根因：`server/telemetryRetention.mjs:162-172` 的「读全量 → 写段 → truncate」在单进程内无窗口，但写入器（票 05 常驻进程）与轮转器（清理脚本/定时任务）是两个进程，快照与 truncate 之间写入的行会被抹掉。
