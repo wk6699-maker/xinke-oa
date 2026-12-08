@@ -381,6 +381,7 @@ function AppContent() {
       restoreSavedPayment: async () => {},
       receivePayment: async () => {},
       savePayment: async () => {},
+      flushSave: async () => false,
     }),
     getFeeOperations: () => ({
       addRecord: () => {},

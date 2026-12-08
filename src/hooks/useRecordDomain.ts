@@ -26,6 +26,7 @@ import {
   uploadAttachment,
 } from "../services/attachments";
 import { makeDocId, money, toLocalDateTimeInputValue } from "../services/formatters";
+import { finishRecordSave } from "../services/serverStateSync";
 import { fundsDecimalToMinor, fundsMinorToDecimal } from "../services/fundsMoney";
 import { paymentInvoiceSources as findPaymentInvoiceSources } from "../services/paymentInvoiceSources";
 import { readPaymentRecovery } from "../services/paymentRecovery";
@@ -53,6 +54,8 @@ type ServerSyncPort = {
   restoreSavedPayment: (id: string, clientId: string) => Promise<unknown>;
   receivePayment: (command: CustomerReceiptCommand) => Promise<unknown>;
   savePayment: (payment: PaymentItem, editing: boolean) => Promise<unknown>;
+  /** 等本次本地修改真正落盘：`true` = 已与服务端一致，`false` = 写了但失败（不抛异常）。 */
+  flushSave: () => Promise<boolean>;
 };
 
 type FeeOperationsPort = {
@@ -554,8 +557,19 @@ export function useRecordDomain({
         )
       )
         notify("费用明细已保存，但部分旧附件删除失败");
-      recordNewUploadIds.current.clear();
-      closeRecordModal();
+      // 票 17：真正的 PUT 是 450ms 防抖后才发的，`Promise.all([])`（无待删附件时）
+      // 立即 resolve 会让弹窗在数据发出去之前就关掉 —— 用户看不到「正在同步」，
+      // 还会以为已经生效。这里在关窗之前等一次真实落盘，让同步反馈的时长对应真实等待。
+      // 落盘失败时不关窗：用户留在表单上可以直接重试，而不是对着消失的弹窗猜结果。
+      const outcome = await finishRecordSave(
+        () => getServerSync().flushSave(),
+        () => {
+          // 先清掉新上传 id，closeRecordModal 才不会把它们 DELETE 掉（它们已归属这条记录）。
+          recordNewUploadIds.current.clear();
+          closeRecordModal();
+        },
+      );
+      if (!outcome.closed) notify(outcome.message);
     } catch {
       notify("附件上传失败，请检查文件后重试");
     } finally {
