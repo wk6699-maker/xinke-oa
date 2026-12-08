@@ -8,6 +8,7 @@
 
 **What to build:** 让前端日志里「frame 指向压缩后的 `1:48213`」能还原成「`src/App.tsx:396`」。三件事：① 生产构建产出 sourcemap；② sourcemap 文件**不外发**；③ 服务端提供还原函数，输入 stack 字符串 + `buildId`，输出带原文文件与行列的 stack。
 
+**Status:** resolved
 ## 两个已定死的决定（2026-12-08 队长实测后写入，不要再二选一）
 
 **决定 1 · 还原库用 Node 内置的 `module.SourceMap`，不新增任何 dependency。**
@@ -87,6 +88,9 @@ node -e "const {SourceMap}=require('node:module');
 
 ### local — 2026-12-08T14:54:36.754Z
 构建配置已补，票 09 的全部验收项完成。
+
+### local — 2026-12-08T15:34:59.991Z
+sourcemap 与堆栈还原：生产构建产出 .map 但经 static.mjs 判定后 404 不外发，assets/*.js 缺失不再 fallback 成 200+HTML（前端路由仍 fallback）；还原用 node:module 的 SourceMap，零新增 dependency，buildId 定位 var/sourcemaps/<buildId>/（发布产物目录之外）；还原失败帧原样保留不丢帧，多帧混排全保留；单测覆盖还原成功/失败三种/混排/findEntry 空判定/三种帧 URL，static.mjs 四条判定各有单测
 
 ## 补上的构建配置（提交 `caa2955`）
 
@@ -171,3 +175,5 @@ Error: boom
 - `.map` 目前无条件 404，本地想调 sourcemap 需另开开关。票面未要求，未做，只记一笔。
 
 ## 进度
+
+- 进度：100%（2026-12-08T23:34:59+08:00）：提交 0207f70 已合并；.map 真实 HTTP 404、前端路由仍 200；gate exit=0
