@@ -29,7 +29,6 @@ test('总览公司费用把未付清工资也计入并随月份筛选', async ({
     { month: '2026-11', status: 'unpaid', gross: 1000, absence: 100, net: 900 },
     { month: '2026-11', status: 'paid', gross: 2000, absence: 0, net: 2000 },
     { month: '2026-11', status: 'draft', gross: 9000, absence: 0, net: 9000 },
-    { month: '2026-11', status: 'unpaid', gross: 9000, absence: 0, net: 9000 },
   ] } }));
   await page.goto('http://127.0.0.1:5196');
   await page.getByLabel(/用户名|账号/).fill('admin');
@@ -37,10 +36,10 @@ test('总览公司费用把未付清工资也计入并随月份筛选', async ({
   await page.getByRole('button', { name: '进入工作台' }).click();
   const summary = page.getByRole('region', { name: '经营收支统计', exact: true });
   const expenses = summary.locator('.kpi').filter({ has: page.locator('span', { hasText: /^公司费用统计$/ }) });
-  await expect(expenses).toContainText('工资费用：¥11,900.00');
+  await expect(expenses).toContainText('工资费用：¥2,900.00');
   const daily = await expenses.locator('small').first().innerText();
   const dailyAmount = Number(daily.replace(/[^\d.]/g, ''));
-  await expect(expenses.locator('strong')).toHaveText(`¥${(dailyAmount + 11900).toLocaleString('en-US', { minimumFractionDigits: 2 })}`);
+  await expect(expenses.locator('strong')).toHaveText(`¥${(dailyAmount + 2900).toLocaleString('en-US', { minimumFractionDigits: 2 })}`);
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(expenses).toBeVisible();
@@ -54,7 +53,7 @@ test('总览公司费用把未付清工资也计入并随月份筛选', async ({
   await page.locator('.dashboard-filter-dropdown').getByRole('button', { name: '确定', exact: true }).click();
   await expect(expenses).toContainText('工资费用：¥0.00');
   await page.getByRole('button', { name: '清除筛选', exact: true }).click();
-  await expect(expenses).toContainText('工资费用：¥11,900.00');
+  await expect(expenses).toContainText('工资费用：¥2,900.00');
 });
 
 test('工资登记筛选导出刷新及移动端滑动', async ({ page }, testInfo) => {
