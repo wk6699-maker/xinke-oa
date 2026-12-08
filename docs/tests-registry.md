@@ -216,6 +216,5 @@
 - `tests/e2e/purchaseProductPicker.spec.ts`
 - `tests/e2e/purchaseSources.spec.ts`
 - `tests/e2e/smoke.spec.ts`
-- `tests/e2e/supplier-payment-correction.spec.ts`
 - `tests/e2e/supplier-payment-funds.spec.ts`
 - `tests/e2e/supplierSettlementTabs.spec.ts`
