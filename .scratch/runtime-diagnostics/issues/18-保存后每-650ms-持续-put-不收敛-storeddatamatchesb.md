@@ -9,7 +9,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 新增一条费用后静置 25 秒，PUT 次数 ≤ 2（正常应只有 1 次，即保存那次）
 - [ ] 编辑已有费用后同样收敛
@@ -88,5 +88,26 @@ PUT  records[0]: recordNumber=FY-20261209-00022 | invoiceSourceVersion=1 | opera
 ## 证据
 
 t20 的 completed output 与 impl-b 在 232 上的 `PUT /api/state` 形状探测（`/tmp/t20-putshape.sh`）。
+
+## Comments
+
+### local — 2026-12-08T20:02:27.076Z
+t21 提交 1e04d44 修好（合并 cf774ac）。根因有两层：① 递归键集裁剪只对齐顶层，嵌套数组元素多出的 borrowingBorrowers 等键未裁；② 更关键的是 operatorUpdatedAt 等 5 个服务端所有权字段两端都有键、值永远不等（客户端 useFeeOperations.ts:16 自盖时间戳，服务端 record-operators.mjs:16 落盘再盖一次），mergeValue 标量分支在「两边都改了」时 return local，本地永不收敛。修法：新增 SERVER_OWNED_KEYS（operatorId/operatorName/operatorUpdatedAt/recordNumber/invoiceSourceVersion）+ stripServerOwnedKeys，只在 storedDataMatchesBaseline 路径上递归剥离；deepEqual/storedDataEqual/equal 一行未动，并有用例钉住「只差 operatorUpdatedAt 的两份本地快照 deepEqual 仍为 false」。232 实测四组全部 puts=0（新增费用静置 25s、编辑已有记录 25s、3 客户端 25s、零操作 62s）；反向对照把 stateMerge.ts 回退到基点后同探针测出 38 次 PUT、中位间隔 649ms，证明 0 是真收敛。单测 32 条（stateMerge 19 + serverStateSync 13），反向验证把 stripServerOwnedKeys 改恒等后新用例立刻变红。gate exit=0（188 文件 / 1288 passed | 1 skipped）。客户端自盖时间戳的根因另开 #19 处理。
+
+### local — 2026-12-08T20:02:35.573Z
+**更正票面一处被实测推翻的结论**（正文「附带说明（不用改）」段）：
+
+原文写「`operatorUpdatedAt` 那条差异是同源问题的另一面，但服务端已经处理好：`server/record-operators.mjs:13-15` 有 no-op 分支，内容没实质变化时 `structuredClone(before)` 保留旧时间戳，不会每次盖新值。嵌套键集对齐修好后，`operatorUpdatedAt` 不会再造成误判。」
+
+**这段不成立**，t21 实测推翻了它：
+
+1. `storedDataMatchesBaseline` 比对的是**本地快照 vs 服务端 baseline**，不是「服务端上一次 vs 这一次」。no-op 分支保护的是后者，与这里无关。
+2. 新增记录时 `before` 是 `undefined`（`previous.get(item.id)` 取不到），no-op 分支根本不进入，直接走 `return { ...details, operatorId: userId, operatorName, operatorUpdatedAt: new Date().toISOString() }`。
+3. 客户端在 `src/hooks/useFeeOperations.ts:16` 已经自己盖过一次时间戳。两端各盖一次，必然差几毫秒，**这是结构性不等，不是偶发**。
+4. `mergeValue` 的标量分支在「两边都改了」时 `return local`，本地永远不收敛到服务端时间戳——所以光做嵌套键集对齐修不好，必须把这几个字段排除出比较。
+
+实测佐证：只做递归键集裁剪、不做字段剥离时，232 上仍是 25 秒 37 次 PUT。
+
+因此真正的修法是两层（1e04d44 已含）：递归键集裁剪 + 服务端所有权字段剥离。客户端自盖时间戳的根因另开 #19。
 
 ## 进度
