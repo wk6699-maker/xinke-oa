@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { assignRecordNumbers } from './server/record-numbering.mjs';
 import { payrollView } from './server/payroll.mjs';
+import { payrollPaymentView } from './server/payroll-payments.mjs';
 import { payrollFundsCommand } from './server/payroll-funds-command.mjs';
 import { stampRecordOperators } from "./server/record-operators.mjs";
 import { prepareCustomerInvoiceSources } from './server/customer-invoice-sources.mjs';
@@ -626,6 +627,7 @@ const router = createRouter({
   emailTestAttempts,
   decryptCompanyInfoPassword,
   payrollView,
+  payrollPaymentView,
   payrollFundsCommand,
   inventoryView,
   dailyExpensePaymentView,

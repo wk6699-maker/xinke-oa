@@ -3,6 +3,7 @@ import { submitCostPaymentForReview, rejectCostPayment } from '../../server/cost
 import { fundsHistoryView, previewFundsHistory } from '../../server/funds-history.mjs';
 import { rejectSubmittedPayment } from '../../server/funds-history.mjs';
 import { payrollFundsCommand } from '../../server/payroll-funds-command.mjs';
+import { payrollPaymentView } from '../../server/payroll-payments.mjs';
 import { salaryFields } from '../../server/payroll.mjs';
 import { deleteRejectedPayment, canDeleteRejected } from '../../server/rejected-payment-delete.mjs';
 
@@ -70,21 +71,26 @@ describe('rejected payment deletion', () => {
     expect(deleted.payload.costs[0]).toMatchObject({ paymentStatus: 'unpaid', paymentRecords: [] });
   });
 
-  it('deletes a rejected salary payment together with its record', () => {
-    const data = { employeeId: 'admin', month: '2026-11', ...Object.fromEntries(salaryFields.map((key: string) => [key, 0])), base: 3500, accountId: 'cash', method: '现金', paymentDate: '2026-11-26' };
+  it('deletes the rejected salary installment only and recomputes the record', () => {
+    const data = { employeeId: 'admin', month: '2026-11', ...Object.fromEntries(salaryFields.map((key: string) => [key, 0])), base: 3500 };
     const state = {
       users: [{ id: 'admin', name: 'Admin', role: '管理员', status: '正常' }], employees: ['Admin'],
       funds: { schemaVersion: 1, version: 1, accounts: [{ id: 'cash', name: 'cash', kind: 'cash', version: 1, enabled: true, currency: 'CNY', openingDate: '2026-01-01', openingBalanceMinor: 1000000, grants: [] }], events: [], entries: [], audit: [], operations: {} },
     };
     const saved = payrollFundsCommand(state, 'admin', { type: 'save', data });
-    const item = fundsHistoryView(saved.payload, 'admin').pending[0];
-    const rejected = rejectSubmittedPayment(saved.payload, 'admin', { type: 'funds.payment.reject', operationId: 'reject-wages', version: saved.payload.funds.version, key: item.key, fingerprint: item.fingerprint, reviewVersion: item.receiptReview.version, reason: '账户有误' }).payload;
+    const recordId = saved.result.id;
+    const proofId = 'upload-22222222-2222-2222-2222-222222222222.png';
+    const registered = payrollFundsCommand(saved.payload, 'admin', { type: 'payroll.payment.register', operationId: 'wage-payment', data: { id: recordId, fingerprint: payrollPaymentView(saved.payload, 'admin', recordId).fingerprint, amount: 3500, date: '2026-11-26', method: '现金', accountId: 'cash', note: '', attachments: [{ id: proofId, name: 'proof.png', url: `/uploads/${proofId}` }] } });
+    const item = fundsHistoryView(registered.payload, 'admin').pending[0];
+    const rejected = rejectSubmittedPayment(registered.payload, 'admin', { type: 'funds.payment.reject', operationId: 'reject-wages', version: registered.payload.funds.version, key: item.key, fingerprint: item.fingerprint, reviewVersion: item.receiptReview.version, reason: '账户有误' }).payload;
     const view = fundsHistoryView(rejected, 'admin').pending[0];
     expect(view.canDeleteRejected).toBe(true);
     const command = { type: 'funds.payment.delete', operationId: 'delete-wages', sourceType: 'payrollPayment', sourceId: view.sourceId, reviewVersion: view.receiptReview.version, version: rejected.funds.version };
     expect(() => deleteRejectedPayment(rejected, 'admin', { ...command, reviewVersion: 1 })).toThrow('已变化');
     const deleted = deleteRejectedPayment(rejected, 'admin', command);
-    expect(deleted.payload.payroll.records).toEqual([]);
+    // 只抹掉那一笔，工资记录本身按剩余明细重算：没有明细就回到草稿。
+    expect(deleted.payload.payroll.records).toHaveLength(1);
+    expect(deleted.payload.payroll.records[0]).toMatchObject({ id: recordId, status: 'draft', paymentRecords: [] });
     expect(deleted.payload.funds.entries).toEqual([]);
     expect(fundsHistoryView(deleted.payload, 'admin').pending).toEqual([]);
     expect(deleteRejectedPayment(deleted.payload, 'admin', command).replay).toBe(true);

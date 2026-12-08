@@ -11,6 +11,7 @@ function entries(payload) {
   for (const cost of payload?.costs || []) add('costPayment', 'FK', cost.paymentRecords);
   for (const expense of payload?.dailyExpenses || []) add(`expensePayment:${expense.id}`, 'FK', expense.paymentRecords);
   add('payroll', 'GZ', payload?.payroll?.records);
+  for (const record of payload?.payroll?.records || []) add(`payrollPayment:${record.id}`, 'FK', record.paymentRecords);
   const inventory = payload?.inventory;
   for (const doc of inventory?.documents || []) {
     add('inventoryDocument', documentPrefixes[doc.kind] || 'DJ', [doc]);

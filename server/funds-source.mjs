@@ -72,8 +72,13 @@ export function fundsSourceIndex(payload, userId, { forHistory = false } = {}) {
   for (const refund of payload.inventory?.refunds || []) {
     if (refund.status !== 'cancelled') add(refund.supplierId ? 'supplierRefund' : 'customerRefund', `refund:${refund.id}`, refund);
   }
+  // 工资只采纳已核实的付款明细，未核实的不进资金余额；
+  // 核实页要展示待核实与已驳回的明细，因此 forHistory 时收全部明细，身份字段仍取自记录。
   for (const record of payload.payroll?.records || []) {
-    if (record.status === 'paid' || ['pending', 'rejected'].includes(record.status) && record.fundsSubmitted && record.accountId) add('payrollPayment', `payroll:${record.id}`, record);
+    for (const payment of record.paymentRecords || []) {
+      if (!forHistory && payment.status !== 'verified') continue;
+      add('payrollPayment', `payroll:${record.id}:${payment.id}`, record, { ...payment, note: payment.note || record.note });
+    }
   }
   for (const expense of payload.dailyExpenses || []) {
     for (const payment of expense.paymentRecords || []) add('dailyExpensePayment', `expense:${expense.id}:${payment.id}`, expense, payment);
