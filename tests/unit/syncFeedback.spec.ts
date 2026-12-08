@@ -187,3 +187,16 @@ it('自旋上限与文案里的秒数同源，改一处不会让说法和实现�
   expect(SYNC_MESSAGES.spinTimeout).toContain(String(SYNC_SPIN_LIMIT_MS / 1000));
   expect(SYNC_MESSAGES.spinTimeout).toContain('20 秒');
 });
+
+it('文案不把 20 秒归因给服务端超时，只写用户该做什么', () => {
+  // 20 秒是 src/hooks/useServerSync.ts 里纯前端的自旋上限，不是服务端超时：
+  // Node 的 requestTimeout 只管收请求头与请求体，不管 handler 处理时长；
+  // 232 上 nginx 实测 proxy_read_timeout 是 120s 而不是 60s。
+  // 文案里一旦写「服务端超时」，用户与后来维护者都会照着错误的前提去查。
+  const forbidden = ['服务端', '服务器', '超时', 'nginx', 'requestTimeout', 'proxy_read_timeout'];
+  for (const [key, message] of Object.entries(SYNC_MESSAGES)) {
+    for (const word of forbidden) {
+      expect(message, `SYNC_MESSAGES.${key} 不应出现归因词「${word}」`).not.toContain(word);
+    }
+  }
+});
