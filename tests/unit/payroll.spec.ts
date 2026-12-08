@@ -75,6 +75,17 @@ describe('工资管理', () => {
     expect(() => payrollCommand(withPayment, 'admin', { type: 'save', id: saved.result.id, version: saved.result.version, data: salary({ base: 8100 }) })).toThrow('已登记付款');
     expect(() => payrollCommand(withPayment, 'admin', { type: 'delete', id: saved.result.id, version: saved.result.version })).toThrow('已登记付款的工资不可删除');
   });
+  it('只剩已驳回明细的工资记录可以删除', () => {
+    // 驳回表示「这一笔不成立」。一条记录只剩已驳回明细时，没有任何真实收付挂在上面，
+    // 等同于草稿，可以整条删除；还有待核实或已核实的明细就不行。
+    const saved = payrollCommand(seed(), 'admin', { type: 'save', data: salary() });
+    const onlyRejected = { ...saved.payload, payroll: { records: [{ ...saved.result, status: 'unpaid', paymentRecords: [{ id: 'p1', amount: 100, date: '2026-11-16', method: '现金', status: 'rejected', version: 2, rejectionReason: '账户有误' }] }] } };
+    const deleted = payrollCommand(onlyRejected, 'admin', { type: 'delete', id: saved.result.id, version: saved.result.version });
+    expect(deleted.payload.payroll.records).toHaveLength(0);
+    // 已驳回与待核实混在一起时，那一笔待核实仍算真实付款，挡住删除。
+    const mixed = { ...saved.payload, payroll: { records: [{ ...saved.result, status: 'unpaid', paymentRecords: [{ id: 'p1', amount: 100, date: '2026-11-16', method: '现金', status: 'rejected', version: 2 }, { id: 'p2', amount: 50, date: '2026-11-17', method: '现金', status: 'pending', version: 1 }] }] } };
+    expect(() => payrollCommand(mixed, 'admin', { type: 'delete', id: saved.result.id, version: saved.result.version })).toThrow('已登记付款的工资不可删除');
+  });
   it('草稿可修改和删除，不修改其他账务数据', () => {
     const before = { ...seed(), costs: [{ id: 'cost' }], dailyExpenses: [{ id: 'expense' }] };
     let state = payrollCommand(before, 'admin', { type: 'save', data: salary() });

@@ -518,6 +518,10 @@ export function revokeFundsReconciliation(payload, userId, command) {
   next.entries = [...(next.entries || []), ...entries];
   next.version++;
   next.audit = [...(next.audit || []), { id: randomUUID(), actorId: userId, at: now, type: command.type, reason: command.reason.trim(), eventIds: [reversal.id] }];
+  next.operations = { ...(next.operations || {}), [command.operationId]: { fingerprint: signature, result: { version: next.version, eventIds: [reversal.id] } } };
+  // 打回待核实要落到业务对象上，而工资明细不在资金状态里，所以统一在整份载荷上落笔。
+  // 工资域必须深拷贝：撤销是纯函数，不能就地改调用方传进来的记录。
+  const nextPayload = { ...payload, funds: next, ...(payload.payroll ? { payroll: structuredClone(payload.payroll) } : {}) };
   if (original.sourceType === 'customerReceipt') {
     const id = original.sourceId.startsWith('payment:') ? original.sourceId.slice('payment:'.length) : null;
     if (id && next.receiptReviews?.[id]) next.receiptReviews[id] = { ...next.receiptReviews[id], status: 'pending', version: next.receiptReviews[id].version + 1, verifiedBy: undefined, verifiedAt: undefined };
@@ -525,6 +529,18 @@ export function revokeFundsReconciliation(payload, userId, command) {
   if (original.sourceType === 'costPayment') {
     const id = original.sourceId.startsWith('cost:') ? original.sourceId.slice('cost:'.length) : null;
     if (id && next.costPaymentReviews?.[id]) next.costPaymentReviews[id] = { ...next.costPaymentReviews[id], status: 'pending', version: next.costPaymentReviews[id].version + 1, verifiedBy: undefined, verifiedAt: undefined };
+  }
+  if (original.sourceType === 'payrollPayment') {
+    // 工资付款是记录下的一笔笔明细：撤销只把被撤销的那一笔打回待核实，
+    // 清掉核实人与核实时间，记录级状态随后按笔级重算。
+    const found = payrollPaymentOf(nextPayload, original.sourceId);
+    if (found) {
+      found.payment.status = 'pending';
+      found.payment.version = (found.payment.version || 1) + 1;
+      found.payment.verifiedBy = undefined;
+      found.payment.verifiedAt = undefined;
+      found.record.status = payrollRecordStatus(found.record);
+    }
   }
   if (original.sourceType === 'borrowing') {
     const id = original.sourceId.startsWith('borrowing:') ? original.sourceId.slice('borrowing:'.length) : null;
@@ -537,6 +553,5 @@ export function revokeFundsReconciliation(payload, userId, command) {
       record.verifiedAt = undefined;
     }
   }
-  next.operations = { ...(next.operations || {}), [command.operationId]: { fingerprint: signature, result: { version: next.version, eventIds: [reversal.id] } } };
-  return { payload: { ...payload, funds: next }, replay: false, result: { version: next.version, eventIds: [reversal.id] } };
+  return { payload: nextPayload, replay: false, result: { version: next.version, eventIds: [reversal.id] } };
 }
