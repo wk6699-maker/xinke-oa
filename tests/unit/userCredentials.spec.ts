@@ -18,7 +18,8 @@ describe("credential transport", () => {
     let sent: StoredData | undefined;
     const apiFetch = vi.fn(async (_path: string, init?: RequestInit) => {
       sent = JSON.parse(String(init?.body)).payload;
-      return new Response(JSON.stringify({ version: 2 }), { status: 200 });
+      // 服务端返回规范化后的 payload（明文口令不会进入基线）。
+      return new Response(JSON.stringify({ version: 2, payload: data }), { status: 200 });
     });
     await expect(persistStateSnapshot({
       apiFetch, version: { current: 1 }, baseline, initial: data, getLocal: () => data,

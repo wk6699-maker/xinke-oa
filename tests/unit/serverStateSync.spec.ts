@@ -40,6 +40,7 @@ describe("serverStateSync", () => {
     const original = state();
     const version = { current: 1 as number | null };
     const baseline = { current: original as StoredData | null };
+    const local = state({ feeTypes: ["local"] });
     let current = true;
     const apply = vi.fn();
     const onSaved = vi.fn();
@@ -48,7 +49,7 @@ describe("serverStateSync", () => {
       return jsonResponse({ version: 2 });
     });
     await expect(persistStateSnapshot({
-      apiFetch, version, baseline, initial: original, getLocal: () => original,
+      apiFetch, version, baseline, initial: local, getLocal: () => local,
       apply, onSaved, isCurrent: () => current,
     })).resolves.toBe(false);
     expect(version.current).toBe(1);
@@ -76,7 +77,9 @@ describe("serverStateSync", () => {
       apiFetch, version, baseline, initial: local, getLocal: () => local,
       apply: () => {}, wait: async () => {},
     })).resolves.toBe(true);
-    expect(sent).toHaveLength(3);
+    // 第二次收到 409 时服务端 payload 已与本地一致，写前短路跳过第三次 PUT：
+    // 少一次必然无变化的写，同时不重复提交回款。
+    expect(sent).toHaveLength(2);
     expect(sent.every(snapshot => snapshot.payments.length === 1)).toBe(true);
     expect(baseline.current?.payments).toEqual([payment]);
   });
@@ -129,12 +132,79 @@ describe("serverStateSync", () => {
 
   it("retries transient failures a bounded number of times and reports exhaustion", async () => {
     const apiFetch = vi.fn<ApiFetch>(async () => jsonResponse({ error: "unavailable" }, 503));
+    // 本地有未同步改动：写前短路不成立，失败必须照常重试到次数上限。
+    const local = state({ feeTypes: ["local"] });
     const result = await persistStateSnapshot({
-      apiFetch, version: { current: 1 }, baseline: { current: state() }, initial: state(),
-      getLocal: state, apply: () => {}, attempts: 3, wait: async () => {},
+      apiFetch, version: { current: 1 }, baseline: { current: state() }, initial: local,
+      getLocal: () => local, apply: () => {}, attempts: 3, wait: async () => {},
     });
 
     expect(result).toBe(false);
     expect(apiFetch).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("persistStateSnapshot write-back short circuit", () => {
+  it("skips the PUT when the payload matches the last server baseline, even in another key order", async () => {
+    const baselineData = state({ feeTypes: ["已同步"] });
+    const { feeTypes: ignored, ...rest } = state();
+    const local = { feeTypes: baselineData.feeTypes, ...rest } as StoredData;
+    const version = { current: 4 as number | null };
+    const baseline = { current: baselineData as StoredData | null };
+    const apiFetch = vi.fn<ApiFetch>(async () => jsonResponse({ version: 5 }));
+    const onSaved = vi.fn();
+    const onUnchanged = vi.fn();
+
+    await expect(persistStateSnapshot({
+      apiFetch, version, baseline, initial: local, getLocal: () => local,
+      apply: () => {}, onSaved, onUnchanged,
+    })).resolves.toBe(true);
+
+    expect(apiFetch).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(onUnchanged).toHaveBeenCalledTimes(1);
+    expect(version.current).toBe(4);
+    expect(baseline.current).toEqual(baselineData);
+  });
+
+  it("also skips when a local edit brings the value back to the baseline value", async () => {
+    const baselineData = state({ feeTypes: ["a"] });
+    const local = state({ feeTypes: ["a"] });
+    const apiFetch = vi.fn<ApiFetch>(async () => jsonResponse({ version: 5 }));
+
+    await expect(persistStateSnapshot({
+      apiFetch, version: { current: 1 }, baseline: { current: baselineData }, initial: local,
+      getLocal: () => local, apply: () => {},
+    })).resolves.toBe(true);
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
+  it("writes when the local content diverges from the baseline and adopts the saved payload as the new baseline", async () => {
+    const base = state();
+    const local = state({ feeTypes: ["local"] });
+    const saved = state({ feeTypes: ["local"], emailSchedule: { enabled: false, frequency: "daily", sendTime: "09:00", recipients: [] } });
+    const version = { current: 2 as number | null };
+    const baseline = { current: base as StoredData | null };
+    const apiFetch = vi.fn<ApiFetch>(async () => jsonResponse({ version: 3, payload: saved }));
+    const onSaved = vi.fn();
+
+    await expect(persistStateSnapshot({
+      apiFetch, version, baseline, initial: local, getLocal: () => local, apply: () => {}, onSaved,
+    })).resolves.toBe(true);
+
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    expect(baseline.current).toEqual(saved);
+    expect(onSaved).toHaveBeenCalledWith(local);
+  });
+
+  it("keeps failing writes failing instead of treating them as already synced", async () => {
+    const apiFetch = vi.fn<ApiFetch>(async () => jsonResponse({ error: "unavailable" }, 503));
+    const local = state({ feeTypes: ["local"] });
+
+    await expect(persistStateSnapshot({
+      apiFetch, version: { current: 1 }, baseline: { current: state() }, initial: local,
+      getLocal: () => local, apply: () => {}, attempts: 2, wait: async () => {},
+    })).resolves.toBe(false);
+    expect(apiFetch).toHaveBeenCalledTimes(2);
   });
 });

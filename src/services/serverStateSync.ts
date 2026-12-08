@@ -3,12 +3,12 @@
  */
 import type { StoredData } from "../types/domain";
 import type { ApiFetch } from "./moduleSyncQueue";
-import { mergeStoredData, storedDataEqual } from "./stateMerge";
+import { mergeStoredData, storedDataEqual, storedDataMatchesBaseline } from "./stateMerge";
 
 type VersionedState = { version: number; payload: StoredData | null };
 
 export function canApplyRemotePoll(local: StoredData, baseline: StoredData | null) {
-  return baseline !== null && storedDataEqual(local, baseline);
+  return storedDataMatchesBaseline(local, baseline);
 }
 
 export function mergeLoadedState(
@@ -29,6 +29,7 @@ export async function persistStateSnapshot({
   notify,
   preparePayload = (candidate: StoredData) => candidate,
   onSaved,
+  onUnchanged,
   onRejected,
   onFailure,
   isCurrent = () => true,
@@ -44,6 +45,7 @@ export async function persistStateSnapshot({
   notify?: (message: string) => void;
   preparePayload?: (candidate: StoredData) => StoredData;
   onSaved?: (sent: StoredData) => void;
+  onUnchanged?: () => void;
   onRejected?: (candidate: StoredData) => void;
   onFailure?: (message: string) => void;
   isCurrent?: () => boolean;
@@ -62,6 +64,12 @@ export async function persistStateSnapshot({
       observedLocal = latestLocal;
     }
     const sent = preparePayload(candidate);
+    // 写回短路：本次要写的内容与上次从服务端收到的 baseline 相同（含本地编辑后恰好回到原值），
+    // 写上去服务端也不会有任何变化，跳过这次 PUT，避免凭空抬高版本号引发其他客户端刷新。
+    if (storedDataMatchesBaseline(sent, baseline.current)) {
+      onUnchanged?.();
+      return true;
+    }
     let response: Response;
     try {
       response = await apiFetch("/api/state", {
@@ -103,7 +111,9 @@ export async function persistStateSnapshot({
     }
     if (response.ok) {
       version.current = result.version;
-      baseline.current = candidate;
+      // baseline 取服务端规范化后的 payload（publicPayload 会补/剥字段），
+      // 这样下一次写回比对与轮询比对都在同一形状上，不会因形状差异反复写。
+      baseline.current = result.payload ?? sent;
       onSaved?.(sent);
       return true;
     }
