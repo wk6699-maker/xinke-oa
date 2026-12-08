@@ -9,7 +9,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## 缺陷
 
@@ -48,10 +48,10 @@ rmSync(directory, { recursive: true, force: true });
 
 **不要**改用例构造 ENOTDIR 的方式去绕——那个 blocker 写法本身是对的（确实能造出 ENOTDIR），问题在清理逻辑不跨平台。
 
-- [ ] 232（Linux）上 `npx vitest run tests/unit/telemetry/endpoint.spec.ts` 全绿
-- [ ] 本机同命令仍全绿
-- [ ] 232 上 `npm run gate` exit=0
-- [ ] 断言没有被削弱：仍然验证 204、`jsonlFiles()` 为空、恰好一条 `telemetry_write_failed`、消息含 `ENOTDIR`
+- [x] 232（Linux）上 `npx vitest run tests/unit/telemetry/endpoint.spec.ts` 全绿
+- [x] 本机同命令仍全绿
+- [x] 232 上 `npm run gate` exit=0
+- [x] 断言没有被削弱：仍然验证 204、`jsonlFiles()` 为空、恰好一条 `telemetry_write_failed`、消息含 `ENOTDIR`
 
 ## 验证
 
