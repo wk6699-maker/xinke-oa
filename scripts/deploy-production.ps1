@@ -144,6 +144,18 @@ current_dir=/home/xinke-oa/current
 mkdir -p "$backup_dir/files" "$release_dir"
 : > "$backup_dir/diff.txt"
 
+# 遥测落点固定在 shared/var，current/var 只做软链 —— 否则每次发版重建 current 就丢现场。
+# 这里每次都无条件重建：current 被 cp -a 覆盖后软链是否幸存不能假设。
+mkdir -p /home/xinke-oa/shared/var/telemetry
+if [ -L "$current_dir/var" ]; then
+  rm -f "$current_dir/var"
+elif [ -d "$current_dir/var" ]; then
+  # 旧布局遗留的真实目录（写入器此前一直写这里）：先把现场搬进 shared，再让位给软链。
+  cp -a "$current_dir/var/." /home/xinke-oa/shared/var/
+  rm -rf "${current_dir:?}/var"
+fi
+ln -sfn ../shared/var "$current_dir/var"
+
 backup_if_changed() {
   staged="$1"
   live="$2"

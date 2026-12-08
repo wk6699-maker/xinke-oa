@@ -85,16 +85,22 @@ npm run telemetry:clean | jq 'select(.event=="telemetry_retention_delete")'
 `current/var/telemetry`，轮转器就会对着一个空目录跑，**静默失效**（退出码 0、日志正常、
 什么也没切）。
 
-`shared/var` 布局靠部署时这两步达成，**目前都还没落实**：
+`shared/var` 布局由部署脚本自己达成（`scripts/deploy-production.ps1` 远端脚本的
+`$remoteScript`，紧接 `mkdir -p "$backup_dir/files" "$release_dir"` 之后、不在任何条件分支里）：
 
 ```bash
 mkdir -p /home/xinke-oa/shared/var/telemetry
-ln -sfn ../shared/var /home/xinke-oa/current/var   # current 是软链目标，重建后要重做
+ln -sfn ../shared/var /home/xinke-oa/current/var
 ```
 
-`scripts/deploy-production.ps1` 的远端脚本现在只 `cp -a` `dist/`、`server/`、`shared/`，
-既没有 `mkdir -p shared/var/telemetry`，也没有建 `current/var` 软链（spec:630 要求的那一行
-至今未加）。在那之前，生产上的遥测实际落在 `/home/xinke-oa/current/var/telemetry`，
-`current` 每次发版重建就会丢现场 —— 这是已知缺口，不要以为装了 timer 就没事了。
-另外 `infra/xinke-oa.service` 的 `ReadWritePaths` 只列了 `/home/xinke-oa/current`，
-`deploy/systemd/xinke-oa.service` 那一份已经追加了 `/home/xinke-oa/shared/var`。
+这一段**每次发版都跑**，因为 `current` 是 `cp -a` 覆盖重建的目标，`current/var` 软链是否
+幸存不能靠猜。若遇到旧布局遗留的真实目录 `current/var`（此前写入器一直写那里），脚本会先把
+内容 `cp -a` 进 `shared/var` 再 `rm -rf` 让位给软链，**首次发版不会丢现场**。
+
+`infra/xinke-oa.service` 的 `ReadWritePaths` 已追加 `/home/xinke-oa/shared/var`，与
+`deploy/systemd/xinke-oa.service` 那一份一致——否则 `ProtectSystem=full` 下写入器对软链
+目标没有写权限。
+
+注意生效时机：这两行要**下一次发版**才落到生产机上。部署脚本没跑之前，生产遥测仍落在
+`/home/xinke-oa/current/var/telemetry`，`current` 重建就会丢现场。所以升级到本版本的第一次
+发版，请确认远端 `/home/xinke-oa/current/var` 已经是软链（`ls -ld`）再看遥测目录。
