@@ -15,7 +15,7 @@ dist-navigation-check/
 backups/
 uploads/*
 !uploads/.gitkeep
-node_modules/
+node_modules
 dist/
 playwright-report/
 test-results/
