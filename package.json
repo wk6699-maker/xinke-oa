@@ -14,6 +14,7 @@
     "test:unit": "vitest run tests/unit --pool=threads",
     "migrate:mysql": "node scripts/migrate-sqlite-to-mysql.mjs",
     "build": "tsc -b && vite build",
+    "build:archive-maps": "node scripts/archive-sourcemaps.mjs",
     "lint": "node node_modules/eslint/bin/eslint.js .",
     "check:size": "node scripts/check-size.mjs",
     "check:boundaries": "node scripts/check-boundaries.mjs",
