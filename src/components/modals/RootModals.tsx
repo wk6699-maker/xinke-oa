@@ -155,28 +155,30 @@ export function RootModals({ ctx }: { ctx: PageAssemblyContext }) {
           ctx.setCostTypeName("");
         }}
       />
-      <RecordModal
-        recordModal={ctx.recordModal}
-        selected={ctx.selected}
-        formRecord={ctx.formRecord}
-        setFormRecord={ctx.setFormRecord}
-        records={ctx.records}
-        feeTypes={ctx.feeTypes}
-        employees={ctx.employees}
-        recordDateInput={ctx.recordDateInput}
-        recordPaymentDateInput={ctx.recordPaymentDateInput}
-        recordAttachmentInput={ctx.recordAttachmentInput}
-        savedAttachments={ctx.savedAttachments}
-        pendingAttachments={ctx.pendingAttachments}
-        onAttachmentsChange={ctx.handleRecordAttachments}
-        onRemoveSavedAttachment={ctx.removeSavedAttachment}
-        onRemovePendingAttachment={ctx.removePendingAttachment}
-        recordSaving={ctx.recordSaving}
-        canCreateFee={ctx.canCreateFee}
-        canEditFee={ctx.canEditFee}
-        onClose={ctx.closeRecordModal}
-        onSave={ctx.saveRecord}
-      />
+      {ctx.recordModal && (
+        <RecordModal
+          key={ctx.recordModal === "new" ? "new" : String(ctx.recordModal.docId)}
+          recordModal={ctx.recordModal}
+          selected={ctx.selected}
+          initialDraft={ctx.recordDraftSeed}
+          records={ctx.records}
+          feeTypes={ctx.feeTypes}
+          employees={ctx.employees}
+          recordDateInput={ctx.recordDateInput}
+          recordPaymentDateInput={ctx.recordPaymentDateInput}
+          recordAttachmentInput={ctx.recordAttachmentInput}
+          savedAttachments={ctx.savedAttachments}
+          pendingAttachments={ctx.pendingAttachments}
+          onAttachmentsChange={ctx.handleRecordAttachments}
+          onRemoveSavedAttachment={ctx.removeSavedAttachment}
+          onRemovePendingAttachment={ctx.removePendingAttachment}
+          recordSaving={ctx.recordSaving}
+          canCreateFee={ctx.canCreateFee}
+          canEditFee={ctx.canEditFee}
+          onClose={ctx.closeRecordModal}
+          onSubmit={ctx.commitRecordDraft}
+        />
+      )}
       <DailyExpenseTypeManagerModal
         open={ctx.dailyExpenseTypeManagerOpen}
         items={ctx.dailyExpenseTypes}

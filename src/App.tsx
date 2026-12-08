@@ -10,6 +10,7 @@ import type { SettlementJump } from './components/SupplierSettlementDetails';
 import { CostRecordRow } from "./components/ModulePages";
 
 import CustomerDirectoryPanel from "./components/CustomerDirectoryPanel";
+import type { RecordDraft } from "./components/recordDraft";
 import AppTopBar from "./components/AppTopBar";
 import { payrollPermissions } from './types/payroll';
 
@@ -412,6 +413,23 @@ function AppContent() {
     setReceiptRecoveryPending, setReceiptAccountRevision, attachmentUploadGeneration,
     callbacks: recordDomainCallbacks,
   });
+  /**
+   * 费用明细弹窗的输入状态由弹窗自己持有（票 01），父层只在保存时拿到最终草稿：
+   * 先把草稿写回 hook 的 formRecord（saveRecord 读的就是它），再等包含这份草稿的
+   * 那次渲染跑完，在 effect 里触发 saveRecord —— 否则 saveRecord 闭包里还是点保存
+   * 之前那一版 formRecord。请求号只用来区分「哪次提交」，StrictMode 双跑也不会重复保存。
+   */
+  const [recordSaveRequest, setRecordSaveRequest] = useState(0);
+  const handledRecordSaveRequest = useRef(0);
+  const commitRecordDraft = useCallback((draft: RecordDraft) => {
+    setFormRecord(draft);
+    setRecordSaveRequest((request) => request + 1);
+  }, [setFormRecord]);
+  useEffect(() => {
+    if (recordSaveRequest === handledRecordSaveRequest.current) return;
+    handledRecordSaveRequest.current = recordSaveRequest;
+    void saveRecord();
+  }, [recordSaveRequest, saveRecord]);
   const canViewInventory = canAccess('inventory');
   const {
     inventorySourceAsList, setInventorySourceAsList,
@@ -1484,7 +1502,7 @@ function AppContent() {
     employeeModalOpen, employees, editingEmployee, employeeName, removeEmployee, saveEmployeeEdit, addEmployee,
     supplierModalOpen, suppliers, supplierDetails, editingSupplier, supplierName, supplierManagerSearch, setSupplierManagerSearch, supplierManagerPageSize, supplierManagerEntries, supplierManagerMatches, supplierManagerCurrentPage, supplierManagerPageCount, setSupplierManagerPage, setSupplierManagerPageSize, supplierContact, setSupplierContact, supplierPhone, setSupplierPhone, removeSupplier, saveSupplierEdit, addSupplier,
     costTypeModalOpen, costTypes, editingCostType, costTypeName, removeCostType, saveCostTypeEdit, addCostType,
-    recordModal, formRecord, setFormRecord, recordDateInput, recordPaymentDateInput, recordAttachmentInput, savedAttachments, pendingAttachments, handleRecordAttachments, removeSavedAttachment, removePendingAttachment, recordSaving, closeRecordModal, saveRecord,
+    recordModal, recordDraftSeed: formRecord, recordDateInput, recordPaymentDateInput, recordAttachmentInput, savedAttachments, pendingAttachments, handleRecordAttachments, removeSavedAttachment, removePendingAttachment, recordSaving, closeRecordModal, commitRecordDraft, saveRecord,
     dailyExpenseTypeManagerOpen, editingDailyExpenseType, dailyExpenseTypeName, setEditingDailyExpenseType, setDailyExpenseTypeName, removeDailyExpenseListValue, saveDailyExpenseListValue, closeDailyExpenseTypeManager,
     reimburserManagerOpen, canManageActiveReimbursers, editingReimburser, reimburserName, closeReimburserManager,
     dailyExpenseModal, formDailyExpense, setFormDailyExpense, dailyExpenseAttachmentInput, savedDailyExpenseAttachments, pendingDailyExpenseAttachments, handleDailyExpenseAttachments, removeSavedDailyExpenseAttachment, removePendingDailyExpenseAttachment, dailyExpenseSaving, closeDailyExpenseModal, saveDailyExpense,
