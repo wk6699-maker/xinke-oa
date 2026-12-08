@@ -132,6 +132,10 @@ function normalizeEvent(raw, recvAt, reqId) {
     recvAt,
     reqId,
   };
+  // 构建标识：票 06 引入的一等字段，与 source 同宽（100）。票 09 靠它定位
+  // 对应的 sourcemap 目录，所以它必须真的落进磁盘，不能只活在前端。
+  const buildId = clampText(raw.buildId, 100);
+  if (buildId) record.buildId = buildId;
   const source = clampText(raw.source, LIMITS.source);
   if (source) record.source = source;
   const stack = clampStack(raw.stack);
