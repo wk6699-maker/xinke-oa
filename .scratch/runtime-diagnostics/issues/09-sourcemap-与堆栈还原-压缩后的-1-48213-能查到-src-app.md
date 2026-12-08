@@ -80,4 +80,51 @@ node -e "const {SourceMap}=require('node:module');
 - [ ] `server/static.mjs` 的四条判定各有单测（dist 外 404、`.map` 404、assets 缺失 404、其余 fallback）
 - [ ] 门禁全绿
 
+## Comments
+
+### local — 2026-12-08T14:44:30.960Z
+服务端三块已完成并合并进集成分支 `feat/runtime-diagnostics`（提交 `0207f70`，合并 `9a2ed89`）。**构建配置（`build.sourcemap`）留待票 06 合入后由队长补**，因为 `vite.config.ts` 同时被票 06 改动。
+
+## 做了什么
+
+1. **`server/static.mjs` 四条判定**（`:20` 起，签名加第三参 `{ distDir }` 供测试注入，`router.mjs` 的两参调用不受影响）：dist 外 → 404 / `.map` → 404 / `assets/` 下缺失 → 404 / 其余 fallback `index.html` 返 200。`.map` 那条排在「文件是否存在」**之前** —— 构建产出的 `.map` 是真实存在的文件，靠「缺失才 404」拦不住。
+2. **`server/sourcemaps.mjs`**（155 行）：`createStackUnmapper({ sourcemapRoot, readFile? })` → `{ unmapStack(stack, buildId) }`，用 `node:module` 内置 `SourceMap`。失败帧原样保留并标「未能还原」，一帧不丢；判定看 `originalSource` 而非 truthy（`findEntry` 返回 `{}` 是真值）；`buildId` 白名单挡穿越；同一 map 只读一次。
+3. **`scripts/archive-sourcemaps.mjs`** + `npm run build:archive-maps`：`dist/assets/*.map` → `var/sourcemaps/<buildId>/`，幂等，无 `.map` 时 exit=0。
+
+## 反向验证（真实 HTTP + 磁盘上真实存在的 .map）
+
+```
+404  /assets/index-abc.js.map     leaked=false | 必须 404，不能外发
+200  /assets/index-abc.js         leaked=false | 必须 200 text/javascript
+404  /assets/missing.js           leaked=false | 必须 404，不是 200+HTML
+200  /dashboard                   leaked=false | 必须 200 且是 index.html（SPA 路由）
+200  /                            leaked=false | 必须 200 index.html
+```
+
+（`leaked` 是响应体是否含 `.map` 里 `sourcesContent` 的哨兵串 `SECRET_SOURCE_CODE`。）
+
+还原函数实测（`buildId=abc1234`）：
+
+```
+Error: boom
+    at renderApp (https://h/assets/index-abc.js:1:1) → src/App.tsx:1:1
+    at https://h/assets/index-abc.js:1:1 → src/App.tsx:1:1
+    at fn (file:///x/assets/index-abc.js:1:1) → src/App.tsx:1:1
+    at broken (https://h/assets/index-bad.js:1:1) [未能还原]
+    at missing (https://h/assets/index-nope.js:1:1) [未能还原]
+    at Array.map (<anonymous>) [未能还原]
+    at evil (https://h/assets/index-abc.js:1:1) → src/App.tsx:1:1
+```
+
+`buildId=../../etc` 时全帧标「未能还原」，未越界读文件；空 stack 原样返回 `""`。
+
+## 门禁
+
+合并后 `npm run gate` **exit=0**：184 files / 1177 passed | 1 skipped，check-size 341 文件、check-boundaries 318 文件、check-ui 通过。`package.json` 的 `dependencies` 一行未变（只加了 `build:archive-maps` script）。
+
+## 留给后续
+
+- `createStackUnmapper` 的 `sourcemapRoot` 建议传 `resolve(projectRoot, 'var/sourcemaps')`，`buildId` 从上报体取（已做白名单校验）。
+- `.map` 目前无条件 404，本地想调 sourcemap 需另开开关。票面未要求，未做，只记一笔。
+
 ## 进度
