@@ -1,6 +1,6 @@
 /**
  * 公司费用统计页：按时间范围、费用类型和报销人筛选并汇总日常费用记录，支持排序和搜索；
- * 有工资权限时提供「工资记录」页签，按月区间与状态汇总工资费用。
+ * 有工资权限时提供「工资记录」页签，按月区间与状态汇总工资费用与已发放工资。
  */
 import { useState } from "react";
 import { Banknote, ChevronDown, Search } from "lucide-react";
@@ -84,7 +84,7 @@ export default function CompanyExpensePage({
               <h3>费用统计</h3>
               <span>
                 {tab === "payroll"
-                  ? "按月份与状态汇总工资费用 · 已审批与已发放计入"
+                  ? "按月份与状态汇总工资费用 · 草稿以外计入，已发放按已核实明细"
                   : `按时间、费用类型和报销人汇总日常费用 · 共 ${rows.length} 条`}
               </span>
             </div>
