@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import * as nodeFs from 'node:fs';
 import {
   existsSync,
   mkdirSync,
@@ -7,9 +8,10 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
@@ -18,7 +20,12 @@ import { createLogger } from '../../server/logging.mjs';
 import {
   DEFAULT_KEEP_DAYS,
   DEFAULT_MAX_BYTES,
+  LOCK_FILE_NAME,
+  acquireLock,
   archiveSealedFiles,
+  inspectLock,
+  isProcessAlive,
+  lockFilePath,
   pruneExpired,
   resolveRetentionConfig,
   rotateIfNeeded,
@@ -452,6 +459,219 @@ describe('一轮完整保留期作业', () => {
     expect(result.archived).toHaveLength(0);
     expect(result.deleted).toHaveLength(0);
     expect(existsSync(directory)).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 跨进程竞态：写入器一直追加，轮转器反复切分，任何一行都不能丢（票 16）
+//
+// 修复前的老实现在这里会丢行：`readFileSync` 全量 → `writeFileSync` 写段 →
+// `truncateSync(0)`，写入器在这三步之间追加的行被 truncate 掉，且不在段里。
+// 232 实测丢过连续 20 行（seq 1960–1979）。
+// ---------------------------------------------------------------------------
+
+describe('写入器与轮转器并发（跨进程）', () => {
+  it('持续追加 + 反复切分之后，所有 seq 连续无缺口', async () => {
+    const directory = tempDirectory();
+    const activeName = `${TODAY}.jsonl`;
+    const total = 3000;
+    const script = join(directory, 'writer.mjs');
+    writeFileSync(
+      script,
+      [
+        'import { appendFileSync } from "node:fs";',
+        'import { join } from "node:path";',
+        'const [directory, name, count] = process.argv.slice(2);',
+        'const target = join(directory, name);',
+        'for (let seq = 1; seq <= Number(count); seq += 1) {',
+        '  appendFileSync(target, `${JSON.stringify({ seq })}\\n`, "utf8");',
+        '}',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+
+    // 写入器每行一次 open/append/close，与轮转器的 rename 真正并行。
+    const writer = spawn(process.execPath, [script, directory, activeName, String(total)], {
+      stdio: 'ignore',
+    });
+    const written = new Promise<number>((done) => writer.on('close', (code) => done(code ?? 1)));
+
+    // 轮转器：一直切，直到写入器退出。maxBytes 取小值，保证切分足够频繁。
+    //
+    // 每轮 `await setTimeout(0)` 让出事件循环 —— 不能同步 while：
+    // 子进程的 'close' 要靠事件循环派发，同步自旋会让它永远等不到。
+    let rotations = 0;
+    while (writer.exitCode === null) {
+      rotations += rotateIfNeeded({ directory, maxBytes: 512, now: NOW }).rotated ? 1 : 0;
+      await new Promise((resume) => setTimeout(resume, 0));
+    }
+    expect(await written).toBe(0);
+    expect(rotations).toBeGreaterThan(0);
+
+    const seqs = new Set<number>();
+    for (const name of listFiles(directory)) {
+      if (!name.endsWith('.jsonl')) continue;
+      for (const line of readFileSync(join(directory, name), 'utf8').split('\n')) {
+        if (line === '') continue;
+        seqs.add((JSON.parse(line) as { seq: number }).seq);
+      }
+    }
+
+    expect(seqs.size).toBe(total);
+    for (let seq = 1; seq <= total; seq += 1) expect(seqs.has(seq)).toBe(true);
+    // 每一行都恰好出现一次：既没丢，也没有被两个文件重复记。
+    let physical = 0;
+    for (const name of listFiles(directory)) {
+      if (!name.endsWith('.jsonl')) continue;
+      const lines = readFileSync(join(directory, name), 'utf8').split('\n').filter((line) => line !== '');
+      physical += lines.length;
+    }
+    expect(physical).toBe(total);
+    // 锁文件不该残留在目录里（切分路径不持锁，这里同时验证没有误留）。
+    expect(listFiles(directory).filter((name) => name === '.telemetry.lock')).toEqual([]);
+  }, 30_000);
+
+  it('写入器抢先创建了新活动文件时，轮转器不覆盖它的内容', () => {
+    const directory = tempDirectory();
+    writeLines(directory, `${TODAY}.jsonl`, ['{"n":1}', '{"n":2}']);
+
+    // 模拟「rename 之后、重建活动文件之前，写入器先一步创建了文件并写进去一行」。
+    // 真的并发要跑成千上万次才可能撞上，这里用包装过的 fs 精确制造那个时刻。
+    const { renameSync: realRename } = nodeFs;
+    const racingFs = {
+      ...nodeFs,
+      renameSync(from: string, to: string) {
+        realRename(from, to);
+        nodeFs.writeFileSync(from, '{"seq":9001}\n', 'utf8');
+      },
+    };
+
+    const result = rotateIfNeeded({ directory, maxBytes: 8, now: NOW, fs: racingFs });
+
+    // 切分本身是成功的：段文件已经拿到了全部旧内容。
+    expect(result.rotated).toBe(true);
+    expect(readFileSync(join(directory, `${TODAY}.1.jsonl`), 'utf8')).toBe('{"n":1}\n{"n":2}\n');
+    // 活动文件里那一行是写入器的，不许被空文件盖掉 —— 这是「不丢行」的最后一道。
+    expect(readFileSync(join(directory, `${TODAY}.jsonl`), 'utf8')).toBe('{"seq":9001}\n');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 跨进程锁：清理进程之间的互斥、陈旧锁回收、拿不到时的降级（票 16）
+// ---------------------------------------------------------------------------
+
+describe('跨进程锁', () => {
+  it('一把锁只能被一个进程持有，release 之后才能再抢', () => {
+    const directory = tempDirectory();
+    const first = acquireLock({ directory, now: NOW });
+    expect(first.acquired).toBe(true);
+    expect(listFiles(directory)).toContain(LOCK_FILE_NAME);
+
+    // 第二次抢：同一个进程也不能重入（锁的语义是「目录归我」，不是可重入锁）。
+    const second = acquireLock({ directory, now: NOW, timeoutMs: 0 });
+    expect(second.acquired).toBe(false);
+    expect((second as { reason: string }).reason).toBe('held_by_other');
+
+    first.release();
+    first.release(); // 幂等
+    expect(listFiles(directory)).not.toContain(LOCK_FILE_NAME);
+    expect(acquireLock({ directory, now: NOW }).acquired).toBe(true);
+  });
+
+  it('持有进程已经不在了，锁被识别为陈旧并回收，不会让后来者永久阻塞', () => {
+    const directory = tempDirectory();
+    const deadPid = 99_999_999;
+    expect(isProcessAlive(deadPid)).toBe(false);
+    writeFileSync(
+      lockFilePath(directory),
+      `${JSON.stringify({ pid: deadPid, host: hostname(), startedAt: NOW().getTime() })}\n`,
+      'utf8',
+    );
+
+    const held = acquireLock({ directory, now: NOW, timeoutMs: 0 });
+
+    expect(held.acquired).toBe(true);
+    expect((held as { staleRecovered: number }).staleRecovered).toBeGreaterThanOrEqual(1);
+    held.release();
+  });
+
+  it('锁持有太久（进程崩在持锁期间、pid 又被复用）按时间回收', () => {
+    const directory = tempDirectory();
+    writeFileSync(
+      lockFilePath(directory),
+      `${JSON.stringify({ pid: process.pid, host: hostname(), startedAt: NOW().getTime() - 60_000 })}\n`,
+      'utf8',
+    );
+
+    const held = acquireLock({ directory, now: NOW, timeoutMs: 0 });
+
+    expect(held.acquired).toBe(true);
+    held.release();
+  });
+
+  it('锁文件内容坏掉且放久了，按 mtime 判定为陈旧，不当成「有人在持锁」永远等', () => {
+    const directory = tempDirectory();
+    const path = lockFilePath(directory);
+    writeFileSync(path, 'not json', 'utf8');
+
+    const fresh = inspectLock({ path, now: NOW });
+    expect(fresh.stale).toBe(false);
+
+    const old = new Date(NOW().getTime() - 60_000);
+    utimesSync(path, old, old);
+    expect(inspectLock({ path, now: NOW }).stale).toBe(true);
+    expect(inspectLock({ path, now: NOW }).reason).toBe('unreadable_lock_file');
+  });
+
+  it('拿不到锁时整轮作业跳过，并留一行 error 日志 —— 不静默丢数据', () => {
+    const directory = tempDirectory();
+    writeLines(directory, `${TODAY}.jsonl`, ['{"n":1}']);
+    // 当前进程活着且时间戳新鲜：这是一把「真锁」，不该被回收。
+    writeFileSync(
+      lockFilePath(directory),
+      `${JSON.stringify({ pid: process.pid, host: hostname(), startedAt: NOW().getTime() })}\n`,
+      'utf8',
+    );
+    const { log, lines } = captureLog();
+
+    const result = runRetention({
+      directory,
+      maxBytes: 1,
+      keepDays: 30,
+      now: NOW,
+      log,
+      lock: { timeoutMs: 0 },
+    });
+
+    expect(result.skipped).toBe(true);
+    expect(result.rotated).toHaveLength(0);
+    expect(result.archived).toHaveLength(0);
+    // 活动文件没被动过：跳过的是整轮，不是半轮。
+    expect(readFileSync(join(directory, `${TODAY}.jsonl`), 'utf8')).toBe('{"n":1}\n');
+    const skipped = lines.filter((line) => line.event === 'telemetry_retention_skipped');
+    expect(skipped).toHaveLength(1);
+    expect(skipped[0]?.level).toBe(50); // pino error
+    expect(skipped[0]?.lockReason).toBe('held_by_other');
+    expect(skipped[0]?.directory).toBe(directory);
+  });
+
+  it('回收陈旧锁之后整轮作业照常完成，并在返回里报告回收了几把', () => {
+    const directory = tempDirectory();
+    writeLines(directory, `${TODAY}.jsonl`, ['{"n":1}', '{"n":2}']);
+    writeFileSync(
+      lockFilePath(directory),
+      `${JSON.stringify({ pid: 99_999_999, host: hostname(), startedAt: NOW().getTime() })}\n`,
+      'utf8',
+    );
+
+    const result = runRetention({ directory, maxBytes: 8, keepDays: 30, now: NOW, lock: { timeoutMs: 0 } });
+
+    expect(result.skipped).toBe(false);
+    expect(result.rotated).toHaveLength(1);
+    expect(result.staleRecovered).toBeGreaterThanOrEqual(1);
+    expect(listFiles(directory)).not.toContain(LOCK_FILE_NAME);
+    expect(readFileSync(join(directory, `${TODAY}.jsonl`), 'utf8')).toBe('');
   });
 });
 
