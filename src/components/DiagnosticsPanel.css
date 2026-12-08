@@ -1,0 +1,274 @@
+/**
+ * 诊断面板样式。
+ *
+ * 只覆盖面板自己的两处结构：状态条与事件列表。颜色一律走 tokens.css 的
+ * 设计令牌，不写字面色值 —— 面板会出现在任何页面顶部，硬编码颜色在深浅主题
+ * 与移动端白底下都会撞色。
+ *
+ * 布局约束：面板要能在 390px 视口里完整可用（票 11 要在 232 的移动端视口验），
+ * 所以状态条默认单列，事件行用 flex-wrap 而不是固定网格。
+ */
+
+.diag-modal {
+  width: min(760px, 100%);
+}
+
+.diag-body {
+  display: grid;
+  gap: 18px;
+}
+
+/* —— 状态条 —— */
+.diag-status {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--ui-brand-soft);
+  border-radius: 8px;
+  background: var(--ui-surface-muted);
+}
+
+.diag-status-item {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.diag-status-item > span {
+  color: var(--ui-ink-subtle);
+  font-size: 11px;
+}
+
+.diag-status-item > strong {
+  overflow: hidden;
+  color: var(--ui-ink-strong);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diag-status-item > small {
+  color: var(--ui-ink-faint);
+  font-size: 10px;
+}
+
+.diag-status-wide {
+  grid-column: 1 / -1;
+}
+
+.diag-status-wide > strong {
+  white-space: normal;
+  line-height: 1.6;
+  font-weight: 500;
+  color: var(--ui-ink-soft);
+}
+
+.diag-heartbeat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.diag-heartbeat-alive {
+  color: var(--ui-success) !important;
+}
+
+.diag-heartbeat-stale {
+  color: var(--ui-danger-strong) !important;
+}
+
+.diag-heartbeat-unknown {
+  color: var(--ui-muted) !important;
+}
+
+/* —— 事件列表 —— */
+.diag-events {
+  display: grid;
+  gap: 8px;
+}
+
+.diag-events-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.diag-events-head h3 {
+  margin: 0;
+  color: var(--ui-ink);
+  font: 600 14px 'Space Grotesk', sans-serif;
+}
+
+.diag-event-list {
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--ui-brand-soft);
+  border-radius: 6px;
+  list-style: none;
+  background: var(--ui-surface);
+}
+
+.diag-event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  padding: 8px 11px;
+  border-bottom: 1px solid var(--ui-brand-soft);
+  font-size: 11px;
+}
+
+.diag-event:last-child {
+  border-bottom: 0;
+}
+
+.diag-event > time {
+  flex: 0 0 auto;
+  color: var(--ui-ink-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.diag-event-kind {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: var(--ui-brand-strong);
+  background: var(--ui-brand-soft);
+  font-size: 10px;
+}
+
+/* 错误类事件用警示色，一眼能在一串心跳里挑出来。 */
+.diag-event[data-kind='error'] .diag-event-kind,
+.diag-event[data-kind='rejection'] .diag-event-kind {
+  color: var(--ui-danger-muted);
+  background: var(--ui-danger-soft);
+}
+
+.diag-event-text {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ui-ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diag-event-route {
+  flex: 0 0 auto;
+  color: var(--ui-ink-faint);
+  font-size: 10px;
+}
+
+/* —— 提示行 —— */
+.diag-note {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.diag-note-warn {
+  color: var(--ui-danger-muted);
+}
+
+.diag-note-ok {
+  color: var(--ui-success);
+}
+
+/* —— 上报区 —— */
+.diag-report {
+  display: grid;
+  gap: 12px;
+  padding-top: 4px;
+  border-top: 1px solid var(--ui-brand-soft);
+}
+
+.diag-field {
+  display: grid;
+  gap: 6px;
+  color: var(--ui-ink-soft);
+  font-size: 11px;
+}
+
+.diag-field > textarea {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: 5px;
+  color: var(--ui-ink-strong);
+  background: var(--ui-surface);
+  outline: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.diag-field > textarea:focus-visible {
+  outline: 3px solid var(--ui-focus-border);
+  outline-offset: 1px;
+}
+
+/* 报告正文是只读的等宽块：用户要能一眼看出「贴出去的就是这段」。 */
+.diag-report-text {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  font-size: 11px !important;
+  white-space: pre;
+}
+
+.diag-consent {
+  padding: 12px 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: var(--ui-surface-muted);
+}
+
+.diag-consent-head {
+  margin: 0 0 4px;
+  color: var(--ui-ink-strong);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.diag-consent ul {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  color: var(--ui-ink-soft);
+  font-size: 11px;
+  line-height: 1.8;
+}
+
+.diag-consent ul:last-child {
+  margin-bottom: 0;
+}
+
+.diag-report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 移动端：状态条单列、事件行允许换行、报告正文不限高以免吃掉整屏。 */
+@media (max-width: 760px) {
+  .diag-status {
+    grid-template-columns: 1fr;
+    padding: 12px;
+  }
+
+  .diag-event-list {
+    max-height: 200px;
+  }
+
+  .diag-event-text {
+    flex-basis: 100%;
+  }
+
+  .diag-report-actions > button {
+    flex: 1 1 auto;
+  }
+}
