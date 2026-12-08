@@ -9,6 +9,7 @@ import { PaymentAccountSelect } from "./PaymentAccountSelect";
 import { money } from "../services/formatters";
 import type { Attachment, Client, PaymentItem, PendingAttachment, RecordItem } from "../types/domain";
 import type { FundsAccountsData } from "../types/funds";
+import { saveButtonBlocked, saveButtonLabel, saveFeedback } from "./syncFeedback";
 
 type PaymentDraft = {
   docId: string;
@@ -81,6 +82,8 @@ export default function PaymentModal({
   onSave: () => void;
 }) {
   if (!paymentModal) return null;
+  const feedback = saveFeedback(paymentSaving, paymentError);
+  const idleLabel = editingPaymentId ? "保存回款" : "添加回款";
   return (
     <Modal
       title={`${paymentSaveUnconfirmed.current ? "处理未确认回款" : editingPaymentId ? "修改回款" : "添加回款"} · ${selected?.company ?? ""}`}
@@ -221,17 +224,13 @@ export default function PaymentModal({
           className="primary-btn"
           onClick={() => void onSave()}
           disabled={
-            paymentSaving ||
+            saveButtonBlocked(feedback) ||
             pendingPaymentAttachments.length > 0 ||
             (editingPaymentId ? !canEditPaymentRecord : !canCreatePayment)
           }
         >
           <Check size={16} />
-          {paymentSaving
-            ? "正在保存"
-            : editingPaymentId
-              ? "保存回款"
-              : "添加回款"}
+          {saveButtonLabel(feedback, idleLabel)}
         </button>
       </div>
     </Modal>

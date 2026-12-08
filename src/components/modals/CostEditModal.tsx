@@ -21,6 +21,7 @@ import type { FundsAccountsData } from "../../types/funds";
 import { invoiceTypes } from "../../../shared/invoice-ledger.mjs";
 import { costPaymentStatus, costRemainingAmount } from "../../services/costPaymentSummary";
 import { money } from "../../services/formatters";
+import { saveButtonBlocked, saveButtonLabel, saveFeedback } from "../syncFeedback";
 
 export type CostEditModalProps = {
   costModal: CostItem | "new" | null;
@@ -84,6 +85,8 @@ export function CostEditModal({
   canEditCost,
 }: CostEditModalProps) {
   if (!costModal) return null;
+  const feedback = saveFeedback(costSaving, "");
+  const idleLabel = rejectedCostPayment ? "重新提交核实" : "保存成本费用";
   return (
     <Modal
       title={`${costModal === "new" ? "添加成本费用" : "修改成本费用"} · ${selected?.company ?? ""}`}
@@ -243,14 +246,14 @@ export function CostEditModal({
           className="primary-btn"
           onClick={saveCost}
           disabled={
-            costSaving ||
+            saveButtonBlocked(feedback) ||
             (!!rejectedCostPayment && !canEditCostPayment) ||
             pendingCostAttachments.length > 0 ||
             (costModal === "new" ? !canCreateCost : !canEditCost)
           }
         >
           <Check size={16} />
-          {costSaving ? "正在保存" : rejectedCostPayment ? "重新提交核实" : "保存成本费用"}
+          {saveButtonLabel(feedback, idleLabel)}
         </button>
       </div>
     </Modal>

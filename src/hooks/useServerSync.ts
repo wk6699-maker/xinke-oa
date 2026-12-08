@@ -15,6 +15,21 @@ import { canApplyRemotePoll, mergeLoadedState, mergePolledState, persistStateSna
 
 type VersionedState = { version: number; payload: StoredData | null };
 
+/** 保存命令等服务端确认的上限，同时也是下面五处自旋的 deadline。 */
+export const SYNC_SPIN_LIMIT_MS = 20000;
+
+/**
+ * 保存被挡下时给用户的说法（票 02）。
+ *
+ * 原文案只说「请稍后重试」，没有告诉用户到底在等什么、等多久、能做什么。
+ * 三条各自对应一种真实阻塞，且都给出可执行的下一步：等它完成、刷新页面、等满上限。
+ */
+export const SYNC_MESSAGES = {
+  busy: '另一项操作还在处理，请等它完成后再点保存',
+  notLoaded: '数据还没加载完，请刷新页面后重试',
+  spinTimeout: `上一次同步还没结束，请等 ${SYNC_SPIN_LIMIT_MS / 1000} 秒后再点保存`,
+} as const;
+
 export function useServerSync({
   apiFetch,
   sessionId,
@@ -213,16 +228,16 @@ export function useServerSync({
 
   const deleteCustomer = async (clientId: string) => {
     if (commandRunning.current) throw new Error("客户删除正在处理中，请稍候");
-    if (!hydrated || !sessionRef.current || version.current === null) throw new Error("数据尚未加载，请稍后重试");
+    if (!hydrated || !sessionRef.current || version.current === null) throw new Error(SYNC_MESSAGES.notLoaded);
     commandRunning.current = true;
     setDeletingCustomer(true);
     const requestSession = sessionRef.current;
     try {
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
-      const deadline = Date.now() + 20000;
+      const deadline = Date.now() + SYNC_SPIN_LIMIT_MS;
       while (inFlight.current || polling.current) {
-        if (Date.now() > deadline) throw new Error("数据正在同步，请稍后重试");
+        if (Date.now() > deadline) throw new Error(SYNC_MESSAGES.spinTimeout);
         await new Promise(resolve => setTimeout(resolve, 25));
       }
       if ((hasPendingRef.current || !storedDataMatchesBaseline(dataRef.current, baseline.current)) && !await persist(dataRef.current)) {
@@ -282,16 +297,16 @@ export function useServerSync({
   };
 
   const payCosts = async (command: CostPaymentCommand) => {
-    if (commandRunning.current) throw new Error("其他操作正在处理中，请稍后重试");
-    if (!hydrated || !sessionRef.current || version.current === null) throw new Error("数据尚未加载，请稍后重试");
+    if (commandRunning.current) throw new Error(SYNC_MESSAGES.busy);
+    if (!hydrated || !sessionRef.current || version.current === null) throw new Error(SYNC_MESSAGES.notLoaded);
     commandRunning.current = true;
     const requestSession = sessionRef.current;
     try {
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
-      const deadline = Date.now() + 20000;
+      const deadline = Date.now() + SYNC_SPIN_LIMIT_MS;
       while (inFlight.current || polling.current) {
-        if (Date.now() > deadline) throw new Error("数据正在同步，请稍后重试");
+        if (Date.now() > deadline) throw new Error(SYNC_MESSAGES.spinTimeout);
         await new Promise(resolve => setTimeout(resolve, 25));
       }
       if ((hasPendingRef.current || !storedDataMatchesBaseline(dataRef.current, baseline.current)) && !await persist(dataRef.current)) {
@@ -318,16 +333,16 @@ export function useServerSync({
   };
 
   const receivePayment = async (command: CustomerReceiptCommand) => {
-    if (commandRunning.current) throw new Error('其他操作正在处理中，请稍后重试');
-    if (!hydrated || !sessionRef.current || version.current === null) throw new Error('数据尚未加载，请稍后重试');
+    if (commandRunning.current) throw new Error(SYNC_MESSAGES.busy);
+    if (!hydrated || !sessionRef.current || version.current === null) throw new Error(SYNC_MESSAGES.notLoaded);
     commandRunning.current = true;
     const requestSession = sessionRef.current;
     try {
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
-      const deadline = Date.now() + 20000;
+      const deadline = Date.now() + SYNC_SPIN_LIMIT_MS;
       while (inFlight.current || polling.current) {
-        if (Date.now() > deadline) throw new Error('数据正在同步，请稍后重试');
+        if (Date.now() > deadline) throw new Error(SYNC_MESSAGES.spinTimeout);
         await new Promise(resolve => setTimeout(resolve, 25));
       }
       if ((hasPendingRef.current || !storedDataMatchesBaseline(dataRef.current, baseline.current)) && !await persist(dataRef.current)) {
@@ -353,16 +368,16 @@ export function useServerSync({
   };
 
   const savePayment = async (payment: PaymentItem, editing: boolean) => {
-    if (commandRunning.current) throw new Error('其他操作正在处理中，请稍后重试');
-    if (!hydrated || !sessionRef.current || version.current === null) throw new Error('数据尚未加载，请稍后重试');
+    if (commandRunning.current) throw new Error(SYNC_MESSAGES.busy);
+    if (!hydrated || !sessionRef.current || version.current === null) throw new Error(SYNC_MESSAGES.notLoaded);
     commandRunning.current = true;
     const requestSession = sessionRef.current;
     try {
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
-      const deadline = Date.now() + 20000;
+      const deadline = Date.now() + SYNC_SPIN_LIMIT_MS;
       while (inFlight.current || polling.current) {
-        if (Date.now() > deadline) throw new Error('数据正在同步，请稍后重试');
+        if (Date.now() > deadline) throw new Error(SYNC_MESSAGES.spinTimeout);
         await new Promise(resolve => setTimeout(resolve, 25));
       }
       if (sessionRef.current !== requestSession) throw new Error('登录状态已变更，请重试');
@@ -402,16 +417,16 @@ export function useServerSync({
   };
 
   const restoreSavedPayment = async (id: string, clientId: string) => {
-    if (commandRunning.current) throw new Error('其他操作正在处理中，请稍后重试');
-    if (!hydrated || !sessionRef.current) throw new Error('数据尚未加载，请稍后重试');
+    if (commandRunning.current) throw new Error(SYNC_MESSAGES.busy);
+    if (!hydrated || !sessionRef.current) throw new Error(SYNC_MESSAGES.notLoaded);
     commandRunning.current = true;
     const requestSession = sessionRef.current;
     try {
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
-      const deadline = Date.now() + 20000;
+      const deadline = Date.now() + SYNC_SPIN_LIMIT_MS;
       while (inFlight.current || polling.current) {
-        if (Date.now() > deadline) throw new Error('数据正在同步，请稍后重试');
+        if (Date.now() > deadline) throw new Error(SYNC_MESSAGES.spinTimeout);
         await new Promise(resolve => setTimeout(resolve, 25));
       }
       const remote = await readSavedPayment(apiFetch, id, clientId);
