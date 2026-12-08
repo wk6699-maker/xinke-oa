@@ -271,7 +271,7 @@ ssh xinke-232 'cd ~/xinke-oa && PATH=$HOME/.local/node22/bin:$PATH TEST_USERNAME
 | `tests/e2e/customer-payment-editor.spec.ts` | 2 | 1 | 0 | 1 |
 | **合计** | **10** | **7** | **2** | **1** |
 
-- 失败项：`tests/e2e/customer-payment-editor.spec.ts:83:42 › unconfirmed receipt can close, reopen, validate and save the original payment`，`expect(locator).toContainText` 超时 5 s，Locator `.payment-editor` 的 `getByRole('alert')` 未找到，`Expected substring: "凭证"` —— 与 `.scratch/p0-structure/issues/16-customer-payment-editor-e2e-与-回款凭证选填-不一致.md` 记载的既有不一致一致（`docs/current-state.md:66` 也记着同一结论）。
+- 失败项：`tests/e2e/customer-payment-editor.spec.ts:83:42 › unconfirmed receipt can close, reopen, validate and save the original payment`，`expect(locator).toContainText` 超时 5 s，Locator `.payment-editor` 的 `getByRole('alert')` 未找到，`Expected substring: "凭证"` —— 与当时 #16 票记载的既有不一致一致（该票未纳入版本库）（`docs/current-state.md:66` 也记着同一结论）。
 - 2 skipped 来自 `business.spec.ts` 的写入类用例（`多用户同步接口使用版本号冲突控制`、`隔离公司信息创建、读取与删除`），原因文案为「未设置 `ALLOW_TEST_WRITES=true`…」即默认不写主库。
 - `customer-payment-editor.spec.ts` 自带隔离 fixture：`inventoryFixture(18979)` + `vite --port 5197 --strictPort`（`tests/e2e/customer-payment-editor.spec.ts:7-20`），用随机管理员口令，不依赖 5173；business/navigation 用 `TEST_USERNAME/TEST_PASSWORD` 登录真实 5173。
 - 运行总时长 40.2 s，退出码 1（仅因 #16）。跑完 5173/8788 均释放，`/tmp/pw-out-232`（1.6 M）已清理。
@@ -309,7 +309,7 @@ ssh xinke-232 'cd ~/xinke-oa && PATH=$HOME/.local/node22/bin:$PATH node node_mod
 1. **ssh 非交互 PATH**：远端命令必须显式 `PATH=$HOME/.local/node22/bin:$PATH`；根治办法是往 `~/.bashrc` 追加 `export PATH="$HOME/.local/node22/bin:$PATH"`，但那会改动 232 的 shell 配置，本次按只读边界未做。PowerShell 双引号会展开 `$HOME`，下发命令一律用单引号包裹（或 `ssh xinke-232 'bash -s'` + here-string）。
 2. **apt 坏包 `libclamunrar12` 先修**：这是环境重建/升级时的前置步骤。实测当前已恢复健康——`dpkg -l libclamunrar12` 状态 `ii 1.3.1-1build2`，`dpkg -C` 无输出，`apt-mark showhold` 为空；但历史上它曾导致 apt 处于坏状态。重装或 `apt upgrade` 前仍应 `sudo apt-get -f install` 收尾，本次未执行（只读边界，未实测修复动作）。
 3. **Playwright 镜像**：浏览器下载依赖 npmmirror（`PLAYWRIGHT_DOWNLOAD_HOST=https://npmmirror.com/mirrors/playwright/`）——现状环境无持久化配置（无 `~/.npmrc`、无 env、history 无记录），重装浏览器时必须显式设置，且版本须与 Playwright 1.63.0 对应的 `1243` 一致。系统库方面 headless shell 已齐全（`ldd` 无 `not found`）；若改用完整 Chrome，需补 `libcups2`、`libcairo2`、`libpango-1.0-0`。
-4. **#16 既有失败**：`customer-payment-editor.spec.ts:83`（`凭证` 提示未出现）是既有产品不一致，不是环境问题；E2E 因此退出码为 1。修复归 `.scratch/p0-structure/issues/16-...md`，修复前该 spec 应作为「已知红」对待，勿当环境故障。
+4. **#16 既有失败**：`customer-payment-editor.spec.ts:83`（`凭证` 提示未出现）是既有产品不一致，不是环境问题；E2E 因此退出码为 1。修复归当时的 #16 票（未纳入版本库），修复前该 spec 应作为「已知红」对待，勿当环境故障。
 5. **测试密码不入库**：E2E 用的 `admin` 口令由维护者保管，本文档只写 `<测试密码>` 占位，不记录明文；复现时向维护者索取，或在 232 上临时从 `.env`/测试凭据读取。`business.spec.ts` 在未给 `TEST_PASSWORD` 时会自动跳过需要登录的用例，正是为此留的口子。
 6. **版本号口径**：`PRAGMA user_version` 为 0 不代表「没版本」，业务版本在 `app_state.version`（当前 2314）；引用数据版本时勿混用（背景资料里的 2312 已过时）。
 7. **时区**：232 是 UTC，日志时间比本机（UTC+8）晚 8 小时；比对「测试何时跑的」时注意换算。

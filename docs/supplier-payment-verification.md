@@ -28,8 +28,8 @@
 - 专项命令：`npx vitest run tests/unit/supplierPaymentFunds.spec.ts tests/unit/supplierPaymentFundsApi.spec.ts tests/unit/inventoryActualFunds.spec.ts tests/unit/supplierPaymentCorrectionApi.spec.ts --pool=threads`，4 文件 19 项通过。
 - 覆盖普通付款、审批付款、登记不扣款、凭证必填、账户及金额一致性、核实余额校验、失败回滚、并发幂等、核实后更正及已入账保护。
 - `npx tsc -b` 通过。
-- 浏览器 1 项完整流程通过（3.0 分钟）：登记响应丢失、刷新后精确重试、320/390/430 像素移动端、登记后待核实且余额不变、无凭证不可确认、上传凭证人工核实后仅产生一笔扣款。隔离截图及 trace：`.scratch/purchase-verification-final-20261126`。
-- 全量单元复验 149 文件、790 项：782 通过、8 失败。报告：`.scratch/supplier-verification-unit-20261126.json`。不能据此认定全站验收通过。
+- 浏览器 1 项完整流程通过（3.0 分钟）：登记响应丢失、刷新后精确重试、320/390/430 像素移动端、登记后待核实且余额不变、无凭证不可确认、上传凭证人工核实后仅产生一笔扣款。当时的隔离截图与 trace 未纳入版本库，仓库内无留存。
+- 全量单元复验 149 文件、790 项：782 通过、8 失败。当时的报告文件未纳入版本库，仓库内无留存。不能据此认定全站验收通过。
 
 全量剩余失败为：成本付款账户权限 fixture、客户成本操作员保存、日常费用金额更正证据、侧栏审批导航预期、客户公司为空时联系人回退、单据编号预期、客户退款与供应商退款金额更正证据。此次没有修改这些失败所在实现；它们仍需独立排查。
 

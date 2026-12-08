@@ -4,7 +4,7 @@
 
 审查发生时 HEAD 仍为该基准，功能尚在工作区，因此审查员检查基准之后的客户删除相关工作区改动和新增文件。之前的模块拆分仅作为调用上下文，不计入本次客户删除审查结论。
 
-规格来源：customer-deletion-spec.md 和 .scratch/customer-deletion/issues/。未发现项目专用 AGENTS.md、CODING_STANDARDS.md 或 CONTRIBUTING.md；规范审查同时使用 code-review 技能的代码异味基线。
+规格来源：[customer-deletion-spec.md](customer-deletion-spec.md)。配套的票当时存放在未纳入版本库的临时目录，现已不存在。未发现项目专用 AGENTS.md、CODING_STANDARDS.md 或 CONTRIBUTING.md；规范审查同时使用 code-review 技能的代码异味基线。
 
 ## Standards
 

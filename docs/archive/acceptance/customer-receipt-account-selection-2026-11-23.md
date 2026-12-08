@@ -30,4 +30,4 @@
 - 初次仅按名称筛选执行回款用例时，缺少此前用例创建的第二条费用数据，发票来源选择断言失败；改为完整文件执行后通过。没有以局部重跑替代该失败的记录。
 - 本次为范围内回归，未重新执行全站完整回归。
 
-产物：`.scratch/receipt-account-e2e-20261123`、`.scratch/receipt-account-layout-20261123`。
+产物：`receipt-account-e2e-20261123`、`receipt-account-layout-20261123`。

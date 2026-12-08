@@ -6,7 +6,7 @@
 
 - 要写页面/组件：先读 [ui-guidelines.md](ui-guidelines.md)，再看本文第 2–5 章。
 - 要排期/验收：读本文第 6–8 章与 #07 批次表。
-- 要溯源：读第 10 章的票、[research/02](../.scratch/ui-unification/research/02-page-patterns-and-debt.md) 与 [prototype](../.scratch/ui-unification/prototype/README.md)。
+- 要溯源：读第 10 章的票；当时的盘点笔记与原型均放在未纳入版本库的临时目录里，现已不存在。
 - 数字以 [current-state.md](current-state.md) 为准；本文的数字是 2026-12-04 采集，冲突时以 current-state 最新一次为准。
 
 ## 1. 目的与范围
@@ -245,8 +245,8 @@
 
 ### 10.1 票与笔记
 
-- 地图：[map.md](../.scratch/ui-unification/map.md)；票 #01–#13 在 `../.scratch/ui-unification/issues/`。
-- 盘点：[research/02](../.scratch/ui-unification/research/02-page-patterns-and-debt.md)；原型：[prototype/README.md](../.scratch/ui-unification/prototype/README.md)。
+- 地图：当时的治理地图未纳入版本库，现已不存在；票 #01–#13 同样只在未入库的临时目录里。
+- 盘点：当时的盘点笔记与原型均未纳入版本库，现已不存在。
 - 验收：#01 验收线、#11 截图阈值、#07 批次、#06 令牌、#12 移动、#13 组件、#03 目标形态、#05 范围、#09 交付、#08 原型。
 - 常青契约：[ui-guidelines.md](ui-guidelines.md)；ADR：[0005](adr/0005-ui-contract-baseline.md)；状态：[current-state.md](current-state.md)。
 
