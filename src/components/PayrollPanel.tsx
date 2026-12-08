@@ -2,11 +2,13 @@
  * 工资管理面板：按月份、员工与状态筛选工资记录，支持登记、导入导出与打印工资条。
  */
 import { useEffect, useRef, useState } from 'react';
-import { Copy, Edit3, Plus, Printer, Trash2, Upload } from 'lucide-react';
+import { Copy, Edit3, Plus, Printer, Trash2, Upload, Wallet } from 'lucide-react';
 import { ToolbarClear, ToolbarExport } from "./ui";
 import { downloadPayrollTemplate, readPayrollWorkbook, type PayrollImportRow } from '../services/payrollWorkbook';
+import { payrollCopyDraft, payrollUnpaidMinor, type PayrollDraft } from '../services/payrollPayments';
 import { DashboardPagination, Modal, ScrollableRecords } from './Common';
 import { InventorySearchPicker } from './PurchaseProductPicker';
+import { PayrollPaymentDialog } from './PayrollPaymentDialog';
 import { salaryLabels, type PayrollRecord, type SalaryAmounts } from '../types/payroll';
 import type { PermissionKey } from '../types/domain';
 import './PayrollPanel.css';
@@ -16,18 +18,21 @@ const fields = Object.keys(salaryLabels) as (keyof SalaryAmounts)[];
 const zero = Object.fromEntries(fields.map(key => [key, 0])) as SalaryAmounts;
 const localDate = () => new Date().toLocaleDateString('sv-SE');
 const money = (value: number) => value.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-type Form = SalaryAmounts & { employeeId: string; month: string; note: string; id?: string; version?: number };
+// 编辑表单只承载工资数据：付款一律走登记付款弹窗。
+type Form = PayrollDraft & { id?: string; version?: number };
 type Data = { records: PayrollRecord[]; employees: { id: string; name: string; username: string }[] };
 
-export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, onChanged, sourceId, onClearSource }: {
+export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, onChanged, sourceId, onClearSource, initialData }: {
   canAccess: (key: PermissionKey) => boolean;
   apiFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   userId: string; readOnly?: boolean;
   onChanged?: () => void;
   sourceId?: string; onClearSource?: () => void;
+  // 静态渲染用例用它注入初值，避免在无 DOM 环境里等异步加载。
+  initialData?: Data;
 }) {
-  const [data, setData] = useState<Data>({ records: [], employees: [] });
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<Data>(() => initialData ?? { records: [], employees: [] });
+  const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [month, setMonth] = useState(localDate().slice(0, 7));
@@ -38,6 +43,7 @@ export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, on
   const [form, setForm] = useState<Form | null>(null);
   const [addingEmployee, setAddingEmployee] = useState<string | null>(null);
   const [detail, setDetail] = useState<PayrollRecord | null>(null);
+  const [paying, setPaying] = useState<PayrollRecord | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const [importRows, setImportRows] = useState<PayrollImportRow[] | null>(null);
   const allowed = (key: PermissionKey) => !readOnly && canAccess('payroll') && canAccess(key);
@@ -127,8 +133,9 @@ export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, on
     <div className="payroll-summary"><span>应发合计<strong>¥{money(totals.gross / 100)}</strong></span><span>实发合计<strong>¥{money(totals.net / 100)}</strong></span><span>已发放<strong>¥{money(totals.paid / 100)}</strong></span><span>待发放<strong>¥{money((totals.net - totals.paid) / 100)}</strong></span></div>
     <ScrollableRecords><table className="payroll-table"><thead><tr>{['月份', '员工', '应发工资', '扣款合计', '实发工资', '状态', '付款笔数', '备注', '操作员', '操作'].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>
       {visible.map(item => <tr key={item.id}><td>{item.month}</td><td><button className="text-btn" onClick={() => setDetail(item)}>{item.employeeName}</button></td><td>{money(item.gross)}</td><td>{money(item.deduction)}</td><td><strong>{money(item.net)}</strong></td><td><span className={`payroll-status ${item.status}`}>{statuses[item.status]}</span></td><td>{item.paymentRecords?.length || 0}</td><td className="payroll-note" title={item.note}>{item.note || '-'}</td><td>{item.operatorName}</td><td><div className="payroll-actions">
-        {allowed('payrollEdit') && item.status !== 'paid' && <button className="icon-btn" title="编辑工资" aria-label="编辑工资" disabled={busy} onClick={() => { setError(''); setForm({ ...item }); }}><Edit3 size={15} /></button>}
-        {allowed('payrollEdit') && <button className="icon-btn" title="复制到其他月份" aria-label="复制到其他月份" onClick={() => { const [y, m] = item.month.split('-').map(Number); setError(''); setForm({ ...item, id: undefined, version: undefined, month: `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}` }); }}><Copy size={15} /></button>}
+        {allowed('payrollEdit') && item.status !== 'paid' && <button className="icon-btn" title="编辑工资" aria-label="编辑工资" disabled={busy} onClick={() => { setError(''); setForm({ ...payrollCopyDraft(item, item.month), id: item.id, version: item.version }); }}><Edit3 size={15} /></button>}
+        {allowed('payrollPay') && payrollUnpaidMinor(item) > 0 && <button className="icon-btn" title="登记付款" aria-label="登记付款" disabled={busy} onClick={() => { setError(''); setPaying(item); }}><Wallet size={15} /></button>}
+        {allowed('payrollEdit') && <button className="icon-btn" title="复制到其他月份" aria-label="复制到其他月份" onClick={() => { const [y, m] = item.month.split('-').map(Number); setError(''); setForm(payrollCopyDraft(item, `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}`)); }}><Copy size={15} /></button>}
         {canAccess('payrollExport') && <button className="icon-btn" title="打印工资条" aria-label="打印工资条" onClick={() => print(item)}><Printer size={15} /></button>}
         {allowed('payrollDelete') && item.status === 'draft' && <button className="icon-btn" title="删除草稿" aria-label="删除草稿" disabled={busy} onClick={() => { if (window.confirm('确认删除这条工资草稿？')) void command('delete', item); }}><Trash2 size={15} /></button>}
       </div></td></tr>)}
@@ -156,6 +163,7 @@ export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, on
       </div>
     </form></Modal>}
     {detail && <Modal title={`${detail.employeeName} · ${detail.month} 工资条`} onClose={() => setDetail(null)}><dl className="payroll-detail">{fields.map(key => <div key={key}><dt>{salaryLabels[key]}</dt><dd>{money(detail[key])}</dd></div>)}<div><dt>应发合计</dt><dd>{money(detail.gross)}</dd></div><div><dt>扣款合计</dt><dd>{money(detail.deduction)}</dd></div><div><dt>实发工资</dt><dd><strong>{money(detail.net)}</strong></dd></div><div><dt>状态</dt><dd>{statuses[detail.status]}</dd></div><div><dt>付款笔数</dt><dd>{detail.paymentRecords?.length || 0}</dd></div></dl><p>{detail.note}</p>{canAccess('payrollExport') && <button className="small-btn" onClick={() => print(detail)}><Printer size={15} />打印工资条</button>}</Modal>}
+    {paying && <PayrollPaymentDialog record={paying} apiFetch={apiFetch} onClose={() => setPaying(null)} onSaved={async () => { await load(); onChanged?.(); }} />}
     {addingEmployee !== null && <Modal title="增加员工" onClose={() => { if (!busy) setAddingEmployee(null); }}><form onSubmit={async event => {
       event.preventDefault(); if (busy) return;
       setBusy(true); setError('');
