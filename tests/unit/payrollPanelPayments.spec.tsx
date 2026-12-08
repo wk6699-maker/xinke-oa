@@ -32,9 +32,13 @@ function render(permissions: PermissionKey[], records: PayrollRecord[] = [record
 it('keeps the edit dialog on salary data only', () => {
   const html = render(['payroll', 'payrollEdit', 'payrollPay', 'payrollExport', 'payrollDelete'], [record({ paymentRecords: [payment('p1', 3000)] })]);
   // 编辑弹窗由行内「编辑工资」打开，这里断言它的字段面：只有工资九项与备注。
+  // 票 04 之后列表多了「发放日期」列，所以弹窗的无付款字段由「付款账户」与表单类型共同保证。
   expect(html).toContain('编辑工资');
-  expect(html).not.toContain('发放日期');
   expect(html).not.toContain('付款账户');
+  expect(html).not.toContain('付款笔数');
+  // 列表把笔数收进发放日期列，不再单独占一列。
+  expect(html).toContain('发放日期');
+  expect(html).toContain('2026-11-20 · 共 1 笔');
 });
 
 it('offers 登记付款 to payrollPay holders and hides it otherwise', () => {
@@ -65,4 +69,19 @@ it('drops every payment when a record is copied to another month', () => {
   expect(draft.month).toBe('2026-12');
   expect(draft.base).toBe(8000);
   expect(draft.employeeId).toBe('u1');
+});
+
+it('shows the latest payment date and batch count in the list', () => {
+  const multi = record({ paymentRecords: [
+    { ...payment('p1', 3000, 'verified'), date: '2026-11-05' },
+    { ...payment('p2', 2000), date: '2026-11-25' },
+  ] });
+  const html = render(['payroll', 'payrollExport'], [multi]);
+  // 最近一笔在最上面，笔数含待核实与已驳回（它们都是真实动作）。
+  expect(html).toContain('2026-11-25 · 共 2 笔');
+  expect(html).not.toContain('2026-11-05 · 共 2 笔');
+  // 没有明细的记录不显示「共 0 笔」，与草稿表现一致。
+  const empty = render(['payroll', 'payrollExport'], [record()]);
+  expect(empty).toContain('payroll-paid-date">—');
+  expect(empty).not.toContain('共 0 笔');
 });

@@ -2,9 +2,41 @@
  * 工资表导入：表头与金额校验、员工月份去重，读取 .xlsx 并生成下载模板。
  */
 import { salaryLabels, type SalaryAmounts, type PayrollRecord } from '../types/payroll';
+import { payrollPaymentBatches, payrollPaymentStatusLabels } from './payrollPayments';
 
 const keys = Object.keys(salaryLabels) as (keyof SalaryAmounts)[];
 export const payrollHeaders = ['月份', '员工姓名', ...keys.map(key => salaryLabels[key]), '备注'];
+
+// 导出表头集中在这里：工资列在前，付款批次列在后，组件里不再出现第二处列名。
+// 一条记录按批次展开成多行，没有明细的记录仍占一行、付款列留空。
+export const payrollExportHeaders = [
+  '记录编号', '姓名', '应发', '缺勤', '实发',
+  '批次序号', '付款日期', '付款金额', '付款方式', '付款账户', '付款单号', '批次状态',
+];
+
+const amountText = (value: number) => (Number.isFinite(value) ? value : 0).toFixed(2);
+
+export function payrollExportRows(records: PayrollRecord[], options: { accountNames?: Record<string, string> } = {}) {
+  const accountName = (id: string) => options.accountNames?.[id] || id || '';
+  return records.flatMap(record => {
+    const salary = [record.recordNumber || record.id, record.employeeName, amountText(record.gross), amountText(record.absence), amountText(record.net)];
+    const batches = payrollPaymentBatches(record);
+    if (!batches.length) return [[...salary, '', '', '', '', '', '', '']];
+    return batches.map((payment, index) => [
+      ...salary,
+      String(index + 1), payment.date, amountText(payment.amount), payment.method,
+      accountName(payment.accountId), payment.recordNumber || '', payrollPaymentStatusLabels[payment.status],
+    ]);
+  });
+}
+
+const csvCell = (value: unknown) => `"${String(value ?? '').replace(/^\s*[=+@-]/, "'$&").replaceAll('"', '""')}"`;
+
+export function payrollExportCsv(records: PayrollRecord[], options: { accountNames?: Record<string, string> } = {}) {
+  return [payrollExportHeaders, ...payrollExportRows(records, options)]
+    .map(row => row.map(csvCell).join(','))
+    .join('\r\n');
+}
 export type PayrollImportRow = SalaryAmounts & { month: string; employeeId: string; note: string; employeeName: string; issues: string[]; row: number };
 export function validatePayrollRows(rows: unknown[][], employees: { id: string; username: string; name: string }[], records: PayrollRecord[]): PayrollImportRow[] {
   if (rows.length < 2 || rows.length > 201) throw new Error('每次导入须为1至200条');
