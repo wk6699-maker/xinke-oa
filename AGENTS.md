@@ -8,7 +8,9 @@
 
 ### Issue tracker
 
-Issues and specs are local markdown files under `.scratch/`. See `docs/agents/issue-tracker.md`.
+Issues and specs are local markdown files under `.scratch/`. Only markdown is committed there; probe scripts and scratch output stay ignored. See `docs/agents/issue-tracker.md`.
+
+A settled spec graduates to `docs/`; its tickets stay in `.scratch/` as the decision record that `docs/` cites.
 
 ### Triage labels
 

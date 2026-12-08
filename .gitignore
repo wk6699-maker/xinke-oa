@@ -1,5 +1,7 @@
 data/
-.scratch/
+.scratch/**
+!.scratch/**/
+!.scratch/**/*.md
 .scratch-*/
 .release-staging*/
 dist-navigation-check/
