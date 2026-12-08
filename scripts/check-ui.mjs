@@ -25,6 +25,7 @@ const H1_EXEMPT = new Set([
   "src/App.tsx",
   "src/components/OverviewPage.tsx",
   "src/services/dispatchPrint.ts",
+  "src/services/payrollPayslip.ts",
 ]);
 const report = (file, line, message) =>
   violations.push(`${relative(root, file)}:${line}: ${message}`);

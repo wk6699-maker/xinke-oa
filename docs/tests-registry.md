@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：170 个文件；E2E：39 个文件。
+单元：175 个文件；E2E：38 个文件。（2026-12-09 按 `tests/unit` 与 `tests/e2e` 实际文件数更正；本表登记行数仍少于实际，缺口是此前若干票新增用例未补登记的历史欠账，待统一收口。）
 
 ## tests/unit
 
@@ -141,6 +141,7 @@
 - `tests/unit/payrollFunds.spec.ts`
 - `tests/unit/payrollFundsApi.spec.ts`
 - `tests/unit/payrollImport.spec.ts`
+- `tests/unit/payrollPaymentBatches.spec.ts`
 - `tests/unit/payrollReview.spec.ts`
 - `tests/unit/permissionDefaults.spec.ts`
 - `tests/unit/permissionHierarchySelection.spec.ts`
