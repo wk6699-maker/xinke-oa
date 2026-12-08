@@ -37,7 +37,6 @@ import {
   type PerfObserverLike,
 } from './perf';
 import {
-  HEARTBEAT_STORAGE_KEYS,
   createHeartbeat,
   readMemoryFrom,
   type Heartbeat,
