@@ -24,6 +24,7 @@ import { handleCostPayments } from "./handlers/cost-payments.mjs";
 import { handleStateGet } from "./handlers/state.mjs";
 import { handleStateModulePut, handleStatePut } from "./handlers/state-write.mjs";
 import { handleBorrowingRoutes } from "./handlers/borrowing.mjs";
+import { handleTelemetry } from "./telemetry.mjs";
 
 const STATE_PATH = "/api/state";
 const RESET_PASSWORD_PATTERN = /^\/api\/users\/([^/]+)\/reset-password$/;
@@ -141,6 +142,11 @@ function buildRoutes() {
         handleCostPayments(req, res, deps),
     },
     { method: "GET", path: STATE_PATH, handler: pay(handleStateGet) },
+    {
+      method: "POST",
+      path: "/api/telemetry",
+      handler: (req, res, pathname, match, deps) => handleTelemetry(req, res, deps),
+    },
     {
       method: "PUT",
       pattern: STATE_MODULE_PATTERN,

@@ -1,4 +1,7 @@
 data/
+# 运行期遥测落盘区（var/telemetry/YYYY-MM-DD.jsonl）。与 data/ 同级、在发布目录之外，
+# 发布脚本整目录覆盖 dist/ 时不会带走它；落盘产物本身不入库。
+var/
 .scratch/**
 !.scratch/**/
 !.scratch/**/*.md

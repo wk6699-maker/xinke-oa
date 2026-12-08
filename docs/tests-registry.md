@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：170 个文件；E2E：39 个文件。
+单元：174 个文件；E2E：39 个文件。
 
 ## tests/unit
 
@@ -173,6 +173,10 @@
 - `tests/unit/supplierPaymentFundsApi.spec.ts`
 - `tests/unit/supplierPaymentRecovery.spec.ts`
 - `tests/unit/supplierRefundReview.spec.ts`
+- `tests/unit/telemetry/collector.spec.ts`
+- `tests/unit/telemetry/endpoint.spec.ts`
+- `tests/unit/telemetry/install.spec.ts`
+- `tests/unit/telemetry/transport.spec.ts`
 - `tests/unit/userCredentials.spec.ts`
 - `tests/unit/viewerAuthorizationApi.spec.ts`
 - `tests/unit/viteWatch.spec.ts`
