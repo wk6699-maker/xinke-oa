@@ -64,7 +64,9 @@ function buildRoutes() {
     {
       method: "POST",
       path: "/api/uploads",
-      handler: (req, res, pathname, match, deps) => handleUploadCreate(req, res, deps),
+      // handleUploadCreate 只用模块级导入，不需要依赖注入；
+      // 这里不再多传 deps，让签名与调用一致（类型检查的 TS2554 即此信号）。
+      handler: (req, res) => handleUploadCreate(req, res),
     },
     {
       method: "DELETE",
