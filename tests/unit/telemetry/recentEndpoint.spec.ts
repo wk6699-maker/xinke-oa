@@ -473,6 +473,42 @@ it('报告文本包含 route、buildId 与最近 20 条日志', () => {
   );
 });
 
+it('每条日志行都带自己的 build=，而不只是报告头部那一个', () => {
+  // 报告头部的 buildId 是「本次构建」，来自 __BUILD_ID__；日志行里的 build=
+  // 来自事件本身的 buildId，是「那条错误发生时的构建」。两者不能混：服务端
+  // 白名单漏了 buildId，事件行就永远拼不出 build=…（票 22 / R-03 的可见后果）。
+  const text = buildReportText({
+    description: '构建号对不上',
+    route: '/records',
+    buildId: 'current-build',
+    reportedAt: '2026-12-09T01:00:00.000Z',
+    events: [
+      event({ message: 'from old build', buildId: 'b-20261208-old' }),
+      event({ message: 'from current build', buildId: 'current-build' }),
+    ],
+  });
+
+  const logLines = text.split('\n').filter((line) => line.startsWith('- '));
+  expect(logLines).toHaveLength(2);
+  expect(logLines[0]).toContain('build=b-20261208-old');
+  expect(logLines[1]).toContain('build=current-build');
+});
+
+it('事件没有 buildId 时日志行不拼 build=（不是 build=undefined）', () => {
+  const text = buildReportText({
+    description: '旧构建',
+    route: '/records',
+    buildId: 'current-build',
+    reportedAt: '2026-12-09T01:00:00.000Z',
+    events: [event({ message: 'no build id' })],
+  });
+
+  const logLine = text.split('\n').find((line) => line.startsWith('- ')) ?? '';
+  expect(logLine).toContain('no build id');
+  expect(logLine).not.toContain('build=');
+  expect(text).not.toContain('undefined');
+});
+
 it('报告文本只取事件白名单字段，不夹带载荷', () => {
   const text = buildReportText({
     description: '页面白了',
