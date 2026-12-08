@@ -14,6 +14,12 @@
  *
  * src 根只允许 App.tsx（装配层）与 main.tsx（入口）；其他根文件一律报 src-root-unclassified。
  *
+ * 本脚本只做一件事：**import 方向**。它不解析标识符、不做类型分析，
+ * 因此抓不到「调用了没导入的函数」这类缺陷——那是 eslint 的 no-undef
+ * （server.mjs / server/ / shared/ 段）与 tsconfig.server.json 的
+ * `npm run typecheck:server` 负责的范围（票 #03 补齐）。
+ * 三者的覆盖面互不重叠，别把任一条当成另一条的替代品。
+ *
  * 用法：node scripts/check-boundaries.mjs
  * 退出码：0 = 通过，1 = 有违规。
  */

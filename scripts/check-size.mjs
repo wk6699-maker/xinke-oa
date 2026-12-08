@@ -9,6 +9,10 @@
  *
  * 用法：node scripts/check-size.mjs
  * 退出码：0 = 通过，1 = 有 error。
+ *
+ * 本脚本只数行数。它不解析标识符、不做类型分析，抓不到「调用了没导入的
+ * 函数」这类缺陷——那由 eslint 的 no-undef（服务端段）与
+ * `npm run typecheck:server` 负责（票 #03 补齐）。
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
