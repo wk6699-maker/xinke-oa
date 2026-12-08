@@ -151,7 +151,8 @@ test('工资登记筛选导出刷新及移动端滑动', async ({ page }, testIn
   await expect(page.locator('.payroll-summary')).toContainText('¥0.00');
   await page.getByRole('button', { name: '清除筛选', exact: true }).click();
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: '导出 CSV', exact: true }).click();
+  // 工具条导出按钮的文案在 046d10b 统一成「导出」（ToolbarExport 默认 label）。
+  await page.getByRole('button', { name: '导出', exact: true }).click();
   expect((await download).suggestedFilename()).toContain('工资');
   await page.screenshot({ path: testInfo.outputPath('payroll-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
