@@ -8,6 +8,11 @@ import mysql from 'mysql2/promise';
 
 const mysqlStateSchema = 'CREATE TABLE app_state (id TINYINT UNSIGNED NOT NULL PRIMARY KEY, version BIGINT UNSIGNED NOT NULL, payload LONGTEXT NOT NULL, updated_at DATETIME(3) NOT NULL, CONSTRAINT app_state_singleton CHECK (id = 1)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
 
+// 服务端在缺少 COMPANY_INFO_ENCRYPTION_KEY 时拒绝启动（票 07），E2E 的 fixture
+// 必须自带一把。它只加密这个临时库里的公司信息密码，随 fixture 一起销毁，不构成秘密；
+// 外部若显式设了变量则沿用，方便排查线上密文。
+const fixtureEncryptionKey = 'e2e-fixture-company-info-key-not-a-secret';
+
 export async function inventoryFixture(port = 18789, { setupPayload } = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'xinke-inventory-'));
   const database = join(directory, 'state.sqlite');
@@ -46,7 +51,7 @@ export async function inventoryFixture(port = 18789, { setupPayload } = {}) {
   let child;
   function start(apiPort = port) { return spawn(process.execPath, ['server.mjs'], {
     cwd: resolve('.'), windowsHide: true,
-    env: { ...process.env, API_PORT: String(apiPort), STORAGE_MODE: mysqlMode ? 'mysql' : 'sqlite', DATABASE_URL: '', MYSQL_URL: '', LOCAL_SQLITE_FALLBACK: 'false', MYSQL_HOST: '127.0.0.1', MYSQL_PORT: process.env.INVENTORY_TEST_MYSQL_PORT || '3306', MYSQL_USER: mysqlUser, MYSQL_PASSWORD: process.env.INVENTORY_TEST_MYSQL_PASSWORD || '', MYSQL_DATABASE: schema, SQLITE_PATH: database, UPLOADS_PATH: join(directory, 'uploads'), SMTP_HOST: '', SMTP_USER: '', SMTP_PASSWORD: '' },
+    env: { ...process.env, API_PORT: String(apiPort), STORAGE_MODE: mysqlMode ? 'mysql' : 'sqlite', DATABASE_URL: '', MYSQL_URL: '', LOCAL_SQLITE_FALLBACK: 'false', MYSQL_HOST: '127.0.0.1', MYSQL_PORT: process.env.INVENTORY_TEST_MYSQL_PORT || '3306', MYSQL_USER: mysqlUser, MYSQL_PASSWORD: process.env.INVENTORY_TEST_MYSQL_PASSWORD || '', MYSQL_DATABASE: schema, SQLITE_PATH: database, UPLOADS_PATH: join(directory, 'uploads'), SMTP_HOST: '', SMTP_USER: '', SMTP_PASSWORD: '', COMPANY_INFO_ENCRYPTION_KEY: process.env.COMPANY_INFO_ENCRYPTION_KEY || fixtureEncryptionKey },
     stdio: ['ignore', 'pipe', 'pipe'],
   }); }
   child = start();

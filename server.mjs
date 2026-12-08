@@ -20,7 +20,7 @@ import { deleteCustomer, protectCustomerDeletion, cleanCustomerAttachments, cust
 import { inventoryView, customerRefundView, protectInventorySync, redactInventory, permits } from "./server/inventory.mjs";
 import { dailyExpensePaymentView } from './server/daily-expense-payments.mjs';
 import { existsSync } from "node:fs";
-import { createCipheriv, createDecipheriv, createHash, randomUUID } from "node:crypto";
+import { createCompanyInfoCipher, resolveEncryptionKey } from './server/company-info-crypto.mjs';
 import { passwordHash, verifyPassword, validPassword } from './server/passwords.mjs';
 import { port, dbConfig, sqlitePath, allowSqliteFallback, storagePreference, smtpConfig, uploadsDir } from './server/config.mjs';
 import { pendingUploads } from './server/session.mjs';
@@ -36,21 +36,18 @@ let schedulerTimer;
 let cleanupTimer;
 let cleanupRunning = false;
 const emailTestAttempts = new Map();
-const companyInfoEncryptionKey = createHash("sha256").update(process.env.COMPANY_INFO_ENCRYPTION_KEY || "xinke-oa-company-info-change-me").digest();
+// 密钥不在这里解析：票 07 要求缺失即拒绝启动，而解析失败必须发生在数据库初始化
+// 之后、监听端口之前（见文件末尾的启动链）。这里只声明绑定，监听前一定已赋值。
+let companyInfoCipher;
+function requireCompanyInfoCipher() {
+  if (!companyInfoCipher) throw new Error("Company info cipher is not initialized; refusing to handle passwords.");
+  return companyInfoCipher;
+}
 function encryptCompanyInfoPassword(value) {
-  if (!value) return "";
-  if (String(value).startsWith("enc$")) return String(value);
-  const iv = Buffer.from(randomUUID().replaceAll("-", "").slice(0, 24), "hex");
-  const cipher = createCipheriv("aes-256-gcm", companyInfoEncryptionKey, iv);
-  const encrypted = Buffer.concat([cipher.update(String(value), "utf8"), cipher.final()]);
-  return `enc$${iv.toString("base64url")}$${cipher.getAuthTag().toString("base64url")}$${encrypted.toString("base64url")}`;
+  return requireCompanyInfoCipher().encrypt(value);
 }
 function decryptCompanyInfoPassword(value) {
-  if (!String(value || "").startsWith("enc$")) return String(value || "");
-  const [, ivText, tagText, dataText] = String(value).split("$");
-  const decipher = createDecipheriv("aes-256-gcm", companyInfoEncryptionKey, Buffer.from(ivText, "base64url"));
-  decipher.setAuthTag(Buffer.from(tagText, "base64url"));
-  return Buffer.concat([decipher.update(Buffer.from(dataText, "base64url")), decipher.final()]).toString("utf8");
+  return requireCompanyInfoCipher().decrypt(value);
 }
 
 function normalizeCompanyName(value) {
@@ -690,6 +687,22 @@ process.on("SIGTERM", () => {
 
 initDatabase()
   .then(() => {
+    // 票 07：密钥缺失（或仍是那个随源码公开的兜底）时拒绝启动。
+    // 位置刻意放在数据库初始化之后、监听之前：
+    //   - 数据库连不上的既有失败路径保持原样（tests/unit/localDatabaseStartup.spec.ts
+    //     断言的就是那条 stderr），两类配置错误不互相掩盖；
+    //   - 监听前密钥必须已就绪，否则请求路径上的 encryptCompanyInfoPassword
+    //     会抛 "not initialized"，把配置错误拖到用户操作时才暴露。
+    try {
+      companyInfoCipher = createCompanyInfoCipher(resolveEncryptionKey());
+    } catch (error) {
+      console.error(error.message);
+      console.error(
+        "Refusing to start: company information passwords would otherwise be stored without real encryption.",
+      );
+      void (pool?.end?.() ?? Promise.resolve()).finally(() => process.exit(1));
+      return;
+    }
     server.listen(port, "0.0.0.0", () => {
       const storageLabel =
         storageMode === "sqlite"
