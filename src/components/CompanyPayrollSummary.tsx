@@ -7,13 +7,10 @@ import { ToolbarClear } from "./ui";
 import { DashboardPagination } from "./Common";
 import { usePagination } from "../hooks/usePagination";
 import { payrollExpenseSummary, payrollPaidSummary } from "../services/payrollExpenseSummary";
+import { payrollStatusLabels } from "../services/payrollPayments";
 import type { PayrollRecord } from "../types/payroll";
 
-const statusLabels: Record<PayrollRecord["status"], string> = {
-  draft: "草稿",
-  unpaid: "未付清",
-  paid: "已发放",
-};
+const statusLabels = payrollStatusLabels;
 
 type PayrollFilters = { startMonth: string; endMonth: string; status: string };
 

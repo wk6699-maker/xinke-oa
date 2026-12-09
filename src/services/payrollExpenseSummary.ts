@@ -19,6 +19,11 @@ export function payrollPaidSummary(records: PayrollRecord[]) {
   return records.reduce((sum, record) => sum + paidMinor(record), 0) / 100;
 }
 
+// 分单位版本：列表汇总行按分累加，避免先除后乘的浮点误差。
+export function payrollVerifiedPaidMinor(record: PayrollRecord): number {
+  return paidMinor(record);
+}
+
 // 已核实明细之和。旧模型记录没有 paymentRecords（发放事实落在记录自己的
 // paymentDate / method / accountId / paidBy 上），此时按记录级「已发放」的实发金额计：
 // 钱当年确实发出去了，返回 0 就是漏算。服务端读路径已补归一化，这里是第二道防线——

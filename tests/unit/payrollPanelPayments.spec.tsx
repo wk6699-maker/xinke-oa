@@ -71,6 +71,23 @@ it('drops every payment when a record is copied to another month', () => {
   expect(draft.employeeId).toBe('u1');
 });
 
+it('sums only verified payments into 已发放 when a record is partly paid', () => {
+  // 部分发放：一笔已核实 3000、一笔待核实 2000，记录级仍是 unpaid。
+  // 已发放只算已核实的那笔，待发放是剩余未付；记录级三态不能替代明细口径。
+  const partly = record({ status: 'unpaid', paymentRecords: [payment('p1', 3000, 'verified'), payment('p2', 2000)] });
+  const html = render(['payroll', 'payrollExport'], [partly]);
+  expect(html).toContain('已发放<strong>¥3,000.00</strong>');
+  expect(html).toContain('待发放<strong>¥5,000.00</strong>');
+});
+
+it('keeps the legacy record paid amount in 已发放 when there are no payment records', () => {
+  // 老模型记录没有明细，发放事实落在记录级状态上；钱确实发出去了，不能显示 0。
+  const legacy = record({ status: 'paid', paymentRecords: [] });
+  const html = render(['payroll', 'payrollExport'], [legacy]);
+  expect(html).toContain('已发放<strong>¥8,000.00</strong>');
+  expect(html).toContain('待发放<strong>¥0.00</strong>');
+});
+
 it('shows the latest payment date and batch count in the list', () => {
   const multi = record({ paymentRecords: [
     { ...payment('p1', 3000, 'verified'), date: '2026-11-05' },
