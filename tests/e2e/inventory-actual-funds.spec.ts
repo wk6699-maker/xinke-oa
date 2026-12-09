@@ -5,7 +5,7 @@ import { salaryFields } from '../../server/payroll.mjs';
 
 let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
-test('customer refund resumes the same payment and mirrored receipt after refresh', async ({ page }, testInfo) => {
+test('customer refund records the refund and mirrored receipt without a funds confirmation', async ({ page }, testInfo) => {
   test.setTimeout(120000);
   const command = async (type: string, data: unknown) => {
     const result = await api.command({ type, data });
@@ -35,51 +35,40 @@ test('customer refund resumes the same payment and mirrored receipt after refres
   await form.getByLabel('退款金额', { exact: true }).fill('40');
   await form.getByLabel('退款日期', { exact: true }).fill('2026-11-15');
   await form.getByLabel('退款方式', { exact: true }).selectOption(account.body.result.account.id);
+  // 附件是登记退款的必填项（CustomerRefundManagement.tsx:154），缺了连提交都发不出去。
+  await form.locator('input[type="file"]').setInputFiles({ name: 'customer-refund.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jfZkAAAAASUVORK5CYII=', 'base64') });
+  await expect(form.getByRole('link', { name: 'customer-refund.png', exact: true })).toBeVisible();
   await form.getByRole('button', { name: '保存退款', exact: true }).click();
-  const modal = page.getByRole('dialog', { name: '确认资金收付', exact: true });
-  await modal.getByLabel('收付账户1', { exact: true }).selectOption(account.body.result.account.id);
-  for (const width of [320, 390, 430]) {
-    await page.setViewportSize({ width, height: 844 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false);
-    await modal.getByRole('button', { name: '确认收付', exact: true }).scrollIntoViewIfNeeded();
-    await expect(modal.getByRole('button', { name: '确认收付', exact: true })).toBeInViewport();
-    await page.screenshot({ path: testInfo.outputPath(`customer-refund-${width}.png`), fullPage: true });
-  }
-  const requests: unknown[] = [];
-  await page.route('**/api/inventory/commands', async route => {
-    if (route.request().postDataJSON().type !== 'refund.save') return route.continue();
-    requests.push(route.request().postDataJSON());
-    if (requests.length === 1) {
-      const response = await route.fetch();
-      expect(response.ok(), await response.text()).toBe(true);
-      await route.abort('failed');
-    } else await route.continue();
-  });
-  await modal.getByRole('button', { name: '确认收付', exact: true }).click();
-  await expect(modal.getByRole('button', { name: '重试原收付', exact: true })).toBeVisible();
-  await expect(modal.getByRole('button', { name: '关闭资金收付', exact: true })).toBeDisabled();
-  await page.reload();
-  await modal.getByRole('button', { name: '重试原收付', exact: true }).click();
-  await expect(modal).toHaveCount(0);
-  expect(requests).toHaveLength(2);
-  expect(requests[0]).toEqual(requests[1]);
+  // 客户退款登记后只落业务账与账户归属，不在当刻入账，因此不该弹资金收付。
+  await expect(page.getByRole('dialog', { name: '确认资金收付', exact: true })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('customer-refund-registered.png'), fullPage: true });
+  await expect(form.getByRole('button', { name: '关闭', exact: true })).toBeEnabled();
+  await form.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(form).toHaveCount(0);
+  const state = (await api.request('/api/state')).body;
+  // /api/state 的 publicPayload 会剔除 inventory（server/access.mjs:13），库存侧的退款要从 /api/inventory 读。
   const inventory = (await api.request('/api/inventory')).body;
   const refund = inventory.refunds.find((item: { sourceId: string }) => item.sourceId === returned.id);
-  expect(refund).toBeTruthy();
-  const state = (await api.request('/api/state')).body;
-  expect(state.payload.payments.filter((item: { amount: number }) => item.amount < 0)).toHaveLength(1);
+  expect(refund).toMatchObject({ sourceId: returned.id, amount: 40, method: '现金', accountId: account.body.result.account.id, status: 'confirmed' });
+  // 退款镜像同步写入客户账目，金额取负；这是「钱去哪了」的唯一凭据。
+  expect(state.payload.payments.find((item: { id: string }) => item.id === refund.id)).toMatchObject({ id: refund.id, sourceId: refund.id, inventoryRefund: true, amount: -40 });
   const ledger = (await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body;
-  expect(ledger.entries).toHaveLength(1);
-  expect(ledger.closingMinor).toBe(6000);
+  expect(ledger.entries).toHaveLength(0);
+  expect(ledger.closingMinor).toBe(10000);
   const view = (await api.request('/api/customer-refunds')).body;
-  expect(view.refunds.find((item: { id: string }) => item.id === refund.id).fundsPosted).toBe(true);
+  expect(view.refunds.find((item: { id: string }) => item.id === refund.id).fundsPosted).toBe(false);
   await page.getByRole('button', { name: '退款明细', exact: true }).click();
   const history = page.getByRole('dialog', { name: '客户退款明细', exact: true });
-  await expect(history).toContainText('已退款·已入账');
-  await expect(history.getByRole('button', { name: '修改退款', exact: true })).toHaveCount(0);
-  await expect(history.getByRole('button', { name: '删除退款', exact: true })).toHaveCount(0);
-  expect((await api.command({ type: 'refund.delete', data: { id: refund.id, version: refund.version } })).status).toBe(400);
-  expect((await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body.closingMinor).toBe(6000);
+  await expect(history).toContainText('已退款·待核实');
+  await expect(history.getByRole('button', { name: '修改退款', exact: true })).toBeVisible();
+  await expect(history.getByRole('button', { name: '删除退款', exact: true })).toBeVisible();
+  // 待核实态下退款仍可撤回：删除同时清掉镜像，客户账目回到登记前。
+  expect((await api.command({ type: 'refund.delete', data: { id: refund.id, version: refund.version } })).status).toBe(200);
+  const cleared = (await api.request('/api/state')).body;
+  const clearedInventory = (await api.request('/api/inventory')).body;
+  expect(clearedInventory.refunds.find((item: { id: string }) => item.id === refund.id)).toBeUndefined();
+  expect(cleared.payload.payments.filter((item: { inventoryRefund?: boolean }) => item.inventoryRefund)).toHaveLength(0);
+  expect((await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body.closingMinor).toBe(10000);
 });
 
 test('daily expense actual payment recovers after refresh without a second debit', async ({ page }, testInfo) => {
@@ -154,7 +143,7 @@ test.afterAll(async () => {
   await api?.close();
 });
 
-test('supplier refund confirms accounts and resumes exactly once after lost response and refresh', async ({ page }, testInfo) => {
+test('supplier refund records the receipt against the chosen account exactly once', async ({ page }, testInfo) => {
   test.setTimeout(120000);
   const accounts = (await api.request('/api/funds/accounts')).body;
   const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-refund-account', version: accounts.version, data: { name: 'Browser refund cash', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, enabled: true, grants: [{ userId: 'admin', rights: ['view', 'post', 'reconcile', 'export'] }] } });
@@ -185,44 +174,34 @@ test('supplier refund confirms accounts and resumes exactly once after lost resp
   const row = page.locator('tr').filter({ hasText: returned.id });
   await row.getByRole('button', { name: '登记供应商退款到账', exact: true }).click();
   const form = page.getByRole('dialog', { name: '登记供应商退款到账', exact: true });
-  await form.getByLabel('本次付款金额', { exact: true }).fill('60');
-  await form.getByLabel('付款日期', { exact: true }).fill('2026-11-03');
-  await form.getByLabel('付款方式', { exact: true }).selectOption(account.body.result.account.id);
+  // 金额 / 日期 走 field() 的 cloneElement 覆盖（InventoryPanel.tsx:568），得到的是「金额」「日期」；
+  // 但「方式」这一格装的是自定义组件 PaymentAccountSelect，它只用自己解构到的 label 渲染 aria-label
+  // （PaymentAccountSelect.tsx:14 `aria-label={label}`），cloneElement 塞进去的 aria-label 被丢弃，
+  // 所以可访问名仍是传进去的「退款方式」。
+  await form.getByLabel('金额', { exact: true }).fill('60');
+  await form.getByLabel('日期', { exact: true }).fill('2026-11-03');
+  await form.getByLabel('退款方式', { exact: true }).selectOption(account.body.result.account.id);
+  // 附件与账户都是提交前的必填项（InventoryPanel.tsx:865 的 onSubmit 前置校验），缺任一都发不出请求。
+  await form.locator('input[type="file"]').setInputFiles({ name: 'supplier-refund.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jfZkAAAAASUVORK5CYII=', 'base64') });
+  await expect(form.getByRole('link', { name: 'supplier-refund.png', exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('supplier-refund-form.png'), fullPage: true });
   await form.getByRole('button', { name: '登记', exact: true }).click();
-  const modal = page.getByRole('dialog', { name: '确认资金收付', exact: true });
-  await modal.getByLabel('收付账户1', { exact: true }).selectOption(account.body.result.account.id);
-  await expect(modal.getByLabel('账户收付金额1', { exact: true })).toHaveValue('60.00');
-  for (const width of [320, 390, 430]) {
-    await page.setViewportSize({ width, height: 844 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false);
-    await modal.getByRole('button', { name: '确认收付', exact: true }).scrollIntoViewIfNeeded();
-    await expect(modal.getByRole('button', { name: '确认收付', exact: true })).toBeInViewport();
-    await page.screenshot({ path: testInfo.outputPath(`actual-refund-${width}.png`), fullPage: true });
-  }
-  const requests: unknown[] = [];
-  await page.route('**/api/inventory/commands', async route => {
-    if (route.request().postDataJSON().type !== 'supplierRefund.save') return route.continue();
-    requests.push(route.request().postDataJSON());
-    if (requests.length === 1) {
-      const response = await route.fetch();
-      expect(response.ok(), await response.text()).toBe(true);
-      await route.abort('failed');
-    } else await route.continue();
-  });
-  await modal.getByRole('button', { name: '确认收付', exact: true }).click();
-  await expect(modal.getByRole('button', { name: '重试原收付', exact: true })).toBeVisible();
-  await expect(modal.getByRole('button', { name: '关闭资金收付', exact: true })).toBeDisabled();
-  await page.reload();
-  await expect(modal.getByRole('button', { name: '重试原收付', exact: true })).toBeVisible();
-  await modal.getByRole('button', { name: '重试原收付', exact: true }).click();
-  await expect(modal).toHaveCount(0);
-  expect(requests).toHaveLength(2);
-  expect(requests[0]).toEqual(requests[1]);
+  // 供应商退款只登记业务账与账户归属，登记成功即关闭弹窗，全程不弹资金收付。
+  await expect(form).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: '确认资金收付', exact: true })).toHaveCount(0);
+  // /api/state 的 publicPayload 会剔除 inventory（server/access.mjs:13），库存侧的退款要从 /api/inventory 读。
   const saved = (await api.request('/api/inventory')).body;
-  expect(saved.refunds.filter((refund: { sourceId: string }) => refund.sourceId === returned.id)).toHaveLength(1);
+  const refunds = saved.refunds.filter((refund: { sourceId: string }) => refund.sourceId === returned.id);
+  expect(refunds).toHaveLength(1);
+  expect(refunds[0]).toMatchObject({ sourceId: returned.id, amount: 60, date: '2026-11-03', method: '现金', accountId: account.body.result.account.id });
+  expect(refunds[0].attachments).toHaveLength(1);
+  // 到账金额累加到退货单的 received 上，这是「钱去哪了」的业务凭据。
+  const received = saved.documents.find((document: { id: string }) => document.id === returned.id);
+  expect(received).toMatchObject({ receivable: 100, received: 60 });
+  // 退款登记不写资金账目：账户余额仍停在期初。
   const ledger = (await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body;
-  expect(ledger.entries).toHaveLength(1);
-  expect(ledger.closingMinor).toBe(16000);
+  expect(ledger.entries).toHaveLength(0);
+  expect(ledger.closingMinor).toBe(10000);
 });
 
 // 工资付款改成笔级模型后，「登记工资发放」这条记录级审批链不复存在：
