@@ -500,6 +500,10 @@ export function migratePermissionGroup(group: PermissionGroup): PermissionGroup 
     permissions.add("payroll");
     permissions.add("payrollExport");
   }
+  // 「登记付款」由 payrollPay 门控。改造前这类角色靠 payrollEdit 在保存时带付款账户就能发钱，
+  // 改造后 pay 命令删除、保存不再接受账户，发钱只剩这一条路径；不补等于收回他们原本有的能力。
+  // 只补给本来就能发钱的（持有 payrollEdit），不扩大授权范围。
+  if (permissions.has("payrollEdit")) permissions.add("payrollPay");
   // 借款入口：资金对账/资金流水的角色默认可查看，能对账的默认可编辑。
   // 放在财务补齐之后执行，确保首次迁移与新数据库保持同一结果（幂等）。
   if (permissions.has("fundsReconcile") || permissions.has("fundsHistoryView")) {
