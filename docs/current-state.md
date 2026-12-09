@@ -26,11 +26,11 @@
 | ESLint | 0 error / **0 warning**（票 07 遗留的 `src/services/telemetry/install.ts:40` 未使用导入已由 `473691b` 清掉，2026-12-09 232 实测 `LINT_EXIT=0` 且无任何输出行） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 196 文件 / 1388 项通过 + 1 跳过（共 1389 项）；耗时 232 实测 15.3s 级、本机 15.32s（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
+| 单元测试 | 197 文件 / 1395 项通过 + 1 跳过（共 1396 项）；耗时 232 实测 15.3s 级、本机 15.32s（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
 | 规模检查 | 扫描 350 个文件，豁免 0 个 | `npm run check:size` |
 | import 边界 | 扫描 326 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
-| 用例登记 | 238 个用例（单元 196 / E2E 42）全部已登记 | `npm run check:registry` |
+| 用例登记 | 239 个用例（单元 197 / E2E 42）全部已登记 | `npm run check:registry` |
 | 构建 | 主 chunk 496.10KB / gzip 140.13KB；232 实测 23.30s（耗时随负载波动，同一份代码跑出不同值属正常，主 chunk 体积才是硬数字） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |
 
