@@ -45,6 +45,10 @@ export function payrollPaymentDateLabel(record: PayrollRecord): string {
 
 export type PayrollDraft = SalaryAmounts & { employeeId: string; month: string; note: string };
 
+// 登记工资时的款项状态二选一：只在这一刻选一次，编辑已有记录时不再出现。
+// unpaid 只存工资数据，paid 在同一次提交里接着记一笔待核实明细。
+export type PayrollPaymentMode = 'unpaid' | 'paid';
+
 // 复制到其他月份只带走工资数据：付款明细与记录级状态都由登记付款重新产生。
 export function payrollCopyDraft(record: PayrollRecord, month: string): PayrollDraft {
   return {

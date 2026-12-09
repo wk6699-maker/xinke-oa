@@ -85,6 +85,12 @@
 .payroll-payment-figures .remaining strong { color: var(--ui-danger-deep); }
 .payroll-payment-upload { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-3); margin-top: var(--ui-space-3); }
 .payroll-payment-upload .attachment-upload-btn { cursor: pointer; }
+/* 登记工资弹窗的款项状态：两个单选并排，无权限时把理由跟在后面。 */
+.payroll-payment-mode { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-4); }
+.payroll-payment-mode label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--ui-font-label); color: var(--ui-payroll-ink); cursor: pointer; }
+.payroll-payment-mode input { width: auto; min-width: 0; min-height: 0; margin: 0; accent-color: var(--ui-payroll-teal); }
+.payroll-payment-mode label:has(input:disabled) { opacity: .5; cursor: not-allowed; }
+.payroll-payment-mode-hint { font-size: var(--ui-font-label); color: var(--ui-payroll-ink-soft); }
 @media (max-width: 560px) {
   .payroll-payment-figures { grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-2); }
 }

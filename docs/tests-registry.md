@@ -157,6 +157,7 @@
 - `tests/unit/payrollPaymentBatches.spec.ts` —— 票 04：工资付款多笔的展示面——批次排序、工资条与 CSV 导出按批次展开、无明细仍占一行、未登记余额行。
 - `tests/unit/permissionHierarchySelection.spec.ts`
 - `tests/unit/payrollPaymentDialog.spec.tsx` —— 登记付款弹窗：拉上下文三段金额、金额超限被拒、指纹变化提示刷新、网络失败后重试复用同一 operationId。
+- `tests/unit/payrollEditorPayment.spec.tsx` —— 票 11：登记工资弹窗的款项状态二选一——新记录默认未付款且不出现任何付款字段、选已付款展开金额/日期/方式/账户/凭证且金额默认等于实发、无 `payrollPay` 时已付款置灰并说明理由、编辑已有记录的弹窗不出现款项状态与付款控件。
 - `tests/unit/productImport.spec.ts`
 - `tests/unit/payrollReconcileRevoke.spec.ts` —— 票 02：核实结果的更正落到笔——撤销核实与删除已驳回付款只作用于那一笔，其他笔与记录状态按明细重算。
 - `tests/unit/productScan.spec.ts`
