@@ -5,18 +5,18 @@
 <!-- DSH-CREATED: 2026-12-08T21:27:07.634Z -->
 # 21: 遥测轮转在生产路径永不触发——JSONL 只增不减
 
-**What to build:** 
+**What to build:** 给遥测轮转接上真正的调度者。按票面建议选 (b)：补 `infra/xinke-oa-telemetry-clean.service` + `.timer` 定时跑 `scripts/telemetry-clean.mjs`，同时补 `docs/observability-spec.md:631` 要求的 `infra/xinke-oa-telemetry-logrotate`，并给 `package.json` 加 `telemetry:clean` script。
 
 **Blocked by:** None (can start immediately)
 
 **Status:** resolved
 
-- [ ] 生产路径上确实有人定期调用轮转（timer / 写入钩子 / 启动定时器，三选一并说明理由）
-- [ ] `npm run telemetry:clean` 可用
-- [ ] `infra/` 下补齐 spec:631 要求的 logrotate 模板（若选 (b)）
-- [ ] 232 实测：文件涨过 20 MB 自动切分、新文件从完整行开始、证据写进验收文档
-- [ ] 切分与删除都不误伤当天正在写的文件
-- [ ] 门禁全绿
+- [x] 生产路径上确实有人定期调用轮转（timer / 写入钩子 / 启动定时器，三选一并说明理由）
+- [x] `npm run telemetry:clean` 可用
+- [x] `infra/` 下补齐 spec:631 要求的 logrotate 模板（若选 (b)）
+- [x] 232 实测：文件涨过 20 MB 自动切分、新文件从完整行开始、证据写进验收文档
+- [x] 切分与删除都不误伤当天正在写的文件
+- [x] 门禁全绿
 
 ## 来源
 

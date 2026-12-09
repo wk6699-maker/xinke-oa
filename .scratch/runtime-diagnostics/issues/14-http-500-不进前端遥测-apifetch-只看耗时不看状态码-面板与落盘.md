@@ -5,7 +5,7 @@
 <!-- DSH-CREATED: 2026-12-08T16:53:30.844Z -->
 # 14: HTTP 500 不进前端遥测：apiFetch 只看耗时不看状态码，面板与落盘日志都查不到
 
-**What to build:** 
+**What to build:** `apiFetch` 在 `!response.ok` 时上报一条 `httpError` 事件（带 `status` 与响应头 `x-request-id`）；`errorSources.ts` 增加 `httpError` 来源；后端 500 的 pino 记录带上真实堆栈，不再只有 `error.type/message`。
 
 **Blocked by:** None (can start immediately)
 

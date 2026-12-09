@@ -5,7 +5,7 @@
 <!-- DSH-CREATED: 2026-12-08T19:40:17.246Z -->
 # 19: 客户端伪造服务端时间戳：本地写入时自己盖 operatorUpdatedAt，与落盘值永远不等
 
-**What to build:** 
+**What to build:** 客户端本地写入时不再伪造 `operatorUpdatedAt`——`src/hooks/useFeeOperations.ts` 与 `src/hooks/useClientDomain.ts` 的 operator 快照只保留 `operatorId`/`operatorName`，时间戳等服务端返回后自然带上；顺带更正 `src/services/stateMerge.ts` 里关于该字段的失效注释。
 
 **Blocked by:** None (can start immediately)
 

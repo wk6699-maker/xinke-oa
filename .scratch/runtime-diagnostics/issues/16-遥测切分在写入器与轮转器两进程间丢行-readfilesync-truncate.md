@@ -5,7 +5,7 @@
 <!-- DSH-CREATED: 2026-12-08T16:53:37.471Z -->
 # 16: 遥测切分在写入器与轮转器两进程间丢行：readFileSync → truncate 的窗口抹掉快照后写入的行
 
-**What to build:** 
+**What to build:** 把 `rotateIfNeeded` 的「readFileSync 全量 → writeFileSync 写段 → truncateSync(0)」改成 `renameSync` 整段搬进封存段 + `wx` 补空活动文件，并加 `.telemetry.lock` 跨进程锁，保证「切分 → 归档 → 删除」整轮只有一个进程在动，写入器与轮转器不再丢行。
 
 **Blocked by:** None (can start immediately)
 

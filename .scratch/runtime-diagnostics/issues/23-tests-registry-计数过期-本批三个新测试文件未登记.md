@@ -5,16 +5,16 @@
 <!-- DSH-CREATED: 2026-12-08T21:27:22.440Z -->
 # 23: tests-registry 计数过期，本批三个新测试文件未登记
 
-**What to build:** 
+**What to build:** 按当前实际文件数更新 `docs/tests-registry.md` 头部计数，补登本批新增的 `tests/e2e/clientTimestampOwnership.spec.ts`、`tests/unit/clientTimestampOwnership.spec.tsx`、`tests/unit/recordSyncLifecycle.spec.ts` 三个文件（每条写清守什么），并全量核对一遍 `tests/**/*.spec.{ts,tsx}` 都能在登记表里找到。
 
 **Blocked by:** None (can start immediately)
 
 **Status:** resolved
 
-- [ ] 头部计数与 `ls tests/unit/*.spec.* tests/e2e/*.spec.ts | wc -l` 一致
-- [ ] 上述三个文件已登记，且每条说明能看出它守的是什么
-- [ ] 全量比对一遍：仓库里所有 `tests/**/*.spec.{ts,tsx}` 都能在登记表里找到
-- [ ] `npm run audit:hi` 的「未被 docs 引用」仍为 0
+- [x] 头部计数与 `ls tests/unit/*.spec.* tests/e2e/*.spec.ts | wc -l` 一致
+- [x] 上述三个文件已登记，且每条说明能看出它守的是什么
+- [x] 全量比对一遍：仓库里所有 `tests/**/*.spec.{ts,tsx}` 都能在登记表里找到
+- [x] `npm run audit:hi` 的「未被 docs 引用」仍为 0
 
 ## 来源
 

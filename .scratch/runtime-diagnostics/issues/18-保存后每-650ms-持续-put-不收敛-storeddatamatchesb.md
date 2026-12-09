@@ -5,20 +5,20 @@
 <!-- DSH-CREATED: 2026-12-08T19:21:35.100Z -->
 # 18: 保存后每 ~650ms 持续 PUT 不收敛：storedDataMatchesBaseline 只对齐顶层键，嵌套数组元素未按本地键集裁剪
 
-**What to build:** 
+**What to build:** 在 `storedDataMatchesBaseline` 路径上做两层对齐：① 递归按本地键集裁剪（不只顶层）；② 新增 `SERVER_OWNED_KEYS`（`operatorId`/`operatorName`/`operatorUpdatedAt`/`recordNumber`/`invoiceSourceVersion`）+ `stripServerOwnedKeys` 递归剥离，避免服务端所有权字段永远不等导致本地永不收敛。`deepEqual` / `storedDataEqual` / `equal` 一行不动。
 
 **Blocked by:** None (can start immediately)
 
 **Status:** resolved
 
-- [ ] 新增一条费用后静置 25 秒，PUT 次数 ≤ 2（正常应只有 1 次，即保存那次）
-- [ ] 编辑已有费用后同样收敛
-- [ ] 3 客户端场景：一个客户端新增费用后，三个客户端的 PUT 都收敛
-- [ ] 票 03 的既有验收不回退：零操作 62 秒 delta=0
-- [ ] 删除操作不被短路吞掉（顶层空集合仍算差异）
-- [ ] 单测覆盖：服务端多字段（`recordNumber`/`invoiceSourceVersion`）时判为相等；本地真改动时判为不等；顶层集合清空时判为不等
-- [ ] `npm run gate` exit=0
-- [ ] 232 上实测留证
+- [x] 新增一条费用后静置 25 秒，PUT 次数 ≤ 2（正常应只有 1 次，即保存那次）
+- [x] 编辑已有费用后同样收敛
+- [x] 3 客户端场景：一个客户端新增费用后，三个客户端的 PUT 都收敛
+- [x] 票 03 的既有验收不回退：零操作 62 秒 delta=0
+- [x] 删除操作不被短路吞掉（顶层空集合仍算差异）
+- [x] 单测覆盖：服务端多字段（`recordNumber`/`invoiceSourceVersion`）时判为相等；本地真改动时判为不等；顶层集合清空时判为不等
+- [x] `npm run gate` exit=0
+- [x] 232 上实测留证
 
 ## 现象
 

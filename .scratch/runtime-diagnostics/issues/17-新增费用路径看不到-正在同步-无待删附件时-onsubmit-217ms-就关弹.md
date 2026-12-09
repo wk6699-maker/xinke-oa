@@ -5,7 +5,7 @@
 <!-- DSH-CREATED: 2026-12-08T17:19:17.755Z -->
 # 17: 新增费用路径看不到「正在同步」：无待删附件时 onSubmit 217ms 就关弹窗
 
-**What to build:** 
+**What to build:** 把 `flushSave` 暴露成 `ServerSyncPort` 上可 await 的 promise（落在 `src/hooks/useServerSync.ts`），`useRecordDomain.ts` 的 `saveRecord` 改成**落盘成功才关弹窗**，让新增费用路径的「正在同步」持续到真实写完成；失败时不关弹窗并给专门文案。
 
 **Blocked by:** None (can start immediately)
 

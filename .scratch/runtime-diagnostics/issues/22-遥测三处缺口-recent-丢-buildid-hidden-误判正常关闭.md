@@ -5,17 +5,17 @@
 <!-- DSH-CREATED: 2026-12-08T21:27:15.080Z -->
 # 22: 遥测三处缺口——recent 丢 buildId、hidden 误判正常关闭、413 用例不设防
 
-**What to build:** 
+**What to build:** 一次修掉遥测链路三处缺口：① `TELEMETRY_RECENT_EVENT_KEYS` 白名单补 `buildId`，让 `/api/telemetry/recent` 与诊断面板能显示构建号；② `visibilitychange` 的 hidden 只 flush 不标 `markCleanExit`，让崩溃恢复检测不再被切标签页骗过；③ 补一条 chunked、无 `content-length` 的 50KB 用例守住边读边判的 413 路径，并删掉 `server/telemetry.mjs` 里 `clientAddress` 的无用 re-export。
 
 **Blocked by:** None (can start immediately)
 
 **Status:** resolved
 
-- [ ] `/api/telemetry/recent` 返回的事件里带 `buildId`，且诊断面板显示正确的构建号
-- [ ] 切标签页（hidden）后真崩溃，下次开页仍能报 `crash-recovered`
-- [ ] chunked 无 content-length 的 50KB 请求返回 413；把累积判定改坏时该用例变红
-- [ ] `clientAddress` 的无用 re-export 已删，`router.mjs` 仍正常
-- [ ] 门禁全绿
+- [x] `/api/telemetry/recent` 返回的事件里带 `buildId`，且诊断面板显示正确的构建号
+- [x] 切标签页（hidden）后真崩溃，下次开页仍能报 `crash-recovered`
+- [x] chunked 无 content-length 的 50KB 请求返回 413；把累积判定改坏时该用例变红
+- [x] `clientAddress` 的无用 re-export 已删，`router.mjs` 仍正常
+- [x] 门禁全绿
 
 ## 来源
 

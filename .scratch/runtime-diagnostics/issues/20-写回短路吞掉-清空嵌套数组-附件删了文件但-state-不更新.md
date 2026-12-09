@@ -5,17 +5,17 @@
 <!-- DSH-CREATED: 2026-12-08T21:26:58.816Z -->
 # 20: 写回短路吞掉「清空嵌套数组」——附件删了文件但 state 不更新
 
-**What to build:** 
+**What to build:** 给 `projectServerShape` 的空数组归一加递归控制，`storedDataMatchesBaseline` 的两处投影都传 `false`，让**所有层**都保留空数组键——修掉「本地清空嵌套数组被判成与 baseline 一致」导致的写回短路。`moduleSyncQueue` 的单模块短路保持默认行为不变。
 
 **Blocked by:** None (can start immediately)
 
 **Status:** resolved
 
-- [ ] 上述四个探针场景的单测，前三条断言为 `false`、对照组为 `true`
-- [ ] 一条端到端：移除某条记录的最后一个附件 → 断言**确实发出了 PUT**，且 PUT 体里该记录 `attachments` 为空
-- [ ] `canApplyRemotePoll` 在「本地清空嵌套数组」时返回 false，轮询不会覆盖本地删除
-- [ ] `moduleSyncQueue` 的单模块短路行为不回归（原有用例全绿）
-- [ ] 门禁全绿，并在 232 上跑一次
+- [x] 上述四个探针场景的单测，前三条断言为 `false`、对照组为 `true`
+- [x] 一条端到端：移除某条记录的最后一个附件 → 断言**确实发出了 PUT**，且 PUT 体里该记录 `attachments` 为空
+- [x] `canApplyRemotePoll` 在「本地清空嵌套数组」时返回 false，轮询不会覆盖本地删除
+- [x] `moduleSyncQueue` 的单模块短路行为不回归（原有用例全绿）
+- [x] 门禁全绿，并在 232 上跑一次
 
 ## 来源
 
