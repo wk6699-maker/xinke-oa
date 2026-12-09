@@ -89,4 +89,5 @@
 ## 7. 例外
 
 - 仪表盘无 panel/records/pagination；登录独立骨架；打印两套文档；客户详情可无 summary；权限三面板同页；库存多视图同根类；客户退款详情内嵌交易表单。
+- **打印文档模板可自带 `<h1>`**（`src/services/dispatchPrint.ts`、`src/services/payrollPayslip.ts`）：打印件上的单据标题不是工作台列表页标题，`check-ui` 拦的是后者。逐个文件登记进 `H1_EXEMPT` 白名单，不是整目录放行。理由见 #10。
 - 例外只列同类型偏离；每条要有理由和票号；不做静默例外；新例外先写票再写代码。
