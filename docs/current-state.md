@@ -6,11 +6,13 @@
 
 ## 基线数字
 
-**采集日期：2026-12-09。** 下表每个数字都来自 232 上当日 `npm run gate` 与各单项命令的真实输出，退出码 0。采集环境：`ssh xinke-232`，项目在 **`/tmp/t07-run`**（不是 `~/xinke-oa`——后者是 runtime-diagnostics 批次的工作副本，与本批代码不同），Node v22.13.0 / npm 10.9.2。**跑之前先确认 232 上的文件集与工作区一致**——232 不是 git 仓库，靠 `scp` 同步，两边不一致时数字不可外推（本轮核对方式见本节末尾「采集环境核对」）。
+**采集日期：2026-12-09。** 下表每个数字都来自 232 上当日 `npm run gate` 与各单项命令的真实输出，退出码 0。采集环境：`ssh xinke-232`，项目在 **`/tmp/int-e2e`**（`git archive 0fac4cf` 导出，`node_modules` 软链到 `~/xinke-oa/node_modules`），Node v22.13.0 / npm 10.9.2。**跑之前先确认 232 上的文件集与工作区一致**——232 不是 git 仓库，靠 `scp`/`git archive` 同步，两边不一致时数字不可外推（本轮核对方式见本节末尾「采集环境核对」）。
 
-**2026-12-09 本轮采集方式**：本次 `npm run gate` 在 232 上**全量复跑**，不是本机数字外推。跑之前先核对了 232 与集成分支 `5095f17` 的文件集：`src/ server/ shared/ scripts/ tests/ docs/`（排除 `docs/archive/`）共 641 个跟踪文件逐一 `shasum -a 256` 对比，**0 处内容差异、0 个缺失文件**，因此这一轮的数字确实是 232 上跑出来的。gate 输出：ESLint 0 error / 0 warning、`tsc -b` 0 error、`typecheck:server` 0 error、**176 文件 / 1042 项通过 + 1 跳过（共 1043 项）**、check-size 扫描 331 个文件、check-boundaries 扫描 310 个文件、check-ui 通过，`GATE_EXIT=0`。232 上单元套件耗时 **61.07s**（`/tmp/t07-gate-verify2.log`；本机约 10.4s，差异是 232 为低配虚拟机，属正常）。
+**2026-12-09 本轮采集方式**：本次 `npm run gate` 在 232 上**全量复跑**，不是本机数字外推。代码由 `git archive 0fac4cf`（集成分支顶点，含票 08）导出，因此 232 侧无需再做逐文件 sha 比对——导出源就是提交号本身。gate 输出：ESLint 0 error / 0 warning、`tsc -b` 0 error、`typecheck:server` 0 error、**177 文件 / 1053 项通过 + 1 跳过（共 1054 项）**、check-size 扫描 331 个文件、check-boundaries 扫描 310 个文件、check-ui 通过，`GATE_EXIT=0`。232 上单元套件耗时 **84.89s**（本机约 11.3s，差异是 232 为低配虚拟机，属正常）。本机同一提交复跑结果一致（177 / 1053 / 1，11.30s）。
 
-**232 上首次 `npm run gate` 曾以退出码 1 失败（549 个 ESLint error）**，原因不是代码：从 macOS 用 `scp` 同步时带上了 725 个 AppleDouble 资源分叉文件（`._*`，每个 163 字节、内容为 `Mac OS X` 元数据头），ESLint 把它们当源码解析，报 `Parsing error: Invalid character`。这些文件在仓库里既未被 git 跟踪、也未被任何脚本引用。清理后重跑即全绿。**这是 232 采集环境的已知陷阱**：以后在 macOS 上同步代码到 232 后，先 `find . -name "._*" -type f -delete`（或 `scp` 时排除）再跑 gate，否则会拿到假的失败结果。
+> **与 2026-12-09 早先那次采集的差异**：上一次记的是 **176 / 1042 / 1**，基于 `5095f17`（票 07 合入后、票 08 之前）。本次为 **177 / 1053 / 1**，多出的 1 个文件与 11 条用例来自票 08（`d9bdebb` 新增 `tests/unit/payrollLegacyReadPath.spec.ts`）。两次都是真实输出，差别只在提交号。
+
+**232 上首次 `npm run gate` 曾以退出码 1 失败（550 个 ESLint error）**，原因不是代码：从 macOS 同步时带上了 **793 个** AppleDouble 资源分叉文件（`._*`，每个 163 字节、内容为 `Mac OS X` 元数据头），ESLint 把它们当源码解析，报 `Parsing error: Invalid character`。这些文件在仓库里既未被 git 跟踪、也未被任何脚本引用。清理后重跑即全绿。**这是 232 采集环境的已知陷阱**：以后从 macOS 同步代码到 232 后，先 `find . -name "._*" -not -path "./node_modules/*" -delete`（或 `scp` 时排除）再跑 gate，否则会拿到假的失败结果。注意即使源头用 `git archive` 打包（本次即如此），若中间经过 macOS 文件系统仍可能产生，别因为用了 git archive 就跳过这一步。
 
 这张表只记「跑这条命令会看到什么」。凡是命令输出里看不到的东西，不进这张表（见下方「为什么这两行只记判定」）。
 
@@ -23,7 +25,7 @@
 | ESLint | 0 error / 0 warning | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 176 文件 / 1042 项通过 + 1 跳过（共 1043 项）；耗时 232 实测 61.07s（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
+| 单元测试 | 177 文件 / 1053 项通过 + 1 跳过（共 1054 项）；耗时 232 实测 84.89s（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
 | 规模检查 | 扫描 331 个文件，豁免 0 个 | `npm run check:size` |
 | import 边界 | 扫描 310 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
@@ -47,20 +49,9 @@ grep -cv '^[[:space:]]*$' src/App.tsx         # 非空行，另一种常见口�
 
 ### 采集环境核对
 
-**232 不是 git 仓库，代码靠 `scp` 推上去，所以「232 上跑绿了」不等于「提交的东西是绿的」。** 采集数字前必须核对两边的文件集与内容，否则会采到只存在于 232 的残留文件造成的数字。
+**232 不是 git 仓库，代码是推上去的，所以「232 上跑绿了」不等于「提交的东西是绿的」。** 采集数字前必须确认 232 上跑的就是要采的那个提交，否则会采到只存在于 232 的残留文件、或别的批次的代码造成的数字。两种同步方式的核对义务不同，见下；无论哪种，**`find . -name "._*" -delete` 都不能省**（理由见方式 A 下的 AppleDouble 说明）。
 
-2026-12-08 这一轮核对的方法与结果（可复现）：
-
-```bash
-# 1) 两端各列出代码文件（排除 node_modules/.git/dist/.scratch）
-find . -path ./node_modules -prune -o -path ./.git -prune -o -path ./dist -prune -o \
-  -path ./.scratch -prune -o -type f \( -name "*.mjs" -o -name "*.ts" -o -name "*.tsx" \
-  -o -name "*.js" -o -name "*.json" -o -name "*.css" \) -print | sed 's|^\./||' | sort
-
-# 2) 两端各算 md5 后逐文件比对
-```
-
-结果：本地 566 个、232 上 570 个，**内容不一致 0 个**；多出的 4 个全部只在 232 存在：
+**2026-12-08 的实例（说明残留文件能造成多大偏差）**：当时用 `scp` 推文件，两端按文件名与 md5 逐项比对，本地 566 个、232 上 570 个，**内容不一致 0 个**；多出的 4 个全部只在 232 存在：
 
 | 只在 232 的文件 | 来源 | 是否影响数字 |
 | --- | --- | --- |
@@ -71,9 +62,24 @@ find . -path ./node_modules -prune -o -path ./.git -prune -o -path ./dist -prune
 
 `src/App.css` 的影响是实打实的：它在 `src/` 下且是 `.css`，会进 `audit:hi` 的 `ui` 分母，且**不在 `OFF` 白名单里**，于是被计入四项统计。清理前 232 报 `CSS 文件 23，硬编码颜色 171，间距 px 362，字号 px 67，尺寸 px 339`；清理后报 `22 / 85 / 209 / 49 / 203`，与本机一致。**这就是为什么数字必须来自核对过文件集的环境——同一份代码，多一个残留文件就能让 UI 指标翻倍。**
 
-处置：三个残留文件已移到 232 的 `/tmp/t11-backup-232/`（未删除，可复原），然后重跑采集。**以后再采集，先跑上面这段核对。**
+处置：三个残留文件已移到 232 的 `/tmp/t11-backup-232/`（未删除，可复原），然后重跑采集。
 
-2026-12-09 这一轮（工资分批发放批次）的核对方法与结果，与上轮不同，记下来以免重犯：
+#### 两种同步方式与各自的核对义务
+
+**方式 A：`git archive` 导出（2026-12-09 起用这个）。** 代码从提交号直接产出，232 侧无需再做逐文件比对——导出源就是那个提交，不可能混入只存在于 232 的残留文件。
+
+```bash
+# 本机：按提交号导出（不是工作区，避免带上未提交改动）
+git archive 0fac4cf | ssh xinke-232 'mkdir -p /tmp/int-e2e && tar -x -C /tmp/int-e2e'
+# 232：node_modules 软链过去，避免每次 npm ci
+ssh xinke-232 'ln -sfn ~/xinke-oa/node_modules /tmp/int-e2e/node_modules'
+# 232：清 AppleDouble（见下），再跑
+ssh xinke-232 'cd /tmp/int-e2e && find . -name "._*" -not -path "./node_modules/*" -delete && npm run gate'
+```
+
+**这个方式仍然逃不掉 AppleDouble**：2026-12-09 的 `/tmp/int-e2e` 首次 gate 就是 **550 个 `Parsing error: Invalid character`**，来自 793 个 `._*`。即使源头用 `git archive` 打包，只要字节中途经过 macOS 文件系统就可能生成。**所以 `find . -name "._*" -delete` 这一步不能省。**
+
+**方式 B：`scp` 推文件（2026-12-08 及以前）。** 必须做逐文件指纹核对，否则会采到只存在于 232 的残留文件造成的数字：
 
 ```bash
 # 1) 本机按 git 跟踪清单导出 HEAD，逐文件算指纹
@@ -82,15 +88,17 @@ git ls-files src server shared scripts tests docs | grep -v '^docs/archive/' > /
 shasum -a 256 $(cat /tmp/head-files.txt) | sort -k2 > /tmp/head-shasum.txt
 
 # 2) 232 上对同一份清单算指纹
-cd /tmp/t07-run && sort -k2 /tmp/remote-shasum.txt > /tmp/r.txt
+cd <232 上的目录> && sort -k2 /tmp/remote-shasum.txt > /tmp/r.txt
 
 # 3) 逐行比对
 diff /tmp/h.txt /tmp/r.txt | wc -l     # → 0
 ```
 
-结果：**641 个文件 0 处差异、0 个缺失文件**，`/tmp/t07-run` 与集成分支 `5095f17` 完全一致。
+2026-12-08 那一轮的结果：**641 个文件 0 处差异、0 个缺失文件**（对 `5095f17`）。
 
-**这一轮踩到的坑（必读）**：232 上同时存在两份本仓代码——`/tmp/t07-run`（本批工资批次的工作副本，与本批代码一致）和 `~/xinke-oa`（**runtime-diagnostics 批次**的工作副本，含 `server/logging.mjs`、`server/telemetry.mjs`、`tests/e2e/diagnosticsPanel.spec.ts`，缺本批的 `server/payroll-payments.mjs`、`server/payroll-legacy-backfill.mjs` 等）。**在 `~/xinke-oa` 上跑本批的 gate 会拿到别的批次的数字**（实测为 189 文件 / 1316 项，而非本批的 176 / 1042），据此判断「232 环境漂移」「缺依赖」都是误判。采集前先确认跑的是哪一个目录，并用上面的指纹比对确认它真的是本批代码。
+**232 上会同时躺着多份本仓代码，认错目录是这里最容易犯的错**。2026-12-08 时是 `/tmp/t07-run`（工资批次）与 `~/xinke-oa`（runtime-diagnostics 批次，含 `server/logging.mjs`、`server/telemetry.mjs`，缺 `server/payroll-payments.mjs`）；2026-12-09 又多了 `/tmp/int-e2e`（`0fac4cf`）与 `/tmp/base-e2e`（`7e91c17` 对照用）。**在错的目录上跑会拿到别的批次的数字**（实测 `~/xinke-oa` 上 189 文件 / 1316 项，而非本批的 177 / 1053），据此判断「232 环境漂移」「缺依赖」都是误判。**采集前先 `pwd` 确认，并在报告里写清目录名。**
+
+> **`/tmp/t07-run` 不可作证据**：它的 `test-results/` 六个目录文件时间全部落在 `2026-12-08 20:57:50` 同一秒内（`scp` 拷贝产物，不是本地跑出来的），`playwright-report/` 根本不存在，`.last-run.json` 记 2 条失败却有 6 个失败目录。票 07 早期据此写下的「7 passed / 2 failed (6.7m)」是拼接的，已整段重写。
 
 ## 审计指标口径
 
