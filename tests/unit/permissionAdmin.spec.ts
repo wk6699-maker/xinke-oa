@@ -51,7 +51,7 @@ describe('permission group migration for finance entries', () => {
   });
 
   it('keeps 登记付款 for roles that could already pay payroll before the split', () => {
-    // 改造前 payrollEdit 在保存时带付款账户就能发钱；改造后只剩 payrollPay 这一条路径。
+    // 改造前持 payroll 与 payrollEdit 时，保存带付款账户就能发钱；改造后只剩 payrollPay 这一条路径。
     // 迁移必须把这条能力接上，否则这类老角色升级后静默失去发钱入口。
     const before = makeGroup('财务', ['financial', 'companyExpenses', 'payrollEdit']);
     expect(migratePermissionGroup(before).permissions).toContain('payrollPay');

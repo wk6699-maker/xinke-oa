@@ -501,7 +501,7 @@ export function migratePermissionGroup(group: PermissionGroup): PermissionGroup 
     permissions.add("payrollExport");
   }
   // 「登记付款」由 payrollPay 门控。改造前发钱并不要求 payrollPay：只要同时持有 payroll 与
-  // payrollEdit（前置门 7e91c17:server/payroll.mjs:61 要求 can('payroll')），保存时带上
+  // payrollEdit（前置门 7e91c17:server/payroll.mjs:62 要求 can('payroll')），保存时带上
   // accountId 就走付款分支，直接产生 status=pending、fundsSubmitted=true 的记录。改造后
   // pay 命令删除、保存不再接受账户，发钱只剩「登记付款」这一条路径，这类角色会失去原本
   // 有的能力。
@@ -511,7 +511,7 @@ export function migratePermissionGroup(group: PermissionGroup): PermissionGroup 
   // 种子角色（pg2 财务组）不受影响：迁移只对财务职责组补 payrollAccess / payroll /
   // payrollExport 三项（:498-502），不含 payrollEdit 与 payrollPay，所以它本来就不会命中。
   // 另注意「在权限页勾 companyExpenses 或 payrollAccess 会带出整套工资权限（含 payrollPay）」
-  // 说的是 updatePermissionSelection（src/services/permissions.ts:61-68）的 UI 联动，不是
+  // 说的是 updatePermissionSelection（src/services/permissions.ts:62-68）的 UI 联动，不是
   // 迁移内部行为，两者不要混。
   //
   // 已知限制（与上面的 fundsReconcile / borrowingView 补权段行为一致）：迁移每次读取都跑，
