@@ -6,7 +6,7 @@
 
 ## 基线数字
 
-**采集日期：2026-12-09（工资分批发放分支合入后）。** 下表每个数字都来自 232 上当日 `npm run gate` / `lint` / `build` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，项目在 **`/tmp/int-e2e`**（`git archive` 按提交号导出，`node_modules` 软链到 `~/xinke-oa/node_modules`），Node v22.13.0 / npm 10.9.2。**跑之前先确认 232 上跑的就是要采的那个提交**——232 不是 git 仓库，靠 `git archive` 导出或 `scp`/`rsync` 同步，两边不一致时数字不可外推（核对方式见本节末尾「采集环境核对」）。
+**采集日期：2026-12-09（工资分批发放合入 main 之后，提交 `b592d54`）。** 下表每个数字都来自 232 上当日 `npm run gate` / `build` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，项目在 **`/tmp/merge-verify`**（`git archive b592d54` 导出，`node_modules` 软链到 `~/xinke-oa/node_modules`），Node v22.23.5 / npm 10.9.2。**跑之前先确认 232 上跑的就是要采的那个提交**——232 不是 git 仓库，靠 `git archive` 导出或 `scp`/`rsync` 同步，两边不一致时数字不可外推（核对方式见本节末尾「采集环境核对」）。
 
 > **AppleDouble 陷阱（每次都要做）**：从 macOS 同步或打包到 232 后，先 `find . -name "._*" -not -path "./node_modules/*" -delete` 再跑 gate。2026-12-09 首次在 `/tmp/int-e2e` 跑 gate 时因 793 个 `._*` 报出 **550 个 `Parsing error: Invalid character`**，与代码质量无关；即使源头用 `git archive` 打包，字节中途经过 macOS 文件系统仍可能生成。
 
@@ -22,11 +22,12 @@
 | ESLint | 0 error / **0 warning**（票 07 遗留的 `src/services/telemetry/install.ts:40` 未使用导入已由 `473691b` 清掉，2026-12-09 232 实测 `LINT_EXIT=0` 且无任何输出行） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 177 文件 / 1053 项通过 + 1 跳过（共 1054 项）；耗时 232 实测 84.89s（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
-| 规模检查 | 扫描 331 个文件，豁免 0 个 | `npm run check:size` |
-| import 边界 | 扫描 310 个文件，src 根仅 App/main | `npm run check:boundaries` |
+| 单元测试 | 196 文件 / 1385 项通过 + 1 跳过（共 1386 项）；耗时 232 实测 87.87s、本机 15.84s（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
+| 规模检查 | 扫描 350 个文件，豁免 0 个 | `npm run check:size` |
+| import 边界 | 扫描 326 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
-| 构建 | 主 chunk 495.66KB / gzip 139.94KB；232 实测 17.90s（耗时随负载波动，同一份代码跑出不同值属正常，主 chunk 体积才是硬数字） | `npm run build` |
+| 用例登记 | 238 个用例（单元 196 / E2E 42）全部已登记 | `npm run check:registry` |
+| 构建 | 主 chunk 496.10KB / gzip 140.13KB；232 实测 23.30s（耗时随负载波动，同一份代码跑出不同值属正常，主 chunk 体积才是硬数字） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |
 
 `npm run audit:hi` 的六项指标不在这张表里——它们的口径与 `gate` 各项完全不同，单列在下一节「审计指标口径」，具体数值见每次的运行报告。
@@ -46,9 +47,19 @@ grep -cv '^[[:space:]]*$' src/App.tsx         # 非空行，另一种常见口�
 
 ### 采集环境核对
 
-**232 不是 git 仓库，代码靠 `rsync`/`scp` 推上去，所以「232 上跑绿了」不等于「提交的东西是绿的」。** 采集数字前必须核对两边的文件集与内容，否则会采到只存在于 232 的残留文件造成的数字。
+**232 不是 git 仓库，代码是推上去的，所以「232 上跑绿了」不等于「提交的东西是绿的」。** 采集数字前必须确认 232 上跑的就是要采的那个提交，否则会采到只存在于 232 的残留文件、或别的批次的代码造成的数字。两种同步方式的核对义务不同，见下「两种同步方式与各自的核对义务」；无论哪种，**`find . -name "._*" -delete` 都不能省**。
 
-#### 2026-12-09 这一轮（本轮采集所用）
+#### 2026-12-09 本轮采集（提交 `b592d54`，本轮所用）
+
+```bash
+git archive b592d54 | ssh xinke-232 'rm -rf /tmp/merge-verify && mkdir -p /tmp/merge-verify && tar -x -C /tmp/merge-verify'
+ssh xinke-232 'ln -sfn ~/xinke-oa/node_modules /tmp/merge-verify/node_modules'
+ssh xinke-232 'cd /tmp/merge-verify && find . -name "._*" -not -path "./node_modules/*" -delete && npm run gate'
+```
+
+导出源就是提交号本身，不存在混入残留文件的可能；`find` 之后 232 侧共 808 个文件（含 `.scratch` 等未跟踪目录外的全部提交内容）。gate 与 build 均为 `GATE_EXIT=0`。
+
+#### 2026-12-09 早先一轮（内容哈希逐文件比对，方法留档）
 
 这一轮改用**内容哈希逐文件比对**，比只比文件集更硬：两边各算每个文件的 sha256 前 16 位，按相对路径排序后 `diff`，输出为空才算通过。脚本如下（临时脚本，未入库）：
 
