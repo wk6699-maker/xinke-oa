@@ -1,8 +1,9 @@
 <!-- DSH-FORMAT: md-v1 -->
+<!-- DSH-PARENT: 00 -->
 <!-- DSH-LABELS: needs-triage, bug -->
 <!-- DSH-IDEMPOTENCY-KEY: deck-319d40c8-5989196 -->
 <!-- DSH-CREATED: 2026-12-08T19:40:17.246Z -->
-# 客户端伪造服务端时间戳：本地写入时自己盖 operatorUpdatedAt，与落盘值永远不等
+# 19: 客户端伪造服务端时间戳：本地写入时自己盖 operatorUpdatedAt，与落盘值永远不等
 
 **What to build:** 
 

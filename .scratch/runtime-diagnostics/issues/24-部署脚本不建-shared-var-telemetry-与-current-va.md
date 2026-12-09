@@ -1,4 +1,5 @@
 <!-- DSH-FORMAT: md-v1 -->
+<!-- DSH-PARENT: 00 -->
 <!-- DSH-LABELS: needs-triage, bug -->
 <!-- DSH-IDEMPOTENCY-KEY: deck-84178d52-5989222 -->
 <!-- DSH-CREATED: 2026-12-08T21:52:21.071Z -->
