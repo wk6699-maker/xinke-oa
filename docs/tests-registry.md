@@ -2,9 +2,9 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：189 个文件；E2E：41 个文件。
+单元：196 个文件；E2E：42 个文件。
 
-计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/` 下 9 个）与非 `.spec` 命名（`*.test.ts` 2 个）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 会数出 178，与这里的 189 不等 —— 差的正是那 11 个，不是账错了。
+计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/` 下 9 个）与非 `.spec` 命名（`*.test.ts` 2 个）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 会数出 178，与这里的 196 不等 —— 差的是 `tests/unit/telemetry/` 下的 9 个、2 个 `*.test.ts` 命名，以及工资笔级付款改造新增的 7 个，不是账错了。
 
 ## tests/unit
 
@@ -27,6 +27,7 @@
 - `tests/unit/clientAddressRateLimit.spec.ts`
 - `tests/unit/clientTimestampOwnership.spec.tsx` —— 守「客户端不伪造服务端时间戳」：本地新建/编辑记录只带 operatorId/Name，不带 `operatorUpdatedAt`；三个真实列表行组件缺该字段时不崩、不出 `Invalid Date`。
 - `tests/unit/companyInfoEncryptionKey.spec.ts`
+- `tests/unit/companyPayrollSummaryRender.spec.tsx` —— 费用统计页两个工资口径的静态渲染：工资费用按应计全计、已发放只累加已核实明细，三态标签不再出现「待核实 / 待登记付款 / 已驳回」。
 - `tests/unit/confirmedPayment.spec.ts`
 - `tests/unit/costInvoiceSupplier.spec.ts`
 - `tests/unit/costPaymentFunds.spec.ts`
@@ -146,11 +147,17 @@
 - `tests/unit/payrollFunds.spec.ts`
 - `tests/unit/payrollFundsApi.spec.ts`
 - `tests/unit/payrollImport.spec.ts`
+- `tests/unit/payrollLegacyBackfill.spec.ts` —— 票 06：历史已发放记录在命令入口幂等补一笔已核实明细——首次补、指纹与预览一致、重复执行不重复补、已有明细不动、非已发放不动、legacy 笔不进待核实、不能重复核实、不能驳回。
 - `tests/unit/payrollReview.spec.ts`
+- `tests/unit/payrollLegacyReadPath.spec.ts` —— 票 08：老模型记录经 `GET /api/payroll` 读路径带出归一化补出的 legacy 明细且状态仍「已发放」，幂等不产生第二条、带 64 位指纹、读路径不写库（状态版本不变）。
 - `tests/unit/permissionAdmin.spec.ts`
+- `tests/unit/payrollPanelPayments.spec.tsx` —— 工资页把保存与付款拆开后的列表行为：未付清记录展示「共 N 笔」与最近一笔日期、登记付款按钮按 `payrollPay` 权限与未付金额双重门控。
 - `tests/unit/permissionDefaults.spec.ts`
+- `tests/unit/payrollPaymentBatches.spec.ts` —— 票 04：工资付款多笔的展示面——批次排序、工资条与 CSV 导出按批次展开、无明细仍占一行、未登记余额行。
 - `tests/unit/permissionHierarchySelection.spec.ts`
+- `tests/unit/payrollPaymentDialog.spec.tsx` —— 登记付款弹窗：拉上下文三段金额、金额超限被拒、指纹变化提示刷新、网络失败后重试复用同一 operationId。
 - `tests/unit/productImport.spec.ts`
+- `tests/unit/payrollReconcileRevoke.spec.ts` —— 票 02：核实结果的更正落到笔——撤销核实与删除已驳回付款只作用于那一笔，其他笔与记录状态按明细重算。
 - `tests/unit/productScan.spec.ts`
 - `tests/unit/purchaseDocumentDetails.spec.tsx`
 - `tests/unit/purchaseInvoiceStatus.spec.ts`
@@ -230,6 +237,7 @@
 - `tests/e2e/mobile-layout.spec.ts`
 - `tests/e2e/navigation.spec.ts`
 - `tests/e2e/openingImport.spec.ts`
+- `tests/e2e/payroll-payments.spec.ts` —— 票 07：登记付款弹窗拉上下文、拒绝超限金额、网络失败后复用同一 operationId、指纹变化提示刷新；两笔登记—核实第一笔只减一笔余额—撤销回滚—全部核实变已发放的完整链路。
 - `tests/e2e/payroll-submit.spec.ts`
 - `tests/e2e/payroll.spec.ts`
 - `tests/e2e/productImport.spec.ts`

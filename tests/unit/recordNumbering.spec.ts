@@ -71,4 +71,13 @@ describe('business record numbers', () => {
     const next = assignRecordNumbers({}, { inventory: { documents: [{ id: 'a', lines: [{ id: 'line' }] }, { id: 'b', lines: [{ id: 'line' }] }] } }, now);
     expect(next.inventory.documents[0].lines[0].recordNumber).not.toBe(next.inventory.documents[1].lines[0].recordNumber);
   });
+  it('numbers each payroll installment on its own, and a new one does not renumber the settled ones', () => {
+    const first = assignRecordNumbers({}, { payroll: { records: [{ id: 'salary', paymentRecords: [{ id: 'p1' }, { id: 'p2' }] }] } }, now);
+    expect(first.payroll.records[0].paymentRecords.map(recordNumber)).toEqual(['FK-20261124-00001', 'FK-20261124-00002']);
+    // 已核实那一笔的单号在补登记新的一笔时保持不变——单号变化不能改到已入账证据。
+    const settled = structuredClone(first);
+    settled.payroll.records[0].paymentRecords[0].status = 'verified';
+    const second = assignRecordNumbers(settled, { payroll: { records: [{ id: 'salary', paymentRecords: [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }] }] } }, new Date('2026-11-24T16:01:00Z'));
+    expect(second.payroll.records[0].paymentRecords.map(recordNumber)).toEqual(['FK-20261124-00001', 'FK-20261124-00002', 'FK-20261125-00001']);
+  });
 });

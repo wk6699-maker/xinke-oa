@@ -10,7 +10,7 @@ function fixture() {
     payments: [{ id: 'receipt', clientId: 'client', docId: 'fee', amount: 1, paymentDate: '2026-11-23', method: '现金', privateNote: 'secret' }],
     costs: ['a', 'b'].map(id => ({ id, docId: 'fee', clientId: 'client', paymentRecords: [{ id: 'combined', amount: 1 }] })),
     inventory: { documents: [{ id: 'purchase', kind: 'purchase', status: 'confirmed', supplierPayments: [{ id: 'paid', date: '2026-11-23' }] }], refunds: [{ id: 'refund', supplierId: 'supplier' }, { id: 'cancelled', status: 'cancelled' }] },
-    payroll: { records: [{ id: 'salary', status: 'paid', privateNote: 'salary-secret' }] },
+    payroll: { records: [{ id: 'salary', status: 'paid', privateNote: 'salary-secret', paymentRecords: [{ id: 'part', amount: 3500, date: '2026-11-23', method: '现金', accountId: 'cash', status: 'verified', version: 2 }] }] },
     dailyExpenses: [{ id: 'expense', docId: 'DAY-1', paymentRecords: [{ id: 'part', date: '2026-11-23' }] }],
     funds: { schemaVersion: 1, version: 1, accounts: [{ id: 'cash', version: 1, openingDate: '2026-11-01', openingBalanceMinor: 0, grants: [{ userId: 'reader', rights: ['view'] }] }],
       events: [{ id: 'event', sourceType: 'customerReceipt', sourceId: 'payment:receipt' }],
@@ -21,13 +21,18 @@ const key = (type: string, id: string) => JSON.stringify([type, id]);
 
 it('uses employees and reimbursers consistently in verification and account ledger', () => {
   const payload = fixture();
-  Object.assign(payload.payroll.records[0], { employeeName: '工资员工', net: 3500, paymentDate: '2026-11-23', method: '现金', accountId: 'cash', fundsSubmitted: true, status: 'pending' });
+  Object.assign(payload.payroll.records[0], {
+    employeeName: '工资员工', net: 3500, status: 'unpaid',
+    paymentRecords: [{ id: 'part', amount: 3500, date: '2026-11-23', method: '现金', accountId: 'cash', status: 'pending', version: 1 }],
+  });
   Object.assign(payload.dailyExpenses[0], { reimburser: '费用报销人', amount: 5000 });
   Object.assign(payload.dailyExpenses[0].paymentRecords[0], { amount: 5000, method: '现金', accountId: 'cash', fundsSubmitted: true });
   const history = fundsHistoryView(payload, 'admin');
   expect(history.pending.find(item => item.sourceType === 'payrollPayment')?.counterpartyName).toBe('工资员工');
   expect(history.pending.find(item => item.sourceType === 'dailyExpensePayment')?.counterpartyName).toBe('费用报销人');
-  for (const [type, id, name] of [['payrollPayment', 'payroll:salary', '工资员工'], ['dailyExpensePayment', 'expense:expense:part', '费用报销人']]) {
+  // 工资来源汇总只采纳已核实的明细：核实这一笔之后才出现业务身份。
+  payload.payroll.records[0].paymentRecords[0].status = 'verified';
+  for (const [type, id, name] of [['payrollPayment', 'payroll:salary:part', '工资员工'], ['dailyExpensePayment', 'expense:expense:part', '费用报销人']]) {
     payload.funds.events.push({ id: type, sourceType: type, sourceId: id });
     payload.funds.entries.push({ id: type, eventId: type, accountId: 'cash', occurredOn: '2026-11-23', amountMinor: -100, kind: 'expense' });
     expect(fundsLedgerView(payload, 'admin', { accountId: 'cash' }).entries.find(entry => entry.id === type)?.counterpartyName).toBe(name);
@@ -50,7 +55,7 @@ it('projects exact authorized business identities without copying business paylo
   expect(sources.has(key('supplierPayment', 'purchase:purchase:paid'))).toBe(true);
   expect(sources.has(key('supplierRefund', 'refund:refund'))).toBe(true);
   expect(sources.has(key('customerRefund', 'refund:cancelled'))).toBe(false);
-  expect(sources.has(key('payrollPayment', 'payroll:salary'))).toBe(true);
+  expect(sources.has(key('payrollPayment', 'payroll:salary:part'))).toBe(true);
   expect(sources.has(key('dailyExpensePayment', 'expense:expense:part'))).toBe(true);
   expect(JSON.stringify([...sources.values()])).not.toContain('secret');
   expect(payload).toEqual(before);

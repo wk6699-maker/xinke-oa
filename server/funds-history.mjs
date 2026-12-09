@@ -6,6 +6,7 @@ import { fundsSourceIndex } from './funds-source.mjs';
 import { purchasePaymentEvidence } from './purchase-payment-evidence.mjs';
 import { activeFundsEvent } from './funds-active-event.mjs';
 import { canDeleteRejected } from './rejected-payment-delete.mjs';
+import { payrollRecordStatus } from './payroll.mjs';
 
 function minor(value) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || !Number.isSafeInteger(Math.round(value * 100)) || Math.abs(value * 100 - Math.round(value * 100)) > 0.00001) return null;
@@ -25,6 +26,23 @@ function businessDocumentNumbers(document) {
   };
 }
 
+// 单笔付款的证据指纹：算法只有这一份，预览、核实与历史归一化都从这里取，
+// 否则归一化写进去的指纹会和预览算出来的对不上，保护逻辑立刻判成篡改。
+export function evidenceFingerprint(evidence, omitRecordNumbers = false) {
+  return createHash('sha256').update(JSON.stringify(evidence, omitRecordNumbers ? (key, value) => key === 'recordNumber' ? undefined : value : undefined)).digest('hex');
+}
+
+// 工资付款的证据只收这一笔自己的稳定事实——记录级展示字段（员工名、月份）与状态、
+// 版本、单号都不进来，否则改工资数据或核实这一笔都会改掉已入账事件的指纹。
+export function payrollPaymentEvidence(record, payment) {
+  return {
+    recordId: record.id, paymentId: payment.id,
+    amount: payment.amount, date: payment.date, method: payment.method,
+    accountId: payment.accountId, note: payment.note || '',
+    attachments: (payment.attachments || []).map(file => file && file.id),
+  };
+}
+
 // Read-only evidence inventory. Never infer an account, payment date or cash flow.
 export function previewFundsHistory(payload, { includePosted = false, omitRecordNumbers = false } = {}) {
   const pending = [];
@@ -34,7 +52,7 @@ export function previewFundsHistory(payload, { includePosted = false, omitRecord
   const activePosted = (sourceType, sourceId) => posted.some(event => event.sourceType === sourceType && event.sourceId === sourceId && !event.reversesEventId && !revoked.has(event.id));
   function add(sourceType, sourceId, facts, evidence, issues = []) {
     const key = JSON.stringify([sourceType, sourceId]);
-    const fingerprint = createHash('sha256').update(JSON.stringify(evidence, omitRecordNumbers ? (key, value) => key === 'recordNumber' ? undefined : value : undefined)).digest('hex');
+    const fingerprint = evidenceFingerprint(evidence, omitRecordNumbers);
     if (!includePosted && activePosted(sourceType, sourceId)) return;
     if (typeof sourceId !== 'string' || !sourceId || sourceId.includes('undefined')) issues.push('sourceIdentityMissing');
     if (!Number.isSafeInteger(facts.amountMinor) || facts.amountMinor <= 0) issues.push('amountEvidenceMissing');
@@ -119,11 +137,15 @@ export function previewFundsHistory(payload, { includePosted = false, omitRecord
       amountMinor: minor(refund.amount), occurredOn: refund.date, method: refund.method,
     }, { refund, mirrors }, issues);
   }
+  // 工资付款按笔展开：一条工资登记多笔就产生多条待核实证据，key 与指纹都落在单笔明细上。
+  // 证据只收这一笔自己的稳定事实——记录级展示字段（员工名、月份）与状态、版本、单号都不进来，
+  // 否则改工资数据或核实这一笔都会改掉已入账事件的指纹，收付保护会误判为篡改。
   for (const record of payload.payroll?.records || []) {
-    if (record.status !== 'paid' && !(['pending', 'rejected'].includes(record.status) && record.fundsSubmitted && record.accountId)) continue;
-    const evidence = record.fundsSubmitted ? { ...record, status: 'pending' } : record;
-    if (record.fundsSubmitted) delete evidence.paidBy;
-    add('payrollPayment', `payroll:${record.id}`, { amountMinor: minor(record.net), occurredOn: record.paymentDate, method: record.method || null }, evidence);
+    for (const payment of record.paymentRecords || []) {
+      add('payrollPayment', `payroll:${record.id}:${payment.id}`,
+        { amountMinor: minor(payment.amount), occurredOn: payment.date, method: payment.method || null },
+        payrollPaymentEvidence(record, payment));
+    }
   }
   for (const expense of payload.dailyExpenses || []) {
     if (!expense.paymentRecords?.length) add('dailyExpensePayment', `expense:${expense.id}`, { amountMinor: null, occurredOn: null, method: null }, expense, ['paymentEvidenceMissing']);
@@ -164,6 +186,16 @@ export function previewFundsHistory(payload, { includePosted = false, omitRecord
 
 export { activeFundsEvent };
 
+// 工资付款的 sourceId 是「记录 + 明细」两级，解析一次供驳回、核实、账户取用。
+function payrollPaymentOf(payload, sourceId) {
+  const parts = String(sourceId).split(':');
+  if (parts[0] !== 'payroll' || parts.length !== 3) return null;
+  const [, recordId, paymentId] = parts;
+  const record = (payload.payroll?.records || []).find(item => item.id === recordId);
+  const payment = (record?.paymentRecords || []).find(item => item.id === paymentId);
+  return payment ? { record, payment } : null;
+}
+
 const historyPermissions = {
   customerReceipt: ['payment', 'paymentEdit'],
   customerRefund: ['customerRefunds', 'customerRefundEdit'],
@@ -190,11 +222,25 @@ function canReview(payload, user, sourceType) {
   return true;
 }
 
-function submittedPayment(payload, item) {
-  if (item.sourceType === 'borrowing') return (payload.funds?.borrowingRecords || []).find(record => item.sourceId === `borrowing:${record.id}`);
-  if (item.sourceType === 'payrollPayment') return payload.payroll?.records?.find(record => item.sourceId === `payroll:${record.id}` && record.fundsSubmitted);
-  if (item.sourceType === 'dailyExpensePayment') return (payload.dailyExpenses || []).flatMap(expense => (expense.paymentRecords || []).filter(payment => item.sourceId === `expense:${expense.id}:${payment.id}` && payment.fundsSubmitted))[0];
+// 被核实/被驳回的对象统一定位到这里：工资是记录下的单笔明细，借款与日常费用付款各是自己的对象。
+function paymentTargetOf(payload, item) {
+  if (item.sourceType === 'borrowing') {
+    const record = (payload.funds?.borrowingRecords || []).find(record => item.sourceId === `borrowing:${record.id}`);
+    return record ? { payment: record, record: null } : null;
+  }
+  if (item.sourceType === 'payrollPayment') {
+    const found = payrollPaymentOf(payload, item.sourceId);
+    return found ? { payment: found.payment, record: found.record } : null;
+  }
+  if (item.sourceType === 'dailyExpensePayment') {
+    const payment = (payload.dailyExpenses || []).flatMap(expense => (expense.paymentRecords || []).filter(payment => item.sourceId === `expense:${expense.id}:${payment.id}` && payment.fundsSubmitted))[0];
+    return payment ? { payment, record: null } : null;
+  }
   return null;
+}
+
+function submittedPayment(payload, item) {
+  return paymentTargetOf(payload, item)?.payment || null;
 }
 
 export function rejectSubmittedPayment(payload, userId, command) {
@@ -203,7 +249,8 @@ export function rejectSubmittedPayment(payload, userId, command) {
   const signature = createHash('sha256').update(JSON.stringify({ userId, command })).digest('hex');
   const previous = payload.funds?.paymentRejections?.[command.operationId];
   const item = previewFundsHistory(payload, { includePosted: true }).pending.find(value => value.key === command.key);
-  const payment = item && submittedPayment(payload, item);
+  const target = item && paymentTargetOf(payload, item);
+  const payment = target?.payment || null;
   if (!payment || !canReview(payload, user, item.sourceType)) throw Object.assign(new Error('付款来源不存在或无业务权限'), { status: 403 });
   requireFundsAccount(payload, userId, payment.accountId, 'reconcile');
   if (previous) {
@@ -212,15 +259,22 @@ export function rejectSubmittedPayment(payload, userId, command) {
   }
   if (typeof command.reason !== 'string' || !command.reason.trim() || command.reason.length > 500) throw new Error('请填写驳回原因（最多500字）');
   if (activeFundsEvent(payload, item.sourceType, item.sourceId)) throw new Error('已入账付款不能驳回');
+  // 历史归一化补出来的工资明细自带「已核实」却没有资金事件，上面那道事件门拦不住它。
+  // 已核实的笔只能先撤销核实再驳回，否则一条驳回命令就能把历史已发放记录打回草稿。
+  if (payment.status === 'verified') throw new Error('已核实的付款不能驳回，请先撤销核实');
   if (payment.status === 'rejected' || command.version !== payload.funds.version || command.fingerprint !== item.fingerprint || command.reviewVersion !== (payment.version || 1)) throw new Error('付款核实状态已变化，请刷新');
   const next = structuredClone(payload);
-  const record = submittedPayment(next, item);
+  const rejected = paymentTargetOf(next, item);
   const at = new Date().toISOString();
-  record.status = 'rejected'; record.rejectionReason = command.reason.trim(); record.version = (record.version || 1) + 1;
-  record.reviewHistory = [...(record.reviewHistory || []), { action: 'rejected', actorId: userId, at, reason: record.rejectionReason }];
+  // 驳回落在被驳回的那一笔上；工资的记录级状态随后按笔级重算。
+  rejected.payment.status = 'rejected';
+  rejected.payment.rejectionReason = command.reason.trim();
+  rejected.payment.version = (rejected.payment.version || 1) + 1;
+  rejected.payment.reviewHistory = [...(rejected.payment.reviewHistory || []), { action: 'rejected', actorId: userId, at, reason: rejected.payment.rejectionReason }];
+  if (rejected.record) rejected.record.status = payrollRecordStatus(rejected.record);
   next.funds.version++;
   next.funds.paymentRejections = { ...next.funds.paymentRejections, [command.operationId]: signature };
-  next.funds.audit.push({ id: command.operationId, action: 'rejected', actorId: userId, sourceType: item.sourceType, sourceId: item.sourceId, reason: record.rejectionReason, at });
+  next.funds.audit.push({ id: command.operationId, action: 'rejected', actorId: userId, sourceType: item.sourceType, sourceId: item.sourceId, reason: rejected.payment.rejectionReason, at });
   return { payload: next, replay: false };
 }
 
@@ -243,7 +297,7 @@ export function fundsHistoryView(payload, userId) {
       ? [...new Set((fundsAccountState(payload).entries || []).filter(entry => entry.eventId === event.id).map(entry => entry.accountId))]
       : review?.accountId ? [review.accountId] : ['customerRefund', 'supplierRefund'].includes(item.sourceType) && item.sourceId.startsWith('refund:')
         ? (payload.inventory?.refunds || []).filter(refund => item.sourceId === `refund:${refund.id}`).map(refund => refund.accountId).filter(Boolean)
-        : item.sourceType === 'payrollPayment' ? (payload.payroll?.records || []).filter(record => item.sourceId === `payroll:${record.id}`).map(record => record.accountId).filter(Boolean)
+        : item.sourceType === 'payrollPayment' ? (payrollPaymentOf(payload, item.sourceId) ? [payrollPaymentOf(payload, item.sourceId).payment.accountId].filter(Boolean) : [])
         : item.sourceType === 'dailyExpensePayment' ? (payload.dailyExpenses || []).flatMap(expense => (expense.paymentRecords || []).filter(payment => item.sourceId === `expense:${expense.id}:${payment.id}`).map(payment => payment.accountId)).filter(Boolean)
         : item.sourceType === 'borrowing' ? (payload.funds?.borrowingRecords || []).filter(record => item.sourceId === `borrowing:${record.id}`).map(record => record.accountId).filter(Boolean)
         : purchasePayment.flatMap(payment => payment.fundsSubmission?.splits?.map(split => split.accountId) || [payment.accountId]).filter(Boolean);
@@ -261,7 +315,7 @@ export function fundsHistoryView(payload, userId) {
       // existence still represents a historical verification; only an
       // explicitly reversed event is excluded by activeFundsEvent().
       return event
-        ? [{ ...item, status: 'verified', eventId: event.id, eventVersion: event.version, occurredOn: event.occurredOn || item.occurredOn, method: event.method || item.method, issues: [] }]
+        ? [{ ...item, status: 'verified', canRevoke: true, eventId: event.id, eventVersion: event.version, occurredOn: event.occurredOn || item.occurredOn, method: event.method || item.method, issues: [] }]
         : [];
     });
   // A borrowing record can be verified before (or without) a posted funds event
@@ -269,13 +323,20 @@ export function fundsHistoryView(payload, userId) {
   // so surface it in the verified list instead of leaving it "pending".
   const verifiedBorrowing = previewFundsHistory(payload, { includePosted: true }).pending
     .filter(item => item.sourceType === 'borrowing' && borrowingRecordOf(payload, item.sourceId)?.status === 'verified' && !activeFundsEvent(payload, item.sourceType, item.sourceId))
-    .map(item => ({ ...item, status: 'verified', issues: [] }));
-  const verified = [...verifiedPostings, ...verifiedBorrowing];
+    .map(item => ({ ...item, status: 'verified', canRevoke: false, issues: [] }));
+  // 历史归一化补出来的工资明细自带「已核实」，但没有对应的资金事件（钱是当年发的，
+  // 没有走过这套核实流程）。明细自己的状态是权威的，所以它直接算已核实：
+  // 既不能留在待核实里被核实第二次（那会重复入账），也不该在「已核实」里凭空消失。
+  const verifiedPayroll = previewFundsHistory(payload, { includePosted: true }).pending
+    .filter(item => item.sourceType === 'payrollPayment' && payrollPaymentOf(payload, item.sourceId)?.payment.status === 'verified' && !activeFundsEvent(payload, item.sourceType, item.sourceId))
+    .map(item => ({ ...item, status: 'verified', canRevoke: false, issues: [] }));
+  const verified = [...verifiedPostings, ...verifiedBorrowing, ...verifiedPayroll];
   return {
     ...preview, version: fundsAccountState(payload).version,
     verified: verified.map(withSource),
     pending: preview.pending.filter(item => canReview(payload, user, item.sourceType)
       && !(item.sourceType === 'borrowing' && borrowingRecordOf(payload, item.sourceId)?.status === 'verified')
+      && !(item.sourceType === 'payrollPayment' && payrollPaymentOf(payload, item.sourceId)?.payment.status === 'verified')
       && Number.isSafeInteger(item.amountMinor) && item.amountMinor > 0
       && (validDate(item.occurredOn) || item.issues.includes('dateEvidenceMissing') && item.sourceType === 'customerReceipt' && item.sourceId.startsWith('payment:'))
       && (typeof item.method === 'string' && Boolean(item.method.trim()) || item.sourceType === 'borrowing' || item.issues.includes('methodEvidenceMissing') && item.sourceType === 'customerReceipt' && item.sourceId.startsWith('payment:'))
@@ -322,7 +383,8 @@ export function reconcileFundsHistory(payload, userId, command) {
   if (!item || !canReview(payload, user, item.sourceType)) throw Object.assign(new Error('历史来源不存在或无业务权限'), { status: 403 });
   if (item.fingerprint !== command.fingerprint) throw new Error('历史来源证据已变化，请重新核对');
   const facts = historicalFacts(item, command.supplement);
-  const salary = item.sourceType === 'payrollPayment' ? payload.payroll?.records?.find(record => item.sourceId === `payroll:${record.id}` && record.fundsSubmitted) : null;
+  const salaryPayment = item.sourceType === 'payrollPayment' ? payrollPaymentOf(payload, item.sourceId) : null;
+  const salary = salaryPayment?.payment || null;
   const dailyPayment = item.sourceType === 'dailyExpensePayment' ? (payload.dailyExpenses || []).flatMap(expense => (expense.paymentRecords || []).filter(payment => item.sourceId === `expense:${expense.id}:${payment.id}` && payment.fundsSubmitted))[0] : null;
   if ((salary || dailyPayment)?.status === 'rejected') throw new Error('付款已驳回，请更正并重新提交后核实');
   const borrowing = item.sourceType === 'borrowing' ? (payload.funds?.borrowingRecords || []).find(record => item.sourceId === `borrowing:${record.id}`) : null;
@@ -336,6 +398,11 @@ export function reconcileFundsHistory(payload, userId, command) {
     if (command.splits?.length !== 1 || command.splits[0].accountId !== dailyPayment.accountId) throw new Error('核实账户须与日常费用付款账户一致');
   }
   if (salary) {
+    // 历史归一化补出来的明细本身就已经是「已核实」，它带着证据指纹留在待核实预览里
+    // （前端列表靠 verifiedPayroll 挡掉了）。命令入口必须同样挡住，否则同一笔工资会被核实两次、重复入账。
+    // 同一 operationId 的重放要先放行：重试不是第二次核实，落库仍由 postFundsEvent 的幂等分支跳过。
+    const replayed = Object.hasOwn(payload.funds?.operations || {}, command.operationId);
+    if (salary.status === 'verified' && !replayed) throw new Error('该付款已核实，请勿重复核实');
     if (!Array.isArray(command.verificationAttachments) || !command.verificationAttachments.length || command.verificationAttachments.some(file => !file?.id || file.url !== `/uploads/${encodeURIComponent(file.id)}` || !file.name?.trim())) throw new Error('请上传核实凭证附件');
     if (command.splits?.length !== 1 || command.splits[0].accountId !== salary.accountId) throw new Error('核实账户须与工资付款账户一致');
   }
@@ -393,8 +460,12 @@ export function reconcileFundsHistory(payload, userId, command) {
     event.evidenceFingerprint = item.fingerprint;
     event.verificationReason = command.reason.trim();
     if (salary) {
-      const record = result.payload.payroll.records.find(record => record.id === salary.id);
-      record.status = 'paid'; record.paidBy = userId;
+      // 核实只落这一笔：状态与经办人写回明细，记录级状态按笔级重算。
+      const record = result.payload.payroll.records.find(record => record.id === salaryPayment.record.id);
+      const payment = record.paymentRecords.find(payment => payment.id === salary.id);
+      payment.status = 'verified'; payment.verifiedBy = userId; payment.verifiedAt = new Date().toISOString();
+      payment.version = (payment.version || 1) + 1;
+      record.status = payrollRecordStatus(record);
       event.evidenceFingerprint = previewFundsHistory(result.payload, { includePosted: true }).pending.find(value => value.key === item.key).fingerprint;
       event.verificationAttachments = structuredClone(command.verificationAttachments);
     }
@@ -474,6 +545,10 @@ export function revokeFundsReconciliation(payload, userId, command) {
   next.entries = [...(next.entries || []), ...entries];
   next.version++;
   next.audit = [...(next.audit || []), { id: randomUUID(), actorId: userId, at: now, type: command.type, reason: command.reason.trim(), eventIds: [reversal.id] }];
+  next.operations = { ...(next.operations || {}), [command.operationId]: { fingerprint: signature, result: { version: next.version, eventIds: [reversal.id] } } };
+  // 打回待核实要落到业务对象上，而工资明细不在资金状态里，所以统一在整份载荷上落笔。
+  // 工资域必须深拷贝：撤销是纯函数，不能就地改调用方传进来的记录。
+  const nextPayload = { ...payload, funds: next, ...(payload.payroll ? { payroll: structuredClone(payload.payroll) } : {}) };
   if (original.sourceType === 'customerReceipt') {
     const id = original.sourceId.startsWith('payment:') ? original.sourceId.slice('payment:'.length) : null;
     if (id && next.receiptReviews?.[id]) next.receiptReviews[id] = { ...next.receiptReviews[id], status: 'pending', version: next.receiptReviews[id].version + 1, verifiedBy: undefined, verifiedAt: undefined };
@@ -481,6 +556,18 @@ export function revokeFundsReconciliation(payload, userId, command) {
   if (original.sourceType === 'costPayment') {
     const id = original.sourceId.startsWith('cost:') ? original.sourceId.slice('cost:'.length) : null;
     if (id && next.costPaymentReviews?.[id]) next.costPaymentReviews[id] = { ...next.costPaymentReviews[id], status: 'pending', version: next.costPaymentReviews[id].version + 1, verifiedBy: undefined, verifiedAt: undefined };
+  }
+  if (original.sourceType === 'payrollPayment') {
+    // 工资付款是记录下的一笔笔明细：撤销只把被撤销的那一笔打回待核实，
+    // 清掉核实人与核实时间，记录级状态随后按笔级重算。
+    const found = payrollPaymentOf(nextPayload, original.sourceId);
+    if (found) {
+      found.payment.status = 'pending';
+      found.payment.version = (found.payment.version || 1) + 1;
+      found.payment.verifiedBy = undefined;
+      found.payment.verifiedAt = undefined;
+      found.record.status = payrollRecordStatus(found.record);
+    }
   }
   if (original.sourceType === 'borrowing') {
     const id = original.sourceId.startsWith('borrowing:') ? original.sourceId.slice('borrowing:'.length) : null;
@@ -493,6 +580,5 @@ export function revokeFundsReconciliation(payload, userId, command) {
       record.verifiedAt = undefined;
     }
   }
-  next.operations = { ...(next.operations || {}), [command.operationId]: { fingerprint: signature, result: { version: next.version, eventIds: [reversal.id] } } };
-  return { payload: { ...payload, funds: next }, replay: false, result: { version: next.version, eventIds: [reversal.id] } };
+  return { payload: nextPayload, replay: false, result: { version: next.version, eventIds: [reversal.id] } };
 }

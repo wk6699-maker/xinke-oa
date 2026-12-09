@@ -91,7 +91,7 @@ function buildRoutes() {
     },
     {
       method: "*",
-      paths: ["/api/payroll", "/api/payroll/commands"],
+      paths: ["/api/payroll", "/api/payroll/payment", "/api/payroll/commands"],
       handler: (req, res, pathname, match, deps) =>
         handlePayroll(req, res, pathname, deps),
     },

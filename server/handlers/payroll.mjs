@@ -1,9 +1,10 @@
 import { send, sendUnauthorized, readJsonBody } from "../http.mjs";
 import { currentSession } from "../session.mjs";
 import { STATE_MAX_BYTES } from "../config.mjs";
+import { backfillLegacyPayrollPayments } from "../payroll-legacy-backfill.mjs";
 
 function handlePayroll(req, res, pathname, deps) {
-  const { readState, writeState, payrollView, payrollFundsCommand } = deps;
+  const { readState, writeState, payrollView, payrollPaymentView, payrollFundsCommand } = deps;
   const session = currentSession(req, res);
   if (!session) {
     sendUnauthorized(res);
@@ -13,7 +14,19 @@ function handlePayroll(req, res, pathname, deps) {
     try {
       if (pathname === '/api/payroll' && req.method === 'GET') {
         const state = await readState();
-        send(res, 200, payrollView(state.payload, session.userId));
+        // 读路径也要归一化：费用统计页是纯读页面，用户可能永远不进入工资编辑页，
+        // 写命令就永远不执行，老模型记录会一直以老形状（没有 paymentRecords）发出去，
+        // 前端一碰 paymentRecords 就崩。放在 handler 层而不是 payrollView，
+        // 因为 payroll-legacy-backfill 已经 import 了 payroll.mjs 的 payrollRecordStatus，
+        // 反向 import 会成环；这里与 payrollPaymentView 的做法同构。
+        // 只改内存副本，不回写状态——归一化落库仍由命令入口负责。
+        send(res, 200, payrollView(backfillLegacyPayrollPayments(state.payload), session.userId));
+        return;
+      }
+      if (pathname === '/api/payroll/payment' && req.method === 'GET') {
+        // 只读上下文：未付金额与指纹都由服务端算，前端只负责展示与回传。
+        const state = await readState();
+        send(res, 200, payrollPaymentView(state.payload, session.userId, new URL(req.url, 'http://localhost').searchParams.get('id')));
         return;
       }
       if (pathname === '/api/payroll/commands' && req.method === 'POST') {

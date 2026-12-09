@@ -3,6 +3,12 @@ import { randomUUID } from 'node:crypto';
 export const salaryFields = ['base', 'performance', 'allowance', 'bonus', 'other', 'absence', 'insurance', 'housingFund', 'tax'];
 const deductions = new Set(['absence', 'insurance', 'housingFund', 'tax']);
 function fail(message, status = 400) { throw Object.assign(new Error(message), { status }); }
+// 记录级状态只由笔级明细重算，没有明细就是草稿——记录自身不再是状态来源。
+export function payrollRecordStatus(record) {
+  const payments = Array.isArray(record?.paymentRecords) ? record.paymentRecords : [];
+  if (!payments.length) return 'draft';
+  return payments.every(payment => payment.status === 'verified') ? 'paid' : 'unpaid';
+}
 export function calculateSalary(data) {
   const amounts = {};
   let gross = 0, deduction = 0;
@@ -58,7 +64,7 @@ export function payrollCommand(payload, userId, command) {
     }
     return { payload: next, result: { count: imported.length } };
   }
-  const permissions = { save: 'payrollEdit', pay: 'payrollPay', delete: 'payrollDelete' };
+  const permissions = { save: 'payrollEdit', delete: 'payrollDelete' };
   if (!can('payroll') || !permissions[command?.type] || !can(permissions[command.type]) || user.role === '查看者') fail('FORBIDDEN', 403);
   const records = [...(payload.payroll?.records || [])];
   const current = records.find(item => item.id === command.id);
@@ -67,33 +73,28 @@ export function payrollCommand(payload, userId, command) {
   const now = new Date().toISOString();
   let record;
   if (command.type === 'save') {
-    if (current && current.status === 'paid') fail('已发放工资不可修改');
+    // 保存只提交工资数据：金额构成一旦有付款明细就不可直接改动，
+    // 否则未付金额会随保存漂移。付款明细本身绝不由保存产生。
+    if (current && payrollRecordStatus(current) !== 'draft') fail('已登记付款的工资不可直接修改');
     const data = command.data || {};
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(data.month || '')) fail('工资月份无效');
     const employee = payrollEmployees(payload).find(item => item.id === data.employeeId) || (current?.employeeId === data.employeeId ? { id: current.employeeId, name: current.employeeName } : null);
     if (!employee) fail('请选择业务经理管理中的有效员工');
     if (records.some(item => item.id !== current?.id && item.month === data.month && (item.employeeId === employee.id || item.employeeName === employee.name))) fail('该员工当月工资已存在');
-    record = { id: current?.id || randomUUID(), employeeId: employee.id, employeeName: employee.name, month: data.month, ...calculateSalary(data), note: String(data.note || '').slice(0, 2000), status: 'draft', createdAt: current?.createdAt || now };
-    if (Object.hasOwn(data, 'accountId')) {
-      const date = String(data.paymentDate || '');
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) fail('请选择有效发放日期');
-      Object.assign(record, { status: 'pending', fundsSubmitted: true, accountId: data.accountId, method: data.method, paymentDate: date });
-    }
+    record = { id: current?.id || randomUUID(), employeeId: employee.id, employeeName: employee.name, month: data.month, ...calculateSalary(data), note: String(data.note || '').slice(0, 2000), status: 'draft', paymentRecords: [], createdAt: current?.createdAt || now };
   } else {
     record = { ...current };
-    if (current.fundsSubmitted) fail('请在资金核实页面核实工资付款');
-    if (command.type === 'pay') {
-      if (current.status !== 'approved') fail('仅已审核工资可发放');
-      const date = String(command.paymentDate || '');
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) fail('请选择有效发放日期');
-      record.status = 'paid'; record.paymentDate = date; record.paidBy = userId;
-    } else if (command.type === 'delete' && current.status !== 'draft') fail('仅草稿可以删除');
+    // 已驳回的明细表示「这一笔不成立」，没有任何真实收付挂在上面，等同于草稿。
+    // 所以只剩已驳回明细的记录可以整条删除；只要还有一笔待核实或已核实，就得先走撤销核实。
+    if (command.type === 'delete' && payrollRecordStatus(current) !== 'draft' &&
+      (current.paymentRecords || []).some(payment => payment.status !== 'rejected')) fail('已登记付款的工资不可删除，请先撤销核实');
   }
-  if (current?.reviewHistory) record.reviewHistory = [...current.reviewHistory, { action: 'submitted', actorId: userId, at: now }];
+  record.status = payrollRecordStatus(record);
   record.version = (current?.version || 0) + 1;
   record.operatorId = userId; record.operatorName = user.name; record.updatedAt = now;
   const nextRecords = records.filter(item => item.id !== record.id);
   if (command.type !== 'delete') nextRecords.push(record);
   const audit = { id: randomUUID(), userId, username: user.username, action: command.type === 'delete' ? 'delete' : current ? 'update' : 'create', entity: 'payroll', entityId: record.id, summary: `工资管理：${command.type}`, createdAt: now };
-  return { payload: { ...payload, payroll: { records: nextRecords }, auditLogs: [...(payload.auditLogs || []), audit] }, result: record };
+  // 工资域还有登记付款的幂等容器，整体替换会把它清空，导致重放失效，所以只换记录数组。
+  return { payload: { ...payload, payroll: { ...payload.payroll, records: nextRecords }, auditLogs: [...(payload.auditLogs || []), audit] }, result: record };
 }

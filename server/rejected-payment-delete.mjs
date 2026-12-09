@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { activeFundsEvent } from './funds-active-event.mjs';
 import { permits } from './inventory.mjs';
+import { payrollRecordStatus } from './payroll.mjs';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const own = (object, key) => Object.hasOwn(object || {}, key) ? object[key] : undefined;
@@ -89,13 +90,22 @@ function deleteSubmittedPayment(payload, userId, command, reviewVersion) {
     return next;
   }
   if (command.sourceType === 'payrollPayment') {
-    const recordId = command.sourceId.slice('payroll:'.length);
+    // 工资付款是记录下的一笔笔明细，删除只抹掉那一笔，记录本身按剩余明细重算。
+    const body = command.sourceId.slice('payroll:'.length);
+    const split = body.lastIndexOf(':');
+    const recordId = split > 0 ? body.slice(0, split) : '';
+    const paymentId = split > 0 ? body.slice(split + 1) : '';
     const record = (payload.payroll?.records || []).find(item => item.id === recordId);
-    if (!record || !record.fundsSubmitted || record.status !== 'rejected' || (record.version || 1) !== reviewVersion || payload.funds.version !== command.version) fail('付款核实状态已变化，请刷新');
+    const payment = (record?.paymentRecords || []).find(item => item.id === paymentId);
+    if (!payment || payment.status !== 'rejected' || (payment.version || 1) !== reviewVersion || payload.funds.version !== command.version) fail('付款核实状态已变化，请刷新');
     const user = payload.users.find(item => item.id === userId);
-    next.payroll = { ...next.payroll, records: next.payroll.records.filter(item => item.id !== recordId) };
+    next.payroll = { ...next.payroll, records: next.payroll.records.map(item => {
+      if (item.id !== recordId) return item;
+      const paymentRecords = item.paymentRecords.filter(item => item.id !== paymentId);
+      return { ...item, paymentRecords, status: payrollRecordStatus({ paymentRecords }) };
+    }) };
     next.funds = { ...next.funds, version: next.funds.version + 1 };
-    recordChange(next, user, { id: recordId }, `删除已驳回的工资付款：${record.employeeName} ${record.month}，金额 ${record.net}`);
+    recordChange(next, user, payment, `删除已驳回的工资付款：${record.employeeName} ${record.month}，金额 ${payment.amount}`);
     return next;
   }
   const body = command.sourceId.slice('expense:'.length);

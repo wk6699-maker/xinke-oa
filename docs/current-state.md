@@ -6,8 +6,11 @@
 
 ## 基线数字
 
-**采集日期：2026-12-09（北京时间 07:26–07:31）。** 下表每个数字都来自 232 上当日 `npm run gate` / `lint` / `build` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码用 `rsync -az --delete` 从集成分支 `feat/runtime-diagnostics`（`0a228d9`，含 t31 的 F-01..F-03 修复）同步到 `~/xinke-oa-t25`（`node_modules` 软链到 `~/xinke-oa-t23` 的同一套依赖），Node v22.x。**跑之前先确认 232 上的文件集与工作区一致**——232 不是 git 仓库，靠 `rsync`/`scp` 同步，两边不一致时数字不可外推（本轮核对方式见本节末尾「采集环境核对」）。
+**采集日期：2026-12-09（工资分批发放分支合入后）。** 下表每个数字都来自 232 上当日 `npm run gate` / `lint` / `build` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，项目在 **`/tmp/int-e2e`**（`git archive` 按提交号导出，`node_modules` 软链到 `~/xinke-oa/node_modules`），Node v22.13.0 / npm 10.9.2。**跑之前先确认 232 上跑的就是要采的那个提交**——232 不是 git 仓库，靠 `git archive` 导出或 `scp`/`rsync` 同步，两边不一致时数字不可外推（核对方式见本节末尾「采集环境核对」）。
 
+> **AppleDouble 陷阱（每次都要做）**：从 macOS 同步或打包到 232 后，先 `find . -name "._*" -not -path "./node_modules/*" -delete` 再跑 gate。2026-12-09 首次在 `/tmp/int-e2e` 跑 gate 时因 793 个 `._*` 报出 **550 个 `Parsing error: Invalid character`**，与代码质量无关；即使源头用 `git archive` 打包，字节中途经过 macOS 文件系统仍可能生成。
+
+> **历史采集（工资分支合入前）**：2026-12-09 早些时候在 `0fac4cf`（工资分支顶点）上采集为 **177 文件 / 1053 通过 + 1 跳过**、check-size 331、check-boundaries 310；再早一次在 `5095f17` 上为 176 / 1042 / 1。runtime-diagnostics 十一票收口时在 `0a228d9` 上为 **189 文件 / 1316 通过 + 1 跳过**、check-size 344、check-boundaries 321。三次都是真实输出，差别只在提交号。
 这张表只记「跑这条命令会看到什么」。凡是命令输出里看不到的东西，不进这张表（见下方「为什么这两行只记判定」）。
 
 **历史采集记录（2026-12-08，质量门禁加固之前）**：当时 gate 采集为 ESLint 0 error / 0 warning、`tsc -b` 0 error、166 文件 917 项通过 / 1 跳过、check-size 329、check-boundaries 308、check-ui 通过（232 实测，退出码 0）；**同日变更**：修复 `#01` 管理员重置密码缺陷——`server/handlers/auth.mjs` 调用 `requireAnyPermission` 却未导入，ReferenceError 被 catch 吞成 400，重置密码 100% 失败（缺陷由 1578c9a 外提 handler 时引入，存活 8 天且门禁拦不住，因 `tsc -b` 只覆盖 `src/`、ESLint 忽略服务端）；补上 import，并把 `passwordHash`/`verifyPassword`/`validPassword` 从 `server.mjs` 抽到 `server/passwords.mjs`，使测试与路由共用真实 scrypt 实现而非复刻语义；新增 `tests/unit/passwordReset.spec.ts`（真实 HTTP + `createRouter`，覆盖「管理员登录 → 重置他人密码 → 新密码登录成功 / 旧密码失败」与「无 users 权限者被 403 拒绝」，修复前 2 项全红、修复后全绿）；`server.mjs` 766→735 行（**这是当日数字，现已过时**：质量门禁加固后实测 731 行，以「基线数字」节为准；本节所有历史数字同理，只代表记录当天）；**同日变更**：`gate` 的类型检查由 `tsc --noEmit` 换成 `tsc -b`，并新增 `npm run typecheck`。原因是 `tsc --noEmit` 只走 `tsconfig.json` 的 `include: ["src"]`，不编译 `tsconfig.node.json`，导致 `vite.config.ts` 引入 `vitest/config` 后触发的 `TS18028` 只会在 `npm run build` 里才暴露；`tsc -b` 沿 `references` 同时检查两个项目，232 实测耗时 22.9s vs `tsc --noEmit` 23.3s，且能抓到 `src/App.tsx` 的类型错误（退出码 1）。2026-12-07 采集：ESLint 0 error / 0 warning、tsc 0 error、165 文件 915 项通过 / 1 跳过 49.13s、check-size 328、check-boundaries 307、check-ui 通过（以上为 232 实测，退出码 0）；**已修复**：`.agents/worktrees/` 的副本曾让 ESLint 报 466 个 tsconfigRootDir 解析错误、并让 Vitest 重复执行 worktree 内的旧用例；现已在 `eslint.config.mjs` 的 IGNORES 与 `vite.config.ts` 的 `test.exclude` 中排除该目录，并写入 `.gitignore`，本机 `npm run gate` 直接全绿；同日完成 P2-6a 页面装配拆分（`PageAssembly.tsx` 912→52 行，新建 9 个页面视图 + `RootModals` + `PageViewContext`，提交 `046d10b`）与 P2-6b 六视图迁移（App.tsx main 六块迁入 `src/components/pages/` 的 `FundsLedgerView`/`InvoiceLedgerView`/`RemindersView`/`InventoryView`/`CustomerRefundsView`/`CustomerPaymentsView`，App.tsx 1894 行）；同日完成角色权限管理修复（财务组补资金/发票/借款/工资 16 项、管理员组补全、新增角色默认「总览」、父节点部分选中改 indeterminate、删除正在编辑角色后重开编辑态）、App.tsx P0 抽取（`src/services/pageAccess.ts` 承接导航停留判定与回退）、P1 弹窗外提（`CostEditModal`/`CustomerInfoEditor`/`PaymentInvoiceSourcePicker`）与 P2 首刀（利润分析计算抽为 `src/services/profitAnalysis.ts` + `src/hooks/useProfitAnalysis.ts`，App.tsx 2990→2706 行）、P2 第二刀（仪表盘统计与客户目录过滤的纯计算下沉到 `src/services/dashboardSummary.ts`/`src/services/clientDirectory.ts` 及 `useDashboardSummary`/`useClientDirectoryFilters`，App.tsx 2706→2665 行）、P2 第三刀（费用统计行过滤/排序/合计下沉到 `src/services/companyExpenses.ts` 与 `useCompanyExpenseRows`，审计日志搜索下沉到 `src/services/auditSearch.ts` 与 `useAuditSearch`，App.tsx 2665→2606 行；审计搜索遇到缺省字段用 `undefined.toLocaleLowerCase()` 会崩溃，已改 `String(value ?? "")` 兜底并补 5 项单测）、P2 第四刀（把 `<main>` 页面装配整体迁移到 `src/components/PageAssembly.tsx` 的 `usePageAssembly`，App.tsx 2606→2231 行；修复登录前 session 为 null 时 hook 直接访问 `ctx.session.*` 的白屏，以及 ctx 漏传 `companyExpenseRows` 导致公司台账页 undefined 崩溃）、P2 第五刀（根级弹窗区整体迁入 `PageAssembly`，App.tsx 2231→1884 行；232 验收覆盖新增客户、客户详情、角色权限、供应商管理、修改密码、添加成员六个入口）；同日完成 P2-7 页面状态 hooks 下沉（6 处折叠状态改用 useCollapsibleList、审计搜索接入 useDebouncedValue 防抖，App.tsx 1897 行；新增 useListPagination/useCollapsibleList/useHooksState/useDebouncedValue 四个 hooks 模块）；同日完成 P2-7b 分页组统一接入 useListPagination（detail×4/recent/reminders/companyExpense/client/audit 共 9 组，内建页码收敛并移除 6 处 clamp effect）；同日完成 P2-8 页面回调下沉（`src/components/pages/pageHandlers.ts` 工厂承接资金/发票/库存/付款四个视图的长回调，App.tsx 1897→1735 行）；同日把 pageHandlers 的依赖从宽松 Record 收紧为四组类型化接口（字段缺失/多余在 tsc 编译期拦截）；同日完成 P2-8c 页面状态 hooks 化（公司信息弹窗/收款账户/UI 菜单三组共 16 个 useState 移入 useCompanyInfoModalState/useReceiptAccountState/useUiMenuState，App.tsx 1743 行）；同日完成 P2-8d 分页状态组 hooks 化（新建 `usePaginationState`/`useDetailPagination`，audit、利润分析、最近客户、提醒、公司费用、公司信息与明细四表共 10 组 20 个 useState 移入，App.tsx 1734 行、useState 40 个）；同日完成 P2-8e 状态组 hooks 化（登录会话、客户目录折叠、公司费用筛选、成本选择、库存来源五组共 18 个 useState 移入 `useLoginSessionState`/`useDirectoryCollapseState`/`useCompanyExpenseFilters`/`useCostSelectionState`/`useInventorySourceState`，客户目录展开、利润筛选、仪表盘日期筛选三组移入 `useClientDirectoryUI`/`useProfitFilters`/`useDashboardFilters`；App.tsx 1736 行、裸 useState 18 个）；2026-12-05 晚采集：ESLint 0 error / 0 warning、tsc 0 error、162 文件 898 项 61.41s、check-size 269、check-boundaries 253、check-ui 通过；同日完成两轮零风险治理：第一批删除 5 个死文件（`ClientDirectory.tsx`/`FundsPermissionGroup.tsx`/`ProductScan.tsx`/`useModuleSync.ts`/`moduleState.ts`，纯函数迁至 `src/services/fundsPermissions.ts`）、ESLint 139 条警告清零、`index.html` theme-color 改 `#176b64`；第二批把字体 `@import` 改为 `index.html` 的 link 预加载（DM Sans / Space Grotesk / Plus Jakarta Sans，并加两个 preconnect）、删除 2 个未引用 logo 图片（`xinke-logo.png`/`xinke-logo-full.png`，保留 `xinke-logo-transparent.png`）、纯图标按钮 aria-label 全站核验无缺口；同日全站导出按钮统一到「选择标签/清除筛选」之后：工资页 `ToolbarExport` 移到 `ToolbarClear` 后、日常费用页导出移到标题行末尾并压缩筛选下拉 132→124px；历史记录：2026-12-04 gate 采集：ESLint 0 error / 139 warning、tsc 0 error、161 文件 892 项 79.99s 起、同日新增 `src/services/fundEntity.ts` 统一单据实体投影（编号回退、状态文案、金额格式），借款列表与资金核实表的编号/状态/导出状态都改走它；本轮末次采集 162 文件 898 项 56.67s、check-size 272、check-boundaries 256、check-ui 通过；同日账户流水与资金核实的「来源编号」列移到「实际日期」之后、资金核实表支持删除已驳回的借款记录（复用 `funds.payment.delete`），同行补充「编辑」按钮，已驳回借款可回填字段后再保存并回到待核实；同日借款记录缺单号时会在下一次写入自动补发 JK/HS 单号（`server/record-numbering.mjs` 只对 `borrowing` 范围放行补号）；同日资金账户页工具行单行化、账户管理补齐清除筛选与非现金抵账统计、新增 `src/services/uuid.ts` 兼容非安全上下文、撤销核实弹窗去掉技术 ID 与失效文案指针、`protectReconciledFundsHistory` 修正撤销自拦截与历史数据不一致误报；此前批 4 前端治理：`ui/InputNumber` 统一金额输入、资金账户「效验」导出、剩余导出迁移到 `ToolbarExport`；`tests/inventory-fixture.mjs` 种子回退后 gate 全绿；构建为同日 `npm run build` 输出；批 5 资金域新增「账目审计」视图：按账户/期间展示期初、收支、内部转账、期末余额与分类汇总、异常清单，支持 CSV 与打印/PDF 导出；`shared/funds-permissions.mjs` 增第五板块 `fundsAuditView`，服务端新增 `/api/funds/audit` 复用账户流水报表；232 验收见「已知未完成」末条；**2026-12-04 已整体移除**（页签、`fundsAuditView` 权限、`/api/funds/audit` 路由与两组测试一并删除，能力并入「账户流水」的时间筛选与导出）。
@@ -19,9 +22,9 @@
 | ESLint | 0 error / **0 warning**（票 07 遗留的 `src/services/telemetry/install.ts:40` 未使用导入已由 `473691b` 清掉，2026-12-09 232 实测 `LINT_EXIT=0` 且无任何输出行） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 189 文件 / 1316 项通过 + 1 跳过（共 1317 项）；本机 gate 内耗时 15.58s、232 上 68.06s（2026-12-09，189 个 worker 每文件一个）。**本机与 232 的耗时不可直接比**（232 是 2 核共享机，实测曾差出 1.8 倍）；文件数与用例数是硬数字，耗时不是。**同一份代码在 232 上能差出 1.8 倍是负载所致（2 核、load average 3.5），不是代码问题**；文件数与用例数是硬数字，耗时不是 | `npm run test:unit` |
-| 规模检查 | 扫描 344 个文件，豁免 0 个 | `npm run check:size` |
-| import 边界 | 扫描 321 个文件，src 根仅 App/main | `npm run check:boundaries` |
+| 单元测试 | 177 文件 / 1053 项通过 + 1 跳过（共 1054 项）；耗时 232 实测 84.89s（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
+| 规模检查 | 扫描 331 个文件，豁免 0 个 | `npm run check:size` |
+| import 边界 | 扫描 310 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
 | 构建 | 主 chunk 495.66KB / gzip 139.94KB；232 实测 17.90s（耗时随负载波动，同一份代码跑出不同值属正常，主 chunk 体积才是硬数字） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |
@@ -95,6 +98,7 @@ find . -path ./node_modules -prune -o -path ./.git -prune -o -path ./dist -prune
 ```
 
 结果：本地 566 个、232 上 570 个，**内容不一致 0 个**；多出的 4 个全部只在 232 存在：
+**232 不是 git 仓库，代码是推上去的，所以「232 上跑绿了」不等于「提交的东西是绿的」。** 采集数字前必须确认 232 上跑的就是要采的那个提交，否则会采到只存在于 232 的残留文件、或别的批次的代码造成的数字。两种同步方式的核对义务不同，见下；无论哪种，**`find . -name "._*" -delete` 都不能省**（理由见方式 A 下的 AppleDouble 说明）。
 
 | 只在 232 的文件 | 来源 | 是否影响数字 |
 | --- | --- | --- |
@@ -105,7 +109,43 @@ find . -path ./node_modules -prune -o -path ./.git -prune -o -path ./dist -prune
 
 `src/App.css` 的影响是实打实的：它在 `src/` 下且是 `.css`，会进 `audit:hi` 的 `ui` 分母，且**不在 `OFF` 白名单里**，于是被计入四项统计。清理前 232 报 `CSS 文件 23，硬编码颜色 171，间距 px 362，字号 px 67，尺寸 px 339`；清理后报 `22 / 85 / 209 / 49 / 203`，与本机一致。**这就是为什么数字必须来自核对过文件集的环境——同一份代码，多一个残留文件就能让 UI 指标翻倍。**
 
-处置：三个残留文件已移到 232 的 `/tmp/t11-backup-232/`（未删除，可复原），然后重跑采集。**以后再采集，先跑上面这段核对。**
+处置：三个残留文件已移到 232 的 `/tmp/t11-backup-232/`（未删除，可复原），然后重跑采集。
+
+#### 两种同步方式与各自的核对义务
+
+**方式 A：`git archive` 导出（2026-12-09 起用这个）。** 代码从提交号直接产出，232 侧无需再做逐文件比对——导出源就是那个提交，不可能混入只存在于 232 的残留文件。
+
+```bash
+# 本机：按提交号导出（不是工作区，避免带上未提交改动）
+git archive 0fac4cf | ssh xinke-232 'mkdir -p /tmp/int-e2e && tar -x -C /tmp/int-e2e'
+# 232：node_modules 软链过去，避免每次 npm ci
+ssh xinke-232 'ln -sfn ~/xinke-oa/node_modules /tmp/int-e2e/node_modules'
+# 232：清 AppleDouble（见下），再跑
+ssh xinke-232 'cd /tmp/int-e2e && find . -name "._*" -not -path "./node_modules/*" -delete && npm run gate'
+```
+
+**这个方式仍然逃不掉 AppleDouble**：2026-12-09 的 `/tmp/int-e2e` 首次 gate 就是 **550 个 `Parsing error: Invalid character`**，来自 793 个 `._*`。即使源头用 `git archive` 打包，只要字节中途经过 macOS 文件系统就可能生成。**所以 `find . -name "._*" -delete` 这一步不能省。**
+
+**方式 B：`scp` 推文件（2026-12-08 及以前）。** 必须做逐文件指纹核对，否则会采到只存在于 232 的残留文件造成的数字：
+
+```bash
+# 1) 本机按 git 跟踪清单导出 HEAD，逐文件算指纹
+git archive HEAD src server shared scripts tests docs | tar -x -C /tmp/headsnap
+git ls-files src server shared scripts tests docs | grep -v '^docs/archive/' > /tmp/head-files.txt   # 641 个
+shasum -a 256 $(cat /tmp/head-files.txt) | sort -k2 > /tmp/head-shasum.txt
+
+# 2) 232 上对同一份清单算指纹
+cd <232 上的目录> && sort -k2 /tmp/remote-shasum.txt > /tmp/r.txt
+
+# 3) 逐行比对
+diff /tmp/h.txt /tmp/r.txt | wc -l     # → 0
+```
+
+2026-12-08 那一轮的结果：**641 个文件 0 处差异、0 个缺失文件**（对 `5095f17`）。
+
+**232 上会同时躺着多份本仓代码，认错目录是这里最容易犯的错**。2026-12-08 时是 `/tmp/t07-run`（工资批次）与 `~/xinke-oa`（runtime-diagnostics 批次，含 `server/logging.mjs`、`server/telemetry.mjs`，缺 `server/payroll-payments.mjs`）；2026-12-09 又多了 `/tmp/int-e2e`（`0fac4cf`）与 `/tmp/base-e2e`（`7e91c17` 对照用）。**在错的目录上跑会拿到别的批次的数字**（实测 `~/xinke-oa` 上 189 文件 / 1316 项，而非本批的 177 / 1053），据此判断「232 环境漂移」「缺依赖」都是误判。**采集前先 `pwd` 确认，并在报告里写清目录名。**
+
+> **`/tmp/t07-run` 不可作证据**：它的 `test-results/` 六个目录文件时间全部落在 `2026-12-08 20:57:50` 同一秒内（`scp` 拷贝产物，不是本地跑出来的），`playwright-report/` 根本不存在，`.last-run.json` 记 2 条失败却有 6 个失败目录。票 07 早期据此写下的「7 passed / 2 failed (6.7m)」是拼接的，已整段重写。
 
 #### 采集环境的负载说明
 
