@@ -8,7 +8,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## 目的
 
@@ -85,7 +85,28 @@
 
 **判定修订记录（2026-12-09，实施阶段）**：票面曾把 `:157` 的字段名判为「改成 `方式`」，依据是 `field()` 的 `cloneElement` 会覆盖 `aria-label`。该判定**有误**：`field` 只对能接收 `aria-label` 的原生节点生效，`PaymentAccountSelect` 的 props 解构不含 `aria-label`，`cloneElement` 传入的值被丢弃，可访问名仍是它自己的 `label="退款方式"`。实施者按 `退款方式` 写并通过 232 实测后，票面已改回。教训：`cloneElement` 的 props 覆盖不是普适的，遇到自定义组件要读它的解构签名，不能只看外层包装。
 
+## Comments
+
+### local — 2026-12-09T02:28:39.263Z
+实现完成并合入 main（merge commit `b7e29da`，含 `c04d2e3` 用例改写 + `515cf8e` 票面判定）。
+
+**判定结论**：`:8` 客户退款**不该有**「确认资金收付」，是**用例写错**，不是产品缺环节。六条证据：① `git log -S"InventoryActualFunds"` 对 `InventoryPanel.tsx` 与 `CustomerRefundManagement.tsx` 双双零命中，组件全仓只在 `DailyExpensePayment.tsx:72` 使用（`scope="dailyExpense.pay"`）；② `inventoryActualRecovery.ts:8` 的退款 scope 只是类型预留，全部调用点都在 `InventoryActualFunds.tsx` 内部；③ 两个退款入口的 `command(...)` 只传 `{ ...form, accountId }`，从不带 `funds`；④ `server/inventory-funds-command.mjs:47` 把「不带 funds」当合法主路径，只校验账户一致性与期初日期、写 `accountId`，不 post 资金事件；⑤ `server/inventory.mjs:57` 的 `fundsPosted` 只认 funds events，「已退款·待核实」是设计正常态；⑥ `server/inventory.mjs:1109` 在 `refund.save` 时自动写入 `inventoryRefund` 镜像，`funds-history.mjs:114` 据此生成待核实证据，用户可在 `FundsHistory.tsx` 手动核实入账——钱不丢，只是不在登记当刻入账。
+
+**改动**：仅 `tests/e2e/inventory-actual-funds.spec.ts`（+54/-75）。`:8` 补附件越过 `CustomerRefundManagement.tsx:154` 必填校验，删掉等弹窗/选账户/断线重试整段，改为断言退款落库（`/api/inventory` 的 `refunds` + `/api/state` 的 `inventoryRefund` 镜像）、弹窗 `toHaveCount(0)`、待核实态可删除并清镜像。`:157` 字段名 `本次付款金额`/`付款日期`/`付款方式` → `金额`/`日期`/`退款方式`，同样删掉弹窗整段、改为断言落库与 `received` 累加。
+
+**`refund.delete` 从 400 改 200 的依据**：该分支（`server/inventory.mjs:1075-1083`）全程不产生 funds event；`protectReconciledFundsHistory`（`inventory-funds-command.mjs:82`）只在存在已核实事件时拦截，`funds-history.mjs:501-502` 的 `verified` 在无 `evidenceFingerprint` 时为空直接放行，`:517` 的 400 只在「该行此前可见、现在消失」时抛。用例里的退款是待核实态（`fundsPosted === false`），无 funds event，故 200 是真实契约；断言 400 反而会掩盖它。**这是语义纠正，不是放水**——原断言守的是「已入账不可删」，改写后守的是「待核实可删且删除同步清镜像」，两者都在守真实契约。
+
+**字段名一处误判已订正**：票面曾判为 `方式`，依据是 `field()`（`InventoryPanel.tsx:568`）的 `cloneElement` 会覆盖 `aria-label`。实际 `PaymentAccountSelect.tsx:10-13` 的 props 解构**不含 `aria-label`**，`cloneElement` 传入值被丢弃，可访问名仍是它自己的 `label="退款方式"`。实施者实测 `getByLabel('方式')` 超时后按 `退款方式` 写通，票面已改回并留「判定修订记录」。教训：`cloneElement` 的 props 覆盖不普适，遇到自定义组件要读它的解构签名。
+
+**验收**：
+- 232 上 `npx playwright test tests/e2e/inventory-actual-funds.spec.ts` → **4 passed (45.9s)**；合并后对 main 复跑 → **4 passed (1.1m)**（`/tmp/t13-e2e` 与 `/tmp/t13-final`，node v22.13.0 / playwright 1.63.0 / chromium-1243）
+- 本机 `npm run gate` EXIT=0：**196 文件 / 1385 通过 / 1 跳过**，check-size 350 文件、check-boundaries 326 文件、check-ui 通过、check-registry 238 用例
+- `src/`、`server/`、`tests/e2e/inventory.spec.ts` 零改动
+
+**遗留（另开票）**：`tests/e2e/inventory.spec.ts:348` 断言的是 `CustomerRefundManagement` 路径（`:347` 点 `保存退款`），不能证明 `InventoryPanel` 供应商退款不弹窗；`:86` 等弹窗的供应商付款段与 `:865` 实际行为也不符。属本次判定之外的既有漂移。
+
 ## 进度
 
+- 进度：100%（2026-12-09T10:28:39+08:00）：已合入 main（b7e29da）：232 上 4 passed、gate 196/1385/1 全绿；判定与字段名修订已写进票面
 - 进度：15%（2026-12-09T09:48:56+08:00）：判定完成：:8 为客户退款用例写错（非产品缺环节），:157 为字段名 + 语义两处偏差；票面已改写，派工 impl-c（t13）
 - 进度：90%（2026-12-09T10:24:00+08:00）：impl-c 完成改写并在 232 实测 4 passed（45.9s）、本机 gate 196/1385/1 全绿；票面修正了 :157 字段名的错误判定（应为「退款方式」，因 PaymentAccountSelect 丢弃 cloneElement 传入的 aria-label）
