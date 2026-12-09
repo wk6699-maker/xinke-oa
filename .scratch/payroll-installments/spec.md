@@ -2,8 +2,9 @@
 # 工资分批发放与费用统计的实付口径
 
 Type: spec
-Status: ready-for-agent
+Status: resolved
 Blocked by: none
+Close reason: 10 张实施票（01–10）全部 resolved。笔级明细模型、按笔指纹、登记付款命令、记录级三态（draft/unpaid/paid）、撤销核实落到笔、历史记录幂等补明细、费用统计双口径收敛、多笔展示面与导出、老模型读路径兜底均已落地在 main（`c3aa3fe`）。验证：`npm run gate` exit=0（196 文件 / 1388 通过 + 1 跳过，check-size 350、check-boundaries 326、check-registry 238、check-ui 通过），232 上工资 e2e 跑通「登记两笔—核实—撤销」完整链路。复核链 t9→t14→t15→t16→t17→t18→t19，四轮注释订正全部为纯注释改动。已知遗留：发布时需把「登记工资发放」（`payrollPay`）授予持工资编辑权限的角色——`2e5bd23` 已改为迁移自动补（`src/services/appBootstrap.ts:520`），不再依赖人工动作；迁移只覆盖权限组，工资数据本身没有迁移机制，历史记录靠命令入口补明细（票 06）。
 
 ## Problem Statement
 
@@ -228,7 +229,7 @@ Blocked by: none
 
 ## 拆分
 
-本规格已拆成 9 张实施票（编号 01–09），全部挂在票 00 之下：
+本规格已拆成 10 张实施票（编号 01–10），全部挂在票 00 之下：
 
 | 票 | 标题 | 依赖 |
 | --- | --- | --- |
@@ -241,6 +242,7 @@ Blocked by: none
 | 07 | 工资 e2e 按新模型重写，并在 232 跑通登记两笔—核实—撤销的完整链路 | 01, 02, 03 |
 | 08 | 老模型已发放工资记录在费用统计页触发白屏，且已发放口径漏算——读路径补归一化与前端兜底 | 01 |
 | 09 | inventory-actual-funds 两条退款用例的字段名与 UI 契约漂移，在 232 上稳定失败（实施中发现的既有欠账，与工资改造无关） | 无（独立） |
+| 10 | UI 规范补「打印文档模板自带 h1」的类别例外（复核中发现的规范欠账，与工资改造无关） | 无（独立） |
 
 01 是唯一没有依赖的票，也是全批的地基：笔级模型、按笔指纹、登记付款命令、记录级三态都在它里面，其余六张都等它。07 是收口票，跑不过就说明前面的改造没接上。
 
@@ -257,7 +259,12 @@ Blocked by: none
 - **#06 历史记录幂等补明细** — resolved。`c11ff8a` + `04a4af1`（已核实付款不能被驳回），新增 `server/payroll-legacy-backfill.mjs`（46 行），指纹只取单笔稳定事实；11 例。
 - **#07 工资 e2e 重写并在 232 跑通** — resolved。`cb27b13` 等 4 个 e2e 提交，票面 8/8 勾选，含 232 实测证据链（含「`/tmp/t07-run` 不可作为证据」的更正记录）。
 - **#08 老模型读路径补归一化与前端兜底** — resolved。`d9bdebb` 三处纵深防御：类型层 `paymentRecords` 改可选、前端 `paidMinor` 口径回退、服务端 handler 层归一化；`payrollLegacyReadPath.spec.ts` 5 例 + `payrollExpenseSummary.spec.ts` 6 例。Close reason 已写明与任务书原文的偏差及理由（只做 `|| []` 会满足「不崩」但违反「计入已发放金额」）。
-- **#09 inventory-actual-funds 退款用例漂移** — **未完成，保持 ready-for-agent**。`tests/e2e/inventory-actual-funds.spec.ts:188-190` 仍是旧字段名 `本次付款金额`/`付款日期`/`付款方式`，`git log` 无任何针对该票的提交。该票是既有欠账（`git diff 7e91c17..0fac4cf` 证明两条用例源码逐字节未变），与工资改造无关，不应阻塞本 spec 收口。
+- **#09 inventory-actual-funds 退款用例漂移** — resolved。`c04d2e3`（分支 `ticket/09-inventory-actual-funds-e2e`）+ 票面判定 `515cf8e`，merge `b7e29da`。判定结论是**用例写错，不是产品缺环节**：`:8` 守的语义（登记退款 → 弹资金收付 → 选账户 → 断线重试 → 只入账一次）是 `dailyExpense.pay` 那条链路的语义，被误抄到了客户退款上；`:157` 字段名改为 `金额`/`日期`/`退款方式`。`tests/e2e/inventory.spec.ts:348`（客户退款不弹窗）与 `:86`（供应商付款弹窗）两条既有断言未动。7e91c17 在 232 上的对照跑出 2 failed，与改写前失败点一字不差。
+- **#10 UI 规范补打印模板 h1 例外** — resolved。`938fd59`，改 `docs/ui-guidelines.md` 第 7 章 + `docs/ui-unification-spec.md` 第 8 章例外清单。走规范不走代码：`payrollPayslip.ts:48` 与 `dispatchPrint.ts:60` 同构，改代码会连带动出库单模板，超出本批范围。
 
 门禁：232 上 `npm run gate` exit=0（177 文件 / 1053 通过 + 1 跳过，基线 `0fac4cf`；合入 main 后 196 文件 / 1385 通过）。合并提交 `b592d54`。
+
+**收口（2026-12-09，队长补）**：上句的 1385 是 `b592d54` 时点的数字，此后又合入票 09（`b7e29da`）、票 08 修复（`d9bdebb`）、`t14` 的三条 finding 修复（`81e5c7e`、`2e5bd23`）与四轮注释订正，**当前 main 顶端 `c3aa3fe` 的实测为 196 文件 / 1388 通过 + 1 跳过（共 1389 项），check-size 350、check-boundaries 326、check-registry 238、check-ui 通过**。数字以 `docs/current-state.md` 为准。
+
+复核链：t9（两轴复核）→ t14（修三条 finding）→ t15（复核通过）→ t16（复核 needs_revision，F1 举例对象错、F2 主语错位）→ t17（`ca1b6fc` + `add1ba2`）→ t18（复核通过，补出 T18-F1）→ `c3aa3fe` → t19（复核通过）。本批的注释订正共四轮，全部是纯注释改动，代码行与断言零改动。
 
