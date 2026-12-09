@@ -1,7 +1,8 @@
 # 运行期诊断能力（runtime diagnostics）
 
-Status: ready-for-agent
+Status: resolved
 Type: spec
+Close reason: 11 张实施票（01–11）与 13 张验收中开出的缺陷/加固票（12–24）全部 resolved，合并提交 `b592d54`。批次 0 三条（反馈补丁、写回短路、受控输入下沉）与遥测能力全链（后端止血 → 结构化日志 → 前端采集层 → 端点与存储 → 诊断面板 → sourcemap）均已落地：`src/services/telemetry/` 八个模块、`server/telemetry.mjs` + `server/telemetryRetention.mjs`、`POST /api/telemetry` 与 `GET /api/telemetry/recent`（`server/router.mjs:147,152`）、`src/components/DiagnosticsPanel.tsx`、`scripts/archive-sourcemaps.mjs` 与 `infra/xinke-oa-telemetry-logrotate` 均在 main 上。验证：232 上 `npm run gate` exit=0（196 文件 / 1385 通过），`tests/unit/telemetry/` 九个 spec + `telemetryRetention.spec.ts` 全绿；三轮复核（t24 七条 findings → t30 三条 → t32）最终 verdict=pass。已知遗留：P2 架构级五项（单行全量状态写放大、轮询全量拉取、`readJsonBody` 上限不一致、21 个集合整树替换、OpenTelemetry）按方案规格第 7 章「本规格不排工」，不在本 spec 范围；`grep -rn 'If-None-Match' server/` 无命中，确认 P2-2 的 304 短路未实现。
 
 ## Problem Statement
 

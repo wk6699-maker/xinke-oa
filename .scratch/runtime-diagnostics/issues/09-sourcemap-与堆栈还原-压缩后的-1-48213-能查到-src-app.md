@@ -69,8 +69,6 @@ node -e "const {SourceMap}=require('node:module');
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
-
 - [x] 生产构建产出 `.map` 文件，且**未被外发到公网**：`curl` 请求 `.map` 返回 **404**（当前是 200 + index.html，必须改掉）
 - [x] 缺失的 `assets/*.js` 不再 fallback 成 200 + HTML；但**前端路由路径仍 fallback 到 index.html**（别把 SPA 路由一起砍了）
 - [x] 给一段压缩后的 stack 与 `buildId`，能还原出原文文件名与行列（1-based）

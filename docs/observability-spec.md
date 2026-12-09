@@ -3,8 +3,9 @@
 日期：2026-12-08
 依据：`.scratch/observability/` 地图 00 与子票 01–05；调研笔记 `.scratch/observability-research/` 下三份报告（fe-error-monitoring、be-observability、fe-freeze-attribution）。
 实施版：`.scratch/runtime-diagnostics/spec.md`（同日的 `Type: spec`，`Status: ready-for-agent`）。**分工**：本文件回答「为什么值得做」——实测归因、开源选型证据、接口契约、决策溯源；实施版回答「做完长什么样」——外部行为、两个测试 seam、不测什么、测试先例、门禁约束。本文件缺的是测试决策与验收线，实施版缺的是论证过程，两者不重复。行为约定冲突时以实施版为准，实测数字冲突时以本文件为准。
-状态：待派工。本文件是计划，不是已完成的能力；每批落地后回来更新本行的「落地状态」。
-落地状态：批次 0（体验止血）未开始 / 批次 A–F（遥测能力）未开始 / P2 未排期。
+状态：已落地（2026-12-09 核对）。实施版 `.scratch/runtime-diagnostics/spec.md` 的 11 张实施票（01–11）与验收中开出的 13 张缺陷/加固票（12–24）全部 resolved，合并提交 `b592d54`。
+落地状态：批次 0（体验止血，P0-9/P0-10/P0-11）已落地 / 批次 A（后端止血）已落地 / 批次 B（结构化日志，`server/logging.mjs`）已落地 / 批次 C（前端采集层，`src/services/telemetry/` 八个模块）已落地 / 批次 D（端点与存储，`server/telemetry.mjs` + `server/telemetryRetention.mjs`）已落地 / 批次 E（诊断面板，`src/components/DiagnosticsPanel.tsx`）已落地 / 批次 F（sourcemap，`scripts/archive-sourcemaps.mjs`）已落地 / P2 未排期（按第 7 章「本规格不排工」）。
+验证：232 上 `npm run gate` exit=0（196 文件 / 1385 通过），`tests/unit/telemetry/` 九个 spec 与 `telemetryRetention.spec.ts` 全绿。
 
 ## Problem Statement
 

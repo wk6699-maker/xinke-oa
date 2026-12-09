@@ -226,7 +226,7 @@ Blocked by: none
 
 ## 拆分
 
-本规格已拆成 7 张实施票（编号 01–07），全部挂在票 00 之下：
+本规格已拆成 9 张实施票（编号 01–09），全部挂在票 00 之下：
 
 | 票 | 标题 | 依赖 |
 | --- | --- | --- |
@@ -237,5 +237,25 @@ Blocked by: none
 | 05 | 费用统计的两个工资口径收敛到明细：工资费用按应计全计、已发放按已核实批次之和 | 01 |
 | 06 | 历史已发放记录在命令入口幂等补一笔已核实明细 | 01 |
 | 07 | 工资 e2e 按新模型重写，并在 232 跑通登记两笔—核实—撤销的完整链路 | 01, 02, 03 |
+| 08 | 老模型已发放工资记录在费用统计页触发白屏，且已发放口径漏算——读路径补归一化与前端兜底 | 01 |
+| 09 | inventory-actual-funds 两条退款用例的字段名与 UI 契约漂移，在 232 上稳定失败（实施中发现的既有欠账，与工资改造无关） | 无（独立） |
 
 01 是唯一没有依赖的票，也是全批的地基：笔级模型、按笔指纹、登记付款命令、记录级三态都在它里面，其余六张都等它。07 是收口票，跑不过就说明前面的改造没接上。
+
+## Comments
+
+### local — 2026-12-09T01:14:18.913Z
+逐张核对结论（2026-12-09）：
+
+- **#01 工资付款改为笔级模型** — resolved。`626cc37` 新增 `server/payroll-payments.mjs`（91 行），记录下新增 `paymentRecords` 明细数组，记录级状态由明细重算为 draft/unpaid/paid 三态，`pay` 命令与 `fundsSubmitted` 布尔开关删除；`payrollFundsApi.spec.ts` 走完整 HTTP 链（两笔登记→同 ID 重放不落第二笔→核实第一笔只动那一笔→写失败不落库）。Close reason 已写明「前端只做让门禁转绿的最小适配，登记付款交互由 #03 承接」。
+- **#02 核实更正落到笔** — resolved。`4cf106b` 在 `server/funds-history.mjs:560-570` 新增 `payrollPayment` 撤销分支、`:271-277` 驳回写明细，新增 `server/rejected-payment-delete.mjs`；`payrollReconcileRevoke.spec.ts` 7 例。
+- **#03 保存与付款拆开** — resolved。`d4cb3ac` 新增 `src/components/PayrollPaymentDialog.tsx`（10704 字节）+ `src/services/payrollPayments.ts`，被驳回付款不占额度；`payrollPaymentDialog.spec.tsx` 2 例 + `payrollPanelPayments.spec.tsx` 6 例。
+- **#04 多笔展示面与导出** — resolved。`01e4095` 新增 `src/services/payrollPayslip.ts`/`payrollWorkbook.ts`，CSV 12 列按批次展开；`payrollPaymentBatches.spec.ts` 13 例。
+- **#05 费用统计口径收敛** — resolved。`92637a5` 工资费用改应计口径（草稿不计、其余全计），`src/services/payrollExpenseSummary.ts:32` 的 `payrollPaidSummary` 改按已核实明细求和；13 例。
+- **#06 历史记录幂等补明细** — resolved。`c11ff8a` + `04a4af1`（已核实付款不能被驳回），新增 `server/payroll-legacy-backfill.mjs`（46 行），指纹只取单笔稳定事实；11 例。
+- **#07 工资 e2e 重写并在 232 跑通** — resolved。`cb27b13` 等 4 个 e2e 提交，票面 8/8 勾选，含 232 实测证据链（含「`/tmp/t07-run` 不可作为证据」的更正记录）。
+- **#08 老模型读路径补归一化与前端兜底** — resolved。`d9bdebb` 三处纵深防御：类型层 `paymentRecords` 改可选、前端 `paidMinor` 口径回退、服务端 handler 层归一化；`payrollLegacyReadPath.spec.ts` 5 例 + `payrollExpenseSummary.spec.ts` 6 例。Close reason 已写明与任务书原文的偏差及理由（只做 `|| []` 会满足「不崩」但违反「计入已发放金额」）。
+- **#09 inventory-actual-funds 退款用例漂移** — **未完成，保持 ready-for-agent**。`tests/e2e/inventory-actual-funds.spec.ts:188-190` 仍是旧字段名 `本次付款金额`/`付款日期`/`付款方式`，`git log` 无任何针对该票的提交。该票是既有欠账（`git diff 7e91c17..0fac4cf` 证明两条用例源码逐字节未变），与工资改造无关，不应阻塞本 spec 收口。
+
+门禁：232 上 `npm run gate` exit=0（177 文件 / 1053 通过 + 1 跳过，基线 `0fac4cf`；合入 main 后 196 文件 / 1385 通过）。合并提交 `b592d54`。
+
