@@ -500,9 +500,16 @@ export function migratePermissionGroup(group: PermissionGroup): PermissionGroup 
     permissions.add("payroll");
     permissions.add("payrollExport");
   }
-  // 「登记付款」由 payrollPay 门控。改造前这类角色靠 payrollEdit 在保存时带付款账户就能发钱，
-  // 改造后 pay 命令删除、保存不再接受账户，发钱只剩这一条路径；不补等于收回他们原本有的能力。
-  // 只补给本来就能发钱的（持有 payrollEdit），不扩大授权范围。
+  // 「登记付款」由 payrollPay 门控。改造前，只勾了 payrollEdit 的角色也能发钱——保存时带上
+  // accountId 就走 server/payroll.mjs 的付款分支，不需要 payrollPay。改造后 pay 命令删除、
+  // 保存不再接受账户，发钱只剩这一条路径，这类角色会失去原本有的能力。
+  //
+  // 作用面很窄：种子角色（pg2 财务组）本来就没有 payrollEdit，勾 companyExpenses 或
+  // payrollAccess 又会带出整套工资权限（含 payrollPay），所以这两种情况都补不到东西。
+  // 真正命中的只有「手工配置过、单独勾了 payrollEdit」的组。
+  //
+  // 已知限制（与上面的 fundsReconcile / borrowingView 补权段行为一致）：迁移每次读取都跑，
+  // 分不清「改造前的历史状态」与「改造后管理员的刻意撤销」，后者会被补回来。
   if (permissions.has("payrollEdit")) permissions.add("payrollPay");
   // 借款入口：资金对账/资金流水的角色默认可查看，能对账的默认可编辑。
   // 放在财务补齐之后执行，确保首次迁移与新数据库保持同一结果（幂等）。
