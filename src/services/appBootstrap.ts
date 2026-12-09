@@ -511,8 +511,9 @@ export function migratePermissionGroup(group: PermissionGroup): PermissionGroup 
   // 种子角色（pg2 财务组）不受影响：迁移只对财务职责组补 payrollAccess / payroll /
   // payrollExport 三项（:498-502），不含 payrollEdit 与 payrollPay，所以它本来就不会命中。
   // 另注意「在权限页勾 companyExpenses 或 payrollAccess 会带出整套工资权限（含 payrollPay）」
-  // 说的是 updatePermissionSelection（src/services/permissions.ts:62-68）的 UI 联动，不是
-  // 迁移内部行为，两者不要混。
+  // 说的是 updatePermissionSelection 的 UI 联动，不是迁移内部行为，两者不要混。两处联动在
+  // 不同分支：payrollAccess 走 src/services/permissions.ts:62-68（payrollKeys 分支，:63-65
+  // 并入整套 payrollKeys），companyExpenses 走 :182-184（:183 的 all 含 ...payrollKeys）。
   //
   // 已知限制（与上面的 fundsReconcile / borrowingView 补权段行为一致）：迁移每次读取都跑，
   // 分不清「改造前的历史状态」与「改造后管理员的刻意撤销」，后者会被补回来。
