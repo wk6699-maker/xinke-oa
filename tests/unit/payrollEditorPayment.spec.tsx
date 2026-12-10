@@ -83,6 +83,42 @@ it('opens the file picker from 付款凭证 by wrapping the input in a label', (
   expect(upload).not.toContain('<span class="secondary-btn');
 });
 
+it('keeps 保存并登记付款 clickable on a fresh 已付款 form and shows no red text yet', () => {
+  const html = render(editor, form({ mode: 'paid', payment: emptyPayrollPaymentDraft('8000.00') }));
+  // 刚展开付款信息时账户、日期、凭证都还空着：这不是填错，红字与灰按钮都该等点提交再说。
+  expect(html).not.toContain('请上传付款凭证');
+  expect(html).not.toContain('请选择付款账户');
+  expect(html).not.toContain('payroll-error');
+  // 按钮标签在文案前面，取文案前最后一个 <button 开标签。
+  const label = html.indexOf('保存并登记付款');
+  const button = html.slice(html.lastIndexOf('<button', label), html.indexOf('>', html.lastIndexOf('<button', label)) + 1);
+  expect(button).toContain('<button class="primary small-btn"');
+  expect(button).not.toContain('disabled');
+});
+
+it('leaves the native constraint attributes off the payment amount so our own message is the one users see', () => {
+  // required/min/max 会让浏览器抢在前端校验之前拦住提交，只弹原生气泡——用户看不到「请选择付款账户」这类提示。
+  // 金额留空按实发登记，填错由 paymentIssue 负责，所以这两个字段都不该挂原生校验属性。
+  const html = render(editor, form({ mode: 'paid', payment: emptyPayrollPaymentDraft('') }));
+  const tagOf = (marker: string) => {
+    const at = html.indexOf(marker);
+    return html.slice(html.lastIndexOf('<input', at), html.indexOf('>', at) + 1);
+  };
+  const amountTag = tagOf('aria-label="工资付款金额"');
+  expect(amountTag).toContain('<input');
+  expect(amountTag).not.toContain('required');
+  expect(amountTag).not.toContain('min=');
+  expect(amountTag).not.toContain('max=');
+  const dateTag = tagOf('aria-label="工资发放日期"');
+  expect(dateTag).toContain('<input');
+  expect(dateTag).not.toContain('required');
+  // 付款账户同理：原生 required 会拦住提交，而「请选择付款账户」本该由 payrollPaymentMissing 说出来。
+  const accountAt = html.indexOf('aria-label="工资付款账户"');
+  const accountTag = html.slice(html.lastIndexOf('<select', accountAt), html.indexOf('>', accountAt) + 1);
+  expect(accountTag).toContain('<select');
+  expect(accountTag).not.toContain('required');
+});
+
 it('disables 已付款 without 登记工资发放 and says why', () => {
   const html = render(['payroll', 'payrollEdit'], form());
   expect(html).toContain('已付款');

@@ -10,8 +10,8 @@ import { payrollVerifiedPaidMinor } from '../services/payrollExpenseSummary';
 import { printPayrollPayslip } from '../services/payrollPayslip';
 import { DashboardPagination, Modal, ScrollableRecords } from './Common';
 import { InventorySearchPicker } from './PurchaseProductPicker';
-import { PayrollPaymentDialog, emptyPayrollPaymentDraft, payrollPaymentIssue, type PayrollPaymentDraft } from './PayrollPaymentDialog';
-import { uploadPayrollAttachments } from '../services/payrollAttachments';
+import { PayrollPaymentDialog, emptyPayrollPaymentDraft, payrollPaymentIssue, payrollPaymentMissing, type PayrollPaymentDraft } from './PayrollPaymentDialog';
+import { pickedFiles, uploadPayrollAttachments } from '../services/payrollAttachments';
 import { PaymentAccountSelect } from './PaymentAccountSelect';
 import { randomUUID } from '../services/uuid';
 import { salaryLabels, type PayrollRecord, type SalaryAmounts } from '../types/payroll';
@@ -130,6 +130,8 @@ export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, on
     if (busy) return;
     if (current.id || current.mode !== 'paid' || !current.payment) { void command('save', current); return; }
     if (paymentIssue) { setError(paymentIssue); return; }
+    // 填完了才提交：账户、日期、凭证缺哪样就提示哪样，不让用户对着灰按钮猜。
+    if (paymentMissing) { setError(paymentMissing); return; }
     setBusy(true); setError('');
     const payment = current.payment;
     try {
@@ -181,9 +183,12 @@ export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, on
   // 付款校验只用到金额口径：前端这里未付金额就是实发，服务端会按真实明细再算一遍。
   // 金额留空时按实发算，与 placeholder 的提示一致。
   const paidAmount = payment && payment.amount === '' && formNet > 0 ? (formNet / 100).toFixed(2) : payment?.amount || '';
+  // 只把「填错了」（金额格式、超出上限）算作 issue：它边填边提示、也压住提交按钮。
+  // 账户、日期、凭证空着是刚展开表单的正常状态，等点提交时再由 submitEditor 报出，见 paymentMissing。
   const paymentIssue = payMode === 'paid' && payment
     ? payrollPaymentIssue({ ...payment, amount: paidAmount }, { id: '', docId: '', amountMinor: formNet, paidMinor: 0, remainingMinor: formNet, fingerprint: '' })
     : '';
+  const paymentMissing = payMode === 'paid' && payment ? payrollPaymentMissing(payment) : '';
   const employeeOptions = form?.id && !data.employees.some(item => item.id === form.employeeId) ? [...data.employees, { id: form.employeeId, name: data.records.find(item => item.id === form.id)?.employeeName || '', username: '' }] : data.employees;
   const validEmployee = form && employeeOptions.some(item => item.id === form.employeeId);
   const previousMonth = form?.month.match(/^\d{4}-\d{2}$/) ? (() => { const [year, month] = form.month.split('-').map(Number); return `${month === 1 ? year - 1 : year}-${String(month === 1 ? 12 : month - 1).padStart(2, '0')}`; })() : '';
@@ -243,14 +248,16 @@ export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, on
         {/* 金额留空时按当前实发自动带出，改小即视为部分付款。 */}
         {payMode === 'paid' && payment && <fieldset disabled={busy} className="payroll-section"><legend>付款信息</legend>
           <div className="payroll-form">
-            <label>付款金额<input required aria-label="工资付款金额" type="number" min="0.01" max={formNet > 0 ? formNet / 100 : undefined} step="0.01" value={payment.amount} placeholder={formNet > 0 ? (formNet / 100).toFixed(2) : ''} onFocus={event => event.target.select()} onChange={event => setForm({ ...form, payment: { ...payment, amount: event.target.value } })} /></label>
-            <label>发放日期<input required aria-label="工资发放日期" type="date" value={payment.date} onChange={event => setForm({ ...form, payment: { ...payment, date: event.target.value } })} /></label>
-            <label>付款账户<PaymentAccountSelect label="工资付款账户" value={payment.method} accountId={payment.accountId} disabled={busy} onChange={(method, accountId) => setForm({ ...form, payment: { ...payment, method, accountId } })} /></label>
+            {/* 金额的原生 required/min/max 会抢在前端校验之前拦下提交，用户只看到浏览器气泡、看不到我们的提示；
+                空金额按实发登记（与 placeholder 一致），填错由 paymentIssue 报，所以这里不挂原生校验属性。 */}
+            <label>付款金额<input aria-label="工资付款金额" type="number" step="0.01" value={payment.amount} placeholder={formNet > 0 ? (formNet / 100).toFixed(2) : ''} onFocus={event => event.target.select()} onChange={event => { setError(''); setForm({ ...form, payment: { ...payment, amount: event.target.value } }); }} /></label>
+            <label>发放日期<input aria-label="工资发放日期" type="date" value={payment.date} onChange={event => { setError(''); setForm({ ...form, payment: { ...payment, date: event.target.value } }); }} /></label>
+            <label>付款账户<PaymentAccountSelect required={false} label="工资付款账户" value={payment.method} accountId={payment.accountId} disabled={busy} onChange={(method, accountId) => { setError(''); setForm({ ...form, payment: { ...payment, method, accountId } }); }} /></label>
           </div>
           <div className="payroll-payment-upload">
             <label className="secondary-btn attachment-upload-btn"><Paperclip size={15} />付款凭证<input hidden type="file" multiple aria-label="上传工资付款凭证" onChange={async event => {
-              const files = event.target.files; event.target.value = '';
-              if (!files?.length || attachmentLock.current) return;
+              const files = pickedFiles(event.target);
+              if (!files.length || attachmentLock.current) return;
               attachmentLock.current = true; setBusy(true); setError('');
               try { await uploadPayrollAttachments(files, apiFetch, attachment => setForm(current => current?.payment ? { ...current, payment: { ...current.payment, attachments: [...current.payment.attachments, attachment] } } : current)); }
               catch (reason) { setError(reason instanceof Error ? reason.message : '上传凭证失败'); }

@@ -7,9 +7,10 @@ import { accountPaymentMethod } from '../services/paymentMethods';
 
 export { accountPaymentMethod };
 
-export function PaymentAccountSelect({ value, onChange, accounts: supplied, accountId, disabled, label = '付款方式', right = 'post', preserveSavedMethod = false }: {
+export function PaymentAccountSelect({ value, onChange, accounts: supplied, accountId, disabled, label = '付款方式', right = 'post', preserveSavedMethod = false, required = true }: {
   value: string; onChange: (method: string, accountId: string) => void;
   accounts?: FundsAccountsData | null; accountId?: string; disabled?: boolean; label?: string; right?: FundsRight; preserveSavedMethod?: boolean;
+  required?: boolean;
 }) {
   const [loaded, setLoaded] = useState<FundsAccountsData>();
   const [error, setError] = useState('');
@@ -31,7 +32,7 @@ export function PaymentAccountSelect({ value, onChange, accounts: supplied, acco
   const savedMethod = preserveSavedMethod && Boolean(value) && !id;
   const selection = current && accountPaymentMethod(current) === value ? id : savedMethod ? 'saved-method' : '';
   return <>
-    <select required aria-label={label} disabled={disabled} value={selection} onChange={event => {
+    <select required={required} aria-label={label} disabled={disabled} value={selection} onChange={event => {
       if (event.target.value === 'saved-method') return;
       const account = available.find(item => item.id === event.target.value);
       setSelected(account?.id || '');

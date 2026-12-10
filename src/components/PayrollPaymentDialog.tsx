@@ -10,6 +10,7 @@ import { fundsDecimalToMinor, fundsMinorToDecimal } from '../services/fundsMoney
 import { randomUUID } from '../services/uuid';
 import type { InventoryAttachment } from '../types/inventory';
 import type { PayrollRecord } from '../types/payroll';
+import { pickedFiles } from '../services/payrollAttachments';
 import './PayrollPanel.css';
 
 export type PayrollPaymentContext = { id: string; docId: string; amountMinor: number; paidMinor: number; remainingMinor: number; fingerprint: string };
@@ -31,15 +32,29 @@ export const emptyPayrollPaymentDraft = (amount = ''): PayrollPaymentDraft => ({
 const money = (minor: number) => fundsMinorToDecimal(minor).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
 // 前端只做友好提示：服务端仍会按「指纹 → 金额 → 方式 → 账户类型 → 日期」重算一遍。
+// 这里只管「填错了」：金额格式与上限。这类问题边填边提示才有意义，所以它同时压住提交按钮。
 export function payrollPaymentIssue(draft: PayrollPaymentDraft, context: PayrollPaymentContext): string {
+  // 空金额属于「还没填完」，不是「填错了」：新开表单金额本就是空的，此时报格式错等于一进就红字。
+  if (!draft.amount.trim()) return '';
   let amountMinor: number;
   try { amountMinor = fundsDecimalToMinor(draft.amount); } catch { return '付款金额须为最多两位小数的金额'; }
   if (amountMinor <= 0) return '付款金额须大于零';
   if (amountMinor > context.remainingMinor) return `付款金额不得超过未登记金额 ${money(context.remainingMinor)}`;
-  if (!draft.method || !draft.accountId) return '请选择付款账户';
+  return '';
+}
+
+// 「还没填完」不算错：一进表单账户、日期、凭证本来就空着，此时弹红字只是噪音。
+// 这些只在点提交时统一提示，按钮保持可点，让用户点得下去、再被告知还差什么。
+export function payrollPaymentMissing(draft: PayrollPaymentDraft): string {
+  if (!draft.accountId) return '请选择付款账户';
   if (!draft.date) return '请选择付款日期';
   if (!draft.attachments.length) return '请上传付款凭证';
   return '';
+}
+
+// 提交前的完整校验：先看填错了没有，再看填完没有。
+export function payrollPaymentSubmitIssue(draft: PayrollPaymentDraft, context: PayrollPaymentContext): string {
+  return payrollPaymentIssue(draft, context) || payrollPaymentMissing(draft);
 }
 
 export function PayrollPaymentForm({ record, context, draft, busy, error, canSubmit, onChange, onUpload, onRemoveAttachment, onClose, onSubmit }: {
@@ -50,7 +65,7 @@ export function PayrollPaymentForm({ record, context, draft, busy, error, canSub
   error: string;
   canSubmit: boolean;
   onChange: (patch: Partial<PayrollPaymentDraft>) => void;
-  onUpload: (files: FileList | null) => void;
+  onUpload: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
   onClose: () => void;
   onSubmit: () => void;
@@ -72,7 +87,9 @@ export function PayrollPaymentForm({ record, context, draft, busy, error, canSub
             <label>付款备注<input maxLength={500} value={draft.note} onChange={event => onChange({ note: event.target.value })} /></label>
           </div>
           <div className="payroll-payment-upload">
-            <span className="secondary-btn attachment-upload-btn"><Paperclip size={15} />付款凭证<input hidden type="file" multiple aria-label="上传工资付款凭证" onChange={event => { onUpload(event.target.files); event.target.value = ''; }} /></span>
+            <span className="secondary-btn attachment-upload-btn"><Paperclip size={15} />付款凭证<input hidden type="file" multiple aria-label="上传工资付款凭证" onChange={event => {
+              onUpload(pickedFiles(event.target));
+            }} /></span>
             <div className="record-attachments">{draft.attachments.map(file => <span key={file.id}><a href={file.url} target="_blank" rel="noreferrer">{file.name}</a><button type="button" className="icon-btn" title="移除凭证" aria-label={`移除${file.name}`} onClick={() => onRemoveAttachment(file.id)}><X size={13} /></button></span>)}</div>
           </div>
         </fieldset>
@@ -121,11 +138,11 @@ export function PayrollPaymentDialog({ record, apiFetch, onClose, onSaved }: {
     }).catch(reason => { if (live) setError(reason instanceof Error ? reason.message : '工资付款上下文加载失败'); });
     return () => { live = false; };
   }, [record.id, apiFetch]);
-  async function upload(files: FileList | null) {
-    if (!files?.length || locked.current) return;
+  async function upload(files: File[]) {
+    if (!files.length || locked.current) return;
     locked.current = true; setBusy(true); setError('');
     try {
-      for (const file of Array.from(files)) {
+      for (const file of files) {
         const dataUrl = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(new Error('读取附件失败')); reader.readAsDataURL(file); });
         const response = await apiFetch('/api/uploads', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: file.name, mime: file.type, dataUrl }) });
         const body = await response.json();
@@ -137,7 +154,8 @@ export function PayrollPaymentDialog({ record, apiFetch, onClose, onSaved }: {
   }
   async function submit() {
     if (!context || locked.current) return;
-    const issue = payrollPaymentIssue(draft, context);
+    // 点提交时才把「还没填完」一并算进来：账户、日期、凭证缺哪样就提示哪样。
+    const issue = payrollPaymentSubmitIssue(draft, context);
     if (issue) { setError(issue); return; }
     locked.current = true; setBusy(true); setError('');
     try {
@@ -156,9 +174,10 @@ export function PayrollPaymentDialog({ record, apiFetch, onClose, onSaved }: {
     } catch (reason) { setError(reason instanceof Error ? reason.message : '登记付款失败'); }
     finally { locked.current = false; setBusy(false); }
   }
-  const issue = context ? payrollPaymentIssue(draft, context) : '正在加载工资付款信息';
+  // 这里只拦「填错了」：金额格式与上限。账户、日期、凭证空着不压按钮，点提交时由 submit 统一提示。
+  const issue = context ? payrollPaymentIssue(draft, context) : '';
   return <PayrollPaymentForm record={record} context={context || { amountMinor: 0, paidMinor: 0, remainingMinor: 0 }} draft={draft}
-    busy={busy} error={error || (context && draft.amount ? '' : issue)} canSubmit={Boolean(context) && !issue && !busy}
+    busy={busy} error={error || (context ? '' : '正在加载工资付款信息')} canSubmit={Boolean(context) && !issue && !busy}
     onChange={patch => { setDraft(current => ({ ...current, ...patch })); }}
     onUpload={files => { void upload(files); }}
     onRemoveAttachment={id => setDraft(current => ({ ...current, attachments: current.attachments.filter(file => file.id !== id) }))}
