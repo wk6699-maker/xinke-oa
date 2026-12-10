@@ -26,10 +26,10 @@ test('ledger actual dates sort before pagination and export in the selected orde
   const rows = panel.locator('tbody tr');
   await expect(rows).toHaveCount(20);
   await expect(rows.first().locator('td').nth(1)).toHaveText('2026-11-23');
-  await expect(rows.first().locator('td').nth(5)).toHaveText('sort 22');
-  await expect(rows.nth(1).locator('td').nth(5)).toHaveText('sort same');
+  await expect(rows.first().locator('td').nth(6)).toHaveText('sort 22');
+  await expect(rows.nth(1).locator('td').nth(6)).toHaveText('sort same');
   await panel.getByRole('button', { name: '下一页', exact: true }).click();
-  await expect(rows.last().locator('td').nth(5)).toHaveText('sort missing');
+  await expect(rows.last().locator('td').nth(6)).toHaveText('sort missing');
   await panel.getByRole('button', { name: /^实际日期，当前降序/ }).click();
   await expect(rows).toHaveCount(20);
   await expect(rows.first().locator('td').nth(1)).toHaveText('2026-11-01');
@@ -46,7 +46,7 @@ test('ledger actual dates sort before pagination and export in the selected orde
   await page.getByLabel('搜索资金账户').fill('sort');
   await expect(rows.first().locator('td').nth(1)).toHaveText('2026-11-01');
   await panel.getByRole('button', { name: '下一页', exact: true }).click();
-  await expect(rows.last().locator('td').nth(5)).toHaveText('sort missing');
+  await expect(rows.last().locator('td').nth(6)).toHaveText('sort missing');
   await panel.getByRole('button', { name: /^实际日期，当前升序/ }).click();
   await expect(rows.first().locator('td').nth(1)).toHaveText('2026-11-23');
   await page.screenshot({ path: testInfo.outputPath('ledger-date-sort.png'), fullPage: true });
