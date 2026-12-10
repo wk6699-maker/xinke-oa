@@ -87,10 +87,12 @@ export function PayrollPaymentForm({ record, context, draft, busy, error, canSub
             <label>付款备注<input maxLength={500} value={draft.note} onChange={event => onChange({ note: event.target.value })} /></label>
           </div>
           <div className="payroll-payment-upload">
-            <span className="secondary-btn attachment-upload-btn"><Paperclip size={15} />付款凭证<input hidden type="file" multiple aria-label="上传工资付款凭证" onChange={event => {
+            {/* label 包裹隐藏 input 才能把点击转给文件选择框；span 包裹点不动。 */}
+            <label className="secondary-btn attachment-upload-btn"><Paperclip size={15} />付款凭证<input hidden type="file" multiple aria-label="上传工资付款凭证" onChange={event => {
               onUpload(pickedFiles(event.target));
-            }} /></span>
-            <div className="record-attachments">{draft.attachments.map(file => <span key={file.id}><a href={file.url} target="_blank" rel="noreferrer">{file.name}</a><button type="button" className="icon-btn" title="移除凭证" aria-label={`移除${file.name}`} onClick={() => onRemoveAttachment(file.id)}><X size={13} /></button></span>)}</div>
+            }} /></label>
+            {/* 没有附件时不渲染空框：.record-attachments 自带边框与底色，空着就是一个空方块。 */}
+            {draft.attachments.length > 0 && <div className="record-attachments">{draft.attachments.map(file => <span key={file.id}><a href={file.url} target="_blank" rel="noreferrer">{file.name}</a><button type="button" className="icon-btn" title="移除凭证" aria-label={`移除${file.name}`} onClick={() => onRemoveAttachment(file.id)}><X size={13} /></button></span>)}</div>}
           </div>
         </fieldset>
       </div>

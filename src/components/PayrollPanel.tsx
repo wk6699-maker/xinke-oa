@@ -263,7 +263,8 @@ export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, on
               catch (reason) { setError(reason instanceof Error ? reason.message : '上传凭证失败'); }
               finally { attachmentLock.current = false; setBusy(false); }
             }} /></label>
-            <div className="record-attachments">{payment.attachments.map(file => <span key={file.id}><a href={file.url} target="_blank" rel="noreferrer">{file.name}</a><button type="button" className="icon-btn" title="移除凭证" aria-label={`移除${file.name}`} onClick={() => setForm({ ...form, payment: { ...payment, attachments: payment.attachments.filter(item => item.id !== file.id) } })}><X size={13} /></button></span>)}</div>
+            {/* 没有附件时不渲染空框：.record-attachments 自带边框与底色，空着就是一个空方块。 */}
+            {payment.attachments.length > 0 && <div className="record-attachments">{payment.attachments.map(file => <span key={file.id}><a href={file.url} target="_blank" rel="noreferrer">{file.name}</a><button type="button" className="icon-btn" title="移除凭证" aria-label={`移除${file.name}`} onClick={() => setForm({ ...form, payment: { ...payment, attachments: payment.attachments.filter(item => item.id !== file.id) } })}><X size={13} /></button></span>)}</div>}
           </div>
         </fieldset>}
         <div className="payroll-form"><label className="payroll-wide">备注<textarea disabled={busy} rows={2} maxLength={2000} value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} /></label></div>

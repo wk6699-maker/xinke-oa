@@ -70,3 +70,19 @@ it('treats an empty amount as not-yet-filled instead of a format error', () => {
   // 留空按实发登记（与 placeholder 一致），所以其余字段齐全时提交校验不该因金额为空而拦下。
   expect(payrollPaymentSubmitIssue(draft({ amount: '', attachments: [{ id: 'a1', name: '凭证.txt', url: '/u/a1', mime: 'text/plain', size: 5 }] }), context)).toBe('');
 });
+
+// 付款凭证按钮必须是 label：span 不会把点击转给里面的隐藏 file input，点了没反应。
+it('opens the file picker from 付款凭证 by wrapping the input in a label', () => {
+  const html = render();
+  expect(html).toContain('<label class="secondary-btn attachment-upload-btn">');
+  expect(html).toContain('付款凭证<input hidden="" type="file"');
+  expect(html).not.toContain('<span class="secondary-btn');
+});
+
+// 没有附件时不渲染 .record-attachments：它自带边框与底色，空着就是付款凭证后面那个空方块。
+it('renders no empty attachment box before any voucher is uploaded', () => {
+  expect(render()).not.toContain('record-attachments');
+  const withFile = render({ draft: draft({ attachments: [{ id: 'a1', name: '凭证.txt', url: '/u/a1', mime: 'text/plain', size: 5 }] }) });
+  expect(withFile).toContain('record-attachments');
+  expect(withFile).toContain('凭证.txt');
+});
