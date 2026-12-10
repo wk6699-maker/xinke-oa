@@ -6,11 +6,11 @@
 
 ## 基线数字
 
-**采集日期：2026-12-09（t9 复核修复之后）。** 下表每个数字都来自 232 上当日 `npm run gate` / `build` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，项目在 **`~/xinke-oa`**（`rsync -az` 从本机工作区同步，`node_modules` 为 232 本地已有），Node v22.13.0 / npm 10.9.2。**跑之前先确认 232 上跑的就是要采的那个提交**——232 不是 git 仓库，靠 `git archive` 导出或 `scp`/`rsync` 同步，两边不一致时数字不可外推（核对方式见本节末尾「采集环境核对」）。
+**采集日期：2026-12-10（票 12 之后）。** 下表每个数字都来自 232 上当日 `npm run gate` / `build` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，项目在 **`~/xinke-oa`**（`rsync -az` 从本机工作区同步，`node_modules` 为 232 本地已有），Node v22.13.0 / npm 10.9.2。**跑之前先确认 232 上跑的就是要采的那个提交**——232 不是 git 仓库，靠 `git archive` 导出或 `scp`/`rsync` 同步，两边不一致时数字不可外推（核对方式见本节末尾「采集环境核对」）。
 
-> **采数时的提交号**：数字是在 `c15093c`（t9 复核修复的最后一个代码提交）上跑的，本文档自身的更新在其后。文档提交不改代码，不影响表内数字。
+> **采数时的提交号**：数字是在 `73d9c71`（票 12 的实现提交）上跑的，本文档自身的更新在其后。文档提交不改代码，不影响表内数字。
 
-> **本次采集的 232 环境与上一行不同**：上一版（`b592d54`）在 `/tmp/merge-verify` 用 `git archive` 导出、`node_modules` 软链；本次直接在 `~/xinke-oa` 用 `rsync` 同步后跑。两次的 Node 小版本也不同（v22.23.5 vs v22.13.0）。文件数与用例数是硬数字，两者一致；耗时不外推。
+> **本次采集的 232 环境与上一行不同**：上一版（`c15093c`）在同一台机器同一目录；本次同样在 `~/xinke-oa` 用 `rsync` 同步后跑。文件数与用例数是硬数字，两者一致；耗时不外推。
 
 > **AppleDouble 陷阱（每次都要做）**：从 macOS 同步或打包到 232 后，先 `find . -name "._*" -not -path "./node_modules/*" -delete` 再跑 gate。2026-12-09 首次在 `/tmp/int-e2e` 跑 gate 时因 793 个 `._*` 报出 **550 个 `Parsing error: Invalid character`**，与代码质量无关；即使源头用 `git archive` 打包，字节中途经过 macOS 文件系统仍可能生成。
 
@@ -26,12 +26,12 @@
 | ESLint | 0 error / **0 warning**（票 07 遗留的 `src/services/telemetry/install.ts:40` 未使用导入已由 `473691b` 清掉，2026-12-09 232 实测 `LINT_EXIT=0` 且无任何输出行） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 197 文件 / 1395 项通过 + 1 跳过（共 1396 项）；耗时 232 实测 15.3s 级、本机 15.32s（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
-| 规模检查 | 扫描 350 个文件，豁免 0 个 | `npm run check:size` |
-| import 边界 | 扫描 326 个文件，src 根仅 App/main | `npm run check:boundaries` |
+| 单元测试 | 199 文件 / 1406 项通过 + 1 跳过（共 1407 项）；耗时 232 实测 66.71s（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
+| 规模检查 | 扫描 352 个文件，豁免 0 个 | `npm run check:size` |
+| import 边界 | 扫描 328 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
-| 用例登记 | 239 个用例（单元 197 / E2E 42）全部已登记 | `npm run check:registry` |
-| 构建 | 主 chunk 496.10KB / gzip 140.13KB；232 实测 23.30s（耗时随负载波动，同一份代码跑出不同值属正常，主 chunk 体积才是硬数字） | `npm run build` |
+| 用例登记 | 241 个用例（单元 199 / E2E 42）全部已登记 | `npm run check:registry` |
+| 构建 | 主 chunk 496.91KB / gzip 140.39KB；232 实测 17.88s（耗时随负载波动，同一份代码跑出不同值属正常，主 chunk 体积才是硬数字） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |
 
 `npm run audit:hi` 的六项指标不在这张表里——它们的口径与 `gate` 各项完全不同，单列在下一节「审计指标口径」，具体数值见每次的运行报告。
@@ -53,9 +53,9 @@ grep -cv '^[[:space:]]*$' src/App.tsx         # 非空行，另一种常见口�
 
 **232 不是 git 仓库，代码是推上去的，所以「232 上跑绿了」不等于「提交的东西是绿的」。** 采集数字前必须确认 232 上跑的就是要采的那个提交，否则会采到只存在于 232 的残留文件、或别的批次的代码造成的数字。两种同步方式的核对义务不同，见下「两种同步方式与各自的核对义务」；无论哪种，**`find . -name "._*" -delete` 都不能省**。
 
-#### 2026-12-09 本轮采集（提交 `c15093c`，本轮所用）
+#### 2026-12-10 本轮采集（提交 `73d9c71`，本轮所用）
 
-本次不走 `git archive`，直接在常驻副本 `~/xinke-oa` 上用 `rsync` 同步后跑：
+本次不走 `git archive`，直接在常驻副本 `~/xinke-oa` 上用 `rsync` 同步后跑（`--exclude .env`，故 232 上的 `.env` 保持 12-08 补过 `COMPANY_INFO_ENCRYPTION_KEY` 的那份）：
 
 ```bash
 rsync -az --delete --exclude node_modules --exclude .git --exclude data \
@@ -63,7 +63,7 @@ rsync -az --delete --exclude node_modules --exclude .git --exclude data \
 ssh xinke-232 'cd ~/xinke-oa && find . -name "._*" -not -path "./node_modules/*" -delete && npm run gate'
 ```
 
-**这一轮没有做逐文件哈希比对**，只做了内容抽查（`grep -c` 三处新改动：`payrollVerifiedPaidMinor` 在 `PayrollPanel.tsx` 命中 2 次、在 `payrollExpenseSummary.ts` 命中 1 次，`payrollPay` 在 `appBootstrap.ts` 命中 2 次），随后 gate 输出 196/1388/1，与本机逐项一致。抽查能证明新改动到位，但**不能证明 232 上没有多余残留**（`~/xinke-oa` 是常驻副本，历史上积累过别的批次文件）。要严格采数，仍应走下面「内容哈希逐文件比对」那套。
+**这一轮没有做逐文件哈希比对**，只做了内容抽查（`grep -c` 本票新改动：`payroll-form-basic` 在 `src/components/PayrollPanel.tsx` 命中 1 次、在 `src/components/PayrollPanel.css` 命中 2 次（桌面 3 列 + 640px 断点 2 列），`<label className="secondary-btn attachment-upload-btn"` 在 `PayrollPanel.tsx` 命中 1 次，`工资付款方式` 在该文件命中 0 次（该字段已删）），随后 gate 输出 199/1406/1、`REAL_EXIT=0`，与本机逐项一致。抽查能证明新改动到位，但**不能证明 232 上没有多余残留**（`~/xinke-oa` 是常驻副本，历史上积累过别的批次文件）。要严格采数，仍应走下面「内容哈希逐文件比对」那套。
 
 #### 2026-12-09 上一轮采集（提交 `b592d54`）
 
