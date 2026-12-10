@@ -42,6 +42,8 @@
 .payroll-editor .payroll-form textarea { min-height: 42px; height: 42px; padding: 5px 8px; font-size: var(--ui-font-label); }
 .payroll-editor .inventory-product-combobox > button { height: 32px; flex-basis: 32px; }
 .payroll-editor .payroll-section ~ .payroll-section .payroll-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* 登记新记录时基本信息一行三项：工资月份、员工、款项状态。 */
+.payroll-editor .payroll-form-basic { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .app-shell .payroll-editor button:disabled:not(.top-avatar):not(.mobile-menu) { display: inline-flex; }
 .payroll-editor > form { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .payroll-editor-body { overflow-y: auto; min-height: 0; padding: 2px 4px 10px; overscroll-behavior: contain; }
@@ -58,7 +60,7 @@
 .payroll-calculation .net strong { color: var(--ui-payroll-teal); font-size: 22px; }
 .payroll-editor-footer .modal-actions { margin-top: var(--ui-space-2); }
 @media (max-width: 640px) {
-  .payroll-editor .payroll-section ~ .payroll-section .payroll-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .payroll-editor .payroll-section ~ .payroll-section .payroll-form, .payroll-editor .payroll-form-basic { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
   .payroll-editor .payroll-form { gap: 8px 10px; }
@@ -85,11 +87,7 @@
 .payroll-payment-figures .remaining strong { color: var(--ui-danger-deep); }
 .payroll-payment-upload { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-3); margin-top: var(--ui-space-3); }
 .payroll-payment-upload .attachment-upload-btn { cursor: pointer; }
-/* 登记工资弹窗的款项状态：两个单选并排，无权限时把理由跟在后面。 */
-.payroll-payment-mode { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-4); }
-.payroll-payment-mode label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--ui-font-label); color: var(--ui-payroll-ink); cursor: pointer; }
-.payroll-payment-mode input { width: auto; min-width: 0; min-height: 0; margin: 0; accent-color: var(--ui-payroll-teal); }
-.payroll-payment-mode label:has(input:disabled) { opacity: .5; cursor: not-allowed; }
+/* 登记工资弹窗的款项状态：与工资月份、员工同一行的下拉，无权限时把理由跟在后面。 */
 .payroll-payment-mode-hint { font-size: var(--ui-font-label); color: var(--ui-payroll-ink-soft); }
 @media (max-width: 560px) {
   .payroll-payment-figures { grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-2); }

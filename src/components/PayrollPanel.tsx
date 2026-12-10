@@ -229,41 +229,37 @@ export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, on
     </Modal>}
     {form && <Modal title={form.id ? '编辑工资' : '登记工资'} onClose={() => { if (!busy) { setForm(null); savedDraft.current = undefined; pendingPayment.current = undefined; } }} className="payroll-modal payroll-editor"><form onSubmit={e => { e.preventDefault(); if (!formIssue && validEmployee) void submitEditor(form); }}>
       <div className="payroll-editor-body">
-        <fieldset disabled={busy} className="payroll-section"><legend>基本信息</legend><div className="payroll-form">
+        <fieldset disabled={busy} className="payroll-section"><legend>基本信息</legend><div className={form.id ? 'payroll-form' : 'payroll-form payroll-form-basic'}>
           <label>工资月份<input required type="month" value={form.month} onChange={e => setForm({ ...form, month: e.target.value })} /></label>
           <label>员工<InventorySearchPicker name="员工" placeholder="请输入员工姓名" options={employeeOptions.map(item => ({ id: item.id, name: item.name }))} value={form.employeeId} onChange={employeeId => setForm({ ...form, employeeId })} onAdd={allowed('employees') ? name => { setError(''); setAddingEmployee(name); } : undefined} /></label>
+          {/* 款项状态只在登记新记录时出现，与月份、员工同行：付款状态在「登记」这一刻选一次，之后的批次走行上的「登记付款」。 */}
+          {!form.id && <label>款项状态<select aria-label="工资款项状态" value={payMode} onChange={e => { const mode = e.target.value as PayrollPaymentMode; setForm({ ...form, mode, payment: mode === 'paid' ? (form.payment || emptyPayment(formNet)) : undefined }); }}>
+            <option value="unpaid">未付款</option>
+            <option value="paid" disabled={!canPay}>已付款</option>
+          </select>{!canPay && <span className="payroll-payment-mode-hint" role="note">无登记工资发放权限</span>}</label>}
         </div>{previousRecord && <button type="button" className="small-btn payroll-reuse" onClick={() => { if (window.confirm('将用上月金额替换当前收入及扣款，是否继续？')) setForm({ ...form, ...Object.fromEntries(fields.map(key => [key, previousRecord[key]])) }); }}><Copy size={14} />沿用上月工资</button>}</fieldset>
-        {/* 款项状态只在登记新记录时出现：付款状态在「登记」这一刻选一次，之后的批次走行上的「登记付款」。 */}
-        {!form.id && <fieldset disabled={busy} className="payroll-section"><legend>款项状态</legend>
-          <div className="payroll-payment-mode">
-            <label><input type="radio" name="payroll-payment-mode" value="unpaid" checked={payMode === 'unpaid'} onChange={() => setForm({ ...form, mode: 'unpaid', payment: undefined })} />未付款</label>
-            <label><input type="radio" name="payroll-payment-mode" value="paid" checked={payMode === 'paid'} disabled={!canPay} onChange={() => setForm({ ...form, mode: 'paid', payment: form.payment || emptyPayment(formNet) })} />已付款</label>
-            {!canPay && <span className="payroll-payment-mode-hint" role="note">无登记工资发放权限</span>}
-          </div>
-        </fieldset>}
         {(['income', 'deduction'] as const).map(group => <fieldset disabled={busy} className="payroll-section" key={group}><legend>{group === 'income' ? '收入项目' : '扣款项目'}</legend><div className="payroll-form">{fields.filter(key => ['absence', 'insurance', 'housingFund', 'tax'].includes(key) === (group === 'deduction')).map(key => <label key={key}>{salaryLabels[key]}<input required type="number" min="0" max="10000000" step="0.01" value={form[key]} onFocus={e => e.target.select()} onChange={e => setForm({ ...form, [key]: e.target.value === '' ? '' : Number(e.target.value) } as Form)} /></label>)}</div></fieldset>)}
-        <div className="payroll-form"><label className="payroll-wide">备注<textarea disabled={busy} rows={2} maxLength={2000} value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} /></label></div>
-        {/* 已付款才展开这五个字段：付款方式由账户类型决定，选账户即带出，所以只读展示。 */}
+        {/* 已付款才展开这四个字段：付款方式由账户类型决定，选账户即带出，不再单独展示。 */}
         {/* 金额留空时按当前实发自动带出，改小即视为部分付款。 */}
         {payMode === 'paid' && payment && <fieldset disabled={busy} className="payroll-section"><legend>付款信息</legend>
           <div className="payroll-form">
             <label>付款金额<input required aria-label="工资付款金额" type="number" min="0.01" max={formNet > 0 ? formNet / 100 : undefined} step="0.01" value={payment.amount} placeholder={formNet > 0 ? (formNet / 100).toFixed(2) : ''} onFocus={event => event.target.select()} onChange={event => setForm({ ...form, payment: { ...payment, amount: event.target.value } })} /></label>
             <label>发放日期<input required aria-label="工资发放日期" type="date" value={payment.date} onChange={event => setForm({ ...form, payment: { ...payment, date: event.target.value } })} /></label>
-            <label>付款方式<input aria-label="工资付款方式" readOnly value={payment.accountId ? payment.method : ''} placeholder="随付款账户带出" /></label>
             <label>付款账户<PaymentAccountSelect label="工资付款账户" value={payment.method} accountId={payment.accountId} disabled={busy} onChange={(method, accountId) => setForm({ ...form, payment: { ...payment, method, accountId } })} /></label>
           </div>
           <div className="payroll-payment-upload">
-            <span className="secondary-btn attachment-upload-btn"><Paperclip size={15} />付款凭证<input hidden type="file" multiple aria-label="上传工资付款凭证" onChange={async event => {
+            <label className="secondary-btn attachment-upload-btn"><Paperclip size={15} />付款凭证<input hidden type="file" multiple aria-label="上传工资付款凭证" onChange={async event => {
               const files = event.target.files; event.target.value = '';
               if (!files?.length || attachmentLock.current) return;
               attachmentLock.current = true; setBusy(true); setError('');
               try { await uploadPayrollAttachments(files, apiFetch, attachment => setForm(current => current?.payment ? { ...current, payment: { ...current.payment, attachments: [...current.payment.attachments, attachment] } } : current)); }
               catch (reason) { setError(reason instanceof Error ? reason.message : '上传凭证失败'); }
               finally { attachmentLock.current = false; setBusy(false); }
-            }} /></span>
+            }} /></label>
             <div className="record-attachments">{payment.attachments.map(file => <span key={file.id}><a href={file.url} target="_blank" rel="noreferrer">{file.name}</a><button type="button" className="icon-btn" title="移除凭证" aria-label={`移除${file.name}`} onClick={() => setForm({ ...form, payment: { ...payment, attachments: payment.attachments.filter(item => item.id !== file.id) } })}><X size={13} /></button></span>)}</div>
           </div>
         </fieldset>}
+        <div className="payroll-form"><label className="payroll-wide">备注<textarea disabled={busy} rows={2} maxLength={2000} value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} /></label></div>
       </div>
       <div className="payroll-editor-footer">
         {(error || formIssue || paymentIssue) && <p className="payroll-error" role="alert">{error || formIssue || paymentIssue}</p>}

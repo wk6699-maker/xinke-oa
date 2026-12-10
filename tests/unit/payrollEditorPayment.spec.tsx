@@ -29,11 +29,14 @@ function render(permissions: PermissionKey[], initialForm?: PayrollEditorForm) {
 
 const editor = ['payroll', 'payrollEdit', 'payrollPay'] as PermissionKey[];
 
-it('offers 未付款 and 已付款 on a new record and starts on 未付款', () => {
+it('offers 未付款 and 已付款 as a dropdown on a new record and starts on 未付款', () => {
   const html = render(editor, form());
   expect(html).toContain('款项状态');
   expect(html).toContain('未付款');
   expect(html).toContain('已付款');
+  // 款项状态是下拉，不是并排单选。
+  expect(html).toContain('aria-label="工资款项状态"');
+  expect(html).not.toContain('type="radio"');
   // 默认未付款：付款字段一个都不该出现，登记弹窗与改造前一致。
   // 用 aria-label 定位而不是文案——列表表头里本来就有「发放日期」四个字。
   expect(html).not.toContain('付款信息');
@@ -42,16 +45,42 @@ it('offers 未付款 and 已付款 on a new record and starts on 未付款', () 
   expect(html).not.toContain('上传工资付款凭证');
 });
 
-it('expands the five payment fields once 已付款 is chosen', () => {
+it('puts 款项状态 on the same row as 工资月份 and 员工', () => {
+  const html = render(editor, form());
+  // 三者在同一个表单网格里，且是登记态的 3 列布局。
+  expect(html).toContain('payroll-form-basic');
+  const basic = html.slice(html.indexOf('基本信息'), html.indexOf('收入项目'));
+  expect(basic).toContain('工资月份');
+  expect(basic).toContain('款项状态');
+  expect(basic).toContain('员工');
+});
+
+it('expands the four payment fields once 已付款 is chosen', () => {
   const html = render(editor, form({ mode: 'paid', payment: emptyPayrollPaymentDraft('8000.00') }));
   expect(html).toContain('付款信息');
   expect(html).toContain('工资付款金额');
   expect(html).toContain('工资发放日期');
-  expect(html).toContain('工资付款方式');
   expect(html).toContain('工资付款账户');
   expect(html).toContain('上传工资付款凭证');
+  // 付款方式由账户类型带出，不再单独占一个只读字段。
+  expect(html).not.toContain('工资付款方式');
   // 金额默认等于实发工资。
   expect(html).toContain('value="8000.00"');
+});
+
+it('places 备注 below 付款信息', () => {
+  const html = render(editor, form({ mode: 'paid', payment: emptyPayrollPaymentDraft('8000.00') }));
+  // 列表表头里也有「备注」两个字，所以用备注的 textarea 定位。
+  expect(html.indexOf('备注<textarea')).toBeGreaterThan(html.indexOf('付款信息'));
+});
+
+it('opens the file picker from 付款凭证 by wrapping the input in a label', () => {
+  const html = render(editor, form({ mode: 'paid', payment: emptyPayrollPaymentDraft('8000.00') }));
+  // label 包裹隐藏 input 才能把点击转给文件选择框；span 包裹点不动。
+  const upload = html.slice(html.indexOf('payroll-payment-upload'), html.indexOf('record-attachments'));
+  expect(upload).toContain('<label class="secondary-btn attachment-upload-btn">');
+  expect(upload).toContain('付款凭证<input hidden="" type="file"');
+  expect(upload).not.toContain('<span class="secondary-btn');
 });
 
 it('disables 已付款 without 登记工资发放 and says why', () => {
