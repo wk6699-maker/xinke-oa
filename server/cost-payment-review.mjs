@@ -78,8 +78,13 @@ export function rejectCostPayment(payload, userId, command) {
   return { payload: next, replay: false };
 }
 
-export function protectCostPaymentReviews(current, next) {
+// 与 publicPayload 一致：没有成本查看权限的用户拿到的 costs 是空数组，
+// 这些成本记录本就不可能被前端原样带回，交给 protectInventorySync 补回。
+const costVisible = (current, userId) => !current.inventory || ['cost', 'clientProfitAnalysis', 'inventoryCost', 'costPaymentStatistics'].some(permission => permits(current, userId, permission));
+
+export function protectCostPaymentReviews(current, next, userId) {
   next.costs = (next.costs || []).map(cost => ({ ...cost, ...(cost.paymentRecords ? { paymentRecords: cost.paymentRecords.map(({ paymentReview, ...payment }) => payment) } : {}) }));
+  if (!costVisible(current, userId)) return;
   for (const cost of current.costs || []) {
     if (!cost.paymentRecords?.some(payment => own(current.funds?.costPaymentReviews, payment.id))) continue;
     const candidate = next.costs.find(item => item.id === cost.id);

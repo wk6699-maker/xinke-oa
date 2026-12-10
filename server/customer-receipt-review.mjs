@@ -97,10 +97,23 @@ export function deleteRejectedCustomerReceipt(payload, userId, command) {
   return { payload: next, replay: false };
 }
 
-export function protectReceiptReviews(current, next) {
+// 当前用户能看到的回款：与 publicPayload 的隐藏规则保持一致。看不到的条目
+// 不可能被前端原样带回，交给 protectInventorySync 用服务端原值补回即可，
+// 在这里要求它们必须出现只会把每一次整包保存都判成篡改。
+function visiblePaymentIds(current, userId) {
+  const hidden = new Set();
+  if (!current.inventory || permits(current, userId, 'inventorySalePrice')) return hidden;
+  const hiddenDocs = new Set((current.records || []).filter(item => item.sourceId).map(item => item.docId));
+  for (const payment of current.payments || []) if (hiddenDocs.has(payment.docId)) hidden.add(payment.id);
+  return hidden;
+}
+
+export function protectReceiptReviews(current, next, userId) {
   next.payments = (next.payments || []).map(({ receiptReview, ...payment }) => payment);
   if (next.payments.some(payment => own(current.funds?.receiptReviews, payment.id)?.status === 'deleted')) fail('回款已删除，请刷新后重试');
+  const hidden = visiblePaymentIds(current, userId);
   for (const payment of current.payments || []) {
+    if (hidden.has(payment.id)) continue;
     if (!receiptReviewView(current, payment.id)) continue;
     const candidate = next.payments.find(item => item.id === payment.id);
     if (!candidate && receiptReviewView(current, payment.id)?.status === 'rejected' && !current.funds?.events?.some(event => event.sourceType === 'customerReceipt' && event.sourceId === `payment:${payment.id}`)) continue;

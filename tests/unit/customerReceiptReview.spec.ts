@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { submitCustomerReceiptForReview, rejectCustomerReceipt, deleteRejectedCustomerReceipt, receiptReviewView, protectReceiptReviews } from '../../server/customer-receipt-review.mjs';
 import { fundsHistoryView, previewFundsHistory, reconcileFundsHistory } from '../../server/funds-history.mjs';
 import { fundsBalanceMinor } from '../../server/funds-ledger.mjs';
+import { publicPayload } from '../../server/access.mjs';
 
 const attachment = { id: 'proof', name: 'proof.png', url: '/uploads/proof', mime: 'image/png', size: 1 };
 const fixture = () => ({
@@ -115,9 +116,31 @@ describe('customer receipt verification lifecycle', () => {
     expect(() => submit(fixture(), { ...command(), payment: { ...command().payment, amount: 101 }, funds: { version: 1, splits: [{ accountId: 'a', amountMinor: 10100 }] } })).toThrow();
     expect(() => submitCustomerReceiptForReview(fixture(), 'admin', command(), () => { throw new Error('FORBIDDEN'); })).toThrow('FORBIDDEN');
     expect(() => rejectCustomerReceipt(saved, 'missing', rejectCommand(saved))).toThrow('权限');
-    expect(() => protectReceiptReviews(saved, { ...saved, payments: [] })).toThrow('不能直接修改或删除');
+    expect(() => protectReceiptReviews(saved, { ...saved, payments: [] }, 'admin')).toThrow('不能直接修改或删除');
     const projected = { ...saved, payments: saved.payments.map(item => ({ ...item, receiptReview: { status: 'verified' } })) };
-    expect(() => protectReceiptReviews(saved, projected)).not.toThrow();
+    expect(() => protectReceiptReviews(saved, projected, 'admin')).not.toThrow();
     expect(projected.payments[0]).not.toHaveProperty('receiptReview');
+  });
+  it('skips pending receipts the user cannot see instead of rejecting every save', () => {
+    // 销售分组看不到库存来源单据上的回款：publicPayload 会把这些回款整条摘掉，
+    // 前端因此不可能把它们原样带回。保护逻辑必须跳过这些条目，否则该用户
+    // 每一次整包保存（含新增费用明细）都会被判成篡改，刷新后记录就消失了。
+    const payload = fixture();
+    payload.inventory = { documents: [] };
+    payload.permissionGroups = [{ id: 'sales', name: '销售部', permissions: ['feeCreate'] }];
+    payload.users = [
+      { id: 'admin', name: 'Admin', role: '管理员', status: '正常' },
+      { id: 'sales', name: 'Sales', role: '销售部', permissionGroupId: 'sales', status: '正常' },
+    ];
+    payload.records = [{ id: 'fee', clientId: 'client', docId: 'doc', fee: 100, paid: 0, method: '', paymentDate: '' }, { id: 'auto', clientId: 'client', docId: 'auto-doc', fee: 50, sourceId: 'inv-1' }];
+    payload.payments = [{ id: 'hidden', clientId: 'client', docId: 'auto-doc', amount: 50, paymentDate: '2026-11-03', method: '现金', attachments: [] }];
+    payload.funds.receiptReviews = { hidden: { status: 'pending', version: 1, accountId: 'a', submittedBy: 'admin', submittedAt: '2026-11-03T00:00:00.000Z', history: [] } };
+    const view = publicPayload(payload, 'sales');
+    expect(view.payments).toEqual([]);
+    const next = structuredClone(view);
+    next.records = [...next.records, { id: 'new', clientId: 'client', docId: '202612100001', fee: 100, recordDate: '2026-12-10' }];
+    expect(() => protectReceiptReviews(payload, next, 'sales')).not.toThrow();
+    // 管理员看得见这条回款，仍然受保护。
+    expect(() => protectReceiptReviews(payload, { ...payload, payments: [] }, 'admin')).toThrow('不能直接修改或删除');
   });
 });

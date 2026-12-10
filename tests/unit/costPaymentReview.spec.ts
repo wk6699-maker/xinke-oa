@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { submitCostPaymentForReview, rejectCostPayment, costPaymentReviewView, protectCostPaymentReviews, savePaidCostForReview } from '../../server/cost-payment-review.mjs';
 import { fundsHistoryView, previewFundsHistory, reconcileFundsHistory, revokeFundsReconciliation } from '../../server/funds-history.mjs';
 import { fundsBalanceMinor } from '../../server/funds-ledger.mjs';
+import { publicPayload } from '../../server/access.mjs';
 
 const proof = { id: 'proof', name: 'proof.png', url: '/uploads/proof', mime: 'image/png', size: 1 };
 const fixture = () => ({ users: [{ id: 'admin', name: 'Admin', role: '管理员', status: '正常' }], clients: [{ id: 'client' }], records: [{ id: 'fee', docId: 'doc', clientId: 'client', fee: 1000, paid: 0 }], costs: [{ id: 'cost', clientId: 'client', docId: 'doc', amount: 30, supplier: 'Supplier', paymentStatus: 'unpaid', note: 'Cost', reimburser: 'Admin', costType: 'Hardware', attachments: [proof] }], funds: { schemaVersion: 1, version: 1, accounts: [{ id: 'a', kind: 'cash', version: 1, enabled: true, currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, grants: [] }], entries: [], events: [], audit: [], operations: {} } });
@@ -114,7 +115,24 @@ describe('cost payment staged verification', () => {
     const saved = submit(); const legacy = structuredClone(saved); delete legacy.funds.costPaymentReviews;
     expect(fundsHistoryView(legacy, 'admin').pending).toEqual([]);
     expect(() => reconcileFundsHistory(legacy, 'admin', approval(saved))).toThrow('选择账户并保存');
-    expect(() => protectCostPaymentReviews(saved, { ...saved, costs: [] })).toThrow('不能直接修改或删除');
+    expect(() => protectCostPaymentReviews(saved, { ...saved, costs: [] }, 'admin')).toThrow('不能直接修改或删除');
+  });
+  it('skips cost payments the user cannot see instead of rejecting every save', () => {
+    // 没有成本查看权限的用户从 publicPayload 拿到的 costs 是空数组，
+    // 保护逻辑要求它们原样带回会把该用户的每一次整包保存都判成篡改。
+    const saved = submit();
+    const payload = { ...saved, inventory: { documents: [] }, permissionGroups: [{ id: 'ops', name: '运维和技术', permissions: ['feeCreate'] }] };
+    payload.users = [
+      { id: 'admin', name: 'Admin', role: '管理员', status: '正常' },
+      { id: 'ops', name: 'Ops', role: '运维和技术', permissionGroupId: 'ops', status: '正常' },
+    ];
+    const view = publicPayload(payload, 'ops');
+    expect(view.costs).toEqual([]);
+    const next = structuredClone(view);
+    next.records = [...next.records, { id: 'new', clientId: 'client', docId: '202612100001', fee: 100, recordDate: '2026-12-10' }];
+    expect(() => protectCostPaymentReviews(payload, next, 'ops')).not.toThrow();
+    // 管理员看得见这条成本，仍然受保护。
+    expect(() => protectCostPaymentReviews(payload, { ...payload, costs: [] }, 'admin')).toThrow('不能直接修改或删除');
   });
   it('enforces available balance on newly submitted payments', () => {
     const initial = fixture(); initial.funds.accounts[0].openingBalanceMinor = 100;

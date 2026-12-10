@@ -139,8 +139,8 @@ function normalizeIncomingPayload(currentPayload, incomingPayload, userId) {
   next.funds = current.funds;
   protectCustomerDeletion(current, next);
   // Strip review-only display fields before comparing protected inventory entries.
-  protectReceiptReviews(current, next);
-  protectCostPaymentReviews(current, next);
+  protectReceiptReviews(current, next, userId);
+  protectCostPaymentReviews(current, next, userId);
   protectInventorySync(current, next, userId);
   next.users = preserveAndHashUsers(current.users, incomingPayload.users);
   next.companyInfoEntries = (Array.isArray(incomingPayload.companyInfoEntries) ? incomingPayload.companyInfoEntries : []).map((entry) => {
