@@ -79,6 +79,7 @@
 - `tests/unit/fundsReport.spec.ts`
 - `tests/unit/fundsVoidedEntries.spec.ts`
 - `tests/unit/fundsRolePermissions.spec.ts`
+- `tests/unit/fundsHierarchy.spec.tsx`
 - `tests/unit/fundsSectionPermissions.spec.tsx`
 - `tests/unit/fundsSource.spec.ts`
 - `tests/unit/inputNumber.spec.tsx`

@@ -16,7 +16,7 @@ describe('four funds sections', () => {
   it('selects and clears every section through either ancestor', () => {
     for (const parent of ['fundsView', 'financial'] as const) {
       const selected = toggle(['clients'], parent, true);
-      expect(selected).toEqual(expect.arrayContaining(['financial', 'fundsView', fundsSectionMarker, ...fundsSections.filter(section => parent === 'financial' || section.key !== 'fundsHistoryView').map(section => section.key)]));
+      expect(selected).toEqual(expect.arrayContaining(['financial', 'fundsView', fundsSectionMarker, ...fundsSections.map(section => section.key)]));
       const cleared = toggle(selected, parent, false);
       expect(cleared).toContain('clients');
       for (const section of fundsSections) expect(cleared).not.toContain(section.key);
@@ -25,10 +25,14 @@ describe('four funds sections', () => {
   it('links each section to its ancestors without granting siblings', () => {
     for (const section of fundsSections) {
       const selected = toggle([], section.key, true);
-      expect(selected.sort()).toEqual((section.key === 'fundsHistoryView' ? [fundsSectionMarker, section.key] : ['financial', 'fundsView', fundsSectionMarker, section.key]).sort());
+      expect(selected.sort()).toEqual(['financial', 'fundsView', fundsSectionMarker, section.key].sort());
       for (const other of fundsSections) expect(hasFundsPermission(selected, other.key)).toBe(other === section);
       const cleared = toggle(selected, section.key, false);
       for (const other of fundsSections) expect(hasFundsPermission(cleared, other.key)).toBe(false);
+      // 取消最后一个板块后不能留下悬空标记，否则「项已选」比实际勾选多，树上再次对不上。
+      expect(cleared).not.toContain('fundsView');
+      expect(cleared).not.toContain(fundsSectionMarker);
+      expect(cleared).toContain('financial');
     }
   });
   it('keeps remaining sections and does not revive legacy grants', () => {
@@ -44,7 +48,9 @@ describe('four funds sections', () => {
     expect(legacy).toEqual(['fundsView', 'fundsReconcile']);
     expect(upgradeFundsPermissions(['fundsView'])).not.toContain('fundsHistoryView');
     expect(permissionGroupSelection({ id: 'cashier', name: '会计', permissions: legacy }, [], [])).toContain('financial');
-    expect(permissionGroupSelection({ id: 'cashier', name: '会计', permissions: ['fundsHistoryView'] }, [], [])).toEqual(['fundsHistoryView']);
+    // 只存了资金核实的老角色，编辑时父项也要在位，否则树上会出现「子项勾着、父项不在」的悬空态。
+    expect(permissionGroupSelection({ id: 'cashier', name: '会计', permissions: ['fundsHistoryView'] }, [], []))
+      .toEqual(['fundsHistoryView', 'financial', 'fundsView']);
   });
   it('renders only the authorized tab and falls back from the history default', () => {
     for (const section of fundsSections) {
@@ -55,10 +61,13 @@ describe('four funds sections', () => {
     const html = renderToStaticMarkup(<FundsAccounts session={user} users={[]} permissions={['fundsView', fundsSectionMarker]} />);
     expect(html).not.toContain('role="tabpanel"');
   });
-  it('keeps history separate from the funds group and renders it without ancestors', () => {
+  it('keeps history linked to the funds group while still rendering for legacy grants', () => {
+    // 树上资金核实是普通子项：勾它带父项，取消父项也一并清掉它，两处始终一致。
     const selected = toggle([], 'fundsHistoryView', true);
-    expect(toggle(selected, 'fundsView', false)).toContain('fundsHistoryView');
-    expect(toggle([], 'fundsView', true)).not.toContain('fundsHistoryView');
+    expect(selected).toEqual(expect.arrayContaining(['fundsView', 'fundsHistoryView']));
+    expect(toggle(selected, 'fundsView', false)).not.toContain('fundsHistoryView');
+    expect(toggle([], 'fundsView', true)).toContain('fundsHistoryView');
+    // 历史数据里只有 fundsHistoryView 的角色仍按原样渲染，服务端兼容分支保留。
     const html = renderToStaticMarkup(<FundsAccounts session={user} users={[]} permissions={['fundsHistoryView']} />);
     expect(html).toContain('id="funds-tab-history"');
     for (const section of fundsSections.filter(item => item.key !== 'fundsHistoryView')) expect(html).not.toContain(`id="funds-tab-${section.view}"`);

@@ -16,7 +16,8 @@ export const overviewPermissions: PermissionKey[] = ['financialCustomerReminders
 export function permissionGroupSelection(group: { id: string; name: string; permissions: PermissionKey[] }, users: { role: string; permissionGroupId?: string }[], all: PermissionKey[]): PermissionKey[] {
   if (group.name === '管理员组' || users.some(user => user.role === '管理员' && user.permissionGroupId === group.id)) return [...all];
   const selected = upgradeFundsPermissions(group.permissions) as PermissionKey[];
-  return selected.some(key => key !== 'fundsHistoryView' && [...fundsPermissions, ...fundsSections].some(item => item.key === key))
+  // 勾了任一资金板块就补上「财务管理 → 资金账户管理」两级父项，与树上的层级保持一致。
+  return selected.some(key => [...fundsPermissions, ...fundsSections].some(item => item.key === key))
     ? [...new Set<PermissionKey>([...selected, 'financial', 'fundsView'])] : selected;
 }
 
@@ -114,15 +115,29 @@ export function updatePermissionSelection(
     return enabled ? [...new Set<PermissionKey>([...next, 'clientDetailManagement'])] : next;
   }
   const clientDirectoryChildren: PermissionKey[] = ["clientProvince", "clientCity", "clientDistrict", "clientCreate", "clientEdit", "clientDelete"];
-  const fundsKeys: PermissionKey[] = [...fundsPermissions.map(item => item.key), ...fundsSections.map(item => item.key), fundsSectionMarker];
+  const fundsSectionKeys: PermissionKey[] = fundsSections.map(item => item.key);
+  const fundsKeys: PermissionKey[] = [...fundsPermissions.map(item => item.key), ...fundsSectionKeys, fundsSectionMarker];
   if (fundsKeys.includes(permission)) {
     current = upgradeFundsPermissions(current) as PermissionKey[];
-    if (permission === 'fundsHistoryView') return enabled
-      ? [...new Set<PermissionKey>([...current, fundsSectionMarker, permission])]
+    // 四个板块（含资金核实）都是「资金账户管理」的普通子项，与树上的复选框一一对应：
+    // 勾父项连带四个子项，勾任一子项带上父项，取消最后一个子项时父项一并取消，
+    // 避免出现「父项未勾、权限里却还留着 fundsView」这种前后不一致的状态。
+    if (permission === 'fundsView') {
+      const next = setGroup('fundsView', fundsKeys.filter(key => key !== 'fundsView'));
+      return enabled ? [...new Set<PermissionKey>([...next, 'financial'])] : next;
+    }
+    if (fundsSectionKeys.includes(permission)) {
+      if (enabled) return [...new Set<PermissionKey>([...current, 'financial', 'fundsView', fundsSectionMarker, permission])];
+      const next = current.filter(key => key !== permission);
+      // 取消最后一个板块时，父项与「已按板块配置」的标记一起清掉，
+      // 否则权限里会留下一个既无父项、又无子项的悬空标记，勾选与已存权限再次对不上。
+      return fundsSectionKeys.some(key => next.includes(key))
+        ? next
+        : next.filter(key => key !== 'fundsView' && key !== fundsSectionMarker);
+    }
+    const next = enabled
+      ? [...new Set<PermissionKey>([...current, 'fundsView', fundsSectionMarker, permission])]
       : current.filter(key => key !== permission);
-    const next = permission === 'fundsView'
-      ? setGroup('fundsView', fundsKeys.filter(key => key !== 'fundsView' && key !== 'fundsHistoryView'))
-      : enabled ? [...new Set<PermissionKey>([...current, 'fundsView', fundsSectionMarker, permission])] : current.filter(key => key !== permission);
     return enabled ? [...new Set<PermissionKey>([...next, 'financial'])] : next;
   }
   if (permission === 'dashboard') {

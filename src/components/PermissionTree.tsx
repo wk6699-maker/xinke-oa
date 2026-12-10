@@ -7,6 +7,13 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 export type PermissionOption = { key: string; label: string };
 export type PermissionHierarchy = { parent: string; children: string[] };
 
+/** 父项复选框的勾选判定：全部子项都选中才算选中，部分选中显示半选。 */
+export function parentCheckboxState(group: PermissionHierarchy, selected: string[]) {
+  const allChildrenSelected = group.children.every((key) => selected.includes(key));
+  const anySelected = selected.includes(group.parent) || group.children.some((key) => selected.includes(key));
+  return { allChildrenSelected, indeterminate: !allChildrenSelected && anySelected };
+}
+
 export function PermissionTree({ options, hierarchy, selected, onChange }: {
   options: PermissionOption[]; hierarchy: PermissionHierarchy[]; selected: string[]; onChange: (key: string, enabled: boolean) => void;
 }) {
@@ -27,9 +34,7 @@ export function PermissionTree({ options, hierarchy, selected, onChange }: {
     const isCollapsed = collapsed.includes(permission.key);
     const canCollapse = depth === 0;
     const isClientRoot = permission.key === "dashboard" || permission.key === "clients" || permission.key === "financial" || permission.key === "inventory";
-    const allChildrenSelected = group.children.every((key) => selected.includes(key));
-    const anySelected = selected.includes(permission.key) || group.children.some((key) => selected.includes(key));
-    const indeterminate = !allChildrenSelected && anySelected;
+    const { allChildrenSelected, indeterminate } = parentCheckboxState(group, selected);
     return <div className={`permission-client-group permission-group-${permission.key}`} key={permission.key}><div className="permission-group-head"><label><input type="checkbox" ref={(element) => { if (element) element.indeterminate = indeterminate; }} checked={allChildrenSelected} onChange={(event) => onChange(permission.key, event.target.checked)} />{permission.label}</label>{canCollapse && <button type="button" className="permission-collapse-btn" aria-label={isCollapsed ? `展开${permission.label}` : `收起${permission.label}`} title={isCollapsed ? `展开${permission.label}` : `收起${permission.label}`} onClick={() => toggle(permission.key)}>{isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}</button>}</div>{(!canCollapse || !isCollapsed) && <div className={`permission-subitems${isClientRoot ? " permission-client-subitems" : ""}`} style={isClientRoot ? { display: "flex", flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch" } : undefined}>{group.children.map(key => options.find(item => item.key === key)).filter((item): item is typeof permission => Boolean(item)).map((item) => renderNode(item, depth + 1))}</div>}</div>;
   };
   return <>{options.filter((item) => !hierarchy.some((group) => group.children.includes(item.key))).map((item) => renderNode(item, 0))}</>;

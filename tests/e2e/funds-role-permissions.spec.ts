@@ -43,7 +43,10 @@ test('global account permissions save, restore and apply to every account', asyn
   await expect(funds.getByText('账户人员授权', { exact: true })).toHaveCount(0);
   await expect(funds.getByText('角色授权账户甲', { exact: true })).toHaveCount(0);
   await funds.getByLabel('账户流水', { exact: true }).check();
-  await expect(funds.getByLabel('资金账户管理', { exact: true })).toBeChecked();
+  // 父项只在全部子项都选中时才 checked；只勾一个子项时应为半选（indeterminate），
+  // 与 tests/unit/permissionAdmin.spec.ts 的父项语义一致。
+  await expect(funds.getByLabel('资金账户管理', { exact: true })).toHaveJSProperty('indeterminate', true);
+  await expect(funds.getByLabel('资金账户管理', { exact: true })).not.toBeChecked();
   await expect(funds.getByLabel('资金划转', { exact: true })).not.toBeChecked();
   await page.screenshot({ path: testInfo.outputPath('funds-role-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });

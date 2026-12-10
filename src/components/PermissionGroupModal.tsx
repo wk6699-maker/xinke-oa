@@ -14,6 +14,40 @@ export type PermissionHierarchyEntry = {
   children: PermissionKey[];
 };
 
+export function buildPermissionHierarchy(hierarchy: {
+  feeSubPermissions: PermissionKey[]; paymentSubPermissions: PermissionKey[]; costSubPermissions: PermissionKey[];
+  infoSubPermissions: PermissionKey[]; companyExpenseSubPermissions: PermissionKey[];
+  companyInfoSubPermissions: PermissionKey[]; dailyExpenseSubPermissions: PermissionKey[];
+}): PermissionHierarchyEntry[] {
+  return [
+    { parent: "clients", children: ["clientGroups", "recentClients"] },
+    { parent: "supplierPurchaseView", children: ["supplierPaymentCreate", "supplierPaymentDelete"] },
+    { parent: "supplierReturnView", children: ["supplierRefundCreate", "supplierRefundDelete"] },
+    { parent: "dashboard", children: ["financialCustomerReminders", "clientProfitAnalysis", "financialSupplierAccounting"] },
+    { parent: "financial", children: ["fundsView", "customerRefunds", "supplierPurchaseView", "supplierReturnView", "costPaymentStatistics", "invoiceLedgerView"] },
+    // 资金核实与其他三个板块一样是资金账户管理的子项：父项勾选连带授予、全选判定也算它，
+    // 两处选择始终一致。服务端仍保留「只有 fundsHistoryView 也能核实」的兼容分支，
+    // 供历史数据与直接授予使用，不体现在这棵树上。
+    { parent: 'fundsView', children: fundsSections.map(item => item.key) },
+    { parent: 'invoiceLedgerView', children: ['invoiceLedgerCreate', 'invoiceLedgerEdit', 'invoiceLedgerVoid', 'invoiceLedgerDelete'] },
+    { parent: "customerRefunds", children: ["customerRefundCreate", "customerRefundEdit", "customerRefundDelete"] },
+    { parent: "clientDetailManagement", children: ["fee", "payment", "cost", "info"] },
+    { parent: "clientGroups", children: ["clientProvince", "clientCity", "clientDistrict", "clientCreate", "clientEdit", "clientDelete"] },
+    { parent: "costPaymentStatistics", children: ["costPaymentCreate", "costPaymentEdit", "costPaymentDelete"] },
+    { parent: 'inventory', children: inventoryPermissionHierarchy.map(item => item.parent) },
+    ...inventoryPermissionHierarchy.filter(item => item.children.length > 0),
+    { parent: "fee", children: hierarchy.feeSubPermissions },
+    { parent: "payment", children: hierarchy.paymentSubPermissions },
+    { parent: "cost", children: hierarchy.costSubPermissions },
+    { parent: "info", children: hierarchy.infoSubPermissions },
+    { parent: "companyExpenses", children: [...hierarchy.companyExpenseSubPermissions, 'payrollAccess', 'borrowingView'] },
+    { parent: 'payrollAccess', children: payrollPermissions.filter(item => item.key !== 'payrollAccess').map(item => item.key) },
+    { parent: 'borrowingView', children: ['borrowingEdit'] },
+    { parent: "companyInfo", children: hierarchy.companyInfoSubPermissions },
+    { parent: "dailyExpenses", children: hierarchy.dailyExpenseSubPermissions },
+  ];
+}
+
 export default function PermissionGroupModal({
   open,
   groups,
@@ -67,30 +101,10 @@ export default function PermissionGroupModal({
   onComplete: () => void;
   onClose: () => void;
 }) {
-  const permissionHierarchy: PermissionHierarchyEntry[] = [
-    { parent: "clients", children: ["clientGroups", "recentClients"] },
-    { parent: "supplierPurchaseView", children: ["supplierPaymentCreate", "supplierPaymentDelete"] },
-    { parent: "supplierReturnView", children: ["supplierRefundCreate", "supplierRefundDelete"] },
-    { parent: "dashboard", children: ["financialCustomerReminders", "clientProfitAnalysis", "financialSupplierAccounting"] },
-    { parent: "financial", children: ["fundsView", "customerRefunds", "supplierPurchaseView", "supplierReturnView", "costPaymentStatistics", "invoiceLedgerView"] },
-    { parent: 'fundsView', children: fundsSections.filter(item => item.key !== 'fundsHistoryView').map(item => item.key) },
-    { parent: 'invoiceLedgerView', children: ['invoiceLedgerCreate', 'invoiceLedgerEdit', 'invoiceLedgerVoid', 'invoiceLedgerDelete'] },
-    { parent: "customerRefunds", children: ["customerRefundCreate", "customerRefundEdit", "customerRefundDelete"] },
-    { parent: "clientDetailManagement", children: ["fee", "payment", "cost", "info"] },
-    { parent: "clientGroups", children: ["clientProvince", "clientCity", "clientDistrict", "clientCreate", "clientEdit", "clientDelete"] },
-    { parent: "costPaymentStatistics", children: ["costPaymentCreate", "costPaymentEdit", "costPaymentDelete"] },
-    { parent: 'inventory', children: inventoryPermissionHierarchy.map(item => item.parent) },
-    ...inventoryPermissionHierarchy.filter(item => item.children.length > 0),
-    { parent: "fee", children: feeSubPermissions },
-    { parent: "payment", children: paymentSubPermissions },
-    { parent: "cost", children: costSubPermissions },
-    { parent: "info", children: infoSubPermissions },
-    { parent: "companyExpenses", children: [...companyExpenseSubPermissions, 'payrollAccess', 'borrowingView'] },
-    { parent: 'payrollAccess', children: payrollPermissions.filter(item => item.key !== 'payrollAccess').map(item => item.key) },
-    { parent: 'borrowingView', children: ['borrowingEdit'] },
-    { parent: "companyInfo", children: companyInfoSubPermissions },
-    { parent: "dailyExpenses", children: dailyExpenseSubPermissions },
-  ];
+  const permissionHierarchy = buildPermissionHierarchy({
+    feeSubPermissions, paymentSubPermissions, costSubPermissions, infoSubPermissions,
+    companyExpenseSubPermissions, companyInfoSubPermissions, dailyExpenseSubPermissions,
+  });
   if (!open) return null;
   return (
     <Modal
