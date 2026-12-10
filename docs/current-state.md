@@ -8,9 +8,9 @@
 
 **采集日期：2026-12-11（资金核实与资金账户管理勾选联动修复之后）。** 下表每个数字都来自 232 上当日 `npm run gate` / `build` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/tmp/xoa-clean`**（本机 `git archive` 导出的干净树，`node_modules` 软链到 232 已有的 `~/xinke-oa/node_modules`），Node v22.13.0 / npm 10.9.2。**跑之前先确认 232 上跑的就是要采的那个提交**——232 不是 git 仓库，靠 `git archive` 导出或 `scp`/`rsync` 同步，两边不一致时数字不可外推（核对方式见本节末尾「采集环境核对」）。
 
-> **采数时的提交号**：数字是在 `1e9e90e`（资金核实与资金账户管理勾选联动的修复提交）上跑的，本文档自身的更新在其后。文档提交不改代码，不影响表内数字。
+> **采数时的提交号**：数字是在 `57b7368`（核实保护误拒修复）上跑的，本文档自身的更新在其后。文档提交不改代码，不影响表内数字。上一轮在 `1e9e90e` 上为 201 文件 / 1417 项通过 + 1 跳过，本轮新增的两条用例正是 1417→1419 的差。
 
-> **本次采集的环境**：不在常驻副本 `~/xinke-oa` 上跑——它混有他人未提交的 3 个 dashboard 单测与工资弹窗改动（204 文件 / 1427 项，不是本提交的数字）；本次在 232 的 **`/tmp/xoa-clean`** 上跑：本机 `git archive HEAD` 导出 `1e9e90e` 的干净树，`rsync -a --delete --exclude node_modules --exclude data --exclude .env` 推上去，`node_modules` 软链到 `~/xinke-oa` 的现成依赖，跑前 `find . -name "._*" -not -path "./node_modules/*" -delete`。文件数与用例数是硬数字，耗时不外推。
+> **本次采集的环境**：在 232 的 **`/tmp/verify-receipt/full`** 上跑：本机 `git archive HEAD` 导出 `57b7368` 的完整树（含 `tests/`），`scp` 推上去，`node_modules` 软链到 `~/xinke-oa` 的现成依赖。文件数与用例数是硬数字，耗时不外推。**注意 `git archive HEAD <路径>` 只导出点名的路径**，导出子集跑出的文件数不可与全树相比；采数必须导出全树（`git archive HEAD | gzip`）。本轮 232 上 201 文件 / 1419 项，与本机 204 文件 / 1431 项的差正是工作区里 3 个未提交的 dashboard 单测，可逐项对上。
 
 > **AppleDouble 陷阱（每次都要做）**：从 macOS 同步或打包到 232 后，先 `find . -name "._*" -not -path "./node_modules/*" -delete` 再跑 gate。2026-12-09 首次在 `/tmp/int-e2e` 跑 gate 时因 793 个 `._*` 报出 **550 个 `Parsing error: Invalid character`**，与代码质量无关；即使源头用 `git archive` 打包，字节中途经过 macOS 文件系统仍可能生成。
 
@@ -26,7 +26,7 @@
 | ESLint | 0 error / **0 warning**（票 07 遗留的 `src/services/telemetry/install.ts:40` 未使用导入已由 `473691b` 清掉，2026-12-09 232 实测 `LINT_EXIT=0` 且无任何输出行） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 201 文件 / 1417 项通过 + 1 跳过（共 1418 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
+| 单元测试 | 201 文件 / 1419 项通过 + 1 跳过（共 1420 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
 | 规模检查 | 扫描 352 个文件，豁免 0 个 | `npm run check:size` |
 | import 边界 | 扫描 328 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
