@@ -442,13 +442,3 @@
     flex: 1 1 180px;
   }
 }
-
-/* Migrated from src/App.css (never imported): hides KPI tiles the signed-in
-   user has no permission for. */
-body.no-permission-clients .kpi-grid > .kpi:first-child,
-body.no-permission-fee .kpi-grid > .kpi:nth-child(2),
-body.no-permission-payment .kpi-grid > .kpi:nth-child(3),
-body.no-permission-payment .kpi-grid > .kpi:nth-child(4),
-body.no-permission-payment .dashboard-grid > .panel:nth-child(2) {
-  display: none;
-}
