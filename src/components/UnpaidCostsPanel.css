@@ -35,7 +35,7 @@
 .unpaid-cost-unknown { color: var(--ui-muted); font-size: var(--ui-font-body); }
 .unpaid-cost-table { overflow-x: auto; max-width: 100%; margin: 12px 14px; -webkit-overflow-scrolling: touch; }
 .unpaid-cost-table table { border-collapse: collapse; width: 100%; min-width: 1100px; font-size: var(--ui-font-body); }
-.unpaid-cost-table td, .unpaid-cost-table th { padding: 12px 10px; border-bottom: 1px solid #e7eeeb; text-align: left; vertical-align: top; }
+.unpaid-cost-table td, .unpaid-cost-table th { padding: 12px 10px; border-bottom: 1px solid #e7eeeb; text-align: center; vertical-align: top; }
 .unpaid-cost-table th { background: transparent; color: var(--ui-ink-soft, var(--ui-ink-soft)); font-size: var(--ui-font-meta); font-weight: 600; white-space: nowrap; }
 .unpaid-cost-table td { max-width: 220px; overflow-wrap: anywhere; }
 .unpaid-cost-link { padding: 0; border: 0; background: transparent; color: var(--ui-brand, var(--ui-brand)); font: inherit; text-align: left; cursor: pointer; }
@@ -55,7 +55,7 @@
 .cost-payment-main-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ui-space-2); }
 .cost-payment-history-wrap { max-width: 100%; min-width: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .cost-payment-history-table { width: 100%; min-width: 780px; border-collapse: collapse; font-size: var(--ui-font-body); }
-.cost-payment-history-table th, .cost-payment-history-table td { padding: 10px 4px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--ui-border, var(--ui-border)); }
+.cost-payment-history-table th, .cost-payment-history-table td { padding: 10px 4px; text-align: center; vertical-align: middle; border-bottom: 1px solid var(--ui-border, var(--ui-border)); }
 .cost-payment-history-table th { white-space: nowrap; font-weight: 600; color: var(--ui-ink-soft, var(--ui-ink-soft)); }
 .cost-payment-history-table td { max-width: 180px; overflow-wrap: anywhere; }
 .cost-payment-history-table tbody tr:last-child td { border-bottom: 0; }

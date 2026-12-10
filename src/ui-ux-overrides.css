@@ -1417,3 +1417,36 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   background: var(--ui-surface);
   overflow: hidden;
 }
+
+/* 词条（表格数据行）与表头统一居中，二者对齐方式保持一致。 */
+.app-shell .record-grid,
+.app-shell .record-grid-head,
+.app-shell .fee-record-grid,
+.app-shell .cost-grid,
+.app-shell .payment-detail-grid,
+.app-shell .user-grid,
+.app-shell .user-head,
+.app-shell .customer-info-row,
+.app-shell .customer-info-head,
+.app-shell .company-info-row,
+.app-shell .company-info-head,
+.app-shell .audit-grid,
+.app-shell .audit-head,
+.app-shell .daily-expense-row,
+.app-shell .daily-expense-row-head,
+.app-shell .profit-analysis-row,
+.app-shell .profit-analysis-head {
+  text-align: center;
+}
+
+/* 操作列原本靠右，居中后与表头操作列对齐。 */
+.app-shell .record-actions,
+.app-shell .cost-records-table .cost-grid .record-actions {
+  justify-content: center;
+}
+
+/* 可排序表头按钮在网格单元格里默认靠左，改为居中。 */
+.app-shell .table-sort-button,
+.app-shell .company-expense-analysis-table .table-sort-button {
+  justify-self: center;
+}

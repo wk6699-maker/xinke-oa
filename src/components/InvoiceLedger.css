@@ -3,7 +3,7 @@
 .invoice-allocation-toolbar button { display: inline-flex; align-items: center; gap: var(--ui-space-1); }
 .invoice-allocation-form fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 10px; }
 .invoice-allocation-form table { width: 100%; white-space: nowrap; }
-.invoice-allocation-form td, .invoice-allocation-form th { padding: var(--ui-space-2); text-align: left; }
+.invoice-allocation-form td, .invoice-allocation-form th { padding: var(--ui-space-2); text-align: center; }
 .invoice-allocation-form td input[type="number"] { width: 110px; }
 .invoice-allocation-form td small { display: block; }
 .invoice-ledger { width: 100%; max-width: 1480px; }
@@ -70,9 +70,9 @@
 .business-invoice-table col:nth-child(3) { width: 12%; }
 .business-invoice-table col:nth-child(4) { width: 22%; }
 .business-invoice-table col:nth-child(5) { width: 22%; }
-.business-invoice-table th, .business-invoice-table td { padding: 12px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--ui-border); overflow-wrap: anywhere; white-space: normal; }
+.business-invoice-table th, .business-invoice-table td { padding: 12px 10px; text-align: center; vertical-align: top; border-bottom: 1px solid var(--ui-border); overflow-wrap: anywhere; white-space: normal; }
 .business-invoice-table th { background: var(--ui-bg); color: var(--ui-ink-soft); font-size: var(--ui-font-label); font-weight: 600; }
-.business-invoice-table th:nth-child(4), .business-invoice-table td:nth-child(4) { text-align: right; }
+.business-invoice-table th:nth-child(4), .business-invoice-table td:nth-child(4) { text-align: center; }
 .business-invoice-number { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .business-invoice-status { flex-shrink: 0; padding: 3px 7px; border-radius: 4px; font-size: var(--ui-font-body); }
 .business-invoice-status.is-active { color: #176342; background: var(--ui-brand-soft); }

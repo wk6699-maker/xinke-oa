@@ -154,7 +154,7 @@
 .inventory-import-preview td:last-child { white-space: normal; min-width: 180px; overflow-wrap: anywhere; }
 .inventory-import-error { color: var(--ui-danger-dark); }
 .app-shell .inventory-dialog footer.inventory-import-actions button:disabled { display: inline-flex; opacity: .5; cursor: default; }
-.inventory-table-wrap table { width: 100%; min-width: 680px; border-collapse: collapse; text-align: left; font-size: var(--ui-font-label); }
+.inventory-table-wrap table { width: 100%; min-width: 680px; border-collapse: collapse; text-align: center; font-size: var(--ui-font-label); }
 .inventory-table-wrap th, .inventory-table-wrap td { padding: 11px 10px; border-bottom: 1px solid var(--ui-border); white-space: nowrap; }
 .inventory-table-wrap th { color: var(--ui-ink-soft); font-weight: 600; background: var(--ui-bg); }
 .inventory-purchase-table table { table-layout: auto; min-width: 1240px; }
