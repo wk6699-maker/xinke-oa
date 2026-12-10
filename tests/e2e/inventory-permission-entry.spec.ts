@@ -36,7 +36,7 @@ test('管理员无需分组授权即可查看所有进销存页面', async ({ pa
   expect(inventory.permissions).toContain('inventoryProductView');
   const sidebar = page.locator('.app-sidebar');
   await sidebar.getByRole('button', { name: '进销存管理', exact: true }).click();
-  for (const name of ['商品管理', '供应商', '采购入库', '客户出库', '退货管理', '库存管理', '库存损益', '库存流水', '期初与盘点']) {
+  for (const name of ['商品管理', '供应商', '采购入库', '商品出库', '退货管理', '库存管理', '库存损益', '库存流水', '期初与盘点']) {
     await sidebar.getByRole('button', { name, exact: true }).click();
     await expect(page.locator('.inventory-page')).toBeVisible();
     await expect(page.getByText('无权查看此进销存页面', { exact: true })).toHaveCount(0);
@@ -80,8 +80,9 @@ test('客户利润分析在手机端筛选控件不重叠', async ({ page }) => 
   await expect(page.locator('.topbar')).toBeVisible();
   await page.getByRole('button', { name: '打开菜单', exact: true }).click();
   const sidebar = page.locator('.app-sidebar');
-  await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '客户利润分析', exact: true }).click();
+  const overview = sidebar.getByRole('button', { name: '总览', exact: true });
+  if (await overview.getAttribute('aria-expanded') !== 'true') await overview.click();
+  await sidebar.getByRole('button', { name: '客户利润分析', exact: true }).evaluate((el: HTMLElement) => el.click());
   const panel = page.locator('.clients-profit-analysis .profit-analysis-panel');
   const toggle = panel.locator('.panel-collapse-head');
   await expect(toggle).toBeVisible();
