@@ -1,8 +1,9 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { receiveCustomerPaymentWithFunds } from './customer-receipt-funds.mjs';
 import { requireFundsAccount } from './funds-accounts.mjs';
 import { permits } from './inventory.mjs';
 import { activeFundsEvent } from './funds-history.mjs';
+import { voidFundsTrace } from './funds-void.mjs';
 
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const fail = message => { throw Object.assign(new Error(message), { status: 400 }); };
@@ -88,6 +89,10 @@ export function deleteRejectedCustomerReceipt(payload, userId, command) {
   next.payments = next.payments.filter(item => item.id !== command.paymentId);
   next.funds.version++;
   next.funds.receiptReviews[command.paymentId] = { ...review, status: 'deleted', version: review.version + 1, history: [...review.history, { action: 'deleted', actorId: userId, at: new Date().toISOString() }] };
+  // 这一笔曾经入账又被撤销核实时，它的实际收入与冲销记录要跟着记录一起消失，
+  // 否则账户流水会留下两条无主痕迹，本期实际收入与冲销净额也照旧把它们算进去。
+  const voided = voidFundsTrace(next, { sourceType: 'customerReceipt', sourceId: `payment:${command.paymentId}`, actorId: userId, reason: `删除已驳回回款：${command.paymentId}` });
+  if (voided.length) next.funds.audit = [...(next.funds.audit || []), { id: randomUUID(), action: 'voided', actorId: userId, at: new Date().toISOString(), sourceType: 'customerReceipt', sourceId: `payment:${command.paymentId}`, reason: `删除已驳回回款：${command.paymentId}`, eventIds: voided }];
   remember(next, userId, command);
   return { payload: next, replay: false };
 }

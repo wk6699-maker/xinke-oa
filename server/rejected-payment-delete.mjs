@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { activeFundsEvent } from './funds-active-event.mjs';
+import { voidFundsTrace } from './funds-void.mjs';
 import { permits } from './inventory.mjs';
 import { payrollRecordStatus } from './payroll.mjs';
 
@@ -137,6 +138,10 @@ export function deleteRejectedPayment(payload, userId, command) {
   const next = command.sourceType === 'costPayment'
     ? deleteCostPayment(payload, userId, command, command.reviewVersion)
     : deleteSubmittedPayment(payload, userId, command, command.reviewVersion);
+  // 业务对象删掉后，它的资金痕迹（那笔入账与它的冲销）也必须一起从账上消失，
+  // 否则账户流水里留着一条指向已删记录的收支，本期实际收入/支出也就跟着错。
+  const voided = voidFundsTrace(next, { sourceType: command.sourceType, sourceId: command.sourceId, actorId: userId, reason: `删除已驳回付款：${command.sourceId}` });
+  if (voided.length) next.funds.audit = [...(next.funds.audit || []), { id: `void-${command.operationId}`, action: 'voided', actorId: userId, at: new Date().toISOString(), sourceType: command.sourceType, sourceId: command.sourceId, reason: `删除已驳回付款：${command.sourceId}`, eventIds: voided }];
   next.funds.rejectedDeletions = { ...next.funds.rejectedDeletions, [command.operationId]: signature(userId, command) };
   return { payload: next, replay: false, result: undefined };
 }

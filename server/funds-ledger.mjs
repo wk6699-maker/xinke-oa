@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { fundsAccountState, requireFundsAccount } from './funds-accounts.mjs';
 import { permits } from './inventory.mjs';
+import { isVoided } from './funds-void.mjs';
 
 const sourceTypes = ['customerReceipt', 'supplierPayment', 'costPayment', 'customerRefund', 'supplierRefund', 'payrollPayment', 'dailyExpensePayment', 'borrowing'];
 const fail = message => { throw new Error(message); };
@@ -48,7 +49,7 @@ export function fundsBalanceMinor(payload, accountId, asOf) {
   if (asOf != null && date(asOf) < account.openingDate) fail('查询日期早于账户期初日期');
   let balance = BigInt(account.openingBalanceMinor);
   for (const entry of state.entries) {
-    if (entry.accountId !== accountId || entry.affectsBalance === false || asOf && entry.occurredOn > asOf) continue;
+    if (isVoided(entry) || entry.accountId !== accountId || entry.affectsBalance === false || asOf && entry.occurredOn > asOf) continue;
     if (!Number.isSafeInteger(entry.amountMinor) || typeof entry.occurredOn !== 'string' || entry.occurredOn < account.openingDate) fail('资金分录结构异常');
     balance += BigInt(entry.amountMinor);
   }
@@ -90,7 +91,7 @@ export function postFundsEvent(payload, userId, command, source) {
   if (source.allocations.reduce((sum, item) => sum + BigInt(amount(item.amountMinor)), 0n) !== BigInt(total)) fail('业务分配金额与实际收付总额不一致');
   // A revoked reconciliation keeps its original event; only an unreversed event blocks re-posting.
   const reversed = new Set((transition.current.events || []).filter(event => event.type === 'fundsReconciliationReversal').map(event => event.reversesEventId));
-  if ((transition.current.events || []).some(event => event.sourceType === source.type && event.sourceId === source.id && event.type !== 'fundsReconciliationReversal' && !reversed.has(event.id))) fail('实际收付来源已经入账');
+  if ((transition.current.events || []).some(event => event.sourceType === source.type && event.sourceId === source.id && event.type !== 'fundsReconciliationReversal' && !reversed.has(event.id) && !isVoided(event))) fail('实际收付来源已经入账');
   if (command.sourceVersion !== source.version) fail('实际收付来源版本已变化');
   const splits = command.splits;
   if (!Array.isArray(splits) || !splits.length || splits.some(split => !split || typeof split.accountId !== 'string') || new Set(splits.map(split => split.accountId)).size !== splits.length) fail('账户分配不正确或重复');

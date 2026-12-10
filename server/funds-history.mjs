@@ -7,6 +7,7 @@ import { purchasePaymentEvidence } from './purchase-payment-evidence.mjs';
 import { activeFundsEvent } from './funds-active-event.mjs';
 import { canDeleteRejected } from './rejected-payment-delete.mjs';
 import { payrollRecordStatus } from './payroll.mjs';
+import { isVoided } from './funds-void.mjs';
 
 function minor(value) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || !Number.isSafeInteger(Math.round(value * 100)) || Math.abs(value * 100 - Math.round(value * 100)) > 0.00001) return null;
@@ -49,7 +50,7 @@ export function previewFundsHistory(payload, { includePosted = false, omitRecord
   const excluded = [];
   const posted = fundsAccountState(payload).events || [];
   const revoked = new Set(posted.filter(event => event.type === 'fundsReconciliationReversal').map(event => event.reversesEventId));
-  const activePosted = (sourceType, sourceId) => posted.some(event => event.sourceType === sourceType && event.sourceId === sourceId && !event.reversesEventId && !revoked.has(event.id));
+  const activePosted = (sourceType, sourceId) => posted.some(event => event.sourceType === sourceType && event.sourceId === sourceId && !event.reversesEventId && !revoked.has(event.id) && !isVoided(event));
   function add(sourceType, sourceId, facts, evidence, issues = []) {
     const key = JSON.stringify([sourceType, sourceId]);
     const fingerprint = evidenceFingerprint(evidence, omitRecordNumbers);
@@ -498,7 +499,7 @@ export function protectReconciledFundsHistory(current, next, approvedReplacement
   }
   const revoked = new Set(events.filter(event => event.type === 'fundsReconciliationReversal').map(event => event.reversesEventId));
   const revokedNext = new Set((next?.funds?.events || []).filter(event => event.type === 'fundsReconciliationReversal').map(event => event.reversesEventId));
-  const verified = events.filter(event => event.evidenceFingerprint && !replaced.has(event.id) && !revoked.has(event.id) && event.id !== approvedReplacementEventId);
+  const verified = events.filter(event => event.evidenceFingerprint && !replaced.has(event.id) && !revoked.has(event.id) && !isVoided(event) && event.id !== approvedReplacementEventId);
   if (!verified.length) return;
   const candidates = new Map(previewFundsHistory(next, { includePosted: true }).pending.map(item => [item.key, item]));
   // New rows receive server-owned display numbers after posting. Older events

@@ -1,6 +1,7 @@
 import { fundsAccountsView, fundsAccountState, requireFundsAccount } from './funds-accounts.mjs';
 import { fundsSourceIndex } from './funds-source.mjs';
 import { permits } from './inventory.mjs';
+import { isVoided } from './funds-void.mjs';
 
 function date(value) {
   if (value == null || value === '') return null;
@@ -61,7 +62,7 @@ export function fundsLedgerView(payload, userId, query = {}, right = 'view', per
   let reversal = 0n;
   const entries = [];
   for (const entry of state.entries) {
-    if (entry.accountId !== account.id || entry.affectsBalance === false) continue;
+    if (isVoided(entry) || entry.accountId !== account.id || entry.affectsBalance === false) continue;
     if (!Number.isSafeInteger(entry.amountMinor) || !date(entry.occurredOn) || entry.occurredOn < account.openingDate) throw new Error('资金分录结构异常');
     const amount = BigInt(entry.amountMinor);
     if (entry.occurredOn < effectiveFrom) { opening += amount; continue; }

@@ -21,11 +21,11 @@ type Preview = { version: number; pending: Evidence[]; verified?: Evidence[]; ex
 
 type Command = { type: 'funds.reconcile' | 'funds.reconcile.revoke' | 'funds.receipt.reject' | 'funds.cost.reject' | 'funds.payment.reject' | 'funds.receipt.delete' | 'funds.payment.delete'; eventId?: string; eventVersion?: number; paymentId?: string; sourceType?: string; sourceId?: string; reviewVersion?: number; verificationAttachments?: Attachment[]; operationId: string; version: number; sourceVersion: number; key: string; fingerprint: string; reason: string; supplement?: { occurredOn?: string; method?: string }; splits: { accountId: string; amountMinor: number }[] };
 const deletePrompts: Record<string, string> = {
-  customerReceipt: '确定删除这条已驳回回款吗？对应回款将删除，费用单欠款将重新计算。',
-  costPayment: '确定删除这条已驳回的零星付款吗？该付款记录将删除，成本费用的未付金额将重新计算。',
-  payrollPayment: '确定删除这条已驳回的工资付款吗？只删除这一笔付款，工资记录本身保留。',
-  dailyExpensePayment: '确定删除这条已驳回的日常费用付款吗？该付款记录将删除。',
-  borrowing: '确定删除这条已驳回的借款记录吗？该记录将从借款还款记录中移除。',
+  customerReceipt: '确定删除这条已驳回回款吗？对应回款将删除，费用单欠款将重新计算。若它曾入账后撤销核实，账户流水里的实际收入与冲销记录也一并移除。',
+  costPayment: '确定删除这条已驳回的零星付款吗？该付款记录将删除，成本费用的未付金额将重新计算。若它曾入账后撤销核实，账户流水里的实际支出与冲销记录也一并移除。',
+  payrollPayment: '确定删除这条已驳回的工资付款吗？只删除这一笔付款，工资记录本身保留。若它曾入账后撤销核实，账户流水里的实际支出与冲销记录也一并移除。',
+  dailyExpensePayment: '确定删除这条已驳回的日常费用付款吗？该付款记录将删除。若它曾入账后撤销核实，账户流水里的实际支出与冲销记录也一并移除。',
+  borrowing: '确定删除这条已驳回的借款记录吗？该记录将从借款还款记录中移除。若它曾入账后撤销核实，账户流水里的实际收付与冲销记录也一并移除。',
 };
 const deletePrompt = (item: { sourceType: string }) => deletePrompts[item.sourceType] || '确定删除这条已驳回付款吗？';
 const commandTypes = ['funds.reconcile', 'funds.reconcile.revoke', 'funds.receipt.reject', 'funds.cost.reject', 'funds.payment.reject', 'funds.receipt.delete', 'funds.payment.delete'];
