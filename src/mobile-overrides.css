@@ -126,8 +126,8 @@
   .clients-profit-analysis .profit-filter-bar input,
   .clients-profit-analysis .profit-filter-bar select { height: 44px; max-width: 100%; font-size: 16px; }
   .clients-profit-analysis .profit-analysis-search input { font-size: 16px; }
-  .record-tabs { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .record-tabs button { flex: 0 0 auto; min-height: 42px; }
+  .record-tabs { display: flex; width: 100%; overflow: hidden; }
+  .record-tabs button { flex: 1 1 0; min-width: 0; min-height: 42px; padding: 0 4px; }
   .record-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; padding: 0 12px 12px; }
   .record-summary > div { min-width: 0; padding: 12px 8px; }
   .record-summary strong { overflow-wrap: anywhere; font-size: 14px; }
@@ -149,6 +149,8 @@
   .form-grid .full { grid-column: auto; }
   .form-grid input, .form-grid select, .form-grid textarea { min-height: 44px; }
   .form-actions { position: sticky; bottom: 0; padding-top: 12px; background: #fff; }
+  .modal-actions { position: sticky; bottom: 0; padding-top: 12px; background: #fff; }
+  .unpaid-cost-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .form-actions .primary-btn, .form-actions .secondary-btn { flex: 1; min-height: 44px; }
   .attachment-list, .attachment-upload-row { min-width: 0; }
   .attachment-name, .attachment-item { overflow-wrap: anywhere; }
