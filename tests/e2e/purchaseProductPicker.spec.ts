@@ -32,9 +32,9 @@ test('出库商品支持输入序列号搜索和扫码回车选择', async ({ pa
   await page.getByRole('button', { name: '进入工作台' }).click();
   const sidebar = page.locator('.app-sidebar');
   await sidebar.getByRole('button', { name: '进销存管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '客户出库', exact: true }).click();
-  await page.getByRole('toolbar', { name: '客户出库筛选' }).getByRole('button', { name: '客户出库', exact: true }).click();
-  const draft = page.getByRole('dialog', { name: '客户出库', exact: true });
+  await sidebar.getByRole('button', { name: '商品出库', exact: true }).click();
+  await page.getByRole('toolbar', { name: '商品出库筛选' }).getByRole('button', { name: '商品出库', exact: true }).click();
+  const draft = page.getByRole('dialog', { name: '商品出库', exact: true });
   await page.locator('.inventory-overlay').click({ position: { x: 2, y: 2 } });
   await expect(draft).toBeVisible();
   await page.keyboard.press('Escape');
@@ -217,9 +217,9 @@ test('采购商品搜索选择、新增回填、草稿保留和手机布局', as
   await expect(draft.getByRole('link', { name: 'purchase-a.txt', exact: true })).toHaveCount(0);
   await draft.getByRole('button', { name: '关闭', exact: true }).click();
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await sidebar.getByRole('button', { name: '客户出库', exact: true }).click();
-  await page.getByRole('toolbar', { name: '客户出库筛选' }).getByRole('button', { name: '客户出库', exact: true }).click();
-  const dispatch = page.getByRole('dialog', { name: '客户出库', exact: true });
+  await sidebar.getByRole('button', { name: '商品出库', exact: true }).click();
+  await page.getByRole('toolbar', { name: '商品出库筛选' }).getByRole('button', { name: '商品出库', exact: true }).click();
+  const dispatch = page.getByRole('dialog', { name: '商品出库', exact: true });
   const customer = dispatch.getByRole('combobox', { name: '客户', exact: true });
   const dispatchProduct = dispatch.getByRole('combobox', { name: '商品', exact: true });
   await customer.click();

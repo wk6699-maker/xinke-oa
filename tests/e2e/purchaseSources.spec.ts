@@ -45,9 +45,9 @@ test('采购来源选择、草稿保存、实际成本、详情和手机布局',
   await page.getByRole('button', { name: '进入工作台' }).click();
   const sidebar = page.locator('.app-sidebar');
   await sidebar.getByRole('button', { name: '进销存管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '客户出库', exact: true }).click();
-  await page.getByRole('toolbar', { name: '客户出库筛选' }).getByRole('button', { name: '客户出库', exact: true }).click();
-  const draft = page.getByRole('dialog', { name: '客户出库', exact: true });
+  await sidebar.getByRole('button', { name: '商品出库', exact: true }).click();
+  await page.getByRole('toolbar', { name: '商品出库筛选' }).getByRole('button', { name: '商品出库', exact: true }).click();
+  const draft = page.getByRole('dialog', { name: '商品出库', exact: true });
   await draft.getByRole('combobox', { name: '商品', exact: true }).fill('华为服务器来源测试');
   await draft.getByRole('option', { name: '华为服务器来源测试', exact: true }).click();
   await draft.getByRole('combobox', { name: '入库来源 1-1', exact: true }).selectOption(expensiveSource);

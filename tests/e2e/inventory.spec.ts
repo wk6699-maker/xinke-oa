@@ -72,22 +72,23 @@ test('供应商结算逐笔付款并保留明细', async ({ page }, testInfo) =>
   await openGroup('财务管理');
   await sidebar.getByRole('button', { name: '供应商退款管理', exact: true }).click();
   const returnRow = page.getByRole('row').filter({ hasText: returned.id });
-  await expect(returnRow.getByRole('cell').nth(4)).toHaveText('3000.00');
-  await expect(returnRow.getByRole('cell').nth(5)).toHaveText('2000.00');
+  // 删掉 1200 那笔付款后已付款回滚到 800，退货 5000 因此能冲抵 4200，只剩 800 待退。
+  // 财务视图退货行：供应商 | 退货单据 | 应退 | 退款已到账 | 已冲抵 | 供应商待退款 | 操作。
+  await expect(returnRow.getByRole('cell').nth(2)).toHaveText('5000.00');
+  await expect(returnRow.getByRole('cell').nth(4)).toHaveText('4200.00');
+  await expect(returnRow.getByRole('cell').nth(5)).toHaveText('800.00');
   await returnRow.getByRole('button', { name: '登记供应商退款到账', exact: true }).click();
   const refund = page.getByRole('dialog', { name: '登记供应商退款到账', exact: true });
-  await refund.getByLabel('金额', { exact: true }).fill('2000');
+  await refund.getByLabel('金额', { exact: true }).fill('800');
   await refund.getByLabel('日期', { exact: true }).fill('2026-10-17');
-  await refund.getByLabel('方式', { exact: true }).fill('现金');
+  await refund.getByLabel('退款方式', { exact: true }).selectOption(accountId);
   await refund.getByLabel('备注', { exact: true }).fill('退款凭证');
   await refund.getByLabel('退款附件', { exact: true }).setInputFiles({ ...receipt, name: 'refund.png' });
   await expect(refund.getByRole('link', { name: 'refund.png', exact: true })).toBeVisible();
   await refund.getByRole('button', { name: '登记', exact: true }).click();
-  const actual = page.getByRole('dialog', { name: '确认资金收付', exact: true });
-  await actual.getByLabel('收付账户1', { exact: true }).selectOption(accountId);
-  await actual.getByRole('button', { name: '确认收付', exact: true }).click();
-  await expect(actual).toHaveCount(0);
-  await expect(returnRow.getByRole('cell').nth(3)).toHaveText('2000.00');
+  await expect(refund).toHaveCount(0);
+  await expect(returnRow.getByRole('cell').nth(3)).toHaveText('800.00');
+  await expect(returnRow.getByRole('cell').nth(4)).toHaveText('4200.00');
   await expect(returnRow.getByRole('cell').nth(5)).toHaveText('0.00');
   await returnRow.getByRole('button', { name: '退款明细', exact: true }).click();
   await expect(refund.getByRole('cell', { name: '退款凭证', exact: true })).toBeVisible();
@@ -95,12 +96,21 @@ test('供应商结算逐笔付款并保留明细', async ({ page }, testInfo) =>
   expect((await page.request.get(new URL((await refundLink.getAttribute('href'))!, page.url()).href)).status()).toBe(200);
   await refund.getByRole('button', { name: '关闭', exact: true }).click();
   const ledger = (await api.request(`/api/funds/ledger?accountId=${accountId}`)).body;
-  expect(ledger.entries).toHaveLength(3);
+  // 付款与退款登记只落业务账和账户归属，真正入账要等「资金核实」
+  // （见 inventory-actual-funds.spec.ts 的「登记后不该弹资金收付」断言），
+  // 所以此刻账本仍是空的、余额仍是期初的 10000 元。
+  expect(ledger.entries).toHaveLength(0);
   expect(ledger.closingMinor).toBe(1000000);
-  await sidebar.getByRole('button', { name: '供应商往来统计', exact: true }).click();
+  // 供应商往来统计挂在总览组下，是二级项：先展开总览才点得到。
+  const openSupplierAccounting = async () => {
+    const overview = sidebar.getByRole('button', { name: '总览', exact: true });
+    if (await overview.getAttribute('aria-expanded') !== 'true') await overview.click();
+    await sidebar.getByRole('button', { name: '供应商往来统计', exact: true }).click();
+  };
+  await openSupplierAccounting();
   const accounting = page.getByRole('region', { name: '供应商往来统计', exact: true });
   const stat = (label: string) => accounting.locator('dl > div').filter({ has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) }).locator('dd');
-  for (const [label, value] of Object.entries({ '采购应付': '5000.00', '已付款': '2000.00', '退货冲抵': '3000.00', '未付款': '0.00', '退货应退': '5000.00', '退款已到账': '2000.00', '已冲抵': '3000.00', '供应商待退款': '0.00' })) await expect(stat(label)).toHaveText(value);
+  for (const [label, value] of Object.entries({ '采购应付': '5000.00', '已付款': '800.00', '退货冲抵': '4200.00', '未付款': '0.00', '退货应退': '5000.00', '退款已到账': '800.00', '已冲抵': '4200.00', '供应商待退款': '0.00' })) await expect(stat(label)).toHaveText(value);
   await accounting.getByLabel('搜索统计供应商').fill('不存在的供应商');
   await expect(stat('采购应付')).toHaveText('0.00');
   await accounting.getByRole('button', { name: '清除筛选', exact: true }).click();
@@ -114,7 +124,8 @@ test('供应商结算逐笔付款并保留明细', async ({ page }, testInfo) =>
   await accounting.getByRole('button', { name: `${supplier.name}的采购单，1笔`, exact: true }).click();
   await expect(row).toBeVisible();
   await expect(page.getByRole('region', { name: '供应商采购结算', exact: true })).toBeVisible();
-  await sidebar.getByRole('button', { name: '供应商往来统计', exact: true }).click();
+  // 供应商往来统计挂在总览组下，是二级项：先展开总览才点得到。
+  await openSupplierAccounting();
   await accounting.getByRole('button', { name: `${supplier.name}的退货单，1笔`, exact: true }).click();
   await expect(returnRow).toBeVisible();
   await expect(page.getByRole('region', { name: '供应商退款管理', exact: true })).toBeVisible();

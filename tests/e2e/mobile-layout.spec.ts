@@ -416,7 +416,7 @@ test('手机端主要页面和新增弹窗布局检查', async ({ browser, page:
       clients: ['添加客户'], dailyExpenses: ['添加日常费用'], companyInfo: ['添加信息记录'], users: ['添加成员', '角色权限'],
       'client-fee': ['增加费用', '业务经理管理', '费用类型'], 'client-payment': ['添加回款'], 'client-cost': ['添加成本', '供应商管理'], 'client-info': ['添加运维资料'],
       'inventory-products': ['新增商品', '分类管理', 'Excel导入'], 'inventory-suppliers': ['新增供应商'],
-      'inventory-purchase': ['采购入库'], 'inventory-dispatch': ['客户出库'],
+      'inventory-purchase': ['采购入库'], 'inventory-dispatch': ['商品出库'],
       'inventory-returns': ['客户退货', '供应商退货'],
       'inventory-manage': ['期初库存', '盘点', '维修', '报废'],
     };

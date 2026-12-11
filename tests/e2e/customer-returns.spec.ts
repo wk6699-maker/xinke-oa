@@ -41,8 +41,10 @@ test('客户收款提醒显示超过十天及未设置日期的待收款，排�
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
   await expect(page.locator('.topbar')).toBeVisible();
-  await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
-  await page.locator('.app-sidebar').getByRole('button', { name: '客户收款提醒', exact: true }).click();
+  const sidebar = page.locator('.app-sidebar');
+  const overview = sidebar.getByRole('button', { name: '总览', exact: true });
+  if (await overview.getAttribute('aria-expanded') !== 'true') await overview.click();
+  await sidebar.getByRole('button', { name: '客户收款提醒', exact: true }).click();
   const cards = page.locator('.dashboard-reminder-card');
   await expect(cards.filter({ hasText: '2099-11-26' })).toContainText('¥200.00');
   await expect(cards.filter({ hasText: '预计支付 待定' })).toContainText('¥1,000.00');
@@ -92,13 +94,6 @@ test('客户费用展开退货，跳转退货单并登记退款同步待退余�
   const accounts = (await api.request('/api/funds/accounts')).body;
   const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'return-test-cash', version: accounts.version, data: { name: 'Return test cash', kind: 'cash', ownership: 'corporate', custodian: 'Fixture', institution: '', last4: '', currency: 'CNY', openingDate: '2026-01-01', openingBalanceMinor: 100000, enabled: true, grants: [] } });
   expect(account.status, JSON.stringify(account.body)).toBe(200);
-  const postRefund = async () => {
-    const funding = page.getByRole('dialog', { name: '确认资金收付', exact: true });
-    await funding.getByLabel('收付账户1', { exact: true }).selectOption(account.body.result.account.id);
-    await funding.getByRole('button', { name: '确认收付', exact: true }).click();
-    await expect(funding).not.toBeVisible();
-    await page.getByRole('button', { name: '退款明细', exact: true }).click();
-  };
   await page.goto('http://127.0.0.1:5198');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
@@ -137,11 +132,12 @@ test('客户费用展开退货，跳转退货单并登记退款同步待退余�
   await page.getByRole('button', { name: '登记客户退款', exact: true }).click();
   const modal = page.getByRole('dialog', { name: '客户退款明细', exact: true });
   await expect(modal).toContainText('待退款：150.00');
+  // 退款在保存那一刻即记账，表单里的「退款方式」就是资金账户下拉，选账户即可，没有后续的「确认资金收付」步骤。
+  await modal.getByLabel('退款方式', { exact: true }).selectOption(account.body.result.account.id);
   await modal.getByLabel('退款金额', { exact: true }).fill('50');
   await modal.locator('input[type="file"]').setInputFiles({ name: 'refund.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jfZkAAAAASUVORK5CYII=', 'base64') });
   await expect(modal.getByRole('link', { name: 'refund.png' })).toBeVisible();
   await modal.getByRole('button', { name: '保存退款', exact: true }).click();
-  await postRefund();
   await expect(modal).toContainText('待退款：100.00');
   await expect(modal.getByRole('link', { name: 'refund.png' })).toBeVisible();
   await modal.getByRole('button', { name: '登记客户退款', exact: true }).click();
@@ -152,15 +148,20 @@ test('客户费用展开退货，跳转退货单并登记退款同步待退余�
     await page.screenshot({ path: `test-results/customer-refund-${width}.png`, fullPage: true });
   }
   await page.setViewportSize({ width: 1440, height: 900 });
+  await modal.getByLabel('退款方式', { exact: true }).selectOption(account.body.result.account.id);
+  // 新开一张退款表单，附件同样是必填（CustomerRefundManagement.tsx:154），第二笔也要单独上传。
+  await modal.locator('input[type="file"]').setInputFiles({ name: 'refund2.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jfZkAAAAASUVORK5CYII=', 'base64') });
+  await expect(modal.getByRole('link', { name: 'refund2.png' })).toBeVisible();
   await modal.getByRole('button', { name: '保存退款', exact: true }).click();
-  await postRefund();
   await expect(modal).toContainText('待退款：0.00');
   const state = (await api.request('/api/state')).body.payload;
   expect(state.payments.filter(item => item.docId === sale.feeDocId).reduce((sum, item) => sum + item.amount, 0)).toBe(0);
   expect((await api.request('/api/inventory')).body.settlements.find(item => item.docId === sale.feeDocId).refundable).toBe(0);
   await expect(modal.locator('tbody tr')).toHaveCount(2);
-  await expect(modal.getByRole('button', { name: '删除退款', exact: true })).toHaveCount(0);
-  await expect(modal.getByRole('button', { name: '修改退款', exact: true })).toHaveCount(0);
+  // 两笔退款都停在「已退款·待核实」：入账要等资金核实，核实之前仍可修改或删除
+  // （对照 inventory-actual-funds.spec.ts 对同一状态的断言）。
+  await expect(modal.getByRole('button', { name: '删除退款', exact: true })).toHaveCount(2);
+  await expect(modal.getByRole('button', { name: '修改退款', exact: true })).toHaveCount(2);
   await modal.getByRole('button', { name: '关闭', exact: true }).click();
   await page.reload();
   await page.getByRole('button', { name: '退款明细', exact: true }).click();

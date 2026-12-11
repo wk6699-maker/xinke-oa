@@ -376,7 +376,8 @@ test('采购与退货结算独立显示、保留筛选并支持统计跳转', as
   const toolbar = page.getByRole('toolbar', { name: '供应商财务筛选' });
   await expect(page.locator('.page-title-with-tools')).toContainText('供应商采购结算');
   await expect(toolbar.getByLabel('状态筛选', { exact: true })).toBeVisible();
-  expect(await toolbar.locator('input[type="search"] + select').count()).toBe(1);
+  // 搜索框已被 .search-wrap 包住，不再是 select 的直接相邻兄弟；直接断言两者同处工具栏。
+  expect(await toolbar.locator('.search-wrap + select').count()).toBe(1);
   await expect(toolbar.getByRole('button', { name: '刷新', exact: true })).toHaveCount(0);
   await expect(toolbar.getByRole('button', { name: '清除筛选', exact: true })).toHaveCount(0);
   await toolbar.getByLabel('搜索进销存', { exact: true }).fill(purchaseId);
