@@ -42,7 +42,42 @@
 
 **门禁**：本机 `npm run gate` 退出码 0（204 文件 / 1431 通过 + 1 跳过，check-size 353、check-boundaries 329、check-registry 246）；232 上 `57b7368` 全树退出码 0（201 文件 / 1419 通过 + 1 跳过，check-size 352、check-boundaries 328、check-registry 243）。差的 3 个文件是工作区里未提交的 dashboard 单测。
 
+## 生产部署（2026-12-11 08:04–08:11）
+
+生产 `/home/xinke-oa/current` 是 2026-12-07 22:09 的发布，比本地 main 落后（`server/` 下 48 个文件 vs 本地 55 个，缺 `server/funds-void.mjs` 等模块）。整体升级会一并带上 12-07 之后的全部改动，不属于本次修复范围，因此改为在生产原文件上做三处定点替换。
+
+生产 `server.mjs` 是 766 行、CRLF 行尾，对应调用在 **184-185 行**（本地 `c3aa3fe` 是 142-143 行，行号不同、语义相同）。`sed` 的 `$` 锚点对 CRLF 匹配不到，改用 `perl -i -pe` 定点替换；`server.mjs` 的 diff 恰好两行，`node --check` 通过，行数仍为 766。两个模块用本机打好补丁的副本覆盖（均为 LF 行尾）。
+
+| 文件 | 补丁前 md5 | 补丁后 md5 |
+| --- | --- | --- |
+| `server.mjs` | `6415bef3408da2ac4a948428ffdd7272` | `8665e197b71002acc09fa96cff95486e` |
+| `server/customer-receipt-review.mjs` | `976c204c5207a5026bb8515280a30113` | `471c00412e04a3865b9b214e42e73890` |
+| `server/cost-payment-review.mjs` | `c07af6a9521e2887f9909457dfbe5773` | `2314f9bb19e0ee0113b6bd4228da329a` |
+
+补丁前三个原版备份在 `/home/xinke-oa/deploy-backups/patch-receipt-review-20261211-080418/`。重启后 `systemctl is-active xinke-oa` 为 active，`http://127.0.0.1:8787/` 返回 200。
+
+**踩坑**：第一次直接拿本地 `c3aa3fe:server.mjs`（830 行）覆盖生产，服务因 `ERR_MODULE_NOT_FOUND: server/payroll-payments.mjs` 起不来，随即从备份回滚。教训是同名文件不能跨版本覆盖，生产落后多个模块，只能做最小文本替换。
+
+### 生产实测
+
+生产销售部等账号的密码不是测试口令，无法用销售部账号走 HTTP；改用**运维和技术组** `xunmian`（与销售部同为无 `inventorySalePrice`、无 cost 类权限，触发条件一致）：
+
+| 步骤 | 结果 |
+| --- | --- |
+| `POST /api/auth/login`（`identifier`/`password`） | 200 |
+| `GET /api/state` | `version=25023`，records 279、payments 59 |
+| `PUT /api/state/records`（新增一条，`If-Match: "25023"`） | **200**，`version=25024`（补丁前此处为 403） |
+| 再次 `GET /api/state`（模拟刷新） | records 280，新记录在，字段完整 |
+| 直接查库 | `version=25024`，新记录已落盘 |
+
+验证记录随后删除，库回到 `version=25025`、records 281、payments 61、costs 322，与补丁前一致。
+
+**修复前后对照（生产真实数据直调）**：生产 281 条记录、61 条回款，其中 2 条（`cb77c076…`、`00b71bf0…`，`docId=sale-2026120710001-3`，`status=pending`）对销售部不可见。修复前两参数调用抛「待核实回款请通过修改回款重新提交，不能直接修改或删除」，与生产日志逐字一致；修复后三参数调用通过；管理员对照通过且仍能看见全部 61 条回款。
+
+**日志**：重启（08:05:51）后「待核实回款」与「成本付款」两类误拒均为 0 次，当日重启前为 5 次。
+
+**业务侧确认**：用户用真实销售部账号在生产新增一条费用明细，刷新后记录仍在，验证通过。
+
 ## 未做
 
-- **未部署到阿里云生产**。生产 `/home/xinke-oa/current` 是 2026-12-07 22:09 的发布，比本地 main 落后（缺 `server/funds-void.mjs` 等模块，`server/` 下 48 个文件 vs 本地 55 个）。部署会一并带上 12-07 之后的全部改动，不属于本次修复的范围，需单独安排。
-- 生产上这次修复生效前，销售部用户的新增费用明细仍会丢失。
+- 生产整体升级到本地 main 仍未安排。本次只打了三处定点补丁，其余 12-07 之后的改动仍未上生产。
