@@ -84,11 +84,24 @@ seed 从 `d28df91` 起没动过。**73ca4e3 单方面改了用例、没同步 fi
 `@media (max-width: 1100px)` 才切 wrap——但这条规则作用在 **portal 到顶栏**的 `#purchase-page-tools`；
 `InventoryPanel.tsx:639` 的 `FinancialToolbar` 是 `standalone={false}`（就地渲染在
 `.supplier-accounting-header` 内），**两条规则都不落在它身上**，所以 800 宽下它不换行、按钮溢出。
+（对照：`FinancialToolbar.tsx` 里 `standalone ? document.getElementById(targetId) : null` 才 portal，
+其余页 `#product-page-tools`/`#supplier-page-tools`/`#dispatch-page-tools` 都吃到了各自的 wrap 规则，
+唯独 purchase 的就地工具栏没有。）
 
 `funds-accounts` 的根因在 `src/components/RecordFilter.css:14`：≤600px 时
-`.dashboard-filter-wrap.record-filter { position: static; }`，而对应的
-`.invoice-ledger .inventory-toolbar { position: relative; }`（:13）并没有成为它的定位祖先——
-下拉的 `position: absolute` 失去锚点，`top: calc(100% + 8px)` 相对了更高的祖先，整个面板落到视口外。
+`.dashboard-filter-wrap.record-filter { position: static; }`，下拉的 `position: absolute`
+失去定位锚点，包含块退化成 initial containing block，`top: calc(100% + 8px)` 里的 `100%`
+解析成**视口高度**。
+
+实测（232 上 `getComputedStyle` + `getBoundingClientRect`，同一元素同一面板）：
+
+| 视口 | `.dashboard-filter-wrap` 的 position | 下拉 `top` | 下拉 `rect.y` | 视口高 |
+| --- | --- | --- | --- | --- |
+| 1280×844 | `relative` | `48px` | 137 | 844 |
+| 390×844 | `static` | `852px`（= 844 + 8） | **852** | 844 |
+
+852 > 844，整个面板落在视口下方，所以 `toBeInViewport` 的 ratio 是 0——不是断言苛刻，
+是面板真的在屏幕外。
 
 **处置：这两条建票修布局（低）。** 不是「元素位置有争议」，是用户在那个宽度下确实点不到。
 
