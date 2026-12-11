@@ -4,21 +4,31 @@ import { payrollRecordStatus } from './payroll.mjs';
 // 历史归一化补出来的明细 id 是固定的：同一条记录永远补成同一笔，重复执行不产生第二条。
 export const legacyPaymentId = 'legacy';
 
-// 旧模型里「已发放」的工资记录没有付款明细，发放事实落在记录自己身上
-// （paymentDate / method / accountId / paidBy）。新模型只有笔级明细，所以这类记录
-// 会显示成草稿或未付清——与历史事实不符，钱当年确实发出去了。
+// 旧模型有两种「钱已经有着落、但记录上没有笔级明细」的记录，新模型只有笔级明细，
+// 两种都必须补出来，否则它们会以错误的面貌出现：
 //
-// 归一化只在命令入口跑，改的是内存副本，调用方手里的状态不受影响。
-// 幂等靠「有明细就不动」，不靠任何额外的迁移标记：补一次之后记录就有明细了，
-// 下一次进来条件不成立，天然不会重复。
+// 1. status 'paid'——当年确实发放并已核实，但发放事实只落在记录自己身上
+//    （paymentDate / method / accountId / paidBy）。不补就会显示成草稿或未付清。
+//    这类补成 verified：钱当年发出去了，这是唯一与历史事实一致的状态。
+//
+// 2. status 'pending' + fundsSubmitted + accountId——已经选好账户、填好日期提交到
+//    「资金核实」等待核实。旧界面把它显示为「待核实」，钱还没被确认入账。
+//    不补就会从待核实清单里整体消失（新版按笔展开），用户会以为付款凭证丢了。
+//    这类补成 pending：它本来就还没核实，补成 verified 等于凭空替财务确认了一笔。
+//
+// 两种情况靠「有明细就不动」保持幂等：补一次之后记录就有明细了，下一次条件不成立。
+// 归一化只在命令与读路径上跑，改的是内存副本，调用方手里的状态不受影响。
 export function backfillLegacyPayrollPayments(payload) {
   const records = payload.payroll?.records;
   if (!Array.isArray(records)) return payload;
   let next = null;
   for (const record of records) {
-    // 记录级不是「已发放」的不动；已经有明细的也不动（那是新模型的数据，哪怕它不完整）。
-    if (record?.status !== 'paid' || (record.paymentRecords || []).length) continue;
-    const payment = legacyPayment(record);
+    if ((record?.paymentRecords || []).length) continue;
+    // 只补「已经有着落的付款」：要么当年已发放，要么已提交资金核实。草稿不动。
+    const verified = record?.status === 'paid';
+    const submitted = record?.status === 'pending' && record?.fundsSubmitted && Boolean(record?.accountId);
+    if (!verified && !submitted) continue;
+    const payment = legacyPayment(record, verified ? 'verified' : 'pending');
     next ||= structuredClone(payload);
     const target = next.payroll.records.find(item => item.id === record.id);
     target.paymentRecords = [payment];
@@ -28,18 +38,22 @@ export function backfillLegacyPayrollPayments(payload) {
   return next || payload;
 }
 
-function legacyPayment(record) {
+function legacyPayment(record, status) {
   const at = record.updatedAt || record.createdAt || (record.paymentDate ? `${record.paymentDate}T00:00:00.000Z` : new Date().toISOString());
+  const operatorId = record.paidBy || record.operatorId || '';
   const payment = {
     id: legacyPaymentId, version: 1,
     amount: record.net, date: record.paymentDate, method: record.method, accountId: record.accountId,
     note: '', attachments: [],
-    operatorId: record.paidBy || record.operatorId || '', operatorName: record.operatorName || '',
+    operatorId, operatorName: record.operatorName || '',
     createdAt: at,
-    // 历史记录当年就是按已发放处理的，这是唯一与历史事实一致的状态。
-    status: 'verified',
-    verifiedBy: record.paidBy || record.operatorId || '', verifiedAt: at,
+    status,
   };
+  // 已发放的历史记录当年就是按已核实处理的；待核实的没有核实人，留空由财务走正常核实。
+  if (status === 'verified') {
+    payment.verifiedBy = operatorId;
+    payment.verifiedAt = at;
+  }
   // 指纹必须由与预览同一套算法算出，否则这些笔在保护逻辑里就是「无指纹」的未核实状态。
   payment.evidenceFingerprint = evidenceFingerprint(payrollPaymentEvidence(record, payment));
   return payment;

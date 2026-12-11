@@ -174,3 +174,75 @@ describe('historical paid payroll records get one verified installment', () => {
     expect(rows[0].eventId).toBeTruthy();
   });
 });
+
+// 旧模型的第二种历史形状：记录级 pending + fundsSubmitted，钱选了账户、填了日期提交到
+// 「资金核实」等核实，但还没核实。旧界面把它列在待核实里，旧 funds-history 也认它。
+const submittedRecord = (extra: Record<string, unknown> = {}) => ({
+  id: 'submitted-salary', status: 'pending', version: 2, net: 3835.19, gross: 4200, deduction: 364.81,
+  employeeId: 'admin', employeeName: 'Admin', month: '2026-10',
+  paymentDate: '2026-11-05', method: '银行转账', accountId: 'cash', fundsSubmitted: true,
+  operatorId: 'admin', operatorName: 'Admin', createdAt: '2026-10-31T02:00:00.000Z',
+  updatedAt: '2026-11-05T06:00:00.000Z', ...extra,
+});
+
+describe('historical submitted-but-unverified payroll records stay in the pending list', () => {
+  it('backfills one pending installment instead of dropping the record out of reconciliation', () => {
+    // 不补的话，新模型按笔展开证据，这条记录一笔都没有 → 从待核实清单整体消失，
+    // 用户会以为提交给财务的付款凭证丢了。
+    const before = previewFundsHistory(fixture([submittedRecord()]), { includePosted: true }).pending;
+    expect(salaryRows(before)).toEqual([]);
+    const healed = payrollFundsCommand(fixture([submittedRecord()]), 'admin', probeCommand()).payload;
+    const payments = legacyPayments(healed, 'submitted-salary');
+    expect(payments).toHaveLength(1);
+    // 钱还没被财务确认，补出来的必须是 pending；补成 verified 等于凭空替财务核实一笔。
+    expect(payments[0]).toMatchObject({
+      id: 'legacy', amount: 3835.19, date: '2026-11-05', method: '银行转账', accountId: 'cash',
+      status: 'pending', version: 1,
+    });
+    expect(payments[0].verifiedBy).toBeUndefined();
+    expect(payments[0].verifiedAt).toBeUndefined();
+    // 记录级按笔级重算：一笔未核实 → 未付清，而不是旧模型那个新模型里不存在的 pending。
+    expect(legacyRecordOf(healed, 'submitted-salary').status).toBe('unpaid');
+  });
+
+  it('shows up in the pending list with the same fingerprint and no evidence gaps', () => {
+    const healed = payrollFundsCommand(fixture([submittedRecord()]), 'admin', probeCommand()).payload;
+    const pending = salaryRows(previewFundsHistory(healed, { includePosted: true }).pending);
+    expect(pending).toHaveLength(1);
+    expect(pending[0].sourceId).toBe('payroll:submitted-salary:legacy');
+    expect(pending[0].amountMinor).toBe(383519);
+    expect(pending[0].occurredOn).toBe('2026-11-05');
+    expect(pending[0].issues).toEqual([]);
+    expect(legacyPayments(healed, 'submitted-salary')[0].evidenceFingerprint).toBe(pending[0].fingerprint);
+  });
+
+  it('is verified through the normal reconciliation command, which then marks the record paid', () => {
+    // 补出来的笔必须是「能被正常核实」的，否则只是把记录从清单里换个地方藏起来。
+    const healed = payrollFundsCommand(fixture([submittedRecord()]), 'admin', probeCommand()).payload;
+    const item = salaryRows(fundsHistoryView(healed, 'admin').pending)[0];
+    const verified = reconcileFundsHistory(healed, 'admin', {
+      type: 'funds.reconcile', operationId: 'op-submitted-verify', version: healed.funds.version, sourceVersion: 1,
+      key: item.key, fingerprint: item.fingerprint, reason: '核对无误', verificationAttachments: proof,
+      splits: [{ accountId: 'cash', amountMinor: item.amountMinor }],
+    }).payload;
+    expect(salaryRows(fundsHistoryView(verified, 'admin').pending)).toEqual([]);
+    expect(legacyRecordOf(verified, 'submitted-salary').status).toBe('paid');
+    expect(legacyPayments(verified, 'submitted-salary')[0].status).toBe('verified');
+  });
+
+  it('does not backfill a second installment when the command runs again', () => {
+    const once = payrollFundsCommand(fixture([submittedRecord()]), 'admin', probeCommand('2026-12')).payload;
+    const twice = payrollFundsCommand(once, 'admin', probeCommand('2027-01')).payload;
+    expect(legacyPayments(twice, 'submitted-salary')).toHaveLength(1);
+    expect(legacyPayments(twice, 'submitted-salary')[0]).toEqual(legacyPayments(once, 'submitted-salary')[0]);
+    expect(legacyRecordOf(twice, 'submitted-salary')).toEqual(legacyRecordOf(once, 'submitted-salary'));
+  });
+
+  it('leaves pending records that were never submitted to funds alone', () => {
+    // 没有提交到资金核实的 pending 不是「已有着落的付款」，补出来会凭空多一条待核实。
+    for (const extra of [{ fundsSubmitted: false }, { accountId: undefined }, { fundsSubmitted: undefined, accountId: undefined }]) {
+      const healed = payrollFundsCommand(fixture([submittedRecord(extra)]), 'admin', probeCommand()).payload;
+      expect(legacyPayments(healed, 'submitted-salary'), JSON.stringify(extra)).toEqual([]);
+    }
+  });
+});
