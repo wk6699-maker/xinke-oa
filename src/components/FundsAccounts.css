@@ -108,6 +108,24 @@
 .funds-history-table .funds-history-source-link { color: var(--ui-brand-link); text-align: left; }
 .funds-history-table .table-sort-button:focus-visible,
 .funds-history-table .funds-history-source-link:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 3px; }
+/* 资金流水表也在 .inventory-page 里，InventoryPanel.css 的
+   `.inventory-page button` (0,1,1) 会给排序按钮和来源编号按钮涂上白底与边框。
+   与上面 .funds-history-table 同法恢复成纯文字按钮。 */
+.funds-ledger-table .table-sort-button,
+.funds-ledger-table .text-btn {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  min-height: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+}
+.funds-ledger-table .text-btn { color: var(--ui-brand-link); }
+.funds-ledger-table .table-sort-button:focus-visible,
+.funds-ledger-table .text-btn:focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 3px; }
+.funds-ledger-table .text-btn:disabled { color: var(--ui-muted); }
 .funds-history-table .funds-history-note { max-width: 240px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .funds-page-toolbar > span { display: inline-flex; flex: 0 0 auto; align-items: center; gap: var(--ui-space-2); }
 .funds-page-toolbar button { flex-shrink: 0; white-space: nowrap; }
