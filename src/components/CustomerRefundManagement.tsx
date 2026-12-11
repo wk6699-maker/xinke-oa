@@ -65,8 +65,12 @@ export function CustomerRefundManagement({ sourceId, onChanged }: { sourceId?: s
     void request<RefundData>('/api/customer-refunds').then(result => { if (active) setData(result); }).catch(cause => { if (active) setError((cause as Error).message); });
     return () => { active = false; };
   }, []);
+  // 只在 sourceId 真正变化时重置。navigation.restoring 会在快照恢复后用 setTimeout(0)
+  // 复位，若把它当作重置条件，reload 后立刻点开退款明细会被这次重跑关掉。
+  const appliedSourceId = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (navigation.restoring) return;
+    if (navigation.restoring || appliedSourceId.current === sourceId) return;
+    appliedSourceId.current = sourceId;
     setSourceFilter(sourceId || ''); setSelected(sourceId || null); setForm(null); setDeleting(null); setPage(1);
   }, [sourceId, navigation.restoring]);
   useEffect(() => { if (!navigation.restoring) setPage(1); }, [search, status, start, end, pageSize, sourceFilter, navigation.restoring]);
