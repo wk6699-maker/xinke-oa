@@ -2,9 +2,9 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：204 个文件；E2E：42 个文件。
+单元：206 个文件；E2E：42 个文件。
 
-计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/` 下 9 个）与非 `.spec` 命名（`*.test.ts` 2 个）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 会数出 193，与这里的 204 不等 —— 差的正是 `tests/unit/telemetry/` 下的 9 个与 2 个 `*.test.ts` 命名（193 + 9 + 2 = 204），不是账错了。
+计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/` 下 9 个）与非 `.spec` 命名（`*.test.ts` 2 个）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 会数出 195，与这里的 206 不等 —— 差的正是 `tests/unit/telemetry/` 下的 9 个与 2 个 `*.test.ts` 命名（195 + 9 + 2 = 206），不是账错了。
 
 ## tests/unit
 
@@ -59,6 +59,8 @@
 - `tests/unit/dailyExpenseTable.spec.ts`
 - `tests/unit/clientSortFallbacks.spec.ts` —— 客户排序的缺字段兜底：`sortClientsByNameLength`（客户目录树渲染路径）与 `sortProfitClients`（利润分析 useMemo）在 `company` / `name` 缺失时不抛错、记录不丢失（现场缺陷 2026-12-10：整页白屏）。
 - `tests/unit/dashboardLatestClients.spec.ts` —— 总览页最近客户排序的脏数据兜底：`company` / `createdAt` 缺失时 `sortLatestClients` 不抛错、记录不丢失、上限 100 条（现场缺陷 2026-12-10：缺 `company` 导致整页白屏）。
+- `tests/unit/dashboardOperating.spec.ts` —— 总览页经营收支口径的权限门：无「日常费用」权限时该金额为 null，且公司费用与利润一并失效（`JSON.stringify` 断言 12600 不出现）；工资未加载完不按 0 计入。
+- `tests/unit/dashboardOperatingSummaryPermissions.spec.tsx` —— 组件层渲染验证：无权限时卡片保留但显示「无日常费用查看权限」且不出现 12,600。
 - `tests/unit/diagnosticsPanel.spec.ts` —— 票 08 诊断面板的纯逻辑层：报告文本只含 route/buildId/最近 20 条且不夹带载荷、确认文案逐条覆盖 spec:18 禁止清单、心跳 alive/stale/unknown 三态判定、事件单行摘要只拼白名单字段。
 - `tests/unit/dispatchDocumentDetails.spec.tsx`
 - `tests/unit/dispatchInvoiceStatus.spec.ts`

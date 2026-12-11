@@ -30,6 +30,7 @@ export default function OverviewPage({
   costs,
   canViewCosts,
   canViewPayroll,
+  canViewDailyExpenses,
   userId,
   canViewSupplier,
   canViewStock,
@@ -50,6 +51,7 @@ export default function OverviewPage({
   costs: CostItem[];
   canViewCosts: boolean;
   canViewPayroll: boolean;
+  canViewDailyExpenses: boolean;
   userId: string;
   canViewSupplier: boolean;
   canViewStock: boolean;
@@ -106,7 +108,7 @@ export default function OverviewPage({
       <DashboardOperatingSummary revenue={totals.total} received={totals.paid}
         dailyExpenses={dailyExpenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0)}
         costs={costs.reduce((sum, cost) => sum + Number(cost.amount || 0), 0)}
-        canViewCosts={canViewCosts} canViewPayroll={canViewPayroll} userId={userId}
+        canViewCosts={canViewCosts} canViewPayroll={canViewPayroll} canViewDailyExpenses={canViewDailyExpenses} userId={userId}
         start={dateRange.start} end={dateRange.end} formatMoney={formatMoney} />
       <DashboardFinanceSummary costs={costs} start={dateRange.start} end={dateRange.end}
         onSupplierAmount={financeActions.onSupplierAmount}

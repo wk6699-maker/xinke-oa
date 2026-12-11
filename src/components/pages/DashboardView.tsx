@@ -20,6 +20,7 @@ export function DashboardView({ ctx }: { ctx: PageAssemblyContext }) {
       costs={ctx.dashboardCosts}
       canViewCosts={ctx.canViewCost || ctx.canViewClientProfitAnalysis}
       canViewPayroll={ctx.canAccess("payroll")}
+      canViewDailyExpenses={ctx.canViewDailyExpenses}
       userId={session.id}
       canViewSupplier={ctx.canViewInventory && ctx.canAccess("inventoryCost") && (ctx.canAccess("supplierPurchaseView") || ctx.canAccess("financialSupplierAccounting"))}
       canViewStock={ctx.canViewInventory && ctx.canAccess("inventoryCost") && ctx.canAccess("inventoryStockView")}
