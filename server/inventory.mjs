@@ -696,7 +696,14 @@ function reverseDocument(payload, inventory, userId, data) {
 }
 
 export function protectInventorySync(current, next, userId) {
-  const comparable = item => JSON.stringify(Object.fromEntries(Object.entries(item).filter(([, value]) => value !== undefined && value !== '' && !(Array.isArray(value) && !value.length)).sort(([a], [b]) => a.localeCompare(b))));
+  // 附件只比 id 与 url：mime/size 是浏览器端 normalizeAttachments 补出来的展示字段，
+  // 服务端 paymentAttachments 落库只保留 {id,name,url}，逐字段比较会把同一附件判成改动。
+  const comparableAttachment = file => {
+    const id = String(file?.id || '').trim();
+    const url = String(file?.url || (id ? `/uploads/${encodeURIComponent(id)}` : '')).trim();
+    return `${id}\u0000${url}`;
+  };
+  const comparable = item => JSON.stringify(Object.fromEntries(Object.entries(item).map(([key, value]) => [key, key === 'attachments' && Array.isArray(value) ? value.map(comparableAttachment) : value]).filter(([, value]) => value !== undefined && value !== '' && !(Array.isArray(value) && !value.length)).sort(([a], [b]) => a.localeCompare(b))));
   if (current.inventory && !permits(current, userId, 'inventorySalePrice')) {
     const hiddenDocs = new Set((current.records || []).filter(item => item.sourceId).map(item => item.docId));
     for (const key of ['records', 'payments']) {

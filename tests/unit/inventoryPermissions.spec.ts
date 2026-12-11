@@ -44,6 +44,30 @@ describe('库存权限交叉组合', () => {
     forged.records[0].fee = 1;
     expect(() => protectInventorySync(state, forged, 'u')).toThrow('FORBIDDEN');
   });
+  it('自动账目的附件只比 id 与 url，浏览器补出的 mime/size 不算篡改', () => {
+    const state = payload();
+    state.inventory.financeWorkflow = { enabled: true };
+    state.payments = [
+      {
+        id: 'refund-payment',
+        docId: 'refund-doc',
+        sourceId: 'refund-doc',
+        amount: 120,
+        attachments: [{ id: 'upload-a.png', name: 'refund.png', url: '/uploads/upload-a.png' }],
+      },
+    ];
+    // 浏览器端 normalizeAttachments 会补 mime 与 size，再整包 PUT 回来。
+    const echoed = structuredClone(state);
+    echoed.payments[0].attachments = [
+      { id: 'upload-a.png', name: 'refund.png', mime: '', size: 0, url: '/uploads/upload-a.png' },
+    ];
+    expect(() => protectInventorySync(state, echoed, 'u')).not.toThrow();
+    const swapped = structuredClone(state);
+    swapped.payments[0].attachments = [
+      { id: 'upload-b.png', name: 'refund.png', mime: '', size: 0, url: '/uploads/upload-b.png' },
+    ];
+    expect(() => protectInventorySync(state, swapped, 'u')).toThrow('自动账目只能从来源单据调整');
+  });
   it('重试操作在权限撤销后仍需重新授权', () => {
     const state = payload();
     state.permissionGroups[0].permissions.push('inventoryOpening');
