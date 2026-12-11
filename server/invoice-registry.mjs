@@ -23,6 +23,24 @@ export function refreshInvoiceRegistryLegacy(inventory) {
   registry.version++;
 }
 
+// `recordNumber` 由写库时的 assignRecordNumbers 补发（见 server.mjs 的 writeState），
+// 而 legacyEntries 是 bootstrap 时的快照，快照里没有这个派生字段。只在两边都存在的
+// 同一条目上同步它，不覆盖业务内容，否则 legacyEntries 就失去「原始快照」的防篡改意义。
+export function syncLegacyRecordNumbers(payload) {
+  const inventory = payload?.inventory;
+  const registry = inventory?.invoiceRegistry;
+  if (!registry || !Array.isArray(registry.legacyEntries) || !Array.isArray(inventory.invoiceEntries)) return payload;
+  const current = new Map(inventory.invoiceEntries.map(entry => [entry.id, entry]));
+  for (const legacy of registry.legacyEntries) {
+    const source = current.get(legacy.id);
+    if (!source) continue;
+    if (source.recordNumber) legacy.recordNumber = source.recordNumber;
+    else delete legacy.recordNumber;
+  }
+  registry.legacyFingerprint = legacyFingerprint(inventory);
+  return payload;
+}
+
 // Explicit bootstrap only. Keep raw legacy records for reconciliation and recovery.
 export function bootstrapInvoiceRegistry(inventory) {
   if (inventory.invoiceRegistry != null) throw new Error('发票主票存储已经建立');

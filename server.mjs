@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { assignRecordNumbers } from './server/record-numbering.mjs';
+import { syncLegacyRecordNumbers } from './server/invoice-registry.mjs';
 import { payrollView } from './server/payroll.mjs';
 import { payrollPaymentView } from './server/payroll-payments.mjs';
 import { payrollFundsCommand } from './server/payroll-funds-command.mjs';
@@ -513,6 +514,7 @@ async function writeState(expectedVersion, payload, approvedReplacementEventId =
     if (current.version !== expectedVersion) return null;
     protectReconciledFundsHistory(current.payload, payload, approvedReplacementEventId);
     assignRecordNumbers(current.payload, payload);
+    syncLegacyRecordNumbers(payload);
     const nextVersion = current.version + 1;
     const updatedAt = new Date().toISOString();
     const written = sqliteDb
@@ -533,6 +535,7 @@ async function writeState(expectedVersion, payload, approvedReplacementEventId =
     }
     protectReconciledFundsHistory(current.payload, payload, approvedReplacementEventId);
     assignRecordNumbers(current.payload, payload);
+    syncLegacyRecordNumbers(payload);
     const nextVersion = current.version + 1;
     const updatedAt = new Date();
     if (current.payload === null) {
