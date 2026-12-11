@@ -13,7 +13,7 @@
 
 ## 归因分组
 
-16 条按根因分五组。**只有 D 组里 3 条是真缺陷，其余 13 条是用例落后于实现。**
+16 条按根因分五组。**5 条是真缺陷（C 组 2 条窄屏布局 + D 组 3 条交互），11 条是用例落后于实现。**
 
 ### A 组：侧栏导航与文案漂移（5 条，2 个根因）
 
@@ -70,17 +70,30 @@ seed 从 `d28df91` 起没动过。**73ca4e3 单方面改了用例、没同步 fi
 
 **处置：第 1、2 条改用例；第 3 条改用例（改成按表头定位，不按列序）。**
 
-### C 组：viewport 与布局（3 条）
+### C 组：窄屏布局缺陷（2 条）+ 阈值过时（1 条）
 
-| 用例 | 断言 | 实得 |
-| --- | --- | --- |
-| `funds-accounts.spec.ts:644` | 筛选统计时间 dialog `toBeInViewport` | viewport ratio 0（390×844） |
-| `inventory-zoom-buttons.spec.ts:41` | 按钮四边都在视口内 | false |
-| `cost-payments.spec.ts:786` | 标题与工具栏间距 `< 120` | 144 |
+两条已用失败截图目视确认是真缺陷，不是断言过严：
 
-三条都是「元素存在但位置不对」，属于纯视觉判断。**处置：需要人眼看 390 宽下是否真的不可用**，
-再看是改用例放宽阈值、还是调布局。`cost-payments:786` 的 144 是标题行变长后工具栏换行造成的，
-阈值 120 本身是拍出来的经验值。
+| 用例 | 断言 | 实得 | 截图证据 |
+| --- | --- | --- | --- |
+| `inventory-zoom-buttons.spec.ts:41` | 按钮四边都在视口内 | false | 800×800 下工具栏只剩「筛选/搜索/全部供应商/全部付款状态/导出」，**「采购入库」主按钮整颗跑出视口** |
+| `funds-accounts.spec.ts:644` | 筛选统计时间 dialog `toBeInViewport` | viewport ratio 0（390×844） | 390×844 下点了「筛选」页面没有任何面板出现 |
+
+`inventory-zoom-buttons` 的根因在 CSS 断点：`src/components/InventoryPanel.css:102` 是
+`#purchase-page-tools .financial-toolbar { flex-wrap: nowrap; gap: 7px; }`，到 :126 的
+`@media (max-width: 1100px)` 才切 wrap——但这条规则作用在 **portal 到顶栏**的 `#purchase-page-tools`；
+`InventoryPanel.tsx:639` 的 `FinancialToolbar` 是 `standalone={false}`（就地渲染在
+`.supplier-accounting-header` 内），**两条规则都不落在它身上**，所以 800 宽下它不换行、按钮溢出。
+
+`funds-accounts` 的根因在 `src/components/RecordFilter.css:14`：≤600px 时
+`.dashboard-filter-wrap.record-filter { position: static; }`，而对应的
+`.invoice-ledger .inventory-toolbar { position: relative; }`（:13）并没有成为它的定位祖先——
+下拉的 `position: absolute` 失去锚点，`top: calc(100% + 8px)` 相对了更高的祖先，整个面板落到视口外。
+
+**处置：这两条建票修布局（低）。** 不是「元素位置有争议」，是用户在那个宽度下确实点不到。
+
+第三条 `cost-payments.spec.ts:786`（标题与工具栏间距 `< 120`，实得 144）不同：144 是标题行变长后
+工具栏换行造成的，两元素并未重叠，**处置：改用例放宽阈值**，阈值 120 本身是拍出来的经验值。
 
 ### D 组：交互与错误路径（4 条，3 条要建票）
 
@@ -138,17 +151,18 @@ seed 从 `d28df91` 起没动过。**73ca4e3 单方面改了用例、没同步 fi
 
 ## 建票建议
 
-**该建票（3 条，均出自 D 组）**
+**该建票（5 条）**
 
 | 票 | 严重度 | 理由 |
 | --- | --- | --- |
 | `customer-receipts.mjs` 兜底把异常伪装成 `Invalid JSON` | 中 | 掩盖真实错误，阻碍排查 |
 | 带附件保存未确认回款弹窗不关 | 中 | 用户以为没保存，会重复提交 |
+| 800 宽下「采购入库」主按钮跑出视口（C1） | 低 | 用户点不到新建入口 |
+| 390 宽下筛选面板落到视口外（C2） | 低 | 用户点了筛选看不到面板 |
 | 同屏两个「修改付款记录」 | 低 | 观感问题，先定交互方向 |
 
-**该改用例（10 条）**：A 组 5 条、B 组 3 条、D 组 1 条（`customer-returns:97`）、E 组 1 条。
-
-**待定（3 条，C 组）**：需要人眼看 390 宽下的实际观感，再决定是放宽断言还是改布局。
+**该改用例（11 条）**：A 组 5 条、B 组 3 条、C 组 1 条（`cost-payments:786`）、
+D 组 1 条（`customer-returns:97`）、E 组 1 条。
 
 ## 与历史基线的对照
 
@@ -156,14 +170,18 @@ seed 从 `d28df91` 起没动过。**73ca4e3 单方面改了用例、没同步 fi
 | --- | --- | --- | --- |
 | 2026-12-09 | `b592d54` | 87 passed / 22 failed / 13 skipped / 35 did not run | `/tmp/merge-verify` |
 | 2026-12-09 | `7e91c17`（改造前对照） | 32 passed / 20 failed / 35 did not run | `/tmp/base-main`，失败清单归一化后与上一行 diff 为空 |
+| 2026-12-11 | `684c15e`（本批之前 20 个提交） | 16 failed | `/tmp/base-1211-fails.log` |
 | 2026-12-11 | `1d1843f` | 104 passed / 16 failed / 13 skipped / 24 did not run | `/tmp/e2e-1211` |
 
 **不能用「全绿」当基线。** 232 上这份套件从 2026-12-09 起就有 20 条左右的既有欠账，
 判定「本批有没有引入回归」要看失败清单的 diff，不是看通过率。
 
-本次 16 条里，能确认由本批引入的是 **0 条**：A 组两个根因都早于 `1d1843f`（`d28df91` /
-`base-684c15e` 已复现），D 组三条也都是存量问题——`customer-returns:97` 等的那个弹窗在
-客户退款路径上从来没存在过，与本次改动无关。
+**本次失败清单逐条比对过，本批引入 0 条。** 在 `684c15e`（`1d1843f` 的祖先，本批全部改动之前）
+上跑同一套全量，收口同样是 **16 failed**，且 16 条标题与本批逐条对应（`/tmp/base-1211-fails.log`
+末尾的失败列表即该基线清单）。A、B、C、D、E 五组在本批之前都已存在。
+
+顺带的差别只在 `did not run`：基线那次是 24 条之后的 serial 传播被截在别处，本批同样是 24 条，
+说明 serial 链的起点未变。
 
 ## 关联
 
