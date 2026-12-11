@@ -52,7 +52,7 @@ export default function AuditLogPanel({
                 setSearch(event.target.value);
                 setPage(1);
               }}
-              placeholder="输入时间、操作人、动作或类型关键字"
+              placeholder="搜索时间、操作人或内容"
               aria-label="搜索系统操作日志"
             />
             {search && (
