@@ -8,6 +8,9 @@
 产物留在 232 的 `/tmp/e2e-1211/test-results/`，16 个失败目录各含 `error-context.md`（多数带
 `trace.zip`）。本文只做归因，不改代码。
 
+**行号口径**：文中 `spec.ts:N` 一律指 Playwright 报告的 test 起始行（与失败日志对得上），
+括号里的「断言 :M」是实际失败的那一行代码/断言。
+
 24 条 `did not run` 全部来自 serial 传播：`funds-accounts.spec.ts` 20 个、`invoice-allocation.spec.ts`
 18 个、`payroll-payments.spec.ts` 2 个是 serial，前序失败即跳过后续。它们不是独立失败，先修前序即可。
 
@@ -23,8 +26,8 @@
 
 | 用例 | 找什么 | 实际在哪 | 结论 |
 | --- | --- | --- | --- |
-| `cost-payments.spec.ts:283` | 点「客户管理」后找「客户利润分析」 | 总览组 :53 | 兜底点错组，永远打不开 |
-| `customer-returns.spec.ts:45` | 点「财务管理」后找「客户收款提醒」 | 总览组 :52 | 找错组 |
+| `cost-payments.spec.ts:251`（断言 :283） | 点「客户管理」后找「客户利润分析」 | 总览组 :53 | 兜底点错组，永远打不开 |
+| `customer-returns.spec.ts:24`（断言 :45） | 点「财务管理」后找「客户收款提醒」 | 总览组 :52 | 找错组 |
 
 第二个根因是「商品出库」这个名称。`src/services/inventoryNavigation.ts:8` 是
 `['dispatch', '商品出库']`，而 `客户出库` 这个词在 `src/`、`server/`、`shared/` 中**一次都没出现过**
@@ -32,9 +35,9 @@
 
 | 用例 | 期望按钮名 |
 | --- | --- |
-| `purchaseProductPicker.spec.ts:35` | `客户出库` |
-| `purchaseProductPicker.spec.ts:220` | `客户出库` |
-| `purchaseSources.spec.ts:48` | `客户出库` |
+| `purchaseProductPicker.spec.ts:22`（断言 :35） | `客户出库` |
+| `purchaseProductPicker.spec.ts:121`（断言 :220） | `客户出库` |
+| `purchaseSources.spec.ts:37`（断言 :48） | `客户出库` |
 
 两个根因都早于本批：`git log -S"overviewExpanded" -- src/components/AppSidebar.tsx` 只命中
 `d28df91`（2026-11-29，仓库首次全量跟踪）；232 上的基线树 `/tmp/base-684c15e` 的
@@ -53,7 +56,7 @@
 同一提交把 `splits: [{ amountMinor: 5000 }]` 改成了 `amountMinor: 10000`，但 `[20, 30, 40]` 的
 seed 从 `d28df91` 起没动过。**73ca4e3 单方面改了用例、没同步 fixture。**
 
-**2. `inventory.spec.ts:75` —— 删除付款是否回滚已付金额。**
+**2. `inventory.spec.ts:8`（断言 :75） —— 删除付款是否回滚已付金额。**
 用例流程：采购 5000 挂账 → 付 1200 + 800（累计 2000）→ 删第一笔 → 建退货 5000 → 断言
 「已冲抵」= `3000.00`、「供应商待退款」= `2000.00`。
 
@@ -64,7 +67,7 @@ seed 从 `d28df91` 起没动过。**73ca4e3 单方面改了用例、没同步 fi
 用例按「删除不回滚」写的（3000 = 5000-2000）。**实现的回滚更符合直觉**——删了付款记录，
 那笔钱就是没付。这条要用例改。
 
-**3. `invoice-allocation.spec.ts:118` —— 列序变更后 `.nth(7)` 不再是发票状态列。**
+**3. `invoice-allocation.spec.ts:100`（断言 :118） —— 列序变更后 `.nth(7)` 不再是发票状态列。**
 `locator('.invoice-document-table').nth(7)` 期望 `13%专票`，实得 `0`。`InvoiceLedger.tsx` 加过列，
 按位置取列的写法失效。
 
@@ -76,8 +79,8 @@ seed 从 `d28df91` 起没动过。**73ca4e3 单方面改了用例、没同步 fi
 
 | 用例 | 断言 | 实得 | 截图证据 |
 | --- | --- | --- | --- |
-| `inventory-zoom-buttons.spec.ts:41` | 按钮四边都在视口内 | false | 800×800 下工具栏只剩「筛选/搜索/全部供应商/全部付款状态/导出」，**「采购入库」主按钮整颗跑出视口** |
-| `funds-accounts.spec.ts:644` | 筛选统计时间 dialog `toBeInViewport` | viewport ratio 0（390×844） | 390×844 下点了「筛选」页面没有任何面板出现 |
+| `inventory-zoom-buttons.spec.ts:22`（断言 :41） | 按钮四边都在视口内 | false | 800×800 下工具栏只剩「筛选/搜索/全部供应商/全部付款状态/导出」，**「采购入库」主按钮整颗跑出视口** |
+| `funds-accounts.spec.ts:540`（断言 :644） | 筛选统计时间 dialog `toBeInViewport` | viewport ratio 0（390×844） | 390×844 下点了「筛选」页面没有任何面板出现 |
 
 两条都不只是「断言比实现严」：一条是主入口在 761–899 宽区间整颗不可见，另一条是筛选面板
 整块落在视口下方。用户在那些宽度下确实点不到。
@@ -123,12 +126,12 @@ seed 从 `d28df91` 起没动过。**73ca4e3 单方面改了用例、没同步 fi
 
 **处置：这两条建票修布局（低）。** 不是「元素位置有争议」，是用户在那个宽度下确实点不到。
 
-第三条 `cost-payments.spec.ts:786`（标题与工具栏间距 `< 120`，实得 144）不同：144 是标题行变长后
+第三条 `cost-payments.spec.ts:755`（断言 :786；标题与工具栏间距 `< 120`，实得 144）不同：144 是标题行变长后
 工具栏换行造成的，两元素并未重叠，**处置：改用例放宽阈值**，阈值 120 本身是拍出来的经验值。
 
 ### D 组：交互与错误路径（4 条，3 条要建票）
 
-**1. `customer-returns.spec.ts:97` —— 用例假设了一个不存在的「确认资金收付」步骤。**
+**1. `customer-returns.spec.ts:79`（断言 :97） —— 用例假设了一个不存在的「确认资金收付」步骤。**
 `getByRole('dialog', { name: '确认资金收付' }).getByLabel('收付账户1')` 超时。
 
 `InventoryActualFunds` 全仓唯一挂载点是 `src/components/DailyExpensePayment.tsx:72`
@@ -142,7 +145,7 @@ seed 从 `d28df91` 起没动过。**73ca4e3 单方面改了用例、没同步 fi
 即退款在保存那一刻就已经记账，没有「保存后再确认收付」这一步。用例 `postRefund()`（:95-102）
 是在等一个从未存在过的弹窗。**处置：改用例，删掉 `postRefund` 这一步。**
 
-**2. `customer-refund-management.spec.ts:96` —— 退款明细打不开，页面残留 `Invalid JSON`。**
+**2. `customer-refund-management.spec.ts:26`（断言 :96） —— 退款明细打不开，页面残留 `Invalid JSON`。**
 期望 `待退款：90.00`，`getByRole('dialog', { name: '客户退款明细' })` 元素不存在；
 页面快照末尾有裸文本 `Invalid JSON`。
 
@@ -152,7 +155,7 @@ seed 从 `d28df91` 起没动过。**73ca4e3 单方面改了用例、没同步 fi
 是这个兜底把**任何**异常都伪装成「JSON 格式错误」，用户看到的 `Invalid JSON` 与真实原因无关，
 排查时会被带偏。**要建票：把兜底改成记录真实异常并返回可诊断的错误码。**
 
-**3. `customer-payment-editor.spec.ts:88` —— 带附件保存未确认回款后弹窗不关。**
+**3. `customer-payment-editor.spec.ts:47`（断言 :88） —— 带附件保存未确认回款后弹窗不关。**
 传 `receipt.txt` → 断言 link 可见（通过）→ 点「保存回款」→ `expect(modal).toHaveCount(0)` 失败，
 `.payment-editor` 仍有 1 个元素，等满 5000ms。
 
@@ -160,7 +163,7 @@ seed 从 `d28df91` 起没动过。**73ca4e3 单方面改了用例、没同步 fi
 `error-context.md` 没有页面快照段，看不到当时有没有 `role="alert"` 的错误文案。**要建票，
 票面写明需要复现时抓 `paymentError` 的内容。**
 
-**4. `cost-payments.spec.ts:465` —— 同屏两个「修改付款记录」按钮。**
+**4. `cost-payments.spec.ts:410`（断言 :465） —— 同屏两个「修改付款记录」按钮。**
 `strict mode violation: … resolved to 2 elements`（FK202612110001 ¥8、FK202612110002 ¥12）。
 
 对用户来说这是真的困惑点：两行都在编辑态时，屏幕上并排两个同名按钮。**要建票，
@@ -168,7 +171,7 @@ seed 从 `d28df91` 起没动过。**73ca4e3 单方面改了用例、没同步 fi
 
 ### E 组：选择器过时（1 条）
 
-`supplierSettlementTabs.spec.ts:379` 断言
+`supplierSettlementTabs.spec.ts:326`（断言 :379）断言
 `toolbar.locator('input[type="search"] + select').count()` 为 1，实得 0。
 
 `src/components/SupplierSettlementDetails.tsx:90` 把搜索框包进了 `.search-wrap`：
