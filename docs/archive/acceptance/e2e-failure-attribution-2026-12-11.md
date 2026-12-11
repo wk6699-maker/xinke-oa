@@ -79,14 +79,32 @@ seed 从 `d28df91` 起没动过。**73ca4e3 单方面改了用例、没同步 fi
 | `inventory-zoom-buttons.spec.ts:41` | 按钮四边都在视口内 | false | 800×800 下工具栏只剩「筛选/搜索/全部供应商/全部付款状态/导出」，**「采购入库」主按钮整颗跑出视口** |
 | `funds-accounts.spec.ts:644` | 筛选统计时间 dialog `toBeInViewport` | viewport ratio 0（390×844） | 390×844 下点了「筛选」页面没有任何面板出现 |
 
-`inventory-zoom-buttons` 的根因在 CSS 断点：`src/components/InventoryPanel.css:102` 是
-`#purchase-page-tools .financial-toolbar { flex-wrap: nowrap; gap: 7px; }`，到 :126 的
-`@media (max-width: 1100px)` 才切 wrap——但这条规则作用在 **portal 到顶栏**的 `#purchase-page-tools`；
-`InventoryPanel.tsx:639` 的 `FinancialToolbar` 是 `standalone={false}`（就地渲染在
-`.supplier-accounting-header` 内），**两条规则都不落在它身上**，所以 800 宽下它不换行、按钮溢出。
-（对照：`FinancialToolbar.tsx` 里 `standalone ? document.getElementById(targetId) : null` 才 portal，
-其余页 `#product-page-tools`/`#supplier-page-tools`/`#dispatch-page-tools` 都吃到了各自的 wrap 规则，
-唯独 purchase 的就地工具栏没有。）
+两条都不只是「断言比实现严」：一条是主入口在 761–899 宽区间整颗不可见，另一条是筛选面板
+整块落在视口下方。用户在那些宽度下确实点不到。
+
+`inventory-zoom-buttons` 的根因是就地渲染的工具栏只有 760px 一个断点。实测（232 上同一元素）：
+
+| 视口宽 | `flex-wrap` | 按钮 `right` | 是否溢出视口 |
+| --- | --- | --- | --- |
+| 1280 | `nowrap` | 1119 | 否 |
+| 900 | `nowrap` | 871 | 否 |
+| **800** | **`nowrap`** | **865** | **是（865 > 800）** |
+| 760 | `wrap` | 498 | 否 |
+| 600 | `wrap` | 488 | 否 |
+
+**溢出区间是 761–899 宽。** 生效的规则是 `src/components/InventoryPanel.css:130`
+`.supplier-accounting-header .inventory-toolbar { flex-wrap: nowrap; }`，到 :135 的
+`@media (max-width: 760px)` 才切 wrap。
+
+`:102` 的 `#purchase-page-tools .financial-toolbar { flex-wrap: nowrap; gap: 7px; }` 和 :126 的
+`@media (max-width: 1100px)` 覆盖**不命中**这个工具栏——实测 `gap` 是 8px（`:130` 未设 gap，
+落到 `:62` 的 `var(--ui-space-2)`），不是 :102 的 7px，直接证明 :102 没生效。原因是
+`InventoryPanel.tsx:639` 的 `FinancialToolbar` 是 `standalone={false}`，就地渲染在
+`.supplier-accounting-header` 内；`FinancialToolbar.tsx` 里只有 `standalone ? document.getElementById(targetId) : null`
+才 portal 到 `#purchase-page-tools`。
+
+对照其余页：`#product-page-tools`/`#supplier-page-tools`/`#dispatch-page-tools`/`#movement-page-tools`
+等都有各自的 wrap 规则，唯独 purchase 的就地工具栏只有 760 一个断点，中间的 761–899 是空档。
 
 `funds-accounts` 的根因在 `src/components/RecordFilter.css:14`：≤600px 时
 `.dashboard-filter-wrap.record-filter { position: static; }`，下拉的 `position: absolute`
