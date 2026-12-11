@@ -45,6 +45,7 @@
 | [overview-navigation-2026-11-25.md](acceptance/overview-navigation-2026-11-25.md) | 总览导航。 |
 | [purchase-payment-account-2026-11-25.md](acceptance/purchase-payment-account-2026-11-25.md) | 采购付款账户。 |
 | [receipt-review-state-sync-fix-2026-11-25.md](acceptance/receipt-review-state-sync-fix-2026-11-25.md) | 收款复核状态同步修复。 |
+| [json-equality-and-payroll-history-2026-12-11.md](acceptance/json-equality-and-payroll-history-2026-12-11.md) | 相等性判定键序敏感（`JSON.stringify` 把键序算进结果，前端重建对象即被判篡改，整包保存全被拒）与待核实清单读路径缺归一化（工资旧模型记录无笔级明细，整条从清单消失）。含生产 payload 六角色对照与反向验证；**未部署到生产**。 |
 | [receipt-review-invisible-entries-2026-12-11.md](acceptance/receipt-review-invisible-entries-2026-12-11.md) | 核实保护误拒看不见的条目：销售部等无库存价格权限的用户新增费用明细后刷新即消失，整包 PUT 被「待核实回款」校验拒绝。含 232 真实 HTTP 端到端与反向验证；**未部署到生产**。 |
 | [runtime-diagnostics-232-2026-12-09.md](acceptance/runtime-diagnostics-232-2026-12-09.md) | 运行期诊断 232 端到端验收（复验版）：四类故障、输入延迟、自激回路与 PUT 收敛、sourcemap、三条保存路径的「正在同步」、保留期与并发切分；七项全通过，上一轮五条缺陷（#14–#18）的修复已逐条验证。 |
 | [telemetry-rotation-wiring-2026-12-09.md](acceptance/telemetry-rotation-wiring-2026-12-09.md) | 遥测轮转接入生产路径（票 #21）：systemd timer + logrotate 模板 + `npm run telemetry:clean`；232 实测 20 MB 自动切分、封存段零残行、不误伤当天文件。 |
