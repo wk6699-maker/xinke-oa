@@ -86,10 +86,89 @@ undefined/Date、真实差异仍判不等、稳定序列化）；`customerReceip
 加 1 项（重建对象键序不同不抛错、真改动仍抛错）；`payrollLegacyReadPath.spec.ts`
 加 3 项（已提交核实的旧记录补进待核实清单、草稿不补、读路径不推进版本）。
 
+## 生产部署（2026-12-11 10:28–10:31）
+
+生产 `/home/xinke-oa/current` 是**真实目录**，不是软链——这决定了部署方式。
+
+### 第一次切换失败
+
+`ln -sfn <staging> /home/xinke-oa/current` 对真实目录不生效：`ln` 把软链建到了
+`current` **内部**（`current/staging-20261211-102816`），`current` 本身没变。
+服务重启后跑的还是旧代码，生产验证因此显示「键序反转仍被拒」。
+
+排查依据：`ls -ld /home/xinke-oa/current` 返回 `drwxr-xr-x`（目录而非 `l`），
+`current/server/json-compare.mjs` 不存在，`customer-receipt-review.mjs` 的
+sha256 是旧的 `f1670755…`。
+
+### 正确做法
+
+```bash
+systemctl stop xinke-oa
+mv current/uploads staging/uploads          # 212M / 807 个文件，必须随迁
+cp -a current/data staging/data
+mv current current-replaced-<ts>
+mv staging current
+chown -R xinke-email:xinke-email current
+cp -a current-replaced-<ts>/dist current/dist   # git archive 不含构建产物
+systemctl start xinke-oa
+```
+
+**第二个坑**：`git archive` 不含 `dist/`（前端构建产物），不补则根路径 404。
+从旧目录复制 7.6M 的 `dist/`（`assets` + `index.html`）后恢复。
+
+systemd unit 关键项：`WorkingDirectory=/home/xinke-oa/current`、
+`EnvironmentFile=/home/xinke-oa/shared/.env`、`ExecStart=/usr/bin/node server.mjs`、
+`User=xinke-email`、`ReadWritePaths=/home/xinke-oa/current`。
+
+### 生产实测
+
+**直调模块（不经 HTTP）**，生产库真实 payload：
+
+| 指标 | 修复前 | 修复后 |
+| --- | --- | --- |
+| 待核实总数 | 283 | **355** |
+| 其中工资待核实 | 0 | **72** |
+| 管理员可见待核实 | — | 134（含 72 条工资） |
+
+样例：`{"sourceId":"payroll:15bdfbd7-…:legacy","amountMinor":477433,"occurredOn":"2026-11-27"}`。
+原始 payload 未被修改（`backfillLegacyPayrollPayments` 返回副本）。
+
+**真实 HTTP 整包保存**（`xunmian` / 运维和技术，`identifier` + `password` 登录）：
+
+| 步骤 | 结果 |
+| --- | --- |
+| `GET /api/state` | `version=25200`，records 279、payments 67 |
+| `PUT /api/state`（**键序反转全部 67 条回款** + 新增一条记录） | **200**，`version=25201` |
+| 再次 `GET`（模拟刷新） | records 280，新记录在，字段完整 |
+| 删除验证记录后回写 | 200，`version=25202`，records 279、payments 67 |
+
+修复前同样路径返回 400 `{"error":"待核实回款请通过修改回款重新提交，不能直接修改或删除"}`。
+
+**逐角色对照**（生产 payload 直调 `protectReceiptReviews`）：
+
+| 场景 | 管理员 | 销售部 |
+| --- | --- | --- |
+| 原样回传 | ✅ | ✅ |
+| 键序反转 | ✅（修复前 ❌） | ✅（修复前 ❌） |
+| 补 `undefined` 字段 | ✅ | ✅ |
+| 真正改 `amount` | ❌（期望） | ❌（期望） |
+
+**日志**：重启后 `待核实回款` 与 `write failed` 均为 0 次。
+
+### 部署后状态
+
+`systemctl is-active` 为 active，`http://127.0.0.1:8787/` 返回 200；
+`current` 下 `dist`/`uploads`/`data`/`node_modules`/`server`/`shared` 齐全，
+`uploads` 807 个文件 212M，`server/json-compare.mjs` 的 sha256 为 `2017a1fd…`。
+
+回滚点保留 `current-prev-20261211-102831` 与 `current-replaced-103006`，
+更早的 `current-prev-20261211-094529` 已删除（87M）。
+
 ## 未做
 
-- 生产尚未部署本次修复。生产当前跑 `0d8188a` 之前的内容（升级到 main 时带上
-  `57b7368`，但本轮 `e45f0e0` 未部署）。
 - `server/inventory.mjs:699` 的 `comparable` 是同类逻辑的第三种写法（排序 + 过滤
   空值 + stringify），本轮未统一到 `jsonEqual`——它的过滤规则（丢掉空字符串与空
   数组）比 JSON 语义更宽松，直接替换会改变库存保护的行为，需单独评估。
+- 生产前端 `dist/` 是从旧目录复制的，不是本次代码构建出来的。本轮改动全在服务端，
+  前端资源未变，因此可直接复用；下次若改动 `src/`，必须在部署包内构建。
+
