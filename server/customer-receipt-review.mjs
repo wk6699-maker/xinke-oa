@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { jsonEqual } from './json-compare.mjs';
 import { receiveCustomerPaymentWithFunds } from './customer-receipt-funds.mjs';
 import { requireFundsAccount } from './funds-accounts.mjs';
 import { permits } from './inventory.mjs';
@@ -117,6 +118,8 @@ export function protectReceiptReviews(current, next, userId) {
     if (!receiptReviewView(current, payment.id)) continue;
     const candidate = next.payments.find(item => item.id === payment.id);
     if (!candidate && receiptReviewView(current, payment.id)?.status === 'rejected' && !current.funds?.events?.some(event => event.sourceType === 'customerReceipt' && event.sourceId === `payment:${payment.id}`)) continue;
-    if (JSON.stringify(candidate) !== JSON.stringify(payment)) fail('待核实回款请通过修改回款重新提交，不能直接修改或删除');
+    // 按 JSON 语义深比较，不能用 JSON.stringify 直接比：它把键顺序也算进相等性，
+    // 前端重建一遍对象（值全同、键序不同）就会被判成篡改，整包保存全被拒。
+    if (!jsonEqual(candidate, payment)) fail('待核实回款请通过修改回款重新提交，不能直接修改或删除');
   }
 }

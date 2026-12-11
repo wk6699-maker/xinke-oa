@@ -143,4 +143,16 @@ describe('customer receipt verification lifecycle', () => {
     // 管理员看得见这条回款，仍然受保护。
     expect(() => protectReceiptReviews(payload, { ...payload, payments: [] }, 'admin')).toThrow('不能直接修改或删除');
   });
+  it('treats a rebuilt payment with different key order as unchanged', () => {
+    // 前端保存时会重建回款对象（{...editingPayment, ...formPayment}），键序与库里的不同。
+    // 相等性判定若带上键序，值完全没改也会被判成篡改，整包保存全被拒，
+    // 用户新增的费用明细刷新后就消失了。
+    const saved = submit();
+    const original = saved.payments[0];
+    const reordered = Object.fromEntries(Object.entries(original).reverse());
+    expect(Object.keys(reordered)).not.toEqual(Object.keys(original));
+    expect(() => protectReceiptReviews(saved, { ...saved, payments: [reordered] }, 'admin')).not.toThrow();
+    // 真正的改动仍然要拦下来。
+    expect(() => protectReceiptReviews(saved, { ...saved, payments: [{ ...reordered, amount: 1 }] }, 'admin')).toThrow('不能直接修改或删除');
+  });
 });

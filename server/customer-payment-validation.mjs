@@ -1,4 +1,7 @@
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+import { jsonEqual } from './json-compare.mjs';
+
+// 键序无关：回款对象由前端重建后键序可能与库里的不同，值没变就不能算改动。
+const same = (a, b) => jsonEqual(a, b);
 const key = item => JSON.stringify([item.clientId, item.docId]);
 function cents(value) {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('收款关联金额待核实');

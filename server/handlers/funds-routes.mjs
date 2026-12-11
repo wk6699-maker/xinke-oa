@@ -3,6 +3,7 @@ import { send, sendUnauthorized, readJsonBody } from "../http.mjs";
 import { currentSession } from "../session.mjs";
 import { attachmentPermission } from "../uploads.mjs";
 import { STATE_MAX_BYTES } from "../config.mjs";
+import { backfillLegacyPayrollPayments } from "../payroll-legacy-backfill.mjs";
 
 function handleFundsRoutes(req, res, pathname, deps) {
   const {
@@ -45,7 +46,11 @@ function handleFundsRoutes(req, res, pathname, deps) {
       }
       if (pathname === '/api/funds/history' && req.method === 'GET') {
         const state = await readState();
-        send(res, 200, fundsHistoryView(state.payload, session.userId));
+        // 读路径也要归一化，理由与 /api/payroll 同：待核实清单按笔展开工资付款，
+        // 老模型记录没有笔级明细就会整条从清单里消失。纯读页面（资金核实）用户可能
+        // 永远不触发工资写命令，只靠命令入口归一化，清单就一直是空的。
+        // 只改内存副本，不回写状态——归一化落库仍由命令入口负责。
+        send(res, 200, fundsHistoryView(backfillLegacyPayrollPayments(state.payload), session.userId));
         return;
       }
       if (pathname === '/api/funds/accounts' && req.method === 'GET') {

@@ -83,6 +83,7 @@
 - `tests/unit/fundsSectionPermissions.spec.tsx`
 - `tests/unit/fundsSource.spec.ts`
 - `tests/unit/inputNumber.spec.tsx`
+- `tests/unit/jsonCompare.spec.ts` —— 键序无关的 JSON 语义相等：对象键序不同判等、undefined 属性按 JSON 规则丢弃、Date 与 ISO 字符串等价；真实差异（值、多字段、空数组 vs 缺属性、类型、数组顺序）仍判不等。
 - `tests/unit/inventoryActualFunds.spec.ts`
 - `tests/unit/inventoryActualFundsApi.spec.ts`
 - `tests/unit/inventoryActualRecovery.spec.ts`

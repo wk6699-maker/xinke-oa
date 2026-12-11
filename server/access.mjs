@@ -1,3 +1,4 @@
+import { jsonEqual } from './json-compare.mjs';
 import { permits } from './inventory.mjs';
 import { receiptReviewView } from './customer-receipt-review.mjs';
 import { costPaymentReviewView } from './cost-payment-review.mjs';
@@ -93,7 +94,9 @@ function requireArrayChangePermission(current, next, key, userId, permissions) {
 }
 
 function sameValue(left, right) {
-  return JSON.stringify(left) === JSON.stringify(right);
+  // 键序无关：JSON.stringify 会把 {a,b} 与 {b,a} 判成不同，从而把「原样回传」的
+  // 记录误判成改动，进而要求用户本没有的编辑权限。
+  return jsonEqual(left, right);
 }
 
 export {
