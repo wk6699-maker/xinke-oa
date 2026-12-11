@@ -214,11 +214,11 @@ D 组 1 条（`customer-returns:97`）、E 组 1 条。
 上跑同一套全量，收口同样是 **16 failed**，且 16 条标题与本批逐条对应（`/tmp/base-1211-fails.log`
 末尾的失败列表即该基线清单）。A、B、C、D、E 五组在本批之前都已存在。
 
-顺带的差别只在 `did not run`：基线那次是 24 条之后的 serial 传播被截在别处，本批同样是 24 条，
-说明 serial 链的起点未变。
+`did not run` 两边都是 24 条，说明 serial 链的起点没有变化。
 
 ## 关联
 
 - 三级菜单票 `.scratch/funds-three-level-menu/issues/`（01–05，未开工）会动侧栏结构，
   A 组两条侧栏用例的修正应排在它们之后，避免改两遍。
-- `docs/current-state.md` 的 E2E 段记录「发布前必跑」，本次数字需按该段口径补登。
+- `docs/current-state.md` 的 E2E 段已按该段口径补登本次数字（157/104/16/13/24，28.2 分钟）
+  与归因分组。
