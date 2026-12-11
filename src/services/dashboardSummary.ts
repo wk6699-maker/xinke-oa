@@ -56,14 +56,25 @@ export function buildReminderRecords(
     );
 }
 
+/**
+ * 最新客户排序：按创建时间倒序，同时间按公司名中文排序，取前 100。
+ *
+ * 排序键必须能容忍脏记录：这里的结果直接进总览页的 useMemo，一旦抛异常，
+ * React 会卸载整棵树，用户看到的是整页白屏（2026-12-10 现场缺陷）。
+ * 服务端历史数据里确实存在缺 company / createdAt 的客户，所以两个键都做兜底：
+ * 缺 createdAt 视为最旧（排到末尾），缺 company 用空串参与比较，
+ * 记录本身仍然保留在结果里，不会因为字段不全而从总览消失。
+ */
 export function sortLatestClients(clients: Client[]): Client[] {
+  const createdAt = (client: Client) => {
+    const time = new Date(client.createdAt || "").getTime();
+    return Number.isNaN(time) ? Number.NEGATIVE_INFINITY : time;
+  };
   return [...clients]
     .sort((a, b) => {
-      const dateDifference = new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-      return (
-        (Number.isNaN(dateDifference) ? 0 : dateDifference) ||
-        a.company.localeCompare(b.company, "zh-CN")
-      );
+      const dateDifference = createdAt(b) - createdAt(a);
+      if (dateDifference !== 0 && !Number.isNaN(dateDifference)) return dateDifference;
+      return String(a.company ?? "").localeCompare(String(b.company ?? ""), "zh-CN");
     })
     .slice(0, 100);
 }

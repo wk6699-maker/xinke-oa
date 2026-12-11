@@ -54,8 +54,9 @@ export function sortProfitEmployees(records: RecordItem[]): string[] {
 }
 
 export function sortProfitClients(clients: Client[]): Client[] {
+  // 与 sortLatestClients 同样的理由：结果进 useMemo，抛出即整页白屏。
   return [...clients].sort((left, right) =>
-    left.company.localeCompare(right.company, "zh-CN"),
+    String(left.company ?? "").localeCompare(String(right.company ?? ""), "zh-CN"),
   );
 }
 

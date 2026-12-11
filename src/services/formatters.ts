@@ -96,12 +96,18 @@ export const formatClientCreatedAt = (value: string) => {
 const customerNameLength = (client: Client) =>
   Array.from(client.company || client.name || "").length;
 
+/**
+ * 客户名排序：先按名称长度，再按中文名。
+ * 两个键都必须容忍缺字段——company 与 name 同时缺失时，旧写法
+ * `(a.company || a.name).localeCompare(...)` 会对 undefined 调方法直接抛错，
+ * 调用点在客户目录页的渲染路径上，抛出即整页白屏。
+ */
 export const sortClientsByNameLength = (items: Client[]) =>
   [...items].sort((a, b) => {
     const lengthDifference = customerNameLength(a) - customerNameLength(b);
     return (
       lengthDifference ||
-      (a.company || a.name).localeCompare(b.company || b.name, "zh-CN")
+      String(a.company || a.name || "").localeCompare(String(b.company || b.name || ""), "zh-CN")
     );
   });
 

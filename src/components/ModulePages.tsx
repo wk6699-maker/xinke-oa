@@ -104,7 +104,7 @@ export function RecentClientsPanel({ entries, totalClients, collapsed, page, pag
         <div className="dashboard-client-grid">
           {entries.map((client) => (
             <button className="dashboard-client-card" key={client.id} onClick={() => onSelect(client.id)}>
-              <span className="client-avatar">{client.name.slice(0, 1)}</span>
+              <span className="client-avatar">{String(client.name ?? "").slice(0, 1)}</span>
               <span className="dashboard-client-copy">
                 <strong>{client.company}</strong>
                 <small>{client.name} · {client.phone || "未设置电话"}</small>
