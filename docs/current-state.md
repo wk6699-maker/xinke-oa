@@ -6,11 +6,11 @@
 
 ## 基线数字
 
-**采集日期：2026-12-11（总览页客户排序兜底与经营收支权限门之后）。** 下表每个数字都来自 232 上当日 `npm run gate` / `build` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/tmp/dash-e10711c`**（本机 `git archive HEAD | gzip` 导出 `e10711c` 全树，`node_modules` 软链到 232 已有的 `~/xinke-oa/node_modules`），Node v22.23.5。**跑之前先确认 232 上跑的就是要采的那个提交**——232 不是 git 仓库，靠 `git archive` 导出或 `scp`/`rsync` 同步，两边不一致时数字不可外推（核对方式见本节末尾「采集环境核对」）。
+**采集日期：2026-12-11（移动端观感修复之后）。** 下表每个数字都来自 232 上当日 `npm run gate` / `build` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/tmp/xoa-1d1843f`**（本机 `git archive HEAD | gzip` 导出 `1d1843f` 全树，`node_modules` 软链到 232 已有的 `~/xinke-oa/node_modules`），Node v22.23.5。**跑之前先确认 232 上跑的就是要采的那个提交**——232 不是 git 仓库，靠 `git archive` 导出或 `scp`/`rsync` 同步，两边不一致时数字不可外推（核对方式见本节末尾「采集环境核对」）。
 
-> **采数时的提交号**：数字是在 `e10711c`（总览页客户排序兜底、经营收支按权限收敛）上跑的，本文档自身的更新在其后。文档提交不改代码，不影响表内数字。上一轮在 `e45f0e0` 上为 202 文件 / 1434 项通过 + 1 跳过，本轮新增的四个用例文件（`clientSortFallbacks`、`dashboardLatestClients`、`dashboardOperating`、`dashboardOperatingSummaryPermissions`）共 14 项，正是 202→206 与 1434→1448 的差。
+> **采数时的提交号**：数字是在 `1d1843f`（移动端观感修复：审计日志占位文案、表单下拉省略显示）上跑的，本文档自身的更新在其后。文档提交不改代码，不影响表内数字。上一轮在 `e10711c` 上同为 206 文件 / 1448 项通过 + 1 跳过；本轮只改一个占位文案与一条 CSS 规则，用例数与扫描数不变，符合预期。
 
-> **本次采集的环境**：在 232 的 **`/tmp/dash-e10711c`** 上跑：本机 `git archive HEAD | gzip` 导出 `e10711c` 的完整树（含 `tests/`），`node_modules` 软链到 `~/xinke-oa` 的现成依赖。文件数与用例数是硬数字，耗时不外推。**注意 `git archive HEAD <路径>` 只导出点名的路径**，导出子集跑出的文件数不可与全树相比；采数必须导出全树（`git archive HEAD | gzip`）。本轮 232 与本机都是 206 文件 / 1448 项通过 + 1 跳过——两边跑的是同一份字节（`dashboardSummary.ts`、`dashboardOperating.ts`、`DashboardOperatingSummary.tsx`、`formatters.ts` 四个文件的 sha256 逐一核对一致），数字没有差异。
+> **本次采集的环境**：在 232 的 **`/tmp/xoa-1d1843f`** 上跑：本机 `git archive HEAD | gzip` 导出 `1d1843f` 的完整树（含 `tests/`），`node_modules` 软链到 `~/xinke-oa` 的现成依赖。文件数与用例数是硬数字，耗时不外推。**注意 `git archive HEAD <路径>` 只导出点名的路径**，导出子集跑出的文件数不可与全树相比；采数必须导出全树（`git archive HEAD | gzip`）。本轮 232 与本机都是 206 文件 / 1448 项通过 + 1 跳过。
 
 > **AppleDouble 陷阱（每次都要做）**：从 macOS 同步或打包到 232 后，先 `find . -name "._*" -not -path "./node_modules/*" -delete` 再跑 gate。2026-12-09 首次在 `/tmp/int-e2e` 跑 gate 时因 793 个 `._*` 报出 **550 个 `Parsing error: Invalid character`**，与代码质量无关；即使源头用 `git archive` 打包，字节中途经过 macOS 文件系统仍可能生成。
 
@@ -31,7 +31,7 @@
 | import 边界 | 扫描 330 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
 | 用例登记 | 248 个用例（单元 206 / E2E 42）全部已登记 | `npm run check:registry` |
-| 构建 | 主 chunk 498.40KB / gzip 140.82KB；耗时未采集（随负载波动，同一份代码跑出不同值属正常，主 chunk 体积才是硬数字） | `npm run build` |
+| 构建 | 主 chunk 498.38KB / gzip 140.80KB；耗时未采集（随负载波动，同一份代码跑出不同值属正常，主 chunk 体积才是硬数字） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |
 
 `npm run audit:hi` 的六项指标不在这张表里——它们的口径与 `gate` 各项完全不同，单列在下一节「审计指标口径」，具体数值见每次的运行报告。
