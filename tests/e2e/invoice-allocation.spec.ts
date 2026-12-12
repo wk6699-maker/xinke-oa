@@ -1,6 +1,7 @@
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { inventoryFixture } from '../inventory-fixture.mjs';
+import { reloadAndWaitForApp } from './support/app-ready';
 
 let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
@@ -122,7 +123,7 @@ test('purchase invoice status reads the intake product line without a ledger edi
   await expect(row.getByRole('cell').nth(invoiceStatus)).toHaveText('13%专票');
   await expect(row.getByRole('cell').nth(invoiceStatus).locator('select')).toHaveCount(0);
   await expect(row.getByRole('button', { name: '登记收票', exact: true })).toBeVisible();
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await expect(page.locator('.invoice-document-table').getByRole('row').filter({ hasText: draft.body.result.id }).getByRole('cell').nth(invoiceStatus)).toHaveText('13%专票');
   const editable = await api.command({ type: 'document.save', data: { kind: 'purchase', date: '2026-11-23', supplierId: supplier.id, lines: [{ productId: product.id, quantity: 1, unitPrice: 100, invoiceStatus: 'vat13Special', supplierPaymentStatus: 'onAccount' }] } });
   expect(editable.status, JSON.stringify(editable.body)).toBe(200);
@@ -144,7 +145,7 @@ test('purchase invoice status reads the intake product line without a ledger edi
   await page.getByRole('button', { name: '关闭', exact: true }).click();
   const unselected = await api.command({ type: 'document.save', data: { kind: 'purchase', date: '2026-11-23', supplierId: supplier.id, lines: [{ productId: product.id, quantity: 1, unitPrice: 100, supplierPaymentStatus: 'onAccount' }] } });
   expect(unselected.status, JSON.stringify(unselected.body)).toBe(200);
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await page.locator('.inventory-purchase-table').getByRole('row').filter({ hasText: unselected.body.result.id }).getByRole('button', { name: '编辑', exact: true }).click();
   await expect(requirement).toHaveValue('unknown');
   await expect(requirement.locator('option[value="unknown"]')).toHaveText('请选择');
@@ -163,7 +164,7 @@ test('purchase invoice status reads the intake product line without a ledger edi
   await expect(page.locator('.invoice-document-table').getByText('请选择', { exact: true })).toHaveCount(0);
   if (!await page.locator('.app-sidebar').getByRole('button', { name: '采购入库', exact: true }).isVisible()) await page.locator('.app-sidebar').getByRole('button', { name: '进销存管理', exact: true }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '采购入库', exact: true }).click();
-  await page.reload();
+  await reloadAndWaitForApp(page);
   const unknownRow = page.locator('.inventory-purchase-table').getByRole('row').filter({ hasText: unknownDraft.body.result.id });
   await unknownRow.getByRole('button', { name: '请选择', exact: true }).click();
   const statusDialog = page.getByRole('dialog', { name: '采购发票状态', exact: true });
@@ -174,7 +175,7 @@ test('purchase invoice status reads the intake product line without a ledger edi
   await statusDialog.getByRole('button', { name: '确定', exact: true }).click();
   await expect(statusDialog).toHaveCount(0);
   await expect(unknownRow.getByRole('button', { name: '3%专票', exact: true })).toBeVisible();
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await expect(unknownRow.getByRole('button', { name: '3%专票', exact: true })).toBeVisible();
 });
 
@@ -208,7 +209,7 @@ test('dispatch invoice status is editable at source and read only in ledger', as
   await expect(row.getByRole('button', { name: '待开票', exact: true })).toBeVisible();
   const colors = await row.locator('td').evaluateAll(cells => cells.map(cell => getComputedStyle(cell).backgroundColor));
   expect(colors.at(-1)).toBe(colors.at(-2));
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await expect(row.getByRole('button', { name: '待开票', exact: true })).toBeVisible();
   const after = (await api.request('/api/state')).body.payload.records.find(item => item.sourceId === dispatch.id);
   expect(after.invoiceRequirement).toEqual(before.invoiceRequirement);
@@ -224,12 +225,15 @@ test('dispatch invoice status is editable at source and read only in ledger', as
   await expect(ledgerRow.getByRole('cell').nth(7).locator('select')).toHaveCount(0);
   await expect(page.locator('.invoice-document-table').getByRole('row').filter({ hasText: unknownDraft.id })).toHaveCount(0);
   await expect(page.locator('.invoice-document-table').getByText('请选择', { exact: true })).toHaveCount(0);
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await expect(ledgerRow).toBeVisible();
   await expect(page.locator('.invoice-document-table').getByRole('row').filter({ hasText: unknownDraft.id })).toHaveCount(0);
 });
 
 test('voided invoice deletion persists and invoice history actions use icons', async ({ page }) => {
+  // 本用例两次 reload；232 全量长跑时 Chromium 会跨 test 累积资源耗尽，
+  // helper 会卸载重载重试，需要比默认 30s 更宽的预算（单跑 15.6s）。
+  test.setTimeout(90_000);
   const supplier = (await api.command({ type: 'supplier.save', data: { name: 'Delete invoice supplier' } })).body.result;
   const saved = await api.command({ type: 'invoice.add', data: { standalone: true, kind: 'purchase', supplierId: supplier.id, partyName: supplier.name, productName: 'Delete test', invoiceType: 'vat13Special', quantity: 1, amount: 10, date: '2026-11-23', number: 'DELETE-VOID-TEST', note: 'Fixture' } });
   expect(saved.status, JSON.stringify(saved.body)).toBe(200);
@@ -257,11 +261,11 @@ test('voided invoice deletion persists and invoice history actions use icons', a
   }
   await expect(row.getByRole('button', { name: '删除', exact: true })).toHaveCount(0);
   expect((await api.command({ type: 'invoice.void', data: { entryId: saved.body.result.id, reason: 'Fixture deletion' } })).status).toBe(200);
-  await page.reload();
+  await reloadAndWaitForApp(page);
   page.once('dialog', dialog => dialog.accept());
   await row.getByRole('button', { name: '删除', exact: true }).click();
   await expect(row).toHaveCount(0);
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await expect(page.getByRole('tab', { name: '采购收票记录', exact: true })).toBeVisible();
   await expect(row).toHaveCount(0);
 });
@@ -390,7 +394,7 @@ test('legacy standalone invoice correction preserves history and exact retry', a
   });
   await modal.getByRole('button', { name: '保存更正' }).click();
   await expect(modal.getByRole('alert')).toBeVisible();
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await checkCorrectionRecoveryLayout(page, testInfo);
   await page.getByRole('button', { name: '重试原更正请求', exact: true }).click();
   await expect(page.getByRole('button', { name: '重试原更正请求', exact: true })).toHaveCount(0);
@@ -521,6 +525,10 @@ test('payment invoice entry opens its fee source without changing receipt amount
   const snapshot = (await api.request('/api/state')).body;
   const payment = { id: 'invoice-payment', clientId: 'client', docId: 'fee', paymentDate: '2026-11-21', method: '现金', amount: 50, note: 'Invoice entry fixture' };
   expect((await api.request('/api/state/payments', { items: [...snapshot.payload.payments, payment] }, 'PUT', { 'if-match': String(snapshot.version) })).status).toBe(200);
+  // 「查看回款关联发票」只在来源单据需要发票时出现（CustomerPaymentTab.tsx 的 invoiceDetailsDisabled），
+  // fixture 的 fee 记录没有发票要求，这里按产品语义补上，否则按钮不可点。
+  const withPayment = (await api.request('/api/state')).body;
+  expect((await api.request('/api/state/records', { items: withPayment.payload.records.map(item => item.id === 'fee' ? { ...item, invoiceRequirement: { status: 'required' } } : item) }, 'PUT', { 'if-match': String(withPayment.version) })).status).toBe(200);
   await page.goto('http://127.0.0.1:5219');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
@@ -544,13 +552,14 @@ test('payment invoice entry opens its fee source without changing receipt amount
   const second = { ...original, id: 'fee-second', feeType: 'Second invoice source' };
   const savedSources = await api.request('/api/state/records', { items: [...current.payload.records, second] }, 'PUT', { 'if-match': String(current.version) });
   expect(savedSources.status, JSON.stringify(savedSources.body)).toBe(200);
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await page.getByRole('button', { name: '查看回款关联发票 invoice-payment', exact: true }).click();
   await expect(modal).toContainText('选择回款关联费用');
   await expect(modal.getByRole('button', { name: /fee · fee-second ·/ })).toBeVisible();
   await modal.getByRole('button', { name: /fee · fee-second ·/ }).click();
   await expect(modal).toContainText('客户开票明细');
-  await expect(modal).toContainText('记录编号：FY-20261211-00003');
+  // 单号里的日期段是运行当天（服务端按 Asia/Shanghai 当日生成），不能写死成采集那天的日期。
+  await expect(modal).toContainText(/记录编号：FY-\d{8}-\d{5}/);
   await modal.getByRole('button', { name: '关闭', exact: true }).click();
   const persisted = (await api.request('/api/state')).body.payload;
   expect(persisted.payments.filter(item => item.id === payment.id)).toHaveLength(1);
@@ -692,7 +701,7 @@ test('unsubmitted payment recovers its original identity after refresh', async (
   await modal.getByRole('button', { name: '添加回款', exact: true }).click();
   await expect.poll(() => submittedIds.length, { timeout: 30000 }).toBe(1);
   await expect(modal.getByRole('button', { name: '添加回款', exact: true })).toBeEnabled({ timeout: 30000 });
-  await page.reload();
+  await reloadAndWaitForApp(page);
   // 刷新后不自动弹窗：回款页签出现「处理未确认回款」入口，点开回到原窗口。
   await page.getByRole('button', { name: '处理未确认回款', exact: true }).click({ timeout: 30000 });
   await expect(modal).toBeVisible();
@@ -1042,7 +1051,7 @@ test('allocated invoice keeps retries exact, shares attachments and voids all al
   await modal.getByRole('button', { name: '保存登记', exact: true }).click();
   await expect(modal.getByRole('alert')).toBeVisible();
   await expect(modal.getByRole('button', { name: '保存登记', exact: true })).toBeEnabled();
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await checkCorrectionRecoveryLayout(page, testInfo);
   await page.getByRole('button', { name: '重试原更正请求', exact: true }).click();
   await expect(page.getByRole('button', { name: '重试原更正请求', exact: true })).toHaveCount(0);
@@ -1080,7 +1089,7 @@ test('allocated invoice keeps retries exact, shares attachments and voids all al
   expect(voidRequests).toHaveLength(2);
   expect(voidRequests[0]).toEqual(voidRequests[1]);
   await expect(page.getByRole('button', { name: '作废', exact: true })).toHaveCount(0);
-  await page.reload();
+  await reloadAndWaitForApp(page);
   const state = await api.request('/api/inventory');
   const rows = state.body.invoiceEntries.filter(entry => entry.number === 'ALLOC-2026');
   expect(rows).toHaveLength(2);

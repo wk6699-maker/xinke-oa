@@ -3,6 +3,7 @@
 - **232** 指 `10.1.5.232`（`mx.mailtest.xinke518.com`，登录用户 `wangke`；本机别名 `xinke-232`，已配置免密，`ssh xinke-232` 直达）。文档、脚本与对话中的「232」一律指这台服务器。
 - **所有测试与真实场景模拟都在 232 上执行**：单元、集成、E2E 测试，以及任何需要模拟真实运行环境的验证（邮件收发、部署、外部依赖联调等），一律在 232 内实现并跑通。本机只负责编辑代码与下发命令，不承担运行环境。下发入口：`ssh xinke-232 '<command>'`。
 - **测试口令**：测试与本地预览一律用账号 `admin` / 口令 `admin123`。E2E 通过 `TEST_PASSWORD` 读取（用例里的账号名硬编码为 `admin`，仅在 `TEST_USERNAME` 可覆盖），跑 `npm run test:e2e`、手工验收、脚本登录都直接用它，不再另找口令。
+- **在 232 跑 E2E 必须把 `TMPDIR` 指到磁盘**：232 的 `/tmp` 是 3.6G 的 tmpfs（内存盘），Chromium profile 累积几十个就会把它占满，表现为 `net::ERR_INSUFFICIENT_RESOURCES`（页面永久白屏）与 teardown 的 `Unknown system error -122`（`EDQUOT`），看着像用例缺陷其实是资源耗尽。跑之前先 `mkdir -p ~/tmp-e2e && export TMPDIR=$HOME/tmp-e2e`。2026-12-12 加上这条后全量首次零失败（157 tests / 144 passed / 13 skipped）。
 
 ## Agent skills
 

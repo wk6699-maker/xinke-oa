@@ -1,13 +1,17 @@
 import { test, expect } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { inventoryFixture } from '../inventory-fixture.mjs';
+import { reloadAndWaitForApp } from './support/app-ready';
 
 let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
 test.beforeAll(async () => {
-  api = await inventoryFixture(18871);
+  api = await inventoryFixture(18874);
   vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5211', '--strictPort'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, VITE_API_TARGET: api.baseURL } });
   for (let i = 0; i < 100; i++) {
+    // --strictPort 下端口被旧进程占用时 vite 会直接退出；此时 fetch 探到的是别人的实例，
+    // 必须同时确认自己的子进程还活着，否则整组用例会跑在旧页面上。
+    if (vite.exitCode !== null) throw new Error(`vite exited early (code ${vite.exitCode})`);
     try { if ((await fetch('http://127.0.0.1:5211')).ok) return; } catch { /* startup */ }
     await new Promise(resolve => setTimeout(resolve, 100));
   }
@@ -156,7 +160,7 @@ test('库存管理合并入口、数量跳转设备和刷新定位', async ({ pa
   await expect(page.locator('tbody')).toContainText('MODEL-STOCK');
   await expect(sidebar.getByRole('button', { name: '库存管理', exact: true })).toHaveClass(/active/);
   await page.getByRole('button', { name: '清除商品筛选', exact: true }).click();
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await expect(page.getByRole('tab', { name: '设备明细', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.topbar h2')).toHaveText('库存管理');
   await page.getByRole('tab', { name: '商品库存', exact: true }).click();
@@ -198,7 +202,7 @@ test('库存管理合并入口、数量跳转设备和刷新定位', async ({ pa
   await expect(toolbar.getByRole('button', { name: '清除筛选', exact: true })).toHaveCount(0);
   const disabled = await api.command({ type: 'product.save', data: { name: '停用预警测试商品', unit: '台', enabled: false, warning: 10 } });
   expect(disabled.status).toBe(200);
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await stockSummary.getByRole('button', { name: '筛选预警商品' }).click();
   await expect(page.getByLabel('库存状态筛选', { exact: true })).toHaveValue('warning');
   await expect(page.locator('tbody')).not.toContainText('停用预警测试商品');
@@ -213,7 +217,7 @@ test('库存管理合并入口、数量跳转设备和刷新定位', async ({ pa
   expect(outbound.status, JSON.stringify(outbound.body)).toBe(200);
   const confirmed = await api.command({ type: 'document.confirm', data: { id: outbound.body.result.id, version: outbound.body.result.version } });
   expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(200);
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await page.getByRole('tab', { name: '设备明细', exact: true }).click();
   const deviceRow = page.getByRole('row').filter({ hasText: 'MERGED-STOCK-001' });
   await expect(deviceRow.getByRole('cell').nth(6)).toHaveText('2026-11-14');
@@ -232,7 +236,7 @@ test('库存管理合并入口、数量跳转设备和刷新定位', async ({ pa
   const returned = await api.command({ type: 'document.save', data: { kind: 'customerReturn', sourceId: outbound.body.result.id, bucket: 'sellable', date: '2026-11-14', lines: [{ productId: product.body.result.id, quantity: '1', deviceIds: [device.id] }] } });
   expect(returned.status, JSON.stringify(returned.body)).toBe(200);
   expect((await api.command({ type: 'document.confirm', data: { id: returned.body.result.id, version: returned.body.result.version } })).status).toBe(200);
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await expect(deviceRow.getByRole('cell').nth(5)).toHaveText('-');
   await expect(deviceRow.getByRole('cell').nth(7)).toHaveText('-');
   await expect(deviceRow.getByRole('cell').nth(8)).toHaveText('-');
@@ -273,7 +277,7 @@ test('供应商退货自动冲抵、剩余待退款并刷新保留关联明细',
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(dialog.getByRole('region', { name: '退货冲抵明细' })).toBeVisible();
   await page.screenshot({ path: 'test-results/supplier-offset-mobile.png', fullPage: true });
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await expect(returns).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 900 });
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
@@ -459,7 +463,7 @@ test('采购与退货结算独立显示、保留筛选并支持统计跳转', as
   await expect(refundDialog.getByRole('link', { name: 'refund-proof.txt' })).toBeVisible();
   const stored = (await api.request('/api/inventory')).body;
   expect(stored.refunds.filter(item => item.sourceId === returnId)).toHaveLength(1);
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await returnRow.getByRole('button', { name: '退款明细', exact: true }).click();
   await expect(refundDialog.getByRole('link', { name: 'refund-proof.txt' })).toBeVisible();
   await expect(refundDialog.getByText(/已到账：2500.00/)).toBeVisible();
