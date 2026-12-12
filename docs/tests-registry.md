@@ -77,6 +77,7 @@
 - `tests/unit/fundsHistory.spec.ts`
 - `tests/unit/fundsHistoryAccountLabel.spec.ts`
 - `tests/unit/fundsHistoryReconcile.spec.ts`
+- `tests/unit/fundsHistoryTypeFilter.spec.ts`
 - `tests/unit/fundsLedger.spec.ts`
 - `tests/unit/fundsLedgerQuery.spec.ts`
 - `tests/unit/fundsMoney.spec.ts`

@@ -34,6 +34,19 @@ export function sourceTypeLabel(item: { sourceType: string; source?: { label?: s
   return fundsSourceLabels[item.sourceType] || item.source?.label || item.sourceType;
 }
 
+/**
+ * 资金核实工具栏「类型」下拉的选项：一律取自类型字段（sourceType），
+ * 而不是问题清单。空串代表「全部类型」。
+ */
+export function sourceTypeOptions(): { value: string; label: string }[] {
+  return Object.entries(fundsSourceLabels).map(([value, label]) => ({ value, label }));
+}
+
+/** 按类型字段筛选核实条目；空串表示不筛选。 */
+export function filterBySourceType<T extends { sourceType: string }>(items: readonly T[], sourceType: string): T[] {
+  return sourceType ? items.filter(item => item.sourceType === sourceType) : [...items];
+}
+
 export function historyAccountLabel(item: { accountIds?: string[]; receiptReview?: Pick<ReceiptReview, 'accountId'>; method: string | null }, accounts: FundsAccount[]) {
   const ids = item.accountIds?.length ? item.accountIds : item.receiptReview?.accountId ? [item.receiptReview.accountId] : [];
   if (!ids.length) return item.method || '待核实';

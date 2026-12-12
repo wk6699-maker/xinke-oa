@@ -130,9 +130,9 @@
 .funds-page-toolbar > span { display: inline-flex; flex: 0 0 auto; align-items: center; gap: var(--ui-space-2); }
 .funds-page-toolbar button { flex-shrink: 0; white-space: nowrap; }
 .app-shell .funds-page-toolbar button:disabled { display: inline-flex !important; visibility: visible !important; }
-/* The option labels carry full sentences, so an auto width would stretch the
-   control to its cap; pin it to the same 92px the other finance pages use. */
-.funds-page-toolbar select[aria-label="问题类型"] { width: 92px; max-width: 92px; min-width: 0; }
+/* Type labels are short (客户收款 / 工资发放), so the control sizes to its
+   content; pin a floor so the empty state 全部类型 still reads. */
+.funds-page-toolbar select[aria-label="类型"] { width: auto; min-width: 92px; }
 @media (max-width: 540px) {
   .funds-page-toolbar { position: relative; }
 }

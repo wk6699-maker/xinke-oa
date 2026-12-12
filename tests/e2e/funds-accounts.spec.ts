@@ -538,7 +538,7 @@ test('history columns follow counterparty date type order with matching export',
   await page.screenshot({ path: testInfo.outputPath('history-column-order.png'), fullPage: true });
 });
 
-test('history toolbar has one issue filter after search and clears all conditions', async ({ page }) => {
+test('history toolbar has one type filter after search and clears all conditions', async ({ page }) => {
   test.setTimeout(120000);
   await page.route('**/api/funds/history', route => route.fulfill({ json: { version: 1, pending: [{ key: 'history-test', sourceType: 'customerReceipt', sourceId: 'payment:test', documentNumber: 'sale-2026112510002-1', recordNumber: 'HK-20261125-00002', counterpartyName: '测试客户', note: '设备回款', source: { type: 'customerReceipt', id: 'payment:test', label: '客户回款', records: [{ id: 'test', paymentId: 'test', documentId: 'sale-2026112510002-1', clientId: 'client' }] }, fingerprint: 'test', amountMinor: 1200, occurredOn: '2026-11-25', method: '现金', issues: ['dateEvidenceMissing'] }], verified: [], excluded: [] } }));
   await page.goto('http://127.0.0.1:5223');
@@ -567,9 +567,9 @@ test('history toolbar has one issue filter after search and clears all condition
   await search.fill('');
   await page.screenshot({ path: 'test-results/history-columns-desktop.png', fullPage: true });
   const filter = toolbar.getByRole('button', { name: /^筛选/ });
-  const issue = toolbar.getByRole('combobox', { name: '问题类型', exact: true });
+  const type = toolbar.getByRole('combobox', { name: '类型', exact: true });
   await expect(filter).toHaveCount(1);
-  await expect(issue).toHaveCount(1);
+  await expect(type).toHaveCount(1);
   await expect(toolbar.getByRole('button', { name: '导出', exact: true })).toHaveCount(1);
   await search.fill('HK');
   await filter.click();
@@ -581,11 +581,14 @@ test('history toolbar has one issue filter after search and clears all condition
   const expectedCenter = Math.max(16 + popupBox.width / 2, Math.min(filterBox.x + filterBox.width / 2, page.viewportSize()!.width - 16 - popupBox.width / 2));
   expect(Math.abs(popupBox.x + popupBox.width / 2 - expectedCenter)).toBeLessThanOrEqual(1);
   await popup.getByLabel('开始日期').fill('2026-11-01');
-  await expect(popup.getByLabel('问题类型')).toHaveCount(0);
+  await expect(popup.getByLabel('类型')).toHaveCount(0);
   await popup.getByRole('button', { name: '确定' }).click();
-  await issue.selectOption('dateEvidenceMissing');
+  await type.selectOption('customerReceipt');
+  await expect(row).toHaveCount(1);
+  await type.selectOption('payrollPayment');
+  await expect(row).toHaveCount(0);
   const clear = toolbar.getByRole('button', { name: '清除筛选', exact: true });
-  const boxes = await Promise.all([filter.boundingBox(), search.boundingBox(), issue.boundingBox(), clear.boundingBox()]);
+  const boxes = await Promise.all([filter.boundingBox(), search.boundingBox(), type.boundingBox(), clear.boundingBox()]);
   expect(boxes[1]!.x).toBeGreaterThan(boxes[0]!.x);
   expect(boxes[2]!.x).toBeGreaterThan(boxes[1]!.x);
   expect(boxes[3]!.x).toBeGreaterThan(boxes[2]!.x);
@@ -593,7 +596,7 @@ test('history toolbar has one issue filter after search and clears all condition
   await expect(search).toHaveValue('');
   await filter.click();
   await expect(popup.getByLabel('开始日期')).toHaveValue('');
-  await expect(issue).toHaveValue('');
+  await expect(type).toHaveValue('');
   await page.screenshot({ path: 'test-results/history-filter-desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(popup).toBeInViewport();
@@ -603,7 +606,7 @@ test('history toolbar has one issue filter after search and clears all condition
   await popup.getByRole('button', { name: '确定' }).click();
   await page.getByRole('tab', { name: '资金划转', exact: true }).click();
   await expect(toolbar.getByRole('button', { name: '筛选', exact: true })).toHaveCount(1);
-  await expect(issue).toHaveCount(0);
+  await expect(type).toHaveCount(0);
   await toolbar.getByRole('button', { name: '筛选', exact: true }).click();
   const transfers = page.getByRole('dialog', { name: '筛选资金划转', exact: true });
   await expect(transfers.getByLabel('资金账户')).toHaveCount(0);
@@ -633,7 +636,7 @@ test('history toolbar has one issue filter after search and clears all condition
   await ledger.press('Escape');
   await expect(ledger).toHaveCount(0);
   await page.getByRole('tab', { name: '资金核实', exact: true }).click();
-  await expect(issue).toHaveCount(1);
+  await expect(type).toHaveCount(1);
   await expect(filter).toHaveCount(1);
   await page.setViewportSize({ width: 1280, height: 844 });
   await sidebar.getByRole('button', { name: '发票台账管理', exact: true }).click();

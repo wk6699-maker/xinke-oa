@@ -13,7 +13,7 @@ import { InputNumber, ToolbarClear, ToolbarExport } from './ui';
 import type { FundsAccount, FundsSource } from '../types/funds';
 import type { Attachment, ReceiptReview } from '../types/domain';
 import { fundsDecimalToMinor, fundsMinorToDecimal } from '../services/fundsMoney';
-import { displaySourceNumber, sourceTypeLabel, historyAccountLabel, fundsIssueLabels as issues } from '../services/fundsHistoryPresentation';
+import { displaySourceNumber, sourceTypeLabel, historyAccountLabel, fundsIssueLabels as issues, sourceTypeOptions, filterBySourceType } from '../services/fundsHistoryPresentation';
 import { evidenceStatusText } from '../services/fundEntity';
 
 type Evidence = { counterpartyName?: string; note?: string; source?: FundsSource; accountIds?: string[]; status?: 'pending' | 'verified'; eventId?: string; eventVersion?: number; canRevoke?: boolean; canDeleteRejected?: boolean; receiptReview?: ReceiptReview; key: string; sourceType: string; sourceId: string; documentNumber?: string; recordNumber?: string | null; fingerprint: string; amountMinor: number | null; occurredOn: string | null; method: string | null; issues: string[]; attachments?: Attachment[] };
@@ -83,7 +83,7 @@ export function FundsHistory({ onOpenSource, onClearQuery, userId, accounts, onC
   const [filterOpen, setFilterOpen] = useState(false);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [issueFilter, setIssueFilter] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<Command | null>(null);
   const [journalError, setJournalError] = useState(false);
@@ -209,9 +209,9 @@ if (!commandTypes.includes(saved?.type) || typeof saved.operationId !== 'string'
       setError(failure.message);
     } finally { locked.current = false; setBusy(false); }
   }
-  useEffect(() => { setPage(1); }, [query, sortKey, sortDirection, from, to, issueFilter]);
+  useEffect(() => { setPage(1); }, [query, sortKey, sortDirection, from, to, typeFilter]);
   const search = query.trim().toLowerCase();
-  const filtered = [...(preview?.pending || []), ...(preview?.verified || [])].filter(item => (!from || (item.occurredOn || '') >= from) && (!to || (item.occurredOn || '') <= to) && (!issueFilter || item.issues.includes(issueFilter)) && (!search || [evidenceStatusText(item), sourceTypeLabel(item), item.counterpartyName, item.note, item.documentNumber, item.recordNumber, item.sourceId, item.occurredOn, historyAccountLabel(item, accounts), item.method, item.amountMinor === null ? '' : fundsMinorToDecimal(item.amountMinor), ...item.issues.map(issue => issues[issue] || issue)].some(value => value?.toLowerCase().includes(search))));
+  const filtered = filterBySourceType([...(preview?.pending || []), ...(preview?.verified || [])], typeFilter).filter(item => (!from || (item.occurredOn || '') >= from) && (!to || (item.occurredOn || '') <= to) && (!search || [evidenceStatusText(item), sourceTypeLabel(item), item.counterpartyName, item.note, item.documentNumber, item.recordNumber, item.sourceId, item.occurredOn, historyAccountLabel(item, accounts), item.method, item.amountMinor === null ? '' : fundsMinorToDecimal(item.amountMinor), ...item.issues.map(issue => issues[issue] || issue)].some(value => value?.toLowerCase().includes(search))));
   const sorted = useMemo(() => {
     const getValue = (item: Evidence) => {
       if (sortKey === 'counterpartyName') return item.counterpartyName;
@@ -253,7 +253,7 @@ if (!commandTypes.includes(saved?.type) || typeof saved.operationId !== 'string'
   };
   const exportButton = <ToolbarExport onExport={download} disabled={!preview || !sorted.length} />;
   const filterButton = <RecordFilter centered title="筛选资金核实" open={filterOpen} active={Boolean(from || to)} onOpenChange={setFilterOpen}><label>开始日期<input type="date" value={from} max={to || undefined} onChange={event => setFrom(event.target.value)} /></label><label>结束日期<input type="date" value={to} min={from || undefined} onChange={event => setTo(event.target.value)} /></label></RecordFilter>;
-  const issueControls = <><select aria-label="问题类型" value={issueFilter} onChange={event => setIssueFilter(event.target.value)}><option value="">全部问题</option>{Object.entries(issues).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>{(query || from || to || issueFilter) && <ToolbarClear filtered onClear={() => { setFrom(''); setTo(''); setIssueFilter(''); onClearQuery?.(); setFilterOpen(false); }} />}</>;
+  const typeControls = <><select aria-label="类型" value={typeFilter} onChange={event => setTypeFilter(event.target.value)}><option value="">全部类型</option>{sourceTypeOptions().map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>{(query || from || to || typeFilter) && <ToolbarClear filtered onClear={() => { setFrom(''); setTo(''); setTypeFilter(''); onClearQuery?.(); setFilterOpen(false); }} />}</>;
   const content = <>
     {revokeTarget && <Modal title="撤销核实" onClose={() => { if (!busy && !pending) { setRevokeTarget(null); setError(''); } }}>
       <p>{sourceTypeLabel(revokeTarget)}{displaySourceNumber(revokeTarget) !== '-' ? ` · ${displaySourceNumber(revokeTarget)}` : ''} · {revokeTarget.amountMinor === null ? '-' : fundsMinorToDecimal(revokeTarget.amountMinor)} 元</p>
@@ -267,7 +267,7 @@ if (!commandTypes.includes(saved?.type) || typeof saved.operationId !== 'string'
     </Modal>}
     {sourceChoice?.source && <Modal title="选择来源业务" onClose={() => setSourceChoice(null)}>{sourceChoice.source.records.map(record => <button key={`${record.id}:${record.paymentId}`} type="button" className="secondary-btn" disabled={openingSource} onClick={() => { void openSource(sourceChoice, record); }}>{record.documentId} · {record.id}</button>)}</Modal>}
     {filterSlot && createPortal(filterButton, filterSlot)}
-    {exportSlot && createPortal(<>{issueControls}{exportButton}</>, exportSlot)}
+    {exportSlot && createPortal(<>{typeControls}{exportButton}</>, exportSlot)}
 
     {!preview && !error && <p role="status">正在读取历史资金…</p>}
     {error && !revokeTarget && !selected && <p role="alert" className="red">{error}</p>}
