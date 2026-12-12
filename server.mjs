@@ -19,7 +19,7 @@ import { deleteRejectedPayment } from './server/rejected-payment-delete.mjs';
 import { correctFundsTransfer, transferFunds } from './server/funds-ledger.mjs';
 import { fundsLedgerView, fundsTransfersView } from './server/funds-report.mjs';
 import { borrowersView, borrowingRecordsView, borrowingOptionsView, saveBorrower, removeBorrower, saveBorrowingRecord, removeBorrowingRecord } from './server/borrowing.mjs';
-import { deleteCustomer, protectCustomerDeletion, cleanCustomerAttachments, customerCleanupPending } from "./server/customer-lifecycle.mjs";
+import { deleteCustomer, protectCustomerDeletion, cleanCustomerAttachments, customerCleanupPending, cleanupEarliestDueAt } from "./server/customer-lifecycle.mjs";
 import { inventoryView, customerRefundView, protectInventorySync, redactInventory, permits } from "./server/inventory.mjs";
 import { dailyExpensePaymentView } from './server/daily-expense-payments.mjs';
 import { existsSync, mkdirSync } from "node:fs";
@@ -563,33 +563,76 @@ async function writeState(expectedVersion, payload, approvedReplacementEventId =
   }
 }
 
+// 每 5 秒的清理扫描。队列为空或所有任务都在退避时，这一轮不可能产生任何
+// 删除或写回，却要付一次 1.5MB 整包读 + JSON.parse（实测 15.5ms/轮，每小时
+// 约 11 秒主线程）。因此先短路，判据有两条，缺一不可：
+//   - 时钟到期：cleanupSweepDueAt 是上一轮算出的最早退避到期时刻。到点就必须
+//     真扫——退避任务到期时版本号是不变的，只看版本会让它永远不被重试。
+//   - 版本变化：跨进程唯一能新增队列任务的途径，用一次只读一列的探针
+//     （实测 0.3ms）代替整包读。
+// 没活时不碰整包，定时器照常每 5 秒醒来。
+// 232 的 MySQL 实测（1.5MB state，空队列，45 秒 = 9 轮）：Com_begin 增量 0，
+// Com_select 增量 10（每轮一次 0.3ms 探针）；空库时同样 9 轮则是 begin 9。
+let cleanupSweepVersion = null;
+let cleanupSweepDueAt = 0;
+
 async function cleanCustomerFiles() {
   if (cleanupRunning) return;
   cleanupRunning = true;
   let connection;
   try {
+    // 时钟已到期就直接全量扫，省掉一次多余的版本往返。
+    if (Date.now() < cleanupSweepDueAt) {
+      let probeVersion;
+      if (storageMode === "sqlite") {
+        const probe = sqliteDb.prepare("SELECT version FROM app_state WHERE id = 1").get();
+        probeVersion = probe ? Number(probe.version) : null;
+      } else {
+        connection = await (await getPool()).getConnection();
+        const [probeRows] = await connection.query("SELECT version FROM app_state WHERE id = 1");
+        probeVersion = probeRows[0] ? Number(probeRows[0].version) : null;
+      }
+      if (probeVersion !== null && probeVersion === cleanupSweepVersion) return;
+    }
     if (storageMode === "sqlite") {
       sqliteDb.exec("BEGIN IMMEDIATE");
       try {
         const row = sqliteDb.prepare("SELECT version, payload FROM app_state WHERE id = 1").get();
         if (row) {
           const payload = JSON.parse(row.payload);
-          if (cleanCustomerAttachments(payload, uploadsDir)) sqliteDb.prepare("UPDATE app_state SET version = ?, payload = ?, updated_at = ? WHERE id = 1").run(Number(row.version) + 1, JSON.stringify(payload), new Date().toISOString());
+          const changed = cleanCustomerAttachments(payload, uploadsDir);
+          cleanupSweepVersion = Number(row.version);
+          cleanupSweepDueAt = cleanupEarliestDueAt(payload.customerLifecycle);
+          if (changed) {
+            const nextVersion = Number(row.version) + 1;
+            sqliteDb.prepare("UPDATE app_state SET version = ?, payload = ?, updated_at = ? WHERE id = 1").run(nextVersion, JSON.stringify(payload), new Date().toISOString());
+            cleanupSweepVersion = nextVersion;
+          }
         }
         sqliteDb.exec("COMMIT");
       } catch (error) { sqliteDb.exec("ROLLBACK"); throw error; }
     } else {
-      connection = await (await getPool()).getConnection();
+      if (!connection) connection = await (await getPool()).getConnection();
       await connection.beginTransaction();
       const state = await readState(connection, true);
-      if (state.payload && cleanCustomerAttachments(state.payload, uploadsDir)) {
-        await connection.query("UPDATE app_state SET version = ?, payload = ?, updated_at = ? WHERE id = 1", [state.version + 1, JSON.stringify(state.payload), new Date()]);
+      if (state.payload) {
+        const changed = cleanCustomerAttachments(state.payload, uploadsDir);
+        cleanupSweepVersion = state.version;
+        cleanupSweepDueAt = cleanupEarliestDueAt(state.payload.customerLifecycle);
+        if (changed) {
+          const nextVersion = state.version + 1;
+          await connection.query("UPDATE app_state SET version = ?, payload = ?, updated_at = ? WHERE id = 1", [nextVersion, JSON.stringify(state.payload), new Date()]);
+          cleanupSweepVersion = nextVersion;
+        }
       }
       await connection.commit();
     }
   } catch {
     if (connection) await connection.rollback().catch(() => {});
     // Pending tasks stay durable even if persisting their completion fails.
+    // 出错时让下一轮重新探测，不要因为缓存而永久跳过重试。
+    cleanupSweepVersion = null;
+    cleanupSweepDueAt = 0;
   } finally {
     connection?.release();
     cleanupRunning = false;

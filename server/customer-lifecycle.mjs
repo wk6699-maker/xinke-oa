@@ -60,6 +60,33 @@ function attachmentReferences(payload) {
   return references;
 }
 
+// Earliest moment at which some pending task becomes due, or Infinity when no
+// task is pending. This is the whole short-circuit predicate for the 5s sweep,
+// which otherwise reads and parses the whole 1.5MB state payload every tick
+// even when the queue is empty (measured 15.5ms per tick, ~11s of blocked main
+// thread per hour).
+//
+// The sweep may skip a tick only when BOTH hold:
+//   - now < this value (the clock cannot make a task due), and
+//   - the state version is unchanged since the last sweep (no other process can
+//     have enqueued a task; the queue itself only changes through a write).
+// The version check alone is not enough: a task inside its backoff window does
+// not change the version, so relying on it would strand that task forever.
+// A pending task without a retry timestamp yields 0, i.e. "due now", so
+// historical or hand-written records are never skipped indefinitely.
+export function cleanupEarliestDueAt(lifecycle) {
+  const tasks = lifecycle?.cleanup;
+  if (!Array.isArray(tasks)) return Infinity;
+  let earliest = Infinity;
+  for (const task of tasks) {
+    if (!task || task.status !== 'pending') continue;
+    const dueAt = Number(task.nextAttemptAt);
+    const normalized = Number.isFinite(dueAt) ? dueAt : 0;
+    if (normalized < earliest) earliest = normalized;
+  }
+  return earliest;
+}
+
 // Called while holding the state-store write lock, so references cannot change
 // between the last check and unlinking a file, including in another API process.
 export function cleanCustomerAttachments(payload, uploadsDir, now = Date.now()) {
