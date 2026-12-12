@@ -6,9 +6,19 @@
 
 ## 基线数字
 
-**采集日期：2026-12-13（资金核实类型下拉之后）。** 下表每个数字都来自 232 上当日 `npm run gate` / `build` / `lint` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/home/wangke/xoa-e2e`**（本机 `rsync -a --delete --exclude node_modules --exclude .git --exclude dist --exclude data --exclude test-results --exclude playwright-report` 同步当前工作树全量，`node_modules` 软链到 232 已有的 `~/xinke-oa/node_modules`），Node v22.23.5。
+**采集日期：2026-12-13（票 01 日常费用付款后端链路之后）。** 下表每个数字都来自 232 上当日 `npm run gate` / `build` / `lint` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/home/wangke/gate-t01`**（本机 `rsync -a --delete --exclude node_modules --exclude .git --exclude dist --exclude data --exclude test-results --exclude playwright-report` 同步当前工作树全量，`node_modules` 软链到 232 已有的 `~/xinke-oa/node_modules`），Node v22.23.5。
 
-> **本批改动（相对 `2ae402d`）**：资金核实的筛选下拉从「问题清单」改为「类型字段」。原控件 `aria-label="问题类型"`，选项来自 `fundsIssueLabels`（12 条长句，如「请在客户回款明细选择收款账户并保存」），筛选时按 `item.issues.includes(...)` 匹配——232 上 34 条核实项里旧取值域只剩 `methodEvidenceMissing: 5`，绝大多数选项选不出任何行。现在改为 `aria-label="类型"`，选项来自 `fundsSourceLabels`（8 个类型：客户收款/客户退款/供应商付款/供应商退款/客户零星付款/工资发放/日常费用付款/借款），首项「全部类型」，按 `sourceType` 精确匹配。为此在 `src/services/fundsHistoryPresentation.ts` 新增 `sourceTypeOptions()` 与 `filterBySourceType()`，组件里 `issueFilter`→`typeFilter`、`FundsAccounts.css` 的 92px 定宽改为 `width: auto; min-width: 92px`。配套新增 `tests/unit/fundsHistoryTypeFilter.spec.ts` 4 例（选项与类型字段一一对应且不含任何问题键、按类型保留同类型全部行、空串不筛、旧问题键不再能选中行），并改写 `tests/e2e/funds-accounts.spec.ts` 的工具栏用例（切到 `customerReceipt` 应 1 行、切到 `payrollPayment` 应 0 行，同时证明是按类型而非按问题筛）。单元用例数因此从 1468 变为 **1472 通过 + 1 跳过（共 1473 项）**；文件数 208→**209**、用例登记 250→**251**、`check-size` 354 与 `check-boundaries` 330 未变（本批未增删源文件）。232 实测：下拉 9 个选项、逐类型行数与接口分布逐项吻合（供应商退款 8 / 借款 9 / 供应商付款 5 / 客户退款 2 / 工资发放 7 / 日常费用付款 3 / 客户零星付款 0）、「清除筛选」后回到 34 条。**跑之前先确认 232 上跑的就是要采的那个提交**——232 不是 git 仓库，靠 `git archive` 导出或 `scp`/`rsync` 同步，两边不一致时数字不可外推（核对方式见本节末尾「采集环境核对」）。
+> **本批改动（相对 `8c07b65`，票 01 日常费用付款后端链路）**：一条日常费用从「只记了金额」变成「能记清付了多少、还差多少」。三处关键改动：
+>
+> 1. **付款状态一律由明细派生**：新建 `shared/payment-status.mjs`，工资记录级状态 `payrollRecordStatus` 与日常费用三态 `dailyExpensePaymentTotals`（`unpaid`/`partial`/`paid`）共用一份实现，服务端与前端不各算一遍；`server/payroll.mjs` 删掉本地实现改为转出，`src/services/payrollPayments.ts` 的 `.filter(status !== 'rejected')` 也改走共享的 `registeredPayments`。被驳回的明细不计入已付。
+> 2. **保存费用时可一并登记首笔付款**：`server/daily-expense-payments.mjs` 新增 `firstPayment(...)`，校验顺序为账户存在→方式一致→金额>0→不超费用→日期合法→不早于期初，任一项失败整条不落库、不留幂等记录，不出现「费用已存但付款动作丢了」的中间态。`payment: null` 表示明确不付款（给 #02 铺路），不传 `payment` 沿用旧行为按全额登记。
+> 3. **撤销核实补上日常费用分支**：`server/funds-history.mjs` 抽出 `dailyExpensePaymentOf(payload, sourceId)` 解析 `expense:<费用>:<明细>`（两段的旧式空壳 sourceId 一律返回 null，不会被当成可撤销对象），驳回/核实/撤销三处共用；撤销分支与工资分支逐行对称，只打回被撤销的那一笔。核实改为整域深拷贝再写回——`postFundsEvent` 返回的 `dailyExpenses` 与入参同引用，就地改会让调用方的「改动前」快照跟着变，收付保护就比不出差异。
+>
+> **顺带修掉一条真 bug**：`reconcileFundsHistory` 核实时要求 `command.splits[0].accountId === dailyPayment.accountId`，而原来的 `payDailyExpense` 写的明细**根本没有 accountId 字段**，前端 `DailyExpensePayment.tsx` 提交的 `data` 里也没有——也就是说登记的第二笔及以后**永远核实不了**。现在账户从可信来源取：实际付款路径由 `inventoryActualFunds` 注入 `fundsAccountId`（`command.funds.splits[0].accountId`，已在 `postFundsEvent` 里校验过登记权限），审批流路径回退到费用保存时选定的 `context.accountId`。
+>
+> 配套新增 19 例单测（`paymentStatus.spec.ts` 7、`dailyExpenseFirstPayment.spec.ts` 7、`dailyExpenseReconcileRevoke.spec.ts` 4、`dailyExpensePaymentChainApi.spec.ts` 1 条真实 HTTP 夹具链路：录 100 元登记首笔 60 → 余额未动 → 核实后只减 60 → 再登记 30 → 撤销第一笔 → 余额回滚、反向分录留痕、状态按剩余明细重算）。单元用例数因此从 1472 变为 **1491 通过 + 1 跳过（共 1492 项）**；文件数 209→**213**、`check-size` 354→**355**、`check-boundaries` 330→**331**（各 +1 来自新增的 `shared/payment-status.mjs` 与 `shared/payment-status.d.mts`）、用例登记 251→**255**。232 实测 `gate` 退出码 0。**反向验证**：去掉驳回过滤、移除撤销回写分支、把 accountId 退回 `data.accountId` 旧写法，三种改法分别让 1 / 1 / 3 条用例变红，改动随即还原。
+
+> **上一批（历史记录，相对 `2ae402d`）**：资金核实的筛选下拉从「问题清单」改为「类型字段」。原控件 `aria-label="问题类型"`，选项来自 `fundsIssueLabels`（12 条长句，如「请在客户回款明细选择收款账户并保存」），筛选时按 `item.issues.includes(...)` 匹配——232 上 34 条核实项里旧取值域只剩 `methodEvidenceMissing: 5`，绝大多数选项选不出任何行。现在改为 `aria-label="类型"`，选项来自 `fundsSourceLabels`（8 个类型：客户收款/客户退款/供应商付款/供应商退款/客户零星付款/工资发放/日常费用付款/借款），首项「全部类型」，按 `sourceType` 精确匹配。为此在 `src/services/fundsHistoryPresentation.ts` 新增 `sourceTypeOptions()` 与 `filterBySourceType()`，组件里 `issueFilter`→`typeFilter`、`FundsAccounts.css` 的 92px 定宽改为 `width: auto; min-width: 92px`。配套新增 `tests/unit/fundsHistoryTypeFilter.spec.ts` 4 例（选项与类型字段一一对应且不含任何问题键、按类型保留同类型全部行、空串不筛、旧问题键不再能选中行），并改写 `tests/e2e/funds-accounts.spec.ts` 的工具栏用例（切到 `customerReceipt` 应 1 行、切到 `payrollPayment` 应 0 行，同时证明是按类型而非按问题筛）。单元用例数因此从 1468 变为 **1472 通过 + 1 跳过（共 1473 项）**；文件数 208→**209**、用例登记 250→**251**、`check-size` 354 与 `check-boundaries` 330 未变（本批未增删源文件）。232 实测：下拉 9 个选项、逐类型行数与接口分布逐项吻合（供应商退款 8 / 借款 9 / 供应商付款 5 / 客户退款 2 / 工资发放 7 / 日常费用付款 3 / 客户零星付款 0）、「清除筛选」后回到 34 条。**跑之前先确认 232 上跑的就是要采的那个提交**——232 不是 git 仓库，靠 `git archive` 导出或 `scp`/`rsync` 同步，两边不一致时数字不可外推（核对方式见本节末尾「采集环境核对」）。
 
 > **上一批（历史记录，相对 `e8927ac`，已由 `b7b37c2` 入库）**：`cleanCustomerFiles` 加队列短路——`server/customer-lifecycle.mjs` 新增纯函数 `cleanupEarliestDueAt`（返回「时钟最早何时可能让某个任务到期」，空队列为 `Infinity`），`server.mjs` 的 5 秒扫描在「时钟未到最早到期时刻 **且** state version 未变」时跳过整包读，省掉 `SELECT ... FOR UPDATE` 与 `JSON.parse`；两条判据缺一不可，只看 version 会让退避中的任务永不重试。配套 `tests/unit/customerCleanupSweep.spec.ts` 7 例，其中一条把整个短路判据（时钟到期 OR 版本变化）逐字钉住。另新增 `infra/xinke-oa-gzip.conf`（nginx 响应压缩，不进 gate 计数）。前端代码零改动，故构建产物数字与上一轮持平。
 
@@ -38,13 +48,13 @@
 | ESLint | 0 error / **0 warning**（票 07 遗留的 `src/services/telemetry/install.ts:40` 未使用导入已由 `473691b` 清掉，2026-12-09 232 实测 `LINT_EXIT=0` 且无任何输出行） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 209 文件 / 1472 项通过 + 1 跳过（共 1473 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
-| 规模检查 | 扫描 354 个文件，豁免 0 个 | `npm run check:size` |
-| import 边界 | 扫描 330 个文件，src 根仅 App/main | `npm run check:boundaries` |
+| 单元测试 | 213 文件 / 1491 项通过 + 1 跳过（共 1492 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
+| 规模检查 | 扫描 355 个文件，豁免 0 个 | `npm run check:size` |
+| import 边界 | 扫描 331 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
-| 用例登记 | 251 个用例（单元 209 / E2E 42）全部已登记 | `npm run check:registry` |
-| 构建 | 主 chunk 498.80KB / gzip 140.92KB（`dist/assets/index-IoPaOqYm.js`，498799 字节；工资页新增的付款单号组件落在 `PayrollPanel-BnbIQXBa.js` 33.75KB 里，不进主 chunk）；耗时未采集（随负载波动，同一份代码跑出不同值属正常，主 chunk 体积才是硬数字） | `npm run build` |
-| 主 CSS | 170.18KB / gzip 28.48KB（`dist/assets/index-Dav6VKBL.css`，170179 字节；删死规则后从 178.27KB / 29.80KB 降下来，与上轮持平——本批改的 `FundsAccounts.css` 按路由分块，落在 `FundsAccounts-HcNuXJtW.css` 9.34KB / gzip 2.02KB，不进主 CSS） | `npm run build` |
+| 用例登记 | 255 个用例（单元 213 / E2E 42）全部已登记 | `npm run check:registry` |
+| 构建 | 主 chunk 498.85KB / gzip 140.94KB（`dist/assets/index-ptc_TNa1.js`，498846 字节；本批改动全在服务端与 `shared/`，前端只把 `src/services/payrollPayments.ts` 的过滤换成共享模块的 `registeredPayments`，故主 chunk 与上轮基本持平、只多 47 字节）；耗时未采集（随负载波动，同一份代码跑出不同值属正常，主 chunk 体积才是硬数字） | `npm run build` |
+| 主 CSS | 170.18KB / gzip 28.48KB（`dist/assets/index-Dav6VKBL.css`，170179 字节；本批无样式改动，与上轮逐字节相同） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |
 
 `npm run audit:hi` 的六项指标不在这张表里——它们的口径与 `gate` 各项完全不同，单列在下一节「审计指标口径」，具体数值见每次的运行报告。
