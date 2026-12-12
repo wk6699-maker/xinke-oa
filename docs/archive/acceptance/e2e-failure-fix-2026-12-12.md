@@ -160,6 +160,8 @@ networkidle 要等 500ms 静默窗口，且它不直接回答「React 挂载了�
 | #12（24.3m） | 128 passed / 2 failed / 13 skipped / 14 did not run | `invoice-allocation:233` 因 3 轮×15s 超出用例 30s 预算报 timeout；`supplierSettlementTabs:141` `browserContext.close: Unknown system error -122` |
 | 定点复跑（清理 99 个残留 profile + 加 90s 预算后） | **2 passed (45.0s)** | 两条再次单独通过 |
 | #13 | 中断（跑到 120 passed 时按用户要求停，准备给 232 扩容重启） | 中断时 `mobile-layout:303` 一条失败 |
+| **#14（24.4m，232 扩容 + `TMPDIR` 到磁盘）** | **144 passed / 0 failed / 13 skipped / 0 did not run** | 无 |
+| **#15（24.2m，五个提交入库后复跑）** | **144 passed / 0 failed / 13 skipped / 0 did not run**（`E2E_EXIT=0`） | 无 |
 
 ### #10–#12 的定性：232 资源耗尽，不是代码缺陷
 
@@ -184,6 +186,12 @@ export TMPDIR=/home/wangke/tmp-e2e   # 落在 /home，195G
 ```
 
 改完后 #14 全量 **144 passed / 0 failed / 13 skipped / 0 did not run**，且全程 `/tmp` 只占 **12K**、`ERR_INSUFFICIENT_RESOURCES` 出现 **0 次**。`/home/wangke/tmp-e2e` 里只剩 `node-compile-cache` 与 `playwright-transform-cache-1000` 两项（8.0M），Chromium profile 在用例结束时自行回收，不再累积。
+
+### 提交后复跑（#15）
+
+五个提交（`f88e8e8` 挂载时序与 TMPDIR、`13ddb73` 零风险清理、`9c5f07d` 三处缺陷修复、`fae005f` fixture 端口与探活、`22fcb82` 基线文档）入库后，在同一个 `/home/wangke/xoa-e2e` 上复跑全量：**144 passed / 0 failed / 13 skipped / 0 did not run（24.2 分钟，`E2E_EXIT=0`）**，`ERR_INSUFFICIENT_RESOURCES` 0 次、`/tmp` 峰值 11M。与 #14 逐项一致，确认这批提交没有引入 e2e 回归。
+
+注意这次跑的是**提交后的代码**，而 `gate` 本身不含 E2E —— 所以「gate 绿」与「全量绿」是两条独立证据，发版前两条都要有。
 
 顺带记两件环境事实：
 
