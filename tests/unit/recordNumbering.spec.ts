@@ -80,4 +80,33 @@ describe('business record numbers', () => {
     const second = assignRecordNumbers(settled, { payroll: { records: [{ id: 'salary', paymentRecords: [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }] }] } }, new Date('2026-11-24T16:01:00Z'));
     expect(second.payroll.records[0].paymentRecords.map(recordNumber)).toEqual(['FK-20261124-00001', 'FK-20261124-00002', 'FK-20261125-00001']);
   });
+  // 存量工资在单号机制上线前就存在，从来没有单号；不补号它们永远显示不出「来源编号」。
+  it('backfills numbers for historical payroll records and installments from their own creation date', () => {
+    const before = {
+      payroll: {
+        records: [{
+          id: 'old-salary',
+          month: '2026-08',
+          createdAt: '2026-08-15T02:30:00.000Z',
+          paymentRecords: [{ id: 'old-pay', amountMinor: 100, createdAt: '2026-08-20T03:00:00.000Z' }],
+        }],
+      },
+    };
+    const next = structuredClone(before);
+    next.payroll.records[0].note = 'edited';
+    assignRecordNumbers(before, next, now);
+    // 日期取记录自己的创建日（上海时区），不是补号那天的日期，否则 72 条历史工资会挤在同一天。
+    expect(next.payroll.records[0].recordNumber).toBe('GZ-20260815-00001');
+    expect(next.payroll.records[0].paymentRecords[0].recordNumber).toBe('FK-20260820-00001');
+  });
+  it('keeps a backfilled payroll number stable across later writes', () => {
+    const before = { payroll: { records: [{ id: 's1', createdAt: '2026-08-15T02:30:00.000Z' }] } };
+    const first = structuredClone(before);
+    assignRecordNumbers(before, first, now);
+    expect(first.payroll.records[0].recordNumber).toBe('GZ-20260815-00001');
+    const second = structuredClone(first);
+    second.payroll.records[0].note = 'again';
+    assignRecordNumbers(first, second, new Date('2026-12-20T00:00:00Z'));
+    expect(second.payroll.records[0].recordNumber).toBe('GZ-20260815-00001');
+  });
 });

@@ -141,17 +141,22 @@ export function previewFundsHistory(payload, { includePosted = false, omitRecord
   // 工资付款按笔展开：一条工资登记多笔就产生多条待核实证据，key 与指纹都落在单笔明细上。
   // 证据只收这一笔自己的稳定事实——记录级展示字段（员工名、月份）与状态、版本、单号都不进来，
   // 否则改工资数据或核实这一笔都会改掉已入账事件的指纹，收付保护会误判为篡改。
+  // 单号只进展示字段，不进证据指纹：指纹一变，已入账事件就会被判成篡改。
   for (const record of payload.payroll?.records || []) {
     for (const payment of record.paymentRecords || []) {
+      const documentNumber = payment.recordNumber || record.recordNumber;
       add('payrollPayment', `payroll:${record.id}:${payment.id}`,
-        { amountMinor: minor(payment.amount), occurredOn: payment.date, method: payment.method || null },
+        { ...(documentNumber ? { documentNumber } : {}), amountMinor: minor(payment.amount), occurredOn: payment.date, method: payment.method || null },
         payrollPaymentEvidence(record, payment));
     }
   }
   for (const expense of payload.dailyExpenses || []) {
-    if (!expense.paymentRecords?.length) add('dailyExpensePayment', `expense:${expense.id}`, { amountMinor: null, occurredOn: null, method: null }, expense, ['paymentEvidenceMissing']);
+    // 付款明细自己的 FK 号最精确；没有就回退到费用单号，至少能对上原始单据。
+    const expenseNumber = expense.docId || expense.recordNumber;
+    if (!expense.paymentRecords?.length) add('dailyExpensePayment', `expense:${expense.id}`, { ...(expenseNumber ? { documentNumber: expenseNumber } : {}), amountMinor: null, occurredOn: null, method: null }, expense, ['paymentEvidenceMissing']);
     for (const payment of expense.paymentRecords || []) {
-      add('dailyExpensePayment', `expense:${expense.id}:${payment.id}`, { amountMinor: minor(payment.amount), occurredOn: payment.date, method: payment.method }, { expenseId: expense.id, docId: expense.docId, amount: expense.amount, reimburser: expense.reimburser, payment });
+      const documentNumber = payment.recordNumber || expenseNumber;
+      add('dailyExpensePayment', `expense:${expense.id}:${payment.id}`, { ...(documentNumber ? { documentNumber } : {}), amountMinor: minor(payment.amount), occurredOn: payment.date, method: payment.method }, { expenseId: expense.id, docId: expense.docId, amount: expense.amount, reimburser: expense.reimburser, payment });
     }
   }
   for (const record of payload.funds?.borrowingRecords || []) {

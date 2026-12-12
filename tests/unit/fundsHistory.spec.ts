@@ -182,3 +182,27 @@ it('flags duplicate identities and malformed money instead of coercing financial
   expect(previewFundsHistory({ payments: [{ ...payment, amount: '12' }] }).pending[0].issues).toContain('amountEvidenceMissing');
   expect(previewFundsHistory({ payments: [{ ...payment, method: ' 来往顶账 ' }] }).excluded).toHaveLength(0);
 });
+
+it('carries payroll and daily expense payment numbers into the verification list', () => {
+  const payload = {
+    payroll: { records: [{ id: 'salary', recordNumber: 'GZ-20261120-00001', status: 'pending', net: 100, paymentRecords: [
+      { id: 'paid', recordNumber: 'FK-20261120-00002', amount: 60, date: '2026-11-20', method: '银行转账' },
+      { id: 'unpaid', amount: 40, date: '2026-11-21', method: '银行转账' },
+    ] }] },
+    dailyExpenses: [
+      { id: 'de', docId: '202609225000', recordNumber: 'RC-20260922-00001', recordDate: '2026-09-22', amount: 100, paymentRecords: [
+        { id: 'expense-payment', recordNumber: 'FK-20260923-00001', amount: 100, date: '2026-09-23', method: '银行转账' },
+      ] },
+      { id: 'legacy-de', docId: '202608295000', recordDate: '2026-08-29', amount: 200, paymentRecords: [
+        { id: 'legacy-payment', amount: 200, date: '2026-08-30', method: '银行转账' },
+      ] },
+    ],
+  };
+  const pending = previewFundsHistory(payload).pending;
+  const bySource = (sourceId: string) => pending.find(item => item.sourceId === sourceId);
+  // 明细有自己的付款单号时用它，没有就回退到记录单号，都没有才留空。
+  expect(bySource('payroll:salary:paid')).toMatchObject({ documentNumber: 'FK-20261120-00002' });
+  expect(bySource('payroll:salary:unpaid')).toMatchObject({ documentNumber: 'GZ-20261120-00001' });
+  expect(bySource('expense:de:expense-payment')).toMatchObject({ documentNumber: 'FK-20260923-00001' });
+  expect(bySource('expense:legacy-de:legacy-payment')).toMatchObject({ documentNumber: '202608295000' });
+});

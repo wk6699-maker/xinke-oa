@@ -6,13 +6,15 @@
 
 ## 基线数字
 
-**采集日期：2026-12-12（零风险清理 + nginx 压缩与清理短路之后）。** 下表每个数字都来自 232 上当日 `npm run gate` / `build` / `lint` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/tmp/xoa-gzip-sweep`**（本机 `rsync -a --delete --exclude node_modules --exclude dist --exclude data --exclude .git --exclude test-results --exclude playwright-report --exclude .agents --exclude .agent-teams` 同步当前工作树全量，`node_modules` 软链到 232 已有的 `~/xinke-oa/node_modules`），Node v22.13.0。**跑之前先确认 232 上跑的就是要采的那个提交**——232 不是 git 仓库，靠 `git archive` 导出或 `scp`/`rsync` 同步，两边不一致时数字不可外推（核对方式见本节末尾「采集环境核对」）。
+**采集日期：2026-12-12（工资历史补号之后）。** 下表每个数字都来自 232 上当日 `npm run gate` / `build` / `lint` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/tmp/xoa-backfill`**（本机 `rsync -a --delete --exclude node_modules --exclude dist --exclude data --exclude .git --exclude test-results --exclude playwright-report --exclude .agents --exclude .agent-teams` 同步当前工作树全量，`node_modules` 软链到 232 已有的 `~/xinke-oa/node_modules`），Node v22.13.0。**跑之前先确认 232 上跑的就是要采的那个提交**——232 不是 git 仓库，靠 `git archive` 导出或 `scp`/`rsync` 同步，两边不一致时数字不可外推（核对方式见本节末尾「采集环境核对」）。
 
-> **本批改动（相对 `e8927ac`）**：`cleanCustomerFiles` 加队列短路——`server/customer-lifecycle.mjs` 新增纯函数 `cleanupEarliestDueAt`（返回「时钟最早何时可能让某个任务到期」，空队列为 `Infinity`），`server.mjs` 的 5 秒扫描在「时钟未到最早到期时刻 **且** state version 未变」时跳过整包读，省掉 `SELECT ... FOR UPDATE` 与 `JSON.parse`；两条判据缺一不可，只看 version 会让退避中的任务永不重试。配套 `tests/unit/customerCleanupSweep.spec.ts` 7 例，其中一条把整个短路判据（时钟到期 OR 版本变化）逐字钉住。另新增 `infra/xinke-oa-gzip.conf`（nginx 响应压缩，不进 gate 计数）。前端代码零改动，故构建产物数字与上一轮持平。
+> **上一批（历史记录，相对 `e8927ac`，已由 `b7b37c2` 入库）**：`cleanCustomerFiles` 加队列短路——`server/customer-lifecycle.mjs` 新增纯函数 `cleanupEarliestDueAt`（返回「时钟最早何时可能让某个任务到期」，空队列为 `Infinity`），`server.mjs` 的 5 秒扫描在「时钟未到最早到期时刻 **且** state version 未变」时跳过整包读，省掉 `SELECT ... FOR UPDATE` 与 `JSON.parse`；两条判据缺一不可，只看 version 会让退避中的任务永不重试。配套 `tests/unit/customerCleanupSweep.spec.ts` 7 例，其中一条把整个短路判据（时钟到期 OR 版本变化）逐字钉住。另新增 `infra/xinke-oa-gzip.conf`（nginx 响应压缩，不进 gate 计数）。前端代码零改动，故构建产物数字与上一轮持平。
 
 > **上一批采数时的代码状态（历史记录，`13ddb73`~`f88e8e8` 那一轮）**：数字是在**工作树**上跑的，基点为 `7f590bb` 加该批改动（4 处服务端/前端缺陷修复 + 11 个 e2e 用例改写 + 资金流水表按钮样式 + 零风险清理），采集当时未提交。该批改动随后拆成四个提交入库（`13ddb73` 零风险清理、`9c5f07d` 三处缺陷修复、`fae005f` e2e fixture 端口与探活、`f88e8e8` 挂载时序与 TMPDIR），**代码内容未再变动**；提交后在 232 的 `/home/wangke/xoa-e2e` 上复跑 `npm run gate`，结果与下表逐项一致（206 文件 / 1451 项通过 + 1 跳过、check-size 353、check-boundaries 329、check-ui 通过、`REAL_EXIT=0`），可作为该提交状态的基线。零风险清理删除了 `src/hooks/useHooksState.ts` 整文件与 5 处死导出、87 条死 CSS 规则（283 条声明，涉及 33 个 class；另有 9 条规则只从选择器列表里摘掉了 12 个已死选择器，规则本身保留），故 `check-size` 从 354 降到 **353**、`check-boundaries` 从 330 降到 **329**，正好对应删除的 1 个文件；单元测试文件数（206）与用例登记数（248）未变，用例数因 `tests/unit/confirmedPayment.spec.ts` 新增 2 例（服务端自有字段不参与回款比对、缺省附件列表等价于空列表）而变为 **1451 通过 + 1 跳过（共 1452 项）**。
 
-> **本次采集的环境**：在 232 的 **`/tmp/xoa-gzip-sweep`** 上跑：本机 `rsync` 同步当前工作树的完整树（含 `tests/`），`node_modules` 软链到 `~/xinke-oa` 的现成依赖。文件数与用例数是硬数字，耗时不外推。**注意 `git archive HEAD <路径>` 只导出点名的路径**，导出子集跑出的文件数不可与全树相比；采数必须导出全树（`git archive HEAD | gzip` 或 `rsync` 全量）。本轮 232 与本机都是 207 文件 / 1458 项通过 + 1 跳过。
+> **本批改动（相对 `b7b37c2`）**：工资历史补号——`server/record-numbering.mjs` 原先只给新增行与借款补号，历史工资与付款明细永远补不上号（生产 72 条工资因此缺单号）。现在 `scope === 'payroll'` 与 `scope.startsWith('payrollPayment:')` 也走补号，并把补号日期改成该记录**自己的创建日**（`payrollDay()` 先取 `createdAt`、退回 `month` 补 `01`；付款明细取 `shanghaiDay(createdAt)`），而不是记成补号当天——否则 72 条历史工资会全部挤在同一天的流水号里，单号就失去了对账意义。`server/funds-history.mjs` 同步让核实项与流水的 `documentNumber` / `sourceNumber` 回退到补出的单号。单号不进证据指纹（`payrollPaymentEvidence` 只收 recordId/paymentId/amount/date/method/accountId/note/attachments），故补号不会让已入账事件被判成篡改。配套 `tests/unit/recordNumbering.spec.ts` 2 例（历史工资与分期按各自创建日补号、补出的号在后续写入中保持稳定）、`tests/unit/fundsHistory.spec.ts` 1 例。单元用例数因此从 1458 变为 **1461 通过 + 1 跳过（共 1462 项）**；文件数、`check-size` 353、`check-boundaries` 329、用例登记 249 均未变。
+
+> **本次采集的环境**：在 232 的 **`/tmp/xoa-backfill`** 上跑：本机 `rsync` 同步当前工作树的完整树（含 `tests/`），`node_modules` 软链到 `~/xinke-oa` 的现成依赖。文件数与用例数是硬数字，耗时不外推。**注意 `git archive HEAD <路径>` 只导出点名的路径**，导出子集跑出的文件数不可与全树相比；采数必须导出全树（`git archive HEAD | gzip` 或 `rsync` 全量）。本轮 232 与本机都是 207 文件 / 1461 项通过 + 1 跳过。
 
 > **更早的采集（同日，清理之前，历史记录）**：代码在 `/tmp/xoa-20261212`，为 206 文件 / 1449 项通过 + 1 跳过、check-size 354、check-boundaries 330、主 chunk 498.42KB / gzip 140.81KB、主 CSS 178.27KB / gzip 29.80KB。
 
@@ -30,7 +32,7 @@
 | ESLint | 0 error / **0 warning**（票 07 遗留的 `src/services/telemetry/install.ts:40` 未使用导入已由 `473691b` 清掉，2026-12-09 232 实测 `LINT_EXIT=0` 且无任何输出行） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 207 文件 / 1458 项通过 + 1 跳过（共 1459 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
+| 单元测试 | 207 文件 / 1461 项通过 + 1 跳过（共 1462 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
 | 规模检查 | 扫描 353 个文件，豁免 0 个 | `npm run check:size` |
 | import 边界 | 扫描 329 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |

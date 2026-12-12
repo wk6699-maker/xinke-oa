@@ -1,5 +1,23 @@
 const documentPrefixes = { purchase: 'CG', dispatch: 'CK', customerReturn: 'KT', supplierReturn: 'GT', opening: 'QC', count: 'PD', repair: 'WX', scrap: 'BF' };
 
+const shanghaiDayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+// 存量行补号要落在它自己的业务日期上，不能全挤在补号那一天。
+function shanghaiDay(value) {
+  if (typeof value !== 'string' || !value) return '';
+  const at = new Date(value);
+  if (Number.isNaN(at.getTime())) return '';
+  return shanghaiDayFormat.format(at).replaceAll('-', '');
+}
+
+function payrollDay(row) {
+  const created = shanghaiDay(row?.createdAt);
+  if (created) return created;
+  // 老数据可能没记创建时间，退回工资月份本身，单号至少和所属月份对得上。
+  const month = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(row?.month || ''));
+  return month ? `${month[1]}${month[2]}01` : '';
+}
+
 function entries(payload) {
   const result = [];
   const add = (scope, prefix, rows) => {
@@ -43,12 +61,17 @@ export function assignRecordNumbers(current, next, now = new Date()) {
     }
     const scope = JSON.parse(key)[0];
     let number = registry.assigned[key] || before?.recordNumber;
-    // A borrowing record that arrived without a number (imported, restored or
-    // hand-edited state) gets one on the next write. Other collections keep the
-    // legacy behaviour: only brand-new rows are numbered.
-    if (!number && (!before || scope === 'borrowing')) {
+    // A row that arrived without a number (imported, restored, hand-edited state,
+    // or a collection that predates numbering) gets one on the next write. Other
+    // collections keep the legacy behaviour: only brand-new rows are numbered.
+    const backfills = scope === 'borrowing' || scope === 'payroll' || scope.startsWith('payrollPayment:');
+    if (!number && (!before || backfills)) {
       const costPayment = scope === 'costPayment';
-      const entryDate = scope === 'borrowing' && typeof row?.occurredOn === 'string' ? row.occurredOn.replaceAll('-', '') : date;
+      let entryDate = date;
+      if (scope === 'borrowing' && typeof row?.occurredOn === 'string') entryDate = row.occurredOn.replaceAll('-', '');
+      // 存量工资与工资付款按它们自己的日期补号：72 条历史工资若都记成补号当天，单号就失去了对账意义。
+      else if (scope === 'payroll') entryDate = payrollDay(row) || date;
+      else if (scope.startsWith('payrollPayment:')) entryDate = shanghaiDay(row?.createdAt) || date;
       const bucket = costPayment ? `costPayment-FK-${date}` : `${prefix}-${entryDate}`;
       const sequence = (registry.counters[bucket] || 0) + 1;
       if (!Number.isSafeInteger(sequence)) throw new Error('Record number sequence exhausted');
