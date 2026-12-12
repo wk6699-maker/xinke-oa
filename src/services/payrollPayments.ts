@@ -29,11 +29,15 @@ export const payrollStatusLabels: Record<PayrollRecord['status'], string> = {
 
 // 展示口径的批次顺序：日期新的在前，同一天按登记时间新的在前，最后用 id 兜底保证稳定。
 // 被驳回的一笔没有付出去，但它仍是一次真实动作，笔数与最近日期都照实显示。
-export function payrollPaymentBatches(record: PayrollRecord): PayrollPayment[] {
-  return [...(record.paymentRecords || [])].sort((left, right) =>
+export function sortPayrollPayments(payments: PayrollPayment[]): PayrollPayment[] {
+  return [...payments].sort((left, right) =>
     right.date.localeCompare(left.date) ||
     String(right.createdAt || '').localeCompare(String(left.createdAt || '')) ||
     right.id.localeCompare(left.id));
+}
+
+export function payrollPaymentBatches(record: PayrollRecord): PayrollPayment[] {
+  return sortPayrollPayments(record.paymentRecords || []);
 }
 
 // 列表的发放日期列：最近一笔日期与笔数；没有明细就是占位符，不显示「共 0 笔」。

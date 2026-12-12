@@ -165,6 +165,7 @@
 - `tests/unit/payrollPaymentBatches.spec.ts` —— 票 04：工资付款多笔的展示面——批次排序、工资条与 CSV 导出按批次展开、无明细仍占一行、未登记余额行。
 - `tests/unit/permissionHierarchySelection.spec.ts`
 - `tests/unit/payrollPaymentDialog.spec.tsx` —— 登记付款弹窗：拉上下文三段金额、金额超限被拒、指纹变化提示刷新、网络失败后重试复用同一 operationId。
+- `tests/unit/payrollPaymentNumbers.spec.tsx` —— 工资页列出付款明细单号：列表的发放日期列逐笔列出单号（多笔全列、无明细不出单号）、工资条弹窗按批次列出单号/日期/金额/状态。
 - `tests/unit/payrollAttachmentPicker.spec.ts` —— 付款凭证上传前先复制文件快照：`input.files` 是活引用，清空 `input.value` 会让它原地变空，所以必须在清空之前 `Array.from`，否则凭证上传静默失败。
 - `tests/unit/payrollEditorPayment.spec.tsx` —— 票 11/12：登记工资弹窗的款项状态——新记录默认未付款且不出现任何付款字段、款项状态是下拉且与工资月份/员工同一行、选已付款展开金额/日期/账户/凭证且金额默认等于实发（付款方式不再单列）、备注排在付款信息之后、付款凭证用 `<label>` 包裹隐藏 input 以触发文件选择框、无 `payrollPay` 时已付款置灰并说明理由、编辑已有记录的弹窗不出现款项状态与付款控件。
 - `tests/unit/productImport.spec.ts`

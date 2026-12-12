@@ -92,3 +92,14 @@
 @media (max-width: 560px) {
   .payroll-payment-figures { grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-2); }
 }
+
+/* 付款明细单号：列表列里逐行列出（可能多笔），工资条弹窗里连同金额与状态一起列成表。 */
+.payroll-payment-numbers { margin: 2px 0 0; padding: 0; list-style: none; display: grid; gap: 1px; }
+.payroll-payment-numbers li { font-size: var(--ui-font-label); color: var(--ui-payroll-ink-soft); font-variant-numeric: tabular-nums; }
+.payroll-detail-payments { margin-top: var(--ui-space-4); }
+.payroll-detail-payments h4 { margin: 0 0 var(--ui-space-2); font-size: var(--ui-font-label); color: var(--ui-payroll-ink-soft); }
+.payroll-payment-list { width: 100%; border-collapse: collapse; font-size: var(--ui-font-label); }
+.payroll-payment-list th, .payroll-payment-list td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--ui-border); }
+.payroll-payment-list th { color: var(--ui-payroll-ink-soft); font-weight: normal; }
+.payroll-payment-list td:first-child { font-variant-numeric: tabular-nums; }
+.payroll-payment-empty { margin: 0; font-size: var(--ui-font-label); color: var(--ui-payroll-ink-soft); }

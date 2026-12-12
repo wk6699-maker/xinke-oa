@@ -6,7 +6,7 @@
 
 ## 基线数字
 
-**采集日期：2026-12-12（工资历史补号之后）。** 下表每个数字都来自 232 上当日 `npm run gate` / `build` / `lint` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/tmp/xoa-backfill`**（本机 `rsync -a --delete --exclude node_modules --exclude dist --exclude data --exclude .git --exclude test-results --exclude playwright-report --exclude .agents --exclude .agent-teams` 同步当前工作树全量，`node_modules` 软链到 232 已有的 `~/xinke-oa/node_modules`），Node v22.13.0。**跑之前先确认 232 上跑的就是要采的那个提交**——232 不是 git 仓库，靠 `git archive` 导出或 `scp`/`rsync` 同步，两边不一致时数字不可外推（核对方式见本节末尾「采集环境核对」）。
+**采集日期：2026-12-13（工资页付款单号之后）。** 下表每个数字都来自 232 上当日 `npm run gate` / `build` / `lint` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/tmp/xoa-backfill`**（本机 `rsync -a --delete --exclude node_modules --exclude dist --exclude data --exclude .git --exclude test-results --exclude playwright-report --exclude .agents --exclude .agent-teams` 同步当前工作树全量，`node_modules` 软链到 232 已有的 `~/xinke-oa/node_modules`），Node v22.13.0。**跑之前先确认 232 上跑的就是要采的那个提交**——232 不是 git 仓库，靠 `git archive` 导出或 `scp`/`rsync` 同步，两边不一致时数字不可外推（核对方式见本节末尾「采集环境核对」）。
 
 > **上一批（历史记录，相对 `e8927ac`，已由 `b7b37c2` 入库）**：`cleanCustomerFiles` 加队列短路——`server/customer-lifecycle.mjs` 新增纯函数 `cleanupEarliestDueAt`（返回「时钟最早何时可能让某个任务到期」，空队列为 `Infinity`），`server.mjs` 的 5 秒扫描在「时钟未到最早到期时刻 **且** state version 未变」时跳过整包读，省掉 `SELECT ... FOR UPDATE` 与 `JSON.parse`；两条判据缺一不可，只看 version 会让退避中的任务永不重试。配套 `tests/unit/customerCleanupSweep.spec.ts` 7 例，其中一条把整个短路判据（时钟到期 OR 版本变化）逐字钉住。另新增 `infra/xinke-oa-gzip.conf`（nginx 响应压缩，不进 gate 计数）。前端代码零改动，故构建产物数字与上一轮持平。
 
@@ -15,6 +15,8 @@
 > **本批改动（相对 `b7b37c2`）**：工资历史补号——`server/record-numbering.mjs` 原先只给新增行与借款补号，历史工资与付款明细永远补不上号（生产 72 条工资因此缺单号）。现在 `scope === 'payroll'` 与 `scope.startsWith('payrollPayment:')` 也走补号，并把补号日期改成该记录**自己的创建日**（`payrollDay()` 先取 `createdAt`、退回 `month` 补 `01`；付款明细取 `shanghaiDay(createdAt)`），而不是记成补号当天——否则 72 条历史工资会全部挤在同一天的流水号里，单号就失去了对账意义。`server/funds-history.mjs` 同步让核实项与流水的 `documentNumber` / `sourceNumber` 回退到补出的单号。单号不进证据指纹（`payrollPaymentEvidence` 只收 recordId/paymentId/amount/date/method/accountId/note/attachments），故补号不会让已入账事件被判成篡改。配套 `tests/unit/recordNumbering.spec.ts` 2 例（历史工资与分期按各自创建日补号、补出的号在后续写入中保持稳定）、`tests/unit/fundsHistory.spec.ts` 1 例。单元用例数因此从 1458 变为 **1461 通过 + 1 跳过（共 1462 项）**；文件数、`check-size` 353、`check-boundaries` 329、用例登记 249 均未变。
 
 > **本批改动（相对 `105fc49`，`a5ff614`）**：旧版记录级资金事件的来源编号回退。`105fc49` 已给历史工资补出单号，但 `server/funds-source.mjs` 只在索引里登记「记录 + 明细」两级键（`payroll:<记录>:<明细>` / `expense:<记录>:<明细>`），而旧版资金事件写入时只有记录级 `sourceId`（`payroll:<记录>` / `expense:<记录>`），两边永不相等，账户流水页这些分录的来源编号仍为空白。现在单笔明细时额外登记一个记录级键让旧事件无歧义对上；多笔明细下记录级身份指向不明，**不登记，宁可留空也不张冠李戴**。配套 `tests/unit/fundsSource.spec.ts` 3 例（旧格式单笔能解析、多笔不猜、日常费用同样回退）。单元用例数因此从 1461 变为 **1464 通过 + 1 跳过（共 1465 项）**；文件数、`check-size` 353、`check-boundaries` 329、用例登记 249 均未变。232 实测：修复前 21 条分录中 8 条有编号，修复后工资两条旧格式分录（`FK202612100001` / `FK202612100002`）补上编号；`funds-accounts` / `funds-revoke` / `inventory-actual-funds` 三个 e2e 文件 28 例全过。
+
+> **本批改动（相对 `f1fc2c9`）**：工资页显示付款明细单号。核实页与流水页都能看到 `FK-…` 单号，但工资页只有「日期 · 共 N 笔」，无法把两边的记录对上。现在新建 `src/components/PayrollPaymentList.tsx` 提供两处展示：列表的「发放日期」列下方逐行列出每一笔的单号（多笔全列，`title` 带日期/金额/状态），工资条弹窗在「发放日期」之后加「付款明细」表（单号、日期、金额、状态），与打印版 `payrollPayslipHtml` 的「付款批次」表同口径。为此把批次排序从 `payrollPaymentBatches(record)` 里抽成 `sortPayrollPayments(payments)`，两处共用一套顺序（日期新→登记时间新→id 兜底）。配套 `tests/unit/payrollPaymentNumbers.spec.tsx` 4 例（单笔列出、多笔全列、无明细不出单号、工资条表逐笔带金额与状态）。单元用例数因此从 1464 变为 **1468 通过 + 1 跳过（共 1469 项）**；文件数 207→208、`check-size` 353→**354**、`check-boundaries` 329→**330**、用例登记 249→**250**。
 
 > **本次采集的环境**：在 232 的 **`/tmp/xoa-backfill`** 上跑：本机 `rsync` 同步当前工作树的完整树（含 `tests/`），`node_modules` 软链到 `~/xinke-oa` 的现成依赖。文件数与用例数是硬数字，耗时不外推。**注意 `git archive HEAD <路径>` 只导出点名的路径**，导出子集跑出的文件数不可与全树相比；采数必须导出全树（`git archive HEAD | gzip` 或 `rsync` 全量）。本轮 232 与本机都是 207 文件 / 1461 项通过 + 1 跳过。
 
@@ -34,12 +36,12 @@
 | ESLint | 0 error / **0 warning**（票 07 遗留的 `src/services/telemetry/install.ts:40` 未使用导入已由 `473691b` 清掉，2026-12-09 232 实测 `LINT_EXIT=0` 且无任何输出行） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 207 文件 / 1464 项通过 + 1 跳过（共 1465 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
-| 规模检查 | 扫描 353 个文件，豁免 0 个 | `npm run check:size` |
-| import 边界 | 扫描 329 个文件，src 根仅 App/main | `npm run check:boundaries` |
+| 单元测试 | 208 文件 / 1468 项通过 + 1 跳过（共 1469 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
+| 规模检查 | 扫描 354 个文件，豁免 0 个 | `npm run check:size` |
+| import 边界 | 扫描 330 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
-| 用例登记 | 249 个用例（单元 207 / E2E 42）全部已登记 | `npm run check:registry` |
-| 构建 | 主 chunk 498.61KB / gzip 140.86KB（232 本轮构建；前端本批零改动，与清理后那轮逐项持平）；耗时未采集（随负载波动，同一份代码跑出不同值属正常，主 chunk 体积才是硬数字） | `npm run build` |
+| 用例登记 | 250 个用例（单元 208 / E2E 42）全部已登记 | `npm run check:registry` |
+| 构建 | 主 chunk 498.64KB / gzip 140.87KB（`dist/assets/index-jSZI2ZTj.js`，498644 字节；工资页新增的付款单号组件落在 `PayrollPanel-BBc5dku4.js` 33.75KB 里，不进主 chunk）；耗时未采集（随负载波动，同一份代码跑出不同值属正常，主 chunk 体积才是硬数字） | `npm run build` |
 | 主 CSS | 170.18KB / gzip 28.48KB（`dist/assets/index-Dav6VKBL.css`，170179 字节；删死规则后从 178.27KB / 29.80KB 降下来，本批前端零改动故与上轮持平） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |
 
