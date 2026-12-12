@@ -75,13 +75,19 @@ export function fundsSourceIndex(payload, userId, { forHistory = false } = {}) {
   // 工资只采纳已核实的付款明细，未核实的不进资金余额；
   // 核实页要展示待核实与已驳回的明细，因此 forHistory 时收全部明细，身份字段仍取自记录。
   for (const record of payload.payroll?.records || []) {
-    for (const payment of record.paymentRecords || []) {
-      if (!forHistory && payment.status !== 'verified') continue;
+    const payments = (record.paymentRecords || []).filter(payment => forHistory || payment.status === 'verified');
+    for (const payment of payments) {
       add('payrollPayment', `payroll:${record.id}:${payment.id}`, record, { ...payment, note: payment.note || record.note });
     }
+    // 旧版资金事件只写了记录级 sourceId（没有笔级后缀）。只有单笔明细时才能无歧义地回退，
+    // 多笔记录下记录级身份指向不明，宁可留空也不猜。
+    if (payments.length === 1) add('payrollPayment', `payroll:${record.id}`, record, { ...payments[0], note: payments[0].note || record.note });
   }
   for (const expense of payload.dailyExpenses || []) {
-    for (const payment of expense.paymentRecords || []) add('dailyExpensePayment', `expense:${expense.id}:${payment.id}`, expense, payment);
+    const payments = expense.paymentRecords || [];
+    for (const payment of payments) add('dailyExpensePayment', `expense:${expense.id}:${payment.id}`, expense, payment);
+    // 与工资同理：旧版事件只有记录级 sourceId，单笔明细时才能无歧义回退。
+    if (payments.length === 1) add('dailyExpensePayment', `expense:${expense.id}`, expense, payments[0]);
   }
   for (const record of payload.funds?.borrowingRecords || []) {
     if (record?.status === 'deleted') continue;

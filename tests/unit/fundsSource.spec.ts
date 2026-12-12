@@ -113,3 +113,38 @@ it('does not show UUIDs as business numbers and uses the linked refund document 
   });
   expect(sources.get(key('supplierRefund', 'refund:old-refund')).records[0].sourceNumber).toBe('');
 });
+
+it('resolves record-level payroll events written before payments were split', () => {
+  const payload = fixture();
+  Object.assign(payload.payroll.records[0], {
+    employeeName: '工资员工', net: 3500,
+    paymentRecords: [{ id: 'part', amount: 3500, date: '2026-11-23', method: '现金', accountId: 'cash', status: 'verified', recordNumber: 'FK-20261125-00001' }],
+  });
+  // 旧版事件只有记录级 sourceId，没有笔级后缀。
+  payload.funds.events = [{ id: 'legacy-event', sourceType: 'payrollPayment', sourceId: 'payroll:salary' }];
+  payload.funds.entries = [{ id: 'legacy-entry', eventId: 'legacy-event', accountId: 'cash', occurredOn: '2026-11-23', amountMinor: -3500, kind: 'expense' }];
+  const entry = fundsLedgerView(payload, 'admin', { accountId: 'cash' }).entries.find(item => item.id === 'legacy-entry');
+  expect(entry?.source?.records[0]).toMatchObject({ sourceNumber: 'FK202611250001', counterpartyName: '工资员工' });
+});
+
+it('does not guess a record-level payroll source when the record has several payments', () => {
+  const payload = fixture();
+  Object.assign(payload.payroll.records[0], {
+    paymentRecords: [
+      { id: 'part-a', amount: 2000, date: '2026-11-23', method: '现金', accountId: 'cash', status: 'verified', recordNumber: 'FK-20261125-00001' },
+      { id: 'part-b', amount: 1500, date: '2026-11-24', method: '现金', accountId: 'cash', status: 'verified', recordNumber: 'FK-20261125-00002' },
+    ],
+  });
+  const sources = fundsSourceIndex(payload, 'admin');
+  expect(sources.has(key('payrollPayment', 'payroll:salary'))).toBe(false);
+  expect(sources.get(key('payrollPayment', 'payroll:salary:part-a')).records[0].sourceNumber).toBe('FK202611250001');
+});
+
+it('resolves record-level daily expense events written before payments were split', () => {
+  const payload = fixture();
+  Object.assign(payload.dailyExpenses[0], { docId: '202608275000', reimburser: '费用报销人' });
+  payload.funds.events = [{ id: 'legacy-expense', sourceType: 'dailyExpensePayment', sourceId: 'expense:expense' }];
+  payload.funds.entries = [{ id: 'legacy-expense-entry', eventId: 'legacy-expense', accountId: 'cash', occurredOn: '2026-11-23', amountMinor: -5000, kind: 'expense' }];
+  const entry = fundsLedgerView(payload, 'admin', { accountId: 'cash' }).entries.find(item => item.id === 'legacy-expense-entry');
+  expect(entry?.source?.records[0]).toMatchObject({ sourceNumber: '202608275000', counterpartyName: '费用报销人' });
+});
