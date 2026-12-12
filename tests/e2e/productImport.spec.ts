@@ -8,9 +8,9 @@ let vite: ChildProcess;
 
 test.beforeAll(async () => {
   api = await inventoryFixture(18836);
-  vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5196', '--strictPort'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, VITE_API_TARGET: api.baseURL } });
+  vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5301', '--strictPort'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, VITE_API_TARGET: api.baseURL } });
   for (let index = 0; index < 100; index++) {
-    try { if ((await fetch('http://127.0.0.1:5196')).ok) return; } catch { /* startup */ }
+    try { if ((await fetch('http://127.0.0.1:5301')).ok) return; } catch { /* startup */ }
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   throw new Error('Product import preview did not start');
@@ -26,7 +26,7 @@ test('商品连续添加、下载模板、导入预览与错误拦截', async ({
   test.setTimeout(120000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto('http://127.0.0.1:5196');
+  await page.goto('http://127.0.0.1:5301');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();

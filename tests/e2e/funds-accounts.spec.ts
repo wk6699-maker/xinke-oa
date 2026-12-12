@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { inventoryFixture } from '../inventory-fixture.mjs';
 import { DatabaseSync } from 'node:sqlite';
+import { reloadAndWaitForApp } from './support/app-ready';
 
 let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
@@ -707,7 +708,7 @@ test('account create, lost-response replay, edit and mobile layout', async ({ pa
   await modal.getByRole('button', { name: '保存账户', exact: true }).click();
   await expect(modal.getByRole('button', { name: '重试保存' })).toBeVisible();
   await expect(modal.getByLabel('账户名称', { exact: true })).toBeDisabled();
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await expect(modal.getByRole('button', { name: '重试保存' })).toBeVisible();
   await modal.getByRole('button', { name: '重试保存' }).click();
   await expect(modal).toHaveCount(0);
@@ -793,7 +794,7 @@ test('historical verification restores an uncertain request and posts only once 
   });
   await modal.getByRole('button', { name: '确认核实', exact: true }).click();
   await expect(modal.getByRole('button', { name: '重试原核实请求' })).toBeVisible();
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await expect(page.getByRole('tab', { name: '资金核实', exact: true })).toBeVisible();
   await expect(page.getByRole('tab', { name: '资金核实', exact: true })).toHaveAttribute('aria-selected', 'true');
   await modal.getByRole('button', { name: '重试原核实请求' }).click();
@@ -999,7 +1000,7 @@ test('missing historical date and method require attestation and survive a lost 
     await new Promise(resolve => setTimeout(resolve, 1500));
     await route.continue();
   });
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await expect(page.getByRole('tab', { name: '资金核实', exact: true })).toHaveAttribute('aria-selected', 'true');
   await modal.getByRole('button', { name: '重试原核实请求' }).click();
   await expect(modal.getByRole('button', { name: '重试原核实请求' })).toHaveCount(0);
@@ -1131,8 +1132,8 @@ test('borrowing chain: roster, lend, reconcile, revoke and export csv', async ({
   await borrowing.getByRole('tab', { name: '借还人管理', exact: true }).click();
   await expect(borrowing.getByLabel('借出未收回金额')).toHaveCount(0);
   await expect(borrowing.getByRole('button', { name: '登记记录', exact: true })).toHaveCount(0);
-  await expect(borrowing.getByRole('button', { name: '添加借还人', exact: true })).toBeVisible();
-  await borrowing.getByRole('button', { name: '添加借还人', exact: true }).click();
+  await expect(borrowing.getByRole('button', { name: '借还人', exact: true })).toBeVisible();
+  await borrowing.getByRole('button', { name: '借还人', exact: true }).click();
   const borrowerModal = page.locator('.modal').filter({ hasText: '添加借还人' });
   await borrowerModal.getByLabel('姓名', { exact: true }).fill('E2E借款人');
   await borrowerModal.getByLabel('电话', { exact: true }).fill('13800000000');
@@ -1142,7 +1143,7 @@ test('borrowing chain: roster, lend, reconcile, revoke and export csv', async ({
   await expect(borrowing.getByRole('list', { name: '借还人名册' }).getByText('E2E借款人', { exact: true })).toBeVisible();
   await borrowing.getByRole('tab', { name: '借款还款记录', exact: true }).click();
   await expect(borrowing.getByLabel('借出未收回金额')).toBeVisible();
-  await expect(borrowing.getByRole('button', { name: '添加借还人', exact: true })).toHaveCount(0);
+  await expect(borrowing.getByRole('button', { name: '借还人', exact: true })).toHaveCount(0);
   await expect(borrowing.getByRole('button', { name: '登记记录', exact: true })).toBeVisible();
 
   await borrowing.getByRole('button', { name: '登记记录', exact: true }).click();
@@ -1151,7 +1152,8 @@ test('borrowing chain: roster, lend, reconcile, revoke and export csv', async ({
   await borrowModal.locator('input[type="number"]').fill('1000');
   await borrowModal.locator('select').nth(2).selectOption({ label: '借款测试账户' });
   await uploadProof('input[aria-label="借款凭证"]');
-  await expect(borrowModal.locator('.borrowing-attachments a')).toBeVisible();
+  // 凭证列表已改用公共的 record-attachments（BorrowingPage.tsx:290），不再是 borrowing-attachments。
+  await expect(borrowModal.locator('.record-attachments a')).toBeVisible();
   await borrowModal.getByRole('button', { name: '保存', exact: true }).click();
   const ledgerRow = borrowing.getByRole('row').filter({ hasText: 'E2E借款人' });
   await expect(ledgerRow).toBeVisible();

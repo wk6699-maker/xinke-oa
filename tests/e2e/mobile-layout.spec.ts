@@ -14,9 +14,12 @@ test.beforeAll(async () => {
   state.payload.costTypes = ['硬件成本'];
   expect((await api.request('/api/state', { payload: state.payload }, 'PUT', { 'if-match': String(state.version) })).status).toBe(200);
   await api.request('/api/inventory/commands', { type: 'product.save', data: { code: '0001', name: '室外高清网络摄像机', specification: 'DS-2CD3347WDV3-L', category: '', unit: '台', precision: 0, enabled: true, serialized: false, purchasePrice: 120, salePrice: 200, warning: 1 } });
-  vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5198', '--strictPort'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, VITE_API_TARGET: api.baseURL } });
+  vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5303', '--strictPort'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, VITE_API_TARGET: api.baseURL } });
   for (let i = 0; i < 100; i++) {
-    try { if ((await fetch('http://127.0.0.1:5198')).ok) return; } catch { /* startup */ }
+    // --strictPort 下端口被旧进程占用时 vite 会直接退出；此时 fetch 探到的是别人的实例，
+    // 必须同时确认自己的子进程还活着，否则整组用例会跑在旧页面上。
+    if (vite.exitCode !== null) throw new Error(`vite exited early (code ${vite.exitCode})`);
+    try { if ((await fetch('http://127.0.0.1:5303')).ok) return; } catch { /* startup */ }
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   throw new Error('Preview failed to start');
@@ -60,7 +63,7 @@ async function layoutIssues(page: Page) {
 
 test('手机商品、损益、库存流水工具栏不挤压标题和搜索', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
-  await page.goto('http://127.0.0.1:5198');
+  await page.goto('http://127.0.0.1:5303');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
@@ -97,7 +100,7 @@ test('手机商品、损益、库存流水工具栏不挤压标题和搜索', as
 
 test('其他板块手机布局巡检', async ({ page }, testInfo) => {
   test.setTimeout(180_000);
-  await page.goto('http://127.0.0.1:5198');
+  await page.goto('http://127.0.0.1:5303');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
@@ -142,7 +145,7 @@ test('手机采购明细底部滑块支持触摸拖动', async ({ page }) => {
   const product = (await api.command({ type: 'product.save', data: { name: '滑动验收商品', unit: '台' } })).body.result;
   const supplier = (await api.command({ type: 'supplier.save', data: { name: '滑动验收供应商' } })).body.result;
   const draft = (await api.command({ type: 'document.save', data: { kind: 'purchase', supplierId: supplier.id, date: '2026-10-27', lines: [{ productId: product.id, quantity: '1', unitPrice: '100', supplierPaymentStatus: 'onAccount' }] } })).body.result;
-  await page.goto('http://127.0.0.1:5198');
+  await page.goto('http://127.0.0.1:5303');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
@@ -179,7 +182,7 @@ test('手机采购明细底部滑块支持触摸拖动', async ({ page }) => {
 test('日常费用和公司信息底部滑块可双向触摸拖动', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   page.setDefaultTimeout(10_000);
-  await page.goto('http://127.0.0.1:5198', { waitUntil: 'domcontentloaded', timeout: 60_000 });
+  await page.goto('http://127.0.0.1:5303', { waitUntil: 'domcontentloaded', timeout: 60_000 });
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
@@ -222,7 +225,7 @@ test('日常费用和公司信息底部滑块可双向触摸拖动', async ({ pa
 
 test('其他板块底部滑块支持触摸拖动', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
-  await page.goto('http://127.0.0.1:5198');
+  await page.goto('http://127.0.0.1:5303');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
@@ -301,7 +304,7 @@ test('手机端主要页面和新增弹窗布局检查', async ({ browser, page:
   test.setTimeout(180_000);
   let page = firstPage;
   const login = async (target: Page) => {
-    await target.goto('http://127.0.0.1:5198');
+    await target.goto('http://127.0.0.1:5303');
     await target.getByLabel(/用户名|账号/).fill('admin');
     await target.locator('input[autocomplete="current-password"]').fill(api.password);
     await target.getByRole('button', { name: '进入工作台' }).click();
@@ -334,7 +337,7 @@ test('手机端主要页面和新增弹窗布局检查', async ({ browser, page:
       const storage = await page.context().storageState();
       await page.context().close();
       page = await (await browser.newContext({ storageState: storage, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
-      await page.goto('http://127.0.0.1:5198');
+      await page.goto('http://127.0.0.1:5303');
       await expect(page.locator('.topbar')).toBeVisible();
     }
     const route = routes[index];

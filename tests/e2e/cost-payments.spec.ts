@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { inventoryFixture } from '../inventory-fixture.mjs';
+import { reloadAndWaitForApp } from './support/app-ready';
 
 let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
@@ -276,7 +277,7 @@ test('全站历史返回恢复筛选并支持浏览器前进及刷新', async ({
   await page.goForward();
   await expect(panel.getByRole('searchbox')).toHaveValue('history成本');
   await expect(panel.getByLabel('筛选成本付款状态')).toHaveValue('unpaid');
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await expect(panel.getByRole('searchbox')).toHaveValue('history成本');
   await expect(panel.getByLabel('筛选成本付款状态')).toHaveValue('unpaid');
   const overview = sidebar.getByRole('button', { name: '总览', exact: true });
@@ -422,7 +423,7 @@ test('页面登记两次分批付款后自动付清', async ({ page }) => {
   await expect(panel).toHaveCount(0);
   await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '客户零星付款管理', exact: true }).click();
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await expect(page.locator('.topbar')).toContainText('客户零星付款管理');
   const toolbar = panel.locator('.panel-head .financial-toolbar');
   await expect(page.locator('#financial-page-tools')).toHaveCount(0);
@@ -586,7 +587,7 @@ test.afterAll(async () => {
 });
 
 test.beforeEach(async () => {
-  api = await inventoryFixture(18871);
+  api = await inventoryFixture(18871, { strictPort: true });
   const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-cost-account', version: 1, data: { name: 'Cost payment fixture', kind: 'cash', ownership: 'corporate', custodian: 'Fixture', institution: '', last4: '', currency: 'CNY', openingDate: '2026-01-01', openingBalanceMinor: 100000, enabled: true, grants: [] } });
   expect(account.status, JSON.stringify(account.body)).toBe(200);
   fundsAccountId = account.body.result.account.id;
@@ -831,7 +832,7 @@ test('页面默认展开、同供应商跨客户付款、凭证和客户成本�
   await expect(modal.getByRole('button', { name: '取消', exact: true })).toBeDisabled();
   await expect(modal.getByLabel('本次付款金额')).toBeDisabled();
   expect((await api.request('/api/state')).body.payload.costs.find(cost => cost.id === 'browser-0').paymentStatus).toBe('paid');
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await expect(modal.getByRole('button', { name: '重试原付款请求' })).toBeVisible();
   await expect(modal.getByLabel('付款方式', { exact: true })).toBeDisabled();
   await modal.getByRole('button', { name: '重试原付款请求' }).click();
@@ -868,7 +869,7 @@ test('页面默认展开、同供应商跨客户付款、凭证和客户成本�
     await page.screenshot({ path: testInfo.outputPath(`cost-payment-modal-mobile-${width}.png`), fullPage: true });
   }
   await modal.getByRole('button', { name: '取消', exact: true }).click();
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await expect(page.locator('.unpaid-costs-panel .panel-collapse-head')).toHaveAttribute('aria-expanded', 'true');
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.locator('.app-sidebar').getByRole('button', { name: '客户管理', exact: true }).click();

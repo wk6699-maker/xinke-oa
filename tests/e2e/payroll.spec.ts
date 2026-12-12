@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { inventoryFixture } from '../inventory-fixture.mjs';
+import { reloadAndWaitForApp } from './support/app-ready';
 
 let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
@@ -144,7 +145,7 @@ test('工资登记筛选导出刷新及移动端滑动', async ({ page }, testIn
   await expect(modal.getByRole('alert').filter({ hasText: '该员工本月已有工资记录' })).toBeVisible();
   await expect(modal.getByRole('button', { name: '确定提交', exact: true })).toBeDisabled();
   await modal.getByRole('button', { name: '取消', exact: true }).click();
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await expect(page.locator('.payroll-table tbody')).toContainText('本月工资');
   await page.getByLabel('搜索员工', { exact: true }).fill('不存在');
   await expect(page.locator('.payroll-summary')).toContainText('¥0.00');
@@ -169,7 +170,7 @@ test('工资登记筛选导出刷新及移动端滑动', async ({ page }, testIn
   await expect(modal.getByRole('button', { name: '确定提交', exact: true })).toBeEnabled();
   await modal.getByRole('button', { name: '确定提交', exact: true }).click();
   await expect(modal).toHaveCount(0);
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await expect(page.locator('.payroll-table tbody')).toContainText('新员工');
   expect((await api.request('/api/state')).body.payload.employees).toContain('新员工');
   expect(errors).toEqual([]);

@@ -11,7 +11,7 @@ import { salaryFields } from '../../server/payroll.mjs';
 let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
 let accountId = '';
-const VITE = 'http://127.0.0.1:5251';
+const VITE = 'http://127.0.0.1:5308';
 // 工资面板默认按当前月份筛选，种子记录必须落在同一个月才看得见。
 const MONTH = new Date().toLocaleDateString('sv-SE').slice(0, 7);
 test.describe.configure({ mode: 'serial' });
@@ -26,7 +26,7 @@ test.beforeAll(async () => {
   expect(saved.status, JSON.stringify(saved.body)).toBe(200);
   accountId = (await api.request('/api/funds/accounts')).body.accounts.find((account: { name: string }) => account.name === '工资付款账户').id;
   expect(accountId).toBeTruthy();
-  vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', '5251', '--strictPort'], { windowsHide: true, env: { ...process.env, VITE_API_TARGET: api.baseURL }, stdio: 'ignore' });
+  vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', '5308', '--strictPort'], { windowsHide: true, env: { ...process.env, VITE_API_TARGET: api.baseURL }, stdio: 'ignore' });
   for (let i = 0; i < 100; i++) {
     try { if ((await fetch(VITE)).ok) return; } catch { /* Wait for Vite. */ }
     await new Promise(resolve => setTimeout(resolve, 100));

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { inventoryFixture } from '../inventory-fixture.mjs';
+import { reloadAndWaitForApp } from './support/app-ready';
 
 let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
@@ -10,9 +11,12 @@ test.beforeAll(async ({ browser }) => {
   api = await inventoryFixture(19409);
   vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5228', '--strictPort'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, VITE_API_TARGET: api.baseURL } });
   for (let i = 0; i < 100; i++) {
-    try { if ((await fetch('http://127.0.0.1:5228')).ok) break; } catch { /* startup */ }
+    // --strictPort 下端口被旧进程占用时 vite 会直接退出；此时 fetch 探到的是别人的实例，
+    // 必须同时确认自己的子进程还活着，否则整组用例会跑在旧页面上。
+    if (vite.exitCode !== null) throw new Error(`vite exited early (code ${vite.exitCode})`);
+    try { if ((await fetch('http://127.0.0.1:5228')).ok) return; } catch { /* startup */ }
     await new Promise(resolve => setTimeout(resolve, 100));
-  }
+    }
   const warmup = await browser.newPage();
   try { await warmup.goto('http://127.0.0.1:5228'); await expect(warmup.getByLabel(/用户名|账号/)).toBeVisible({ timeout: 120000 }); }
   finally { await warmup.close(); }
@@ -76,7 +80,7 @@ test('purchase payment retains its original request after a lost response and mo
   await expect(modal.getByRole('button', { name: '重试原付款', exact: true })).toBeVisible();
   await expect(modal.getByRole('button', { name: '关闭采购付款', exact: true })).toBeDisabled();
   await expect(modal.getByLabel('本次付款金额', { exact: true })).toBeDisabled();
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await expect(modal.getByRole('button', { name: '重试原付款', exact: true })).toBeVisible();
   await expect(modal.getByLabel('本次付款金额', { exact: true })).toHaveValue('60');
   await modal.getByRole('button', { name: '重试原付款', exact: true }).click();

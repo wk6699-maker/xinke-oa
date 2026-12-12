@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { inventoryFixture } from '../inventory-fixture.mjs';
 import { salaryFields } from '../../server/payroll.mjs';
+import { reloadAndWaitForApp } from './support/app-ready';
 
 let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
@@ -23,7 +24,7 @@ test('customer refund records the refund and mirrored receipt without a funds co
   await confirm({ kind: 'opening', lines: [{ productId: product.id, quantity: '1', unitPrice: '100' }] });
   const sale = await confirm({ kind: 'dispatch', mode: 'sale', clientId: 'client', employee: 'Manager', lines: [{ productId: product.id, quantity: '1', unitPrice: '150', paymentStatus: 'paid', paymentMethod: '现金' }] });
   const returned = await confirm({ kind: 'customerReturn', sourceId: sale.id, bucket: 'sellable', lines: [{ productId: product.id, quantity: '1' }] });
-  await page.goto('http://127.0.0.1:5229');
+  await page.goto('http://127.0.0.1:5307');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
@@ -79,7 +80,7 @@ test('daily expense actual payment recovers after refresh without a second debit
   const accounts = (await api.request('/api/funds/accounts')).body;
   const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-daily-account', version: accounts.version, data: { name: 'Browser daily cash', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, enabled: true, grants: [{ userId: 'admin', rights: ['view', 'post', 'reconcile', 'export'] }] } });
   expect(account.status, JSON.stringify(account.body)).toBe(200);
-  await page.goto('http://127.0.0.1:5229');
+  await page.goto('http://127.0.0.1:5307');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
@@ -128,13 +129,16 @@ test('daily expense actual payment recovers after refresh without a second debit
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(150000);
   api = await inventoryFixture(19411);
-  vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5229', '--strictPort'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, VITE_API_TARGET: api.baseURL } });
+  vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5307', '--strictPort'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, VITE_API_TARGET: api.baseURL } });
   for (let i = 0; i < 100; i++) {
-    try { if ((await fetch('http://127.0.0.1:5229')).ok) break; } catch { /* startup */ }
+    // --strictPort 下端口被旧进程占用时 vite 会直接退出；此时 fetch 探到的是别人的实例，
+    // 必须同时确认自己的子进程还活着，否则整组用例会跑在旧页面上。
+    if (vite.exitCode !== null) throw new Error(`vite exited early (code ${vite.exitCode})`);
+    try { if ((await fetch('http://127.0.0.1:5307')).ok) return; } catch { /* startup */ }
     await new Promise(resolve => setTimeout(resolve, 100));
-  }
+    }
   const warmup = await browser.newPage();
-  try { await warmup.goto('http://127.0.0.1:5229'); await expect(warmup.getByLabel(/用户名|账号/)).toBeVisible({ timeout: 120000 }); }
+  try { await warmup.goto('http://127.0.0.1:5307'); await expect(warmup.getByLabel(/用户名|账号/)).toBeVisible({ timeout: 120000 }); }
   finally { await warmup.close(); }
 });
 test.afterAll(async () => {
@@ -164,7 +168,7 @@ test('supplier refund records the receipt against the chosen account exactly onc
   const payment = await api.command({ type: 'supplierPayment.add', data: { id: purchase.id, version: purchase.version, amount: '100', date: '2026-11-02', method: '现金', attachments: [proof.body.attachment] } });
   expect(payment.status, JSON.stringify(payment.body)).toBe(200);
   const returned = await confirm({ kind: 'supplierReturn', supplierId: supplier.body.result.id, date: '2026-11-03', lines: [{ productId: product.body.result.id, quantity: '1', unitPrice: '100' }] });
-  await page.goto('http://127.0.0.1:5229');
+  await page.goto('http://127.0.0.1:5307');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
@@ -228,7 +232,7 @@ test('salary payment verification preserves the original debit across a lost res
   expect(registered.status, JSON.stringify(registered.body)).toBe(200);
   // 登记付款只写业务状态，未核实之前不动资金账。
   expect((await api.request(`/api/funds/ledger?accountId=${account.id}`)).body.closingMinor).toBe(10000);
-  await page.goto('http://127.0.0.1:5229');
+  await page.goto('http://127.0.0.1:5307');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
@@ -261,7 +265,7 @@ test('salary payment verification preserves the original debit across a lost res
   });
   await modal.getByRole('button', { name: '确认核实', exact: true }).click();
   await expect(modal.getByRole('button', { name: '重试原核实请求', exact: true })).toBeVisible();
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await expect(panel.getByRole('button', { name: '重试原核实请求', exact: true })).toBeVisible();
   await panel.getByRole('button', { name: '重试原核实请求', exact: true }).click();
   await expect(panel.getByRole('button', { name: '重试原核实请求', exact: true })).toHaveCount(0);

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { inventoryFixture } from '../inventory-fixture.mjs';
+import { reloadAndWaitForApp } from './support/app-ready';
 
 let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
@@ -10,9 +11,12 @@ test.beforeAll(async () => {
   state.payload.permissionGroups[0].name = '财务';
   state.payload.permissionGroups[0].permissions = ['inventoryCost'];
   expect((await api.request('/api/state', { payload: state.payload }, 'PUT', { 'if-match': String(state.version) })).status).toBe(200);
-  vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5199', '--strictPort'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, VITE_API_TARGET: api.baseURL } });
+  vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5304', '--strictPort'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, VITE_API_TARGET: api.baseURL } });
   for (let i = 0; i < 100; i++) {
-    try { if ((await fetch('http://127.0.0.1:5199')).ok) return; } catch { /* startup */ }
+    // --strictPort 下端口被旧进程占用时 vite 会直接退出；此时 fetch 探到的是别人的实例，
+    // 必须同时确认自己的子进程还活着，否则整组用例会跑在旧页面上。
+    if (vite.exitCode !== null) throw new Error(`vite exited early (code ${vite.exitCode})`);
+    try { if ((await fetch('http://127.0.0.1:5304')).ok) return; } catch { /* startup */ }
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   throw new Error('Preview failed to start');
@@ -25,12 +29,12 @@ test.afterAll(async () => {
 
 test('管理员无需分组授权即可查看所有进销存页面', async ({ page }) => {
   test.setTimeout(120000);
-  await page.goto('http://127.0.0.1:5199');
+  await page.goto('http://127.0.0.1:5304');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
   await expect(page.locator('.topbar')).toBeVisible();
-  const response = await page.request.get('http://127.0.0.1:5199/api/inventory');
+  const response = await page.request.get('http://127.0.0.1:5304/api/inventory');
   expect(response.status()).toBe(200);
   const inventory = await response.json();
   expect(inventory.permissions).toContain('inventoryProductView');
@@ -49,7 +53,7 @@ test('销售与技术可查看客户成本但缺少工资权限时不显示完�
   state.payload.permissionGroups[0].permissions = ['dashboard', 'clients', 'clientProfitAnalysis'];
   state.payload.costs = [{ id: 'sales-cost', clientId: 'client', docId: 'fee', amount: 120, createdAt: '2026-10-16', note: '测试客户成本' }];
   expect((await api.request('/api/state', { payload: state.payload }, 'PUT', { 'if-match': String(state.version) })).status).toBe(200);
-  await page.goto('http://127.0.0.1:5199');
+  await page.goto('http://127.0.0.1:5304');
   await page.getByLabel(/用户名|账号/).fill('operator');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
@@ -57,10 +61,10 @@ test('销售与技术可查看客户成本但缺少工资权限时不显示完�
   const profitCard = page.locator('.kpi').filter({ has: page.getByText('利润统计', { exact: true }) });
   await expect(costCard.locator('strong')).toContainText('120.00');
   await expect(profitCard.locator('strong')).toHaveText('统计不完整');
-  expect((await page.request.get('http://127.0.0.1:5199/api/payroll')).status()).toBe(403);
+  expect((await page.request.get('http://127.0.0.1:5304/api/payroll')).status()).toBe(403);
   await expect(costCard).toBeVisible();
   await expect(profitCard).toBeVisible();
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await expect(costCard.locator('strong')).toContainText('120.00');
   await expect(profitCard.locator('strong')).toHaveText('统计不完整');
   await expect(costCard).toBeVisible();
@@ -73,7 +77,7 @@ test('销售与技术可查看客户成本但缺少工资权限时不显示完�
 test('客户利润分析在手机端筛选控件不重叠', async ({ page }) => {
   test.setTimeout(90000);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('http://127.0.0.1:5199');
+  await page.goto('http://127.0.0.1:5304');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
@@ -101,7 +105,7 @@ test('客户利润分析在手机端筛选控件不重叠', async ({ page }) => 
 });
 
 test('财务仅有已保存的成本子权限时显示菜单且可打开进销存', async ({ page }) => {
-  await page.goto('http://127.0.0.1:5199');
+  await page.goto('http://127.0.0.1:5304');
   await page.getByLabel(/用户名|账号/).fill('operator');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
@@ -109,13 +113,13 @@ test('财务仅有已保存的成本子权限时显示菜单且可打开进销�
   await expect(menu).toBeVisible();
   await menu.click();
   await expect(page.locator('.app-sidebar').getByRole('button', { name: '商品管理', exact: true })).toBeVisible();
-  const response = await page.request.get('http://127.0.0.1:5199/api/inventory');
+  const response = await page.request.get('http://127.0.0.1:5304/api/inventory');
   expect(response.status()).toBe(200);
   const inventory = await response.json();
   expect(inventory.permissions).toContain('inventory');
   expect(inventory.permissions).not.toContain('inventoryReverse');
   expect(inventory.permissions).not.toContain('inventoryDocumentDelete');
-  await page.reload();
+  await reloadAndWaitForApp(page);
   await expect(menu).toBeVisible();
 });
 
@@ -125,7 +129,7 @@ test('供应商管理支持搜索、分页、页容量和移动端显示', async
   state.payload.suppliers = Array.from({ length: 23 }, (_, i) => `供应商${String(i + 1).padStart(2, '0')}`);
   state.payload.supplierDetails = Object.fromEntries(state.payload.suppliers.map((name, i) => [name, { contact: `联系人${i + 1}`, phone: `1380000${String(i + 1).padStart(4, '0')}` }]));
   expect((await api.request('/api/state', { payload: state.payload }, 'PUT', { 'if-match': String(state.version) })).status).toBe(200);
-  await page.goto('http://127.0.0.1:5199');
+  await page.goto('http://127.0.0.1:5304');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();

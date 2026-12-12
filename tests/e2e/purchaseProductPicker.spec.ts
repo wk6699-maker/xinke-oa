@@ -5,10 +5,13 @@ import { inventoryFixture } from '../inventory-fixture.mjs';
 let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
 test.beforeAll(async () => {
-  api = await inventoryFixture(18859);
-  vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5199', '--strictPort'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, VITE_API_TARGET: api.baseURL } });
+  api = await inventoryFixture(18861);
+  vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5305', '--strictPort'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, VITE_API_TARGET: api.baseURL } });
   for (let i = 0; i < 100; i++) {
-    try { if ((await fetch('http://127.0.0.1:5199')).ok) return; } catch { /* startup */ }
+    // --strictPort 下端口被旧进程占用时 vite 会直接退出；此时 fetch 探到的是别人的实例，
+    // 必须同时确认自己的子进程还活着，否则整组用例会跑在旧页面上。
+    if (vite.exitCode !== null) throw new Error(`vite exited early (code ${vite.exitCode})`);
+    try { if ((await fetch('http://127.0.0.1:5305')).ok) return; } catch { /* startup */ }
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   throw new Error('Product picker preview did not start');
@@ -26,7 +29,7 @@ test('出库商品支持输入序列号搜索和扫码回车选择', async ({ pa
   const opening = await api.command({ type: 'document.save', data: { kind: 'opening', date: '2026-11-12', lines: [{ productId: created.body.result.id, quantity: '2', unitPrice: '20', serials: [{ serial: 'SEARCH-SN-001', mac: 'AA:BB:CC:01' }, { serial: 'SEARCH-SN-002', mac: '' }] }] } });
   expect(opening.status).toBe(200);
   expect((await api.command({ type: 'document.confirm', data: { id: opening.body.result.id, version: opening.body.result.version } })).status).toBe(200);
-  await page.goto('http://127.0.0.1:5199', { waitUntil: 'domcontentloaded' });
+  await page.goto('http://127.0.0.1:5305', { waitUntil: 'domcontentloaded' });
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
@@ -101,7 +104,7 @@ test('采购供应商默认仅显示所选商品的采购关联供应商，搜�
   const supplier = await api.command({ type: 'supplier.save', data: { name: '关联供货商' } });
   const purchase = await api.command({ type: 'document.save', data: { kind: 'purchase', supplierId: supplier.body.result.id, date: '2026-11-14', lines: [{ productId: product.body.result.id, quantity: '1', unitPrice: '20' }] } });
   expect((await api.command({ type: 'document.confirm', data: { id: purchase.body.result.id, version: purchase.body.result.version } })).status).toBe(200);
-  await page.goto('http://127.0.0.1:5199', { waitUntil: 'domcontentloaded' });
+  await page.goto('http://127.0.0.1:5305', { waitUntil: 'domcontentloaded' });
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
@@ -120,7 +123,7 @@ test('采购供应商默认仅显示所选商品的采购关联供应商，搜�
 
 test('采购商品搜索选择、新增回填、草稿保留和手机布局', async ({ page }) => {
   await api.command({ type: 'category.save', data: { name: '测试分类' } });
-  await page.goto('http://127.0.0.1:5199', { waitUntil: 'domcontentloaded' });
+  await page.goto('http://127.0.0.1:5305', { waitUntil: 'domcontentloaded' });
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();

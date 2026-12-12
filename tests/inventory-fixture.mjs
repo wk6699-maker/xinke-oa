@@ -3,6 +3,7 @@ import { copyFileSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from '
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import mysql from 'mysql2/promise';
 
@@ -13,7 +14,41 @@ const mysqlStateSchema = 'CREATE TABLE app_state (id TINYINT UNSIGNED NOT NULL P
 // 外部若显式设了变量则沿用，方便排查线上密文。
 const fixtureEncryptionKey = 'e2e-fixture-company-info-key-not-a-secret';
 
-export async function inventoryFixture(port = 18789, { setupPayload } = {}) {
+// 端口是否可绑定。Playwright 在页面崩溃后会重启 worker，旧 worker 的 afterAll 来不及执行，
+// 上一轮的 fixture 子进程就会一直占着固定端口；此时新 fixture 的 server.mjs 监听失败退出，
+// 而探活 fetch 打到的却是旧实例（旧库、旧口令），表现为莫名其妙的 401。
+// 所以 spawn 之前先确认端口可用，被占就换一个空闲端口，并把实际端口通过 baseURL 交回调用方。
+function portAvailable(port) {
+  return new Promise((resolve) => {
+    const probe = createServer();
+    probe.once('error', () => resolve(false));
+    probe.once('listening', () => probe.close(() => resolve(true)));
+    probe.listen(port, '127.0.0.1');
+  });
+}
+
+async function pickFreePort(preferred, strictPort) {
+  if (await portAvailable(preferred)) return preferred;
+  if (strictPort) {
+    throw new Error(
+      `Fixture port ${preferred} is already in use and this spec pins VITE_API_TARGET to it. ` +
+        'A previous run probably left a fixture server behind: kill it and remove /tmp/xinke-inventory-*, then rerun.',
+    );
+  }
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
+// strictPort：这个 spec 把 VITE_API_TARGET 写死成 preferredPort（vite 只在启动时读一次），
+// 端口一旦漂移，vite 就会打到别的实例上；所以宁可立刻报错，也不要静默换端口。
+export async function inventoryFixture(preferredPort = 18789, { setupPayload, strictPort = false } = {}) {
+  const port = await pickFreePort(preferredPort, strictPort);
   const directory = mkdtempSync(join(tmpdir(), 'xinke-inventory-'));
   const database = join(directory, 'state.sqlite');
   const password = `Test!${randomUUID()}`;
@@ -61,6 +96,9 @@ export async function inventoryFixture(port = 18789, { setupPayload } = {}) {
   const baseURL = `http://127.0.0.1:${port}`;
   let ready = false;
   for (let attempt = 0; attempt < 100; attempt++) {
+    // 端口被上一轮遗留的 fixture 占着时，server.mjs 会因监听失败直接退出；
+    // 此时 fetch 探到的是别人的实例，登录必然 401。必须同时确认自己的子进程活着。
+    if (child.exitCode !== null) throw new Error(`Fixture server exited early (code ${child.exitCode}) on port ${port}; a stale fixture is probably holding the port:\n${logs}`);
     try { await fetch(`${baseURL}/api/auth/me`); ready = true; break; } catch { await new Promise(r => setTimeout(r, 100)); }
   }
   async function close() {
@@ -87,8 +125,9 @@ export async function inventoryFixture(port = 18789, { setupPayload } = {}) {
   }
   const login = await request('/api/auth/login', { identifier: 'admin', password });
   if (login.status !== 200 || !login.response.headers.get('set-cookie')) {
+    const detail = child.exitCode !== null ? `server exited (code ${child.exitCode})` : 'server still running';
     await close();
-    throw new Error(`Fixture login failed: ${login.status}`);
+    throw new Error(`Fixture login failed: ${login.status} on port ${port} (${detail})\n${logs.slice(-2000)}`);
   }
   cookie = login.response.headers.get('set-cookie').split(';')[0];
   async function readPersistedPayload() {

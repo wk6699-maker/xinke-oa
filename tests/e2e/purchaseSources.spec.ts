@@ -7,7 +7,7 @@ let vite: ChildProcess;
 let productId: string;
 let expensiveSource: string;
 test.beforeAll(async () => {
-  api = await inventoryFixture(18869);
+  api = await inventoryFixture(18873);
   const create = async (type: string, data: unknown) => {
     const response = await api.command({ type, data });
     expect(response.status, JSON.stringify(response.body)).toBe(200);
@@ -21,9 +21,12 @@ test.beforeAll(async () => {
   }
   const data = (await api.request('/api/inventory')).body;
   expensiveSource = data.sourceLots.find((lot: any) => lot.value === 18000).id;
-  vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5209', '--strictPort'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, VITE_API_TARGET: api.baseURL } });
+  vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5306', '--strictPort'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, VITE_API_TARGET: api.baseURL } });
   for (let i = 0; i < 100; i++) {
-    try { if ((await fetch('http://127.0.0.1:5209')).ok) return; } catch { /* startup */ }
+    // --strictPort 下端口被旧进程占用时 vite 会直接退出；此时 fetch 探到的是别人的实例，
+    // 必须同时确认自己的子进程还活着，否则整组用例会跑在旧页面上。
+    if (vite.exitCode !== null) throw new Error(`vite exited early (code ${vite.exitCode})`);
+    try { if ((await fetch('http://127.0.0.1:5306')).ok) return; } catch { /* startup */ }
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   throw new Error('Source preview did not start');
@@ -39,7 +42,7 @@ test('采购来源选择、草稿保存、实际成本、详情和手机布局',
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto('http://127.0.0.1:5209', { waitUntil: 'domcontentloaded' });
+  await page.goto('http://127.0.0.1:5306', { waitUntil: 'domcontentloaded' });
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
