@@ -29,7 +29,7 @@ Node >= 22.5.0. npm is the only package manager (`packageManager` in `package.js
 - `npm run gate` — lint → `tsc -b` → unit tests → size → boundary checks; run this before finishing a change. Type-checking is `tsc -b` (not `tsc --noEmit`) so that `tsconfig.node.json` — and therefore `vite.config.ts` — is covered too.
 - `npm run typecheck` — `tsc -b` alone, for a quick type check without the rest of the gate
 - `npm run test:unit` — Vitest unit suite
-- `npm run test:e2e` / `npm run gate:e2e` — Playwright end-to-end suite; run before a release, not part of `gate`
+- `npm run test:e2e` — Playwright end-to-end suite; run before a release, not part of `gate`
 - `npm run build` — `tsc -b` + production bundle
 
 On Windows PowerShell, `.ps1`/`.cmd` shims are blocked by execution policy; call the binaries directly, e.g. `node node_modules/typescript/bin/tsc -b`, or prefix with `cmd /c`.
