@@ -128,6 +128,12 @@
 .supplier-accounting-header { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ui-space-3) var(--ui-space-5); margin: 16px 0 12px; }
 .supplier-accounting-header h3 { margin: 0; color: var(--ui-ink); font-size: var(--ui-font-title); font-weight: 600; }
 .supplier-accounting-header .inventory-toolbar { margin: 0; min-width: 0; flex-wrap: nowrap; }
+/* 溢出区间是「可用宽度 < 609px」：侧栏展开时 761~899 宽的视口装不下 6 个控件，
+   旧的单 760 断点让末位「采购入库 / 商品出库」主按钮整颗跑出视口。
+   只在这个区间放开换行，1280 等宽屏仍保持标题与筛选同一行。 */
+@media (max-width: 960px) {
+  .supplier-accounting-header .inventory-toolbar { flex-wrap: wrap; }
+}
 .supplier-accounting-header .inventory-toolbar button,
 .supplier-accounting-header .inventory-toolbar select { flex-shrink: 0; white-space: nowrap; }
 /* 工具栏已从顶栏下移到页面内，窄屏下改由组件自身换行，不再依赖顶栏的覆盖规则。 */

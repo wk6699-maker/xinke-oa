@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { describePaymentDifference, readConfirmedPayment, readSavedPayment } from '../../src/services/confirmedPayment';
+import { matchesPayment } from '../../src/services/paymentChanges';
 import type { PaymentItem } from '../../src/types/domain';
 
 const payment: PaymentItem = { id: 'receipt', clientId: 'client', docId: 'doc', amount: 3000, paymentDate: '2026-11-24', expectedPaymentDate: '2026-11-29', method: '银行转账', note: '凭证', attachments: [] };
@@ -36,4 +37,27 @@ it('restores only the exact server receipt belonging to the selected customer', 
 it('identifies the exact remaining payment date conflict without treating it as a saved draft', () => {
   const actual = { ...payment, expectedPaymentDate: '2026-11-19' };
   expect(describePaymentDifference(actual, payment)).toBe('剩余尾款支付时间：已保存“2026-11-19”，窗口“2026-11-29”');
+});
+
+it('ignores server-owned fields the save command never sends', async () => {
+  // 服务端在保存时补 recordNumber / operatorId / operatorName / operatorUpdatedAt，
+  // 其中 operatorUpdatedAt 每次落库都会重写。回款比对只认业务字段，不能拿这些做全等。
+  const stored = {
+    ...payment,
+    recordNumber: 'HK-20261212-00001',
+    operatorId: 'admin',
+    operatorName: '测试管理员',
+    operatorUpdatedAt: '2026-12-12T03:59:27.369Z',
+  };
+  const remote = { version: 10, payload: { payments: [stored] } };
+  const api = vi.fn(async () => new Response(JSON.stringify(remote)));
+  expect(await readConfirmedPayment(api, payment)).toEqual(remote);
+});
+
+it('treats a missing attachment list and an empty one as the same receipt', () => {
+  const withoutAttachments = { ...payment } as PaymentItem;
+  delete withoutAttachments.attachments;
+  expect(matchesPayment({ ...payment, attachments: [] }, withoutAttachments)).toBe(true);
+  expect(matchesPayment({ ...payment, attachments: undefined }, { ...payment, attachments: [] })).toBe(true);
+  expect(matchesPayment({ ...payment, attachments: [{ id: 'a', name: 'a.txt', url: '/uploads/a' }] }, withoutAttachments)).toBe(false);
 });

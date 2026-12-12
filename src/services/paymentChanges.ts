@@ -18,7 +18,23 @@ export function syncCompletedPaymentInfo(nextPayments: PaymentItem[], records: R
   });
 }
 
+/**
+ * 回款比对只认业务字段。
+ *
+ * 服务端保存时会补 `recordNumber` / `operatorId` / `operatorName` / `operatorUpdatedAt`
+ * 这类它自己拥有的字段，其中 `operatorUpdatedAt` 每次落库都重写成新时间。窗口里的
+ * expected 来自「本地已存的回款 + 表单输入」，天然带着上一次的旧时间戳，所以按全键
+ * 严格比较永远不可能相等 —— 这正是「回款数据已变化，请核实后重试」假冲突的来源。
+ *
+ * 同理，附件列表在「没有附件」时可能缺席也可能是空数组，两种写法表示同一件事。
+ */
+const comparedFields = ['id', 'clientId', 'docId', 'paymentDate', 'expectedPaymentDate', 'method', 'note'] as const;
+
 export function matchesPayment(actual: PaymentItem | undefined, expected: PaymentItem) {
-  return !!actual && Object.entries(expected).every(([key, value]) =>
-    JSON.stringify(actual[key as keyof PaymentItem]) === JSON.stringify(value));
+  if (!actual) return false;
+  const textEqual = comparedFields.every(key =>
+    JSON.stringify(actual[key] ?? '') === JSON.stringify(expected[key] ?? ''));
+  // 金额按数值比：表单输入框给的是字符串，服务端存的是数字，两者表示同一笔钱。
+  if (!textEqual || Number(actual.amount) !== Number(expected.amount)) return false;
+  return JSON.stringify(actual.attachments ?? []) === JSON.stringify(expected.attachments ?? []);
 }
