@@ -2,14 +2,15 @@
  * 工资付款口径：未付金额、已登记金额与「复制到其他月份」的草稿构造。
  * 展示与门控都走这里，避免列表、弹窗各算一套。
  */
+import { registeredPayments } from '../../shared/payment-status.mjs';
 import { salaryLabels, type PayrollPayment, type PayrollRecord, type SalaryAmounts } from '../types/payroll';
 
 const salaryFields = Object.keys(salaryLabels) as (keyof SalaryAmounts)[];
 
 // 被驳回的一笔没有付出去，不占未付金额——与服务端 payrollPaymentView 同口径。
+// 「哪些明细算已登记」不在这里自己写：与日常费用三态共用 shared/payment-status 的一份实现。
 export function payrollPaidMinor(record: PayrollRecord): number {
-  return (record.paymentRecords || [])
-    .filter(payment => payment.status !== 'rejected')
+  return registeredPayments(record.paymentRecords)
     .reduce((sum, payment) => sum + Math.round(payment.amount * 100), 0);
 }
 

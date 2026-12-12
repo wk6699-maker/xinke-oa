@@ -19,7 +19,9 @@ export function inventoryActualFunds(payload, userId, command) {
   if (command.type === 'refund.save' && payload.inventory?.financeWorkflow?.enabled) throw new Error('审批退款须在实际付款环节入账');
   if (command.type === 'dailyExpense.pay' && payload.inventory?.financeWorkflow?.enabled) throw new Error('日常费用须在审批后的实际付款环节入账');
   if (!['银行转账', '转账', '微信支付', '支付宝', '现金'].includes(command.data.method)) throw new Error('请选择实际收付方式');
-  const business = { type: command.type, data: command.data, operationId: command.operationId };
+  // 付款明细必须记住钱是从哪个账户出去的：核实环节拿明细上的 accountId 与核实账户比对。
+  // 分摊明细由资金请求给出，账户在 postFundsEvent 里校验过登记权限；这里只把它带进业务命令。
+  const business = { type: command.type, data: command.data, operationId: command.operationId, fundsAccountId: command.funds.splits?.[0]?.accountId };
   const executed = inventoryCommand(payload, userId, business);
   if (executed.replay && !actualFundsOperation(payload, command)) throw new Error('已有收付记录请通过历史资金核实');
   let sourceType, sourceId;

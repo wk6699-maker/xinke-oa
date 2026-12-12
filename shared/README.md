@@ -9,7 +9,7 @@
 - `<name>.mjs`：实现，真源。
 - `<name>.d.mts`：手写类型声明，给 TypeScript 侧（前端与 `tsc`）用。
 
-现有 9 组：
+现有 10 组：
 
 - `daily-expense-model`：日常费用的修订指纹。
 - `funds-permissions`：资金板块的分区权限清单与升级逻辑。
@@ -19,6 +19,7 @@
 - `invoice-registry-view`：发票登记的只读视图，旧条目保持权威、原生分摊只投影不回写。**这份没有 `.d.mts`**（现存缺口，新增模块不要照抄）。
 - `invoice-migration-audit`：发票迁移的只读体检，不写业务数据。
 - `product-import`：商品导入的列定义与导入计划。
+- `payment-status`：付款状态由明细派生——工资记录级三态与日常费用三态共用一份实现，服务端与前端不各算一遍。
 - `product-scan`：扫码值匹配商品与序列号设备。
 
 ## 规则

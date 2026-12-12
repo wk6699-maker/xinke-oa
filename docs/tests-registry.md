@@ -57,6 +57,9 @@
 - `tests/unit/dailyExpenseFilters.test.ts`
 - `tests/unit/dailyExpenseFunds.spec.ts`
 - `tests/unit/dailyExpenseFundsApi.spec.ts`
+- `tests/unit/dailyExpenseFirstPayment.spec.ts` —— 票 01 首笔付款的原子性：保存费用时一并登记首笔付款，六种非法付款（零金额、超过费用、账户不存在、方式不符、早于期初、非法日期）整条不落库且不留幂等记录；`payment: null` 明确不付款时不写明细、不带账户，不传 payment 沿用按全额登记首笔的旧行为。
+- `tests/unit/dailyExpensePaymentChainApi.spec.ts` —— 票 01 第二层链路：录费用并登记首笔 60 → 状态未付清且余额未动 → 核实第一笔 → 余额只减 60 → 再登记第二笔 30 → 撤销第一笔核实 → 余额回滚为原值、反向分录留痕、费用状态按剩余明细重算。
+- `tests/unit/dailyExpenseReconcileRevoke.spec.ts` —— 票 01 撤销核实的业务回写：只把被撤销的那笔打回待核实、清核实人与时间、版本加一，兄弟笔与工资域不受影响，费用级状态按明细重算；反向事件与幂等重放同样覆盖。
 - `tests/unit/dailyExpenseTable.spec.ts`
 - `tests/unit/clientSortFallbacks.spec.ts` —— 客户排序的缺字段兜底：`sortClientsByNameLength`（客户目录树渲染路径）与 `sortProfitClients`（利润分析 useMemo）在 `company` / `name` 缺失时不抛错、记录不丢失（现场缺陷 2026-12-10：整页白屏）。
 - `tests/unit/dashboardLatestClients.spec.ts` —— 总览页最近客户排序的脏数据兜底：`company` / `createdAt` 缺失时 `sortLatestClients` 不抛错、记录不丢失、上限 100 条（现场缺陷 2026-12-10：缺 `company` 导致整页白屏）。
@@ -150,6 +153,7 @@
 - `tests/unit/paymentInvoiceEntry.spec.tsx`
 - `tests/unit/paymentInvoiceSources.spec.ts`
 - `tests/unit/paymentRecovery.spec.ts`
+- `tests/unit/paymentStatus.spec.ts` —— 付款状态一律由明细派生（票 01）：工资记录级三态与日常费用三态的金额边界、被驳回明细不计入已付、空明细回落到未付款/草稿。
 - `tests/unit/paymentRejectedStyles.spec.tsx`
 - `tests/unit/payroll.spec.ts`
 - `tests/unit/payrollApi.spec.ts`

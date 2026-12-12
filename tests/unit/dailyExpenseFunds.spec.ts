@@ -8,7 +8,7 @@ function fixture() {
   let state: any = {
     users: ['maker', 'reviewer', 'approver', 'cashier'].map(id => ({ id, role: '管理员', status: '正常' })),
     dailyExpenses: [{ id: 'expense', docId: 'DAY-1', amount: 100, reimburser: '张三', attachments: proof }],
-    funds: { schemaVersion: 1, version: 1, accounts: [{ id: 'cash', version: 1, enabled: true, currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 20000, grants: [] }], entries: [], audit: [], operations: {} },
+    funds: { schemaVersion: 1, version: 1, accounts: [{ id: 'cash', version: 1, kind: 'cash', enabled: true, currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 20000, grants: [] }], entries: [], audit: [], operations: {} },
   };
   const run = (type: string, data: any = {}, user = 'maker', operationId = crypto.randomUUID(), funds?: any) => {
     const result = inventoryFundsCommand(state, user, { type, data, operationId, ...(funds ? { funds } : {}) });

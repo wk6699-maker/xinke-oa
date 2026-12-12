@@ -1,14 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import { payrollRecordStatus } from '../shared/payment-status.mjs';
 
 export const salaryFields = ['base', 'performance', 'allowance', 'bonus', 'other', 'absence', 'insurance', 'housingFund', 'tax'];
 const deductions = new Set(['absence', 'insurance', 'housingFund', 'tax']);
 function fail(message, status = 400) { throw Object.assign(new Error(message), { status }); }
 // 记录级状态只由笔级明细重算，没有明细就是草稿——记录自身不再是状态来源。
-export function payrollRecordStatus(record) {
-  const payments = Array.isArray(record?.paymentRecords) ? record.paymentRecords : [];
-  if (!payments.length) return 'draft';
-  return payments.every(payment => payment.status === 'verified') ? 'paid' : 'unpaid';
-}
+// 实现与日常费用三态同住 shared/payment-status，这里保留同名导出给既有调用方。
+export { payrollRecordStatus };
 export function calculateSalary(data) {
   const amounts = {};
   let gross = 0, deduction = 0;

@@ -202,6 +202,16 @@ function payrollPaymentOf(payload, sourceId) {
   return payment ? { record, payment } : null;
 }
 
+// 日常费用付款的 sourceId 同样是「费用 + 明细」两级，解析一次供驳回、核实、撤销共用。
+function dailyExpensePaymentOf(payload, sourceId) {
+  const parts = String(sourceId).split(':');
+  if (parts[0] !== 'expense' || parts.length !== 3) return null;
+  const [, expenseId, paymentId] = parts;
+  const expense = (payload.dailyExpenses || []).find(item => item.id === expenseId);
+  const payment = (expense?.paymentRecords || []).find(item => item.id === paymentId);
+  return payment ? { expense, payment } : null;
+}
+
 const historyPermissions = {
   customerReceipt: ['payment', 'paymentEdit'],
   customerRefund: ['customerRefunds', 'customerRefundEdit'],
@@ -239,8 +249,8 @@ function paymentTargetOf(payload, item) {
     return found ? { payment: found.payment, record: found.record } : null;
   }
   if (item.sourceType === 'dailyExpensePayment') {
-    const payment = (payload.dailyExpenses || []).flatMap(expense => (expense.paymentRecords || []).filter(payment => item.sourceId === `expense:${expense.id}:${payment.id}` && payment.fundsSubmitted))[0];
-    return payment ? { payment, record: null } : null;
+    const found = dailyExpensePaymentOf(payload, item.sourceId);
+    return found?.payment.fundsSubmitted ? { payment: found.payment, record: null } : null;
   }
   return null;
 }
@@ -391,7 +401,7 @@ export function reconcileFundsHistory(payload, userId, command) {
   const facts = historicalFacts(item, command.supplement);
   const salaryPayment = item.sourceType === 'payrollPayment' ? payrollPaymentOf(payload, item.sourceId) : null;
   const salary = salaryPayment?.payment || null;
-  const dailyPayment = item.sourceType === 'dailyExpensePayment' ? (payload.dailyExpenses || []).flatMap(expense => (expense.paymentRecords || []).filter(payment => item.sourceId === `expense:${expense.id}:${payment.id}` && payment.fundsSubmitted))[0] : null;
+  const dailyPayment = item.sourceType === 'dailyExpensePayment' ? dailyExpensePaymentOf(payload, item.sourceId)?.payment || null : null;
   if ((salary || dailyPayment)?.status === 'rejected') throw new Error('付款已驳回，请更正并重新提交后核实');
   const borrowing = item.sourceType === 'borrowing' ? (payload.funds?.borrowingRecords || []).find(record => item.sourceId === `borrowing:${record.id}`) : null;
   if (borrowing?.status === 'rejected') throw new Error('借款记录已驳回，请修改后重新提交核实');
@@ -475,6 +485,21 @@ export function reconcileFundsHistory(payload, userId, command) {
       event.evidenceFingerprint = previewFundsHistory(result.payload, { includePosted: true }).pending.find(value => value.key === item.key).fingerprint;
       event.verificationAttachments = structuredClone(command.verificationAttachments);
     }
+    if (dailyPayment) {
+      // 日常费用付款与工资明细同形：核实只落这一笔，费用级三态由明细派生，无需另存。
+      // 这里整域深拷贝再写回：postFundsEvent 返回的 dailyExpenses 与入参是同一个引用，
+      // 就地改会让调用方手里的「改动前」快照跟着变，收付保护就比不出差异了。
+      const expenses = structuredClone(result.payload.dailyExpenses || []);
+      const found = dailyExpensePaymentOf({ dailyExpenses: expenses }, item.sourceId);
+      found.payment.status = 'verified';
+      found.payment.verifiedBy = userId;
+      found.payment.verifiedAt = new Date().toISOString();
+      found.payment.version = (found.payment.version || 1) + 1;
+      found.payment.reviewHistory = [...(found.payment.reviewHistory || []), { action: 'verified', actorId: userId, at: found.payment.verifiedAt }];
+      result.payload.dailyExpenses = expenses;
+      event.evidenceFingerprint = previewFundsHistory(result.payload, { includePosted: true }).pending.find(value => value.key === item.key).fingerprint;
+      event.verificationAttachments = structuredClone(command.verificationAttachments);
+    }
     if (borrowing) {
       const record = result.payload.funds.borrowingRecords.find(value => value.id === borrowing.id);
       record.status = 'verified';
@@ -486,7 +511,6 @@ export function reconcileFundsHistory(payload, userId, command) {
       event.verificationAttachments = structuredClone(command.verificationAttachments);
     }
     if (['supplierPayment', 'customerRefund', 'supplierRefund'].includes(item.sourceType) && command.verificationAttachments?.length) event.verificationAttachments = structuredClone(command.verificationAttachments);
-    if (dailyPayment) event.verificationAttachments = structuredClone(command.verificationAttachments);
     if (command.supplement) event.evidenceSupplement = structuredClone(command.supplement);
     result.payload.funds.audit.at(-1).reason = command.reason.trim();
     if (review) result.payload.funds[reviewKey][paymentId] = { ...review, status: 'verified', version: review.version + 1, verifiedBy: userId, verifiedAt: new Date().toISOString(), verificationAttachments: structuredClone(command.verificationAttachments) };
@@ -554,7 +578,10 @@ export function revokeFundsReconciliation(payload, userId, command) {
   next.operations = { ...(next.operations || {}), [command.operationId]: { fingerprint: signature, result: { version: next.version, eventIds: [reversal.id] } } };
   // 打回待核实要落到业务对象上，而工资明细不在资金状态里，所以统一在整份载荷上落笔。
   // 工资域必须深拷贝：撤销是纯函数，不能就地改调用方传进来的记录。
-  const nextPayload = { ...payload, funds: next, ...(payload.payroll ? { payroll: structuredClone(payload.payroll) } : {}) };
+  // 业务对象都不在资金状态里，统一在整份载荷上落笔；域对象必须深拷贝，撤销是纯函数。
+  const nextPayload = { ...payload, funds: next,
+    ...(payload.payroll ? { payroll: structuredClone(payload.payroll) } : {}),
+    ...(payload.dailyExpenses ? { dailyExpenses: structuredClone(payload.dailyExpenses) } : {}) };
   if (original.sourceType === 'customerReceipt') {
     const id = original.sourceId.startsWith('payment:') ? original.sourceId.slice('payment:'.length) : null;
     if (id && next.receiptReviews?.[id]) next.receiptReviews[id] = { ...next.receiptReviews[id], status: 'pending', version: next.receiptReviews[id].version + 1, verifiedBy: undefined, verifiedAt: undefined };
@@ -573,6 +600,18 @@ export function revokeFundsReconciliation(payload, userId, command) {
       found.payment.verifiedBy = undefined;
       found.payment.verifiedAt = undefined;
       found.record.status = payrollRecordStatus(found.record);
+    }
+  }
+  if (original.sourceType === 'dailyExpensePayment') {
+    // 与工资分支对称：只把被撤销的那一笔打回待核实、清核实人与核实时间、版本加一；
+    // 费用级付款状态是派生的，按剩余明细读出来自然就是重算后的结果。
+    const found = dailyExpensePaymentOf(nextPayload, original.sourceId);
+    if (found) {
+      found.payment.status = 'pending';
+      found.payment.version = (found.payment.version || 1) + 1;
+      found.payment.verifiedBy = undefined;
+      found.payment.verifiedAt = undefined;
+      found.payment.reviewHistory = [...(found.payment.reviewHistory || []), { action: 'revoked', actorId: userId, at: now, reason: command.reason.trim() }];
     }
   }
   if (original.sourceType === 'borrowing') {
