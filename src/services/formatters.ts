@@ -3,12 +3,6 @@
  */
 import type { Client, DailyExpense, RecordItem } from "../types/domain";
 
-export const companyInfoExternalUrl = (value: string) => {
-  const url = value.trim();
-  if (!url) return "";
-  return /^(https?:\/\/|mailto:|tel:)/i.test(url) ? url : `https://${url}`;
-};
-
 export const localDateKey = (value = new Date()) => {
   const year = value.getFullYear();
   const month = String(value.getMonth() + 1).padStart(2, "0");
@@ -51,9 +45,6 @@ export const toLocalDateTimeInputValue = (value: string | Date = new Date()) => 
     .toISOString()
     .slice(0, 16);
 };
-
-export const normalizeLoginIdentifier = (value: string) =>
-  value.trim().toLowerCase().replace(/\s+/g, "");
 
 export const isPasswordValid = (value: string) => {
   const types = [
@@ -118,13 +109,3 @@ export const compareTextLength = (left: string, right: string) => {
 };
 
 export const sortTextValues = (items: string[]) => [...items].sort(compareTextLength);
-
-export const monthsBetween = (start: string, end: string) => {
-  if (!start || !end) return 0;
-  const s = new Date(start),
-    e = new Date(end);
-  if (e < s) return 0;
-  return (
-    (e.getFullYear() - s.getFullYear()) * 12 + e.getMonth() - s.getMonth() + 1
-  );
-};

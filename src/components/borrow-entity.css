@@ -1,75 +1,5 @@
-/* 借款 / 借还人 / 流水三处共用的实体展示与编辑样式。
-   卡片组由借还人名册定义，记录表、流水行沿用同一组类名即可获得一致的
-   间距、圆角与操作按钮外观。 */
-
-.borrow-entity-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.borrow-entity-meta {
-  margin: 8px 0 0;
-  color: var(--ui-muted);
-  font-size: 12px;
-}
-
-.borrow-entity-meta dt {
-  display: inline;
-  color: var(--ui-muted);
-}
-
-.borrow-entity-meta dt:not(:first-child)::before {
-  content: "·";
-  margin: 0 6px;
-}
-
-.borrow-entity-meta dd {
-  display: inline;
-  margin: 0;
-  color: var(--ui-ink);
-}
-
-.borrow-entity-delete {
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-control);
-  background: transparent;
-  color: var(--ui-danger);
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 12px;
-  padding: 2px 8px;
-}
-
-.borrow-entity-delete:hover {
-  background: var(--ui-danger-soft);
-}
-
-.borrow-entity-empty {
-  color: var(--ui-muted);
-  font-size: 12px;
-  padding: 8px 12px;
-}
-
-.borrow-entity-field {
-  display: grid;
-  gap: 4px;
-  color: var(--ui-muted);
-  font-size: 12px;
-}
-
-.borrow-entity-field input,
-.borrow-entity-field select {
-  min-width: 0;
-  padding: 7px 10px;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-control);
-  background: var(--ui-surface);
-  color: var(--ui-ink);
-  font: inherit;
-  font-size: 13px;
-}
+/* 借还人名册的卡片样式。卡片组由借还人名册定义，流水行沿用同一组类名
+   即可获得一致的间距、圆角与操作按钮外观。 */
 
 /* 卡片组：借还人名册、流水明细共用。 */
 .borrower-cards {
@@ -140,30 +70,9 @@
   justify-content: flex-end;
 }
 
-.borrower-delete-icon {
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-control);
-  background: var(--ui-surface);
-  color: var(--ui-danger);
-  cursor: pointer;
-  padding: 3px 6px;
-  line-height: 1;
-}
-
-.borrower-delete-icon:hover {
-  background: var(--ui-danger-soft);
-}
-
 .borrower-form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 10px 14px;
   margin-top: 12px;
-}
-
-.borrower-field {
-  display: grid;
-  gap: 4px;
-  color: var(--ui-muted);
-  font-size: 12px;
 }

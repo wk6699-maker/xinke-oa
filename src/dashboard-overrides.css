@@ -219,8 +219,7 @@
 .main > .profit-analysis-panel { order: 3; margin-top: 18px; }
 .main > .dashboard-grid { order: 4; }
 
-.profit-analysis-head-actions,
-.company-expense-head-actions {
+.profit-analysis-head-actions {
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -234,8 +233,7 @@
   flex: 0 1 auto;
 }
 
-.profit-analysis-head-actions,
-.company-expense-head-actions {
+.profit-analysis-head-actions {
   flex: 0 1 auto;
 }
 
@@ -332,11 +330,6 @@
   font-size: 13px;
 }
 
-.profit-filter-reset {
-  min-height: 38px;
-  white-space: nowrap;
-}
-
 .profit-summary-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -401,7 +394,6 @@
 
 @media (max-width: 1180px) {
   .profit-filter-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .profit-filter-reset { justify-self: start; }
 }
 
 @media (max-width: 760px) {
@@ -411,7 +403,6 @@
   .profit-analysis-head-actions { margin-left: 8px; gap: 5px; }
   .profit-analysis-search { width: min(170px, 24vw); }
   .profit-filter-bar { grid-template-columns: 1fr; padding: 12px; }
-  .profit-filter-reset { justify-self: start; }
   .profit-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 12px; }
   .profit-summary-grid > div:nth-child(2) { border-right: 0; }
   .profit-summary-grid > div:nth-child(-n + 2) { border-bottom: 1px solid var(--ui-brand-soft); }

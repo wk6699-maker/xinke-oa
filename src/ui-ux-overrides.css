@@ -50,7 +50,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .account-menu-popover { border-color: var(--ui-border); box-shadow: var(--ui-shadow-md); }
 
 .page-toolbar { padding: 28px 0 18px; align-items: end; gap: 20px; }
-.client-context { color: var(--ui-ink); font-size: 16px; font-weight: 700; }
 .client-list-description { color: var(--ui-muted); font-size: 11px; }
 .toolbar-actions { gap: 8px; }
 .fee-record-search {

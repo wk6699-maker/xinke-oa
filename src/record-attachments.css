@@ -173,32 +173,16 @@
     height: 12px;
     min-width: 42px;
     border-radius: 6px;
-  }
-
-  .record-tabs,
-  .region-breadcrumb,
-  .unpaid-cost-payment-record {
+  }.record-tabs,.unpaid-cost-payment-record{
     scrollbar-width: thin;
     scrollbar-color: var(--ui-scroll-thumb) var(--ui-brand-soft);
     -webkit-overflow-scrolling: touch;
-  }
-
-  .record-tabs::-webkit-scrollbar,
-  .region-breadcrumb::-webkit-scrollbar,
-  .unpaid-cost-payment-record::-webkit-scrollbar {
+  }.record-tabs::-webkit-scrollbar,.unpaid-cost-payment-record::-webkit-scrollbar{
     height: 6px;
-  }
-
-  .record-tabs::-webkit-scrollbar-track,
-  .region-breadcrumb::-webkit-scrollbar-track,
-  .unpaid-cost-payment-record::-webkit-scrollbar-track {
+  }.record-tabs::-webkit-scrollbar-track,.unpaid-cost-payment-record::-webkit-scrollbar-track{
     border-radius: 3px;
     background: var(--ui-brand-soft);
-  }
-
-  .record-tabs::-webkit-scrollbar-thumb,
-  .region-breadcrumb::-webkit-scrollbar-thumb,
-  .unpaid-cost-payment-record::-webkit-scrollbar-thumb {
+  }.record-tabs::-webkit-scrollbar-thumb,.unpaid-cost-payment-record::-webkit-scrollbar-thumb{
     border: 1px solid var(--ui-brand-soft);
     border-radius: 4px;
     background: var(--ui-scroll-thumb);

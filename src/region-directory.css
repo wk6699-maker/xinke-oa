@@ -4,30 +4,6 @@
   padding: 14px 22px 22px;
 }
 
-.region-client-row {
-  overflow: hidden;
-  border: 1px solid #e2ece9;
-  border-radius: 7px;
-  background: #fbfdfc;
-}
-
-.region-breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 32px;
-  padding: 6px 10px;
-  overflow-x: auto;
-  color: #7d918c;
-  background: #f4f9f7;
-  font-size: var(--ui-font-meta);
-  white-space: nowrap;
-}
-
-.region-breadcrumb svg { flex: 0 0 auto; color: #a0b4ae; }
-.region-breadcrumb strong { color: #2e625c; font-weight: 600; }
-.region-client-row .directory-client { border: 0; border-radius: 0; background: var(--ui-surface); }
-.region-client-row .directory-client:hover { background: #f6fbf9; }
 .region-directory .directory-head { padding: 0 22px; }
 .region-directory .directory-head > span { margin-left: auto; color: #94a09d; font-size: var(--ui-font-meta); }
 .region-directory .directory-client { min-height: 68px; padding: 8px 10px; }
@@ -56,13 +32,8 @@
 .region-directory > .region-client-grid .directory-client-main { width: 100%; }
 .region-directory > .region-client-grid .directory-client small + small { color: #9aa8a4; }
 .region-tree-children { margin-left: var(--ui-space-3); padding-left: var(--ui-space-3); border-left: 1px solid #d9e8e4; }
-.directory-region-level, .directory-city-level, .directory-district-level, .directory-type-level { margin-top: var(--ui-space-1); }
-.region-tree .directory-group-head, .region-tree .directory-subgroup-head, .region-tree .directory-type-head { min-height: 34px; padding: 0 6px; gap: 7px; border-radius: 5px; }
-.region-tree .directory-group-head:hover, .region-tree .directory-subgroup-head:hover, .region-tree .directory-type-head:hover { background: #f1f8f5; }
-.region-tree .directory-group-head strong { color: #2f5751; font-size: 14px; }
-.region-tree .directory-subgroup-head strong { color: #53706a; font-size: var(--ui-font-label); }
-.region-tree .directory-type-head strong { color: #6b817c; font-size: var(--ui-font-body); font-weight: 600; }
-.region-tree .directory-group-head > span:last-child, .region-tree .directory-subgroup-head > span:last-child, .region-tree .directory-type-head > span:last-child { margin-left: auto; color: #97a5a2; font-size: var(--ui-font-caption); }
+.directory-region-level, .directory-city-level, .directory-district-level, .directory-type-level { margin-top: var(--ui-space-1); }.region-tree .directory-type-head{ min-height: 34px; padding: 0 6px; gap: 7px; border-radius: 5px; }.region-tree .directory-type-head:hover{ background: #f1f8f5; }
+.region-tree .directory-type-head strong { color: #6b817c; font-size: var(--ui-font-body); font-weight: 600; }.region-tree .directory-type-head > span:last-child{ margin-left: auto; color: #97a5a2; font-size: var(--ui-font-caption); }
 .region-type-children { padding-top: 2px; padding-bottom: 3px; }
 
 @media (max-width: 760px) {
@@ -72,5 +43,4 @@
   .region-filter-count { grid-column: 1 / -1; padding: 2px 0 4px; }
   .region-client-grid { padding: 12px 14px 16px; }
   .region-directory .directory-head { padding: 0 14px; }
-  .region-breadcrumb { font-size: var(--ui-font-caption); }
 }

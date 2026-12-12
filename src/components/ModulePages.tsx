@@ -22,10 +22,6 @@ export function ModulePage({ children, className = "" }: ModulePageProps) {
   return <section className={className}>{children}</section>;
 }
 
-export function ClientsPage(props: ModulePageProps) {
-  return <ModulePage className={props.className || "clients-page"}>{props.children}</ModulePage>;
-}
-
 export function ClientManagementPage(props: ModulePageProps) {
   return <ModulePage className={props.className || "clients-page"}>{props.children}</ModulePage>;
 }
