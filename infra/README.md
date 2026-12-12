@@ -28,6 +28,7 @@ journalctl --user -u xinke-oa-232-test -o cat --since today
 | --- | --- | --- |
 | `xinke-oa.service` | `/etc/systemd/system/` | 服务单元（基础版）。`deploy/systemd/xinke-oa.service` 是它的完整版，补了崩溃报告与重启上限，**优先用那一份**。 |
 | `oa.xinke518.com.nginx` | `/etc/nginx/sites-enabled/20-xinke-oa.conf` | 站点配置。注意仓库这份模板写的是 `proxy_read_timeout 60s`，而 **232 上实测是 120s** —— 两者不一致，服务端 55 秒超时（`server.mjs` 的 `server.timeout`）按 120 秒那侧留的余量，不是按模板里的 60 秒。 |
+| `xinke-oa-gzip.conf` | `/etc/nginx/conf.d/xinke-oa-gzip.conf` | 响应压缩参数（`gzip_types` 等）。**不含 `gzip on;`** —— 那行已在 `nginx.conf` 的 `http` 段，重复声明会让 `nginx -t` 报 duplicate。见下面「响应压缩」一节。 |
 | `xinke-oa-database-backup.service` / `.timer` | `/etc/systemd/system/` | 每天 03:45 dump 全库与附件。 |
 | `xinke-oa-telemetry-clean.service` / `.timer` | `/etc/systemd/system/` | 每天 04:15 跑一轮遥测 JSONL 的切分、压缩归档、按保留期删除。见下一节。 |
 | `xinke-oa-telemetry-logrotate` | `/etc/logrotate.d/xinke-oa-telemetry` | 遥测的 logrotate 规则。**默认不装**，理由见下一节。 |
@@ -35,6 +36,45 @@ journalctl --user -u xinke-oa-232-test -o cat --since today
 | `70-xinke-oa-monitoring.cnf` | `/etc/mysql/mariadb.conf.d/` | MariaDB 慢查询与监控参数。 |
 | `backup-oa-database.sh` | `/usr/local/sbin/xinke-oa-database-backup` | 备份脚本本体。 |
 | `EMAIL_SMTP_SETUP.md` / `iredmail/` | — | 邮件服务器与 SMTP 配置说明。 |
+
+## 响应压缩：`gzip on` 早就有，`gzip_types` 一直是注释
+
+生产 `/etc/nginx/nginx.conf` 的 `http` 段第 47 行写着 `gzip on;`，紧接着第 49–54 行的
+`gzip_vary` / `gzip_proxied` / `gzip_comp_level` / `gzip_buffers` / `gzip_http_version` /
+`gzip_types` **全部被注释掉**。nginx 在没配 `gzip_types` 时只压 `text/html`，而本站
+的 `index.html` 只有几 KB —— 真正吃流量的 JSON 接口、JS、CSS 全都原样传输。
+
+`xinke-oa-gzip.conf` 补的就是这些参数。**它不含 `gzip on;`**：那行已经在
+`nginx.conf` 的 `http` 段里，nginx 对 `gzip` 指令不允许同一上下文重复声明，多写一次
+`nginx -t` 会直接报 `"gzip" directive is duplicate`。
+
+### 实测影响（2026-12-12，生产机，`curl -w '%{size_download}'` 实测）
+
+| 资源 | 现状传输 | gzip -6 后 | 比例 |
+| --- | --- | --- | --- |
+| `/api/state`（JSON，需登录） | 564,390 B | 93,410 B | **17%** |
+| `assets/index-*.js` | 498,215 B | 139,890 B | 28% |
+| `assets/index-*.css` | 178,272 B | 29,838 B | 17% |
+| `assets/react-vendor-*.js` | 221,994 B | 69,021 B | 31% |
+| `assets/InventoryPanel-*.js` | 162,397 B | 41,533 B | 26% |
+
+单用户首屏：JS 498,215 + react 221,994 + CSS 178,272 = **898,481 B**，gzip 后
+**238,749 B**（27%）。
+
+`/api/state` 是最大收益项：前端每 15 秒轮询一次，单用户每小时 240 次，
+未压缩时 **129 MB**，压缩后 **21 MB**。
+
+### 安装
+
+```bash
+sudo cp infra/xinke-oa-gzip.conf /etc/nginx/conf.d/xinke-oa-gzip.conf
+sudo nginx -t
+sudo systemctl reload nginx
+```
+
+回滚就是删掉这个文件再 reload。放进 `conf.d/` 而不是改 `nginx.conf` 本体，是因为
+`nginx.conf` 末尾有 `include /etc/nginx/conf.d/*.conf;`，效果相同但更易回滚，也不会
+被 `nginx.conf` 的升级覆盖。
 
 ## 遥测保留期：timer 是主路径，logrotate 默认不装
 
