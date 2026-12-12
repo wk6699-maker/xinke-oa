@@ -14,6 +14,8 @@
 
 > **本批改动（相对 `b7b37c2`）**：工资历史补号——`server/record-numbering.mjs` 原先只给新增行与借款补号，历史工资与付款明细永远补不上号（生产 72 条工资因此缺单号）。现在 `scope === 'payroll'` 与 `scope.startsWith('payrollPayment:')` 也走补号，并把补号日期改成该记录**自己的创建日**（`payrollDay()` 先取 `createdAt`、退回 `month` 补 `01`；付款明细取 `shanghaiDay(createdAt)`），而不是记成补号当天——否则 72 条历史工资会全部挤在同一天的流水号里，单号就失去了对账意义。`server/funds-history.mjs` 同步让核实项与流水的 `documentNumber` / `sourceNumber` 回退到补出的单号。单号不进证据指纹（`payrollPaymentEvidence` 只收 recordId/paymentId/amount/date/method/accountId/note/attachments），故补号不会让已入账事件被判成篡改。配套 `tests/unit/recordNumbering.spec.ts` 2 例（历史工资与分期按各自创建日补号、补出的号在后续写入中保持稳定）、`tests/unit/fundsHistory.spec.ts` 1 例。单元用例数因此从 1458 变为 **1461 通过 + 1 跳过（共 1462 项）**；文件数、`check-size` 353、`check-boundaries` 329、用例登记 249 均未变。
 
+> **本批改动（相对 `105fc49`，`a5ff614`）**：旧版记录级资金事件的来源编号回退。`105fc49` 已给历史工资补出单号，但 `server/funds-source.mjs` 只在索引里登记「记录 + 明细」两级键（`payroll:<记录>:<明细>` / `expense:<记录>:<明细>`），而旧版资金事件写入时只有记录级 `sourceId`（`payroll:<记录>` / `expense:<记录>`），两边永不相等，账户流水页这些分录的来源编号仍为空白。现在单笔明细时额外登记一个记录级键让旧事件无歧义对上；多笔明细下记录级身份指向不明，**不登记，宁可留空也不张冠李戴**。配套 `tests/unit/fundsSource.spec.ts` 3 例（旧格式单笔能解析、多笔不猜、日常费用同样回退）。单元用例数因此从 1461 变为 **1464 通过 + 1 跳过（共 1465 项）**；文件数、`check-size` 353、`check-boundaries` 329、用例登记 249 均未变。232 实测：修复前 21 条分录中 8 条有编号，修复后工资两条旧格式分录（`FK202612100001` / `FK202612100002`）补上编号；`funds-accounts` / `funds-revoke` / `inventory-actual-funds` 三个 e2e 文件 28 例全过。
+
 > **本次采集的环境**：在 232 的 **`/tmp/xoa-backfill`** 上跑：本机 `rsync` 同步当前工作树的完整树（含 `tests/`），`node_modules` 软链到 `~/xinke-oa` 的现成依赖。文件数与用例数是硬数字，耗时不外推。**注意 `git archive HEAD <路径>` 只导出点名的路径**，导出子集跑出的文件数不可与全树相比；采数必须导出全树（`git archive HEAD | gzip` 或 `rsync` 全量）。本轮 232 与本机都是 207 文件 / 1461 项通过 + 1 跳过。
 
 > **更早的采集（同日，清理之前，历史记录）**：代码在 `/tmp/xoa-20261212`，为 206 文件 / 1449 项通过 + 1 跳过、check-size 354、check-boundaries 330、主 chunk 498.42KB / gzip 140.81KB、主 CSS 178.27KB / gzip 29.80KB。
@@ -32,7 +34,7 @@
 | ESLint | 0 error / **0 warning**（票 07 遗留的 `src/services/telemetry/install.ts:40` 未使用导入已由 `473691b` 清掉，2026-12-09 232 实测 `LINT_EXIT=0` 且无任何输出行） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 207 文件 / 1461 项通过 + 1 跳过（共 1462 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
+| 单元测试 | 207 文件 / 1464 项通过 + 1 跳过（共 1465 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
 | 规模检查 | 扫描 353 个文件，豁免 0 个 | `npm run check:size` |
 | import 边界 | 扫描 329 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
