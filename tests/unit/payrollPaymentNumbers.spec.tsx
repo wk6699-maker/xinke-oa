@@ -1,3 +1,7 @@
+/**
+ * 票 05：工资列表不再有「发放日期」列，所以付款日期与付款单号也不再出现在列表里；
+ * 单号仍由工资条详情弹窗里的 PayrollPaymentList 逐笔展出。
+ */
 import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PayrollPanel } from '../../src/components/PayrollPanel';
@@ -30,26 +34,27 @@ function render(records: PayrollRecord[]) {
     canAccess={(key: PermissionKey) => permissions.includes(key)} initialData={{ records, employees: [] }} />);
 }
 
-it('lists the payment number under the paid-date column', () => {
+it('keeps the payment date and number off the salary list', () => {
   const html = render([record({ paymentRecords: [payment()] })]);
-  expect(html).toContain('2026-11-20 · 共 1 笔');
-  expect(html).toContain('FK-20261120-00001');
+  expect(html).not.toContain('2026-11-20 · 共 1 笔');
+  expect(html).not.toContain('FK-20261120-00001');
+  expect(html).not.toContain('payroll-paid-date');
 });
 
-it('lists every payment number when a record has several batches', () => {
+it('keeps every payment number out of the list when a record has several batches', () => {
   const html = render([record({
     paymentRecords: [
       payment({ id: 'p1', recordNumber: 'FK-20261120-00001', date: '2026-11-20' }),
       payment({ id: 'p2', recordNumber: 'FK-20261125-00002', date: '2026-11-25', amount: 2000 }),
     ],
   })]);
-  expect(html).toContain('FK-20261120-00001');
-  expect(html).toContain('FK-20261125-00002');
+  expect(html).not.toContain('FK-20261120-00001');
+  expect(html).not.toContain('FK-20261125-00002');
 });
 
-it('keeps the placeholder when there is no payment detail', () => {
+it('renders no paid-date cell even when the record has no payment detail', () => {
   const html = render([record()]);
-  expect(html).toContain('payroll-paid-date">—');
+  expect(html).not.toContain('payroll-paid-date');
   expect(html).not.toContain('FK-');
 });
 

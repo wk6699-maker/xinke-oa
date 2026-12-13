@@ -1,3 +1,8 @@
+/**
+ * 票 05：工资管理页只管工资。列表撤掉「发放日期」列与行内「登记付款」按钮，
+ * 但工资条详情弹窗仍保留发放日期与付款明细——那是打印核对的凭据，不是付款入口。
+ * 静态渲染没有交互，详情弹窗由 initialDetail 注入。
+ */
 import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PayrollPanel } from '../../src/components/PayrollPanel';
@@ -11,7 +16,7 @@ const apiFetch = (async () => new Response('{}')) as unknown as ApiFetch;
 const payment = (id: string, amount: number, status: 'pending' | 'verified' = 'pending') => ({
   id, version: 1, amount, date: '2026-11-20', method: '银行转账', accountId: 'account-bank', note: '',
   attachments: [{ id: 'file-1', name: '回单.png', url: '/uploads/file-1' }], operatorId: 'u1', operatorName: '王科',
-  createdAt: '2026-11-20T02:00:00.000Z', status,
+  createdAt: '2026-11-20T02:00:00.000Z', status, recordNumber: 'FK-20261120-00001',
 });
 
 // 面板默认按当月筛选，静态渲染没有交互，所以夹具月份跟当月对齐。
@@ -24,34 +29,57 @@ const record = (overrides: Partial<PayrollRecord> = {}): PayrollRecord => ({
   paymentRecords: [], note: '', ...overrides,
 });
 
-function render(permissions: PermissionKey[], records: PayrollRecord[] = [record()]) {
+const allPermissions: PermissionKey[] = ['payroll', 'payrollEdit', 'payrollPay', 'payrollExport', 'payrollDelete'];
+
+function render(permissions: PermissionKey[], records: PayrollRecord[] = [record()], initialDetail?: PayrollRecord) {
   return renderToStaticMarkup(<PayrollPanel apiFetch={apiFetch} userId="u1"
-    canAccess={(key: PermissionKey) => permissions.includes(key)} initialData={{ records, employees: [] }} />);
+    canAccess={(key: PermissionKey) => permissions.includes(key)} initialData={{ records, employees: [] }} initialDetail={initialDetail} />);
 }
 
-it('keeps the edit dialog on salary data only', () => {
-  const html = render(['payroll', 'payrollEdit', 'payrollPay', 'payrollExport', 'payrollDelete'], [record({ paymentRecords: [payment('p1', 3000)] })]);
-  // 编辑弹窗由行内「编辑工资」打开，这里断言它的字段面：只有工资九项与备注。
-  // 票 04 之后列表多了「发放日期」列，所以弹窗的无付款字段由「付款账户」与表单类型共同保证。
-  expect(html).toContain('编辑工资');
-  expect(html).not.toContain('付款账户');
-  expect(html).not.toContain('付款笔数');
-  // 列表把笔数收进发放日期列，不再单独占一列。
+it('lists the nine salary columns without 发放日期', () => {
+  const html = render(allPermissions, [record()]);
+  const head = html.slice(html.indexOf('<thead>'), html.indexOf('</thead>'));
+  for (const label of ['月份', '员工', '应发工资', '扣款合计', '实发工资', '状态', '备注', '操作员', '操作']) expect(head).toContain(label);
+  expect(head).not.toContain('发放日期');
+});
+
+it('offers no 登记付款 entry even to payrollPay holders', () => {
+  const html = render(allPermissions, [record()]);
+  // 付款统归公司费用付款管理的工资记录页签，工资页一个入口都不留。
+  expect(html).not.toContain('登记付款');
+  // 其余行操作照旧。
+  for (const label of ['编辑工资', '复制到其他月份', '打印工资条', '删除草稿']) expect(html).toContain(`aria-label="${label}"`);
+});
+
+it('renders the empty state across nine columns', () => {
+  const html = render([], []);
+  expect(html).toContain('colSpan="9"');
+  expect(html).toContain('暂无工资记录');
+});
+
+it('keeps salary figures and status in the rows but no payment dates or numbers', () => {
+  const partly = record({ status: 'unpaid', paymentRecords: [payment('p1', 3000, 'verified')] });
+  const html = render(['payroll', 'payrollExport'], [partly]);
+  expect(html).toContain('8,000.00');
+  expect(html).toContain('未付清');
+  // 发放日期列连同其下的付款单号一起撤掉了。
+  expect(html).not.toContain('payroll-paid-date');
+  expect(html).not.toContain('2026-11-20 · 共 1 笔');
+  expect(html).not.toContain('FK-20261120-00001');
+});
+
+it('keeps 发放日期 and 付款明细 in the payslip dialog', () => {
+  const paid = record({ status: 'unpaid', paymentRecords: [payment('p1', 3000, 'verified')] });
+  const html = render(['payroll', 'payrollExport'], [paid], paid);
+  // 详情弹窗标题是「员工 · 月份 工资条」；「工资条」三个字在列表的打印按钮里也有，所以用月份锁定。
+  expect(html).toContain(`${paid.month} 工资条`);
   expect(html).toContain('发放日期');
   expect(html).toContain('2026-11-20 · 共 1 笔');
-});
-
-it('offers 登记付款 to payrollPay holders and hides it otherwise', () => {
-  const withPay = render(['payroll', 'payrollPay', 'payrollEdit'], [record()]);
-  expect(withPay).toContain('登记付款');
-  const withoutPay = render(['payroll', 'payrollEdit'], [record()]);
-  expect(withoutPay).not.toContain('登记付款');
-});
-
-it('hides 登记付款 once nothing is left to register', () => {
-  const settled = record({ status: 'paid', paymentRecords: [payment('p1', 8000, 'verified')] });
-  expect(render(['payroll', 'payrollPay'], [settled])).not.toContain('登记付款');
-  expect(render(['payroll', 'payrollPay'], [record({ paymentRecords: [payment('p1', 3000)] })])).toContain('登记付款');
+  // 付款明细是 PayrollPaymentList 的逐笔表：单号、日期、金额与状态都在。
+  expect(html).toContain('付款明细');
+  expect(html).toContain('FK-20261120-00001');
+  expect(html).toContain('3,000.00');
+  expect(html).toContain('已核实');
 });
 
 it('counts rejected payments out of the unpaid amount', () => {
@@ -86,19 +114,4 @@ it('keeps the legacy record paid amount in 已发放 when there are no payment r
   const html = render(['payroll', 'payrollExport'], [legacy]);
   expect(html).toContain('已发放<strong>¥8,000.00</strong>');
   expect(html).toContain('待发放<strong>¥0.00</strong>');
-});
-
-it('shows the latest payment date and batch count in the list', () => {
-  const multi = record({ paymentRecords: [
-    { ...payment('p1', 3000, 'verified'), date: '2026-11-05' },
-    { ...payment('p2', 2000), date: '2026-11-25' },
-  ] });
-  const html = render(['payroll', 'payrollExport'], [multi]);
-  // 最近一笔在最上面，笔数含待核实与已驳回（它们都是真实动作）。
-  expect(html).toContain('2026-11-25 · 共 2 笔');
-  expect(html).not.toContain('2026-11-05 · 共 2 笔');
-  // 没有明细的记录不显示「共 0 笔」，与草稿表现一致。
-  const empty = render(['payroll', 'payrollExport'], [record()]);
-  expect(empty).toContain('payroll-paid-date">—');
-  expect(empty).not.toContain('共 0 笔');
 });
