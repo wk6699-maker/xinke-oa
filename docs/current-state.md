@@ -6,9 +6,15 @@
 
 ## 基线数字
 
-**采集日期：2026-12-13（票 02 日常费用录入付款状态之后）。** 下表每个数字都来自 232 上当日 `npm run gate` / `build` / `lint` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/home/wangke/gate-t02b2`**（本机 `rsync -a --delete --exclude node_modules --exclude .git --exclude dist --exclude data --exclude test-results --exclude playwright-report` 同步当前工作树全量，`node_modules` 软链到 232 已有的 `~/xinke-oa/node_modules`），Node v22.23.5。
+**采集日期：2026-12-13（票 03 日常费用列表付款进度之后）。** 下表每个数字都来自 232 上当日 `npm run gate` / `build` / `lint` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/home/wangke/gate-t03b`**（本机 `rsync -a --delete --exclude node_modules --exclude .git --exclude dist --exclude data --exclude test-results --exclude playwright-report` 同步当前工作树全量，`node_modules` 软链到 232 已有的 `~/xinke-oa/node_modules`），Node v22.23.5。
 
-> **本批改动（相对 `9982c34`，票 02 日常费用录入时说清付没付）**：录入一条日常费用时就能说清这笔钱付没付。录入弹窗加「付款状态」下拉（未付款／已付款），位置与工资登记弹窗的款项状态一致；选未付款时付款账户与凭证整块不渲染，选已付款时展开并由新建的 `src/services/dailyExpensePaymentDraft.ts` 把「状态 + 草稿」翻成载荷，纯函数两次产出逐字节相同以保证幂等签名稳定。`useDailyExpenseDomain.ts` 加了 `payMode`，付款账户的必填校验改为「这次保存会带付款时才必填」——原校验在未付款路径上会拦下保存；未付款的载荷不带任何账户字段。
+> **本批改动（相对 `b523737`，票 03 日常费用列表付款进度）**：财务在列表上就能看清一条日常费用付了多少、还差多少，不用点进去。`DailyExpenseTable.tsx` 新增「已付金额（元）」「待付金额（元）」「付款状态」三列，数值取 `shared/payment-status.mjs` 的 `dailyExpensePaymentTotals`（与票 01 的服务端视图同一份实现，不各算一遍），被驳回的明细不计已付、有待核实的明细不算已付清；操作列原「日常费用付款」改为「登记付款」，仍按 `permissions.pay` 门控。网格从 9 列改 12 列（`min-width` 1020→1240px），表头第 6/7/8 列居中。
+>
+> `DailyExpensePayment.tsx` 从五行表单改成三段式：费用汇总行（费用/已付/待付/状态）→ 逐笔明细表（付款日期、金额、方式、备注、附件、经办人、状态，驳回的一笔标红显示「已驳回」）→ 内嵌登记表单（金额、日期、方式、备注、凭证）。没有待付金额时不出现「登记付款」按钮，表单整块不渲染；保存成功后表单收起、弹窗留着、汇总与明细就地刷新，列表刷新由 `onSaved` 触发的轮询完成——不再像旧版那样一提交就关窗。提交前重新拉一次 `/api/daily-expense-payment` 比对 `fingerprint`，费用或明细在填表期间被改动就拒绝并提示刷新。
+>
+> 配套新建 `src/services/dailyExpensePayment.ts`（三态文案、明细状态文案、金额与日期校验、`operationId` 复用：只有载荷变化才换 id，网络失败重试不会重复登记）与 `src/components/DailyExpensePayment.css`；`src/components/pages/DailyExpensesView.tsx` 改为按 id 从列表取最新的那份费用对象喂给弹窗，避免轮询后弹窗还停在打开那一刻的快照。配套新增 `tests/unit/dailyExpensePaymentView.spec.tsx` 5 例（三段顺序、逐笔字段与驳回标记、无余额无表单、金额边界与必填、`operationId` 复用且账户进载荷），`tests/unit/dailyExpenseTable.spec.ts` 改写为「登记付款」入口并加三态、驳回不计已付、部分付款、入口权限 5 条。单元用例数因此从 1508 变为 **1518 通过 + 1 跳过（共 1519 项）**；文件数 214→**215**、`check-size` 356→**357**、`check-boundaries` 332→**333**（各 +1 来自新增的 `src/services/dailyExpensePayment.ts` 与 `src/components/DailyExpensePayment.css`）、用例登记 256→**257**。232 实测 `gate` 退出码 0。**反向验证**：把 `partial` 的文案改成「未付款」后，列表与弹窗两张 spec 共 3 条断言变红，还原后全绿（日志留在 232 `~/gate-t03/reverse-t03.log`）。
+
+> **上一批（历史记录，相对 `9982c34`，票 02 日常费用录入时说清付没付）**：录入一条日常费用时就能说清这笔钱付没付。录入弹窗加「付款状态」下拉（未付款／已付款），位置与工资登记弹窗的款项状态一致；选未付款时付款账户与凭证整块不渲染，选已付款时展开并由新建的 `src/services/dailyExpensePaymentDraft.ts` 把「状态 + 草稿」翻成载荷，纯函数两次产出逐字节相同以保证幂等签名稳定。`useDailyExpenseDomain.ts` 加了 `payMode`，付款账户的必填校验改为「这次保存会带付款时才必填」——原校验在未付款路径上会拦下保存；未付款的载荷不带任何账户字段。
 >
 > **同时补正三态口径（真缺陷）**：`dailyExpensePaymentTotals` 原先只看明细金额之和，把「待核实」也算成已付，于是一笔全额待核实的费用显示「已付款」。口径应是两件事的合取——金额够了、而且全部有效明细都核实了，才算已付款；金额够了但还有待核实的，是未付清。现改为：没有有效明细为 `unpaid`；`remainingMinor > 0` 或存在非 `verified` 明细为 `partial`；否则 `paid`（被驳回的明细照旧在 `dailyExpensePayments` 里排除，不进核实判断）。票 02「保存已付款后列表状态是未付清」由此才成立。金额异常（费用为 0 或历史明细超过费用）时只要明细全都核实仍判已付款，拦截仍由服务端视图负责。
 >
@@ -54,12 +60,12 @@
 | ESLint | 0 error / **0 warning**（票 07 遗留的 `src/services/telemetry/install.ts:40` 未使用导入已由 `473691b` 清掉，2026-12-09 232 实测 `LINT_EXIT=0` 且无任何输出行） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 214 文件 / 1508 项通过 + 1 跳过（共 1509 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
-| 规模检查 | 扫描 356 个文件，豁免 0 个 | `npm run check:size` |
-| import 边界 | 扫描 332 个文件，src 根仅 App/main | `npm run check:boundaries` |
+| 单元测试 | 215 文件 / 1518 项通过 + 1 跳过（共 1519 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
+| 规模检查 | 扫描 357 个文件，豁免 0 个 | `npm run check:size` |
+| import 边界 | 扫描 333 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
-| 用例登记 | 256 个用例（单元 214 / E2E 42）全部已登记 | `npm run check:registry` |
-| 构建 | 主 chunk 499.82KB / gzip 141.15KB（`dist/assets/index-DdoKd3GT.js`，499821 字节；比上批多 975 字节，来自录入弹窗新增的付款状态下拉与 `src/services/dailyExpensePaymentDraft.ts`）；耗时未采集（随负载波动，同一份代码跑出不同值属正常，主 chunk 体积才是硬数字） | `npm run build` |
+| 用例登记 | 257 个用例（单元 215 / E2E 42）全部已登记 | `npm run check:registry` |
+| 构建 | 主 chunk 504.83KB / gzip 142.74KB（`dist/assets/index-qSQi5KML.js`，504826 字节；比上批多 5005 字节，来自付款弹窗三段式、列表三列与新增的 `src/services/dailyExpensePayment.ts`）；耗时未采集（随负载波动，同一份代码跑出不同值属正常，主 chunk 体积才是硬数字） | `npm run build` |
 | 主 CSS | 170.18KB / gzip 28.48KB（`dist/assets/index-Dav6VKBL.css`，170179 字节；本批无样式改动，与上轮逐字节相同） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |
 
