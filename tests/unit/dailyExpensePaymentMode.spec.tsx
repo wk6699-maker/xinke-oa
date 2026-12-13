@@ -179,9 +179,9 @@ describe('保存后落库的付款明细', () => {
       amount: 100, date: '2026-11-20', method: '现金', accountId: 'cash',
       fundsSubmitted: true, status: 'pending', version: 1,
     });
-    // 已付与待付按明细算：这一笔全额已登记、还没核实。
+    // 已付与待付按明细算：这一笔全额已登记、还没核实，所以票 02 第 4 条要的「未付清」成立。
     const totals = dailyExpensePaymentTotals(saved);
-    expect(totals).toMatchObject({ amountMinor: 10000, paidMinor: 10000, remainingMinor: 0 });
+    expect(totals).toMatchObject({ amountMinor: 10000, paidMinor: 10000, remainingMinor: 0, status: 'partial' });
   });
 
   it('付款账户不存在时整条不落库：费用与付款都没留下', () => {

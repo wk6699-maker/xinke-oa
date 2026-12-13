@@ -50,7 +50,8 @@ describe('revoking a daily expense payment reconciliation', () => {
     let state = fixture();
     state = pay(state, '70', 'pay-first').payload;
     state = pay(state, '30', 'pay-second', '2026-11-16').payload;
-    expect(dailyExpensePaymentTotals(state.dailyExpenses[0]).status).toBe('paid');
+    // 两笔都还是待核实：钱凑齐了但没核实，状态是未付清。
+    expect(dailyExpensePaymentTotals(state.dailyExpenses[0]).status).toBe('partial');
     const first = pendingOf(state, 'pay-first');
     const second = pendingOf(state, 'pay-second');
     state = verify(state, first, 'verify-first').payload;
@@ -73,10 +74,10 @@ describe('revoking a daily expense payment reconciliation', () => {
     // 同一费用下另一笔原样保留。
     expect(sibling).toMatchObject({ status: 'verified', verifiedBy: 'admin' });
     expect(sibling.version).toBe(2);
-    // 费用级三态按明细重算：回到待核实的那一笔仍是「已登记的钱」，
-    // 只有被驳回的明细才不计入已付，所以合计不变、仍是已付款。
-    expect(dailyExpensePaymentTotals(result.payload.dailyExpenses[0])).toMatchObject({ paidMinor: 10000, remainingMinor: 0, status: 'paid' });
-    expect(dailyExpensePaymentView(result.payload, 'admin', 'expense')).toMatchObject({ paidMinor: 10000, remainingMinor: 0, status: 'paid' });
+    // 费用级三态按明细重算：被撤销的那一笔回到待核实，合计仍是全额，但没核实完
+    // 就不算已付款——回收一笔已核实的钱，状态该从已付款退回未付清。
+    expect(dailyExpensePaymentTotals(result.payload.dailyExpenses[0])).toMatchObject({ paidMinor: 10000, remainingMinor: 0, status: 'partial' });
+    expect(dailyExpensePaymentView(result.payload, 'admin', 'expense')).toMatchObject({ paidMinor: 10000, remainingMinor: 0, status: 'partial' });
     // 被撤销的那一笔回到待核实列表，另一笔留在已核实列表。
     expect(pendingRows(result.payload).map((row: any) => row.key)).toEqual([first.key]);
     expect(pendingRows(result.payload)[0].receiptReview).toMatchObject({ status: 'pending' });
@@ -94,9 +95,9 @@ describe('revoking a daily expense payment reconciliation', () => {
     const verified = verifiedRows(state)[0];
     const revoked = revoke(state, verified, 'revoke-all').payload;
     expect(revoked.payroll).toEqual(payrollBefore);
-    // 撤销之后这一笔还在，只是回到待核实：费用仍是「已付款」而不是「未付款」。
+    // 撤销之后这一笔还在，只是回到待核实：费用退回「未付清」，而不是跌回「未付款」。
     expect(revoked.dailyExpenses[0].paymentRecords).toHaveLength(1);
-    expect(dailyExpensePaymentTotals(revoked.dailyExpenses[0])).toMatchObject({ paidMinor: 10000, status: 'paid' });
+    expect(dailyExpensePaymentTotals(revoked.dailyExpenses[0])).toMatchObject({ paidMinor: 10000, status: 'partial' });
   });
 
   it('writes a reversal event and its negative entries while keeping the original posting', () => {

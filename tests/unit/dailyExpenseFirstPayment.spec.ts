@@ -49,7 +49,8 @@ describe('registering the first payment together with a new daily expense', () =
       data: { id: result.id, fingerprint: view.fingerprint, amount: '40', date: '2026-11-21', method: '现金', attachments: proof },
     }, { permits, paymentAttachments }).payload;
     expect(dailyExpensePaymentView(afterPay, 'admin', result.id).fingerprint).not.toBe(view.fingerprint);
-    expect(dailyExpensePaymentView(afterPay, 'admin', result.id)).toMatchObject({ paidMinor: 10000, remainingMinor: 0, status: 'paid' });
+    // 两笔都是登记即待核实：金额凑齐了，但钱还没核实出去，所以是未付清而不是已付款。
+    expect(dailyExpensePaymentView(afterPay, 'admin', result.id)).toMatchObject({ paidMinor: 10000, remainingMinor: 0, status: 'partial' });
   });
 
   it('leaves no half-written expense behind when the payment itself is invalid', () => {
@@ -113,6 +114,7 @@ describe('registering the first payment together with a new daily expense', () =
     // 不传 payment 沿用旧行为：按费用全额登记一笔待核实付款，老调用方不用改。
     const { result } = save(base(), { amount: '100', accountId: 'cash', method: '现金' });
     expect(result.paymentRecords).toMatchObject([{ amount: 100, status: 'pending' }]);
-    expect(dailyExpensePaymentTotals(result)).toMatchObject({ paidMinor: 10000, status: 'paid' });
+    // 登记即待核实：核实之后才算已付款，此刻仍是未付清。
+    expect(dailyExpensePaymentTotals(result)).toMatchObject({ paidMinor: 10000, status: 'partial' });
   });
 });

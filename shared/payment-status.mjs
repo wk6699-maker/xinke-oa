@@ -21,12 +21,21 @@ export function dailyExpensePayments(expense) {
 
 const minor = value => Number.isFinite(value) ? Math.round(value * 100) : 0;
 
-// 三态：没有有效明细为未付款、明细合计小于费用金额为未付清、等于为已付款。
-// 这里只判定不抛错：金额异常（例如历史明细超过费用金额）由服务端视图负责拦截。
+// 三态，口径是「金额够了」与「全部核实了」两件事同时成立：
+// 没有有效明细是未付款；明细合计不足费用金额，或还有待核实的明细，都是未付清；
+// 金额够了且全部有效明细都已核实，才算已付款。钱登记了不等于钱出去了。
+// 这里只判定不抛错：金额异常（例如历史明细超过费用金额）由服务端视图负责拦截——
+// 那种情况下只要明细全都核实，仍判已付款。
 export function dailyExpensePaymentTotals(expense) {
   const amountMinor = minor(expense?.amount);
-  const paidMinor = dailyExpensePayments(expense).reduce((sum, payment) => sum + minor(payment.amount), 0);
+  const payments = dailyExpensePayments(expense);
+  const paidMinor = payments.reduce((sum, payment) => sum + minor(payment.amount), 0);
   const remainingMinor = amountMinor - paidMinor;
-  const status = paidMinor <= 0 ? 'unpaid' : remainingMinor > 0 ? 'partial' : 'paid';
+  // 空明细不能因为「没有待核实项」而跳到未付清：一笔都没付就是未付款。
+  const status = !payments.length
+    ? 'unpaid'
+    : remainingMinor > 0 || !payments.every(payment => payment.status === 'verified')
+      ? 'partial'
+      : 'paid';
   return { amountMinor, paidMinor, remainingMinor, status };
 }
