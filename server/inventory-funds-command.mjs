@@ -12,7 +12,6 @@ export function inventoryFundsCommand(payload, userId, command) {
   if (!command || typeof command !== 'object' || Array.isArray(command) || typeof command.type !== 'string') {
     throw new Error('库存请求不正确');
   }
-  if (command.type === 'dailyExpense.pay' && !payload.inventory?.financeWorkflow?.enabled && !command.funds) throw new Error('请选择实际付款资金账户');
   if (Object.hasOwn(command, 'funds') && command.type !== 'supplierPayment.add' && !actualFundsTypes.includes(command.type)) {
     throw new Error('此操作尚不支持资金分配，请勿提交资金字段');
   }

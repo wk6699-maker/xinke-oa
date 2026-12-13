@@ -26,7 +26,6 @@ function render({
   summary = { amountMinor: 10000, paidMinor: 5000, remainingMinor: 5000, status: 'partial' } as DailyExpensePaymentSummary | undefined,
   history = [{ ...payment, status: 'pending' as const }],
   formOpen = false,
-  enabled = true,
   formDraft = draft(),
   error = '',
   busy = false,
@@ -34,7 +33,7 @@ function render({
 } = {}) {
   return renderToStaticMarkup(<DailyExpensePaymentView
     docId="2026112600001" expenseType="办公费" reimburser="Alice"
-    summary={summary} history={history} error={error} busy={busy} formOpen={formOpen} enabled={enabled}
+    summary={summary} history={history} error={error} busy={busy} formOpen={formOpen}
     draft={formDraft} accountId={accountId}
     onClose={() => {}} onOpenForm={() => {}} onCancelForm={() => {}}
     onDraftChange={() => {}} onAccountChange={() => {}} onUpload={() => {}} onRemoveAttachment={() => {}} onSubmit={() => {}}
@@ -82,8 +81,9 @@ it('offers the form and its fields only while a balance remains', () => {
   const form = render({ formOpen: true });
   for (const label of ['付款金额', '付款日期', '付款方式', '付款备注', '付款凭证']) expect(form).toContain(label);
   expect(form).toContain('type="file"');
-  expect(form).toContain('提交付款申请');
-  expect(render({ formOpen: true, enabled: false }).valueOf()).toContain('保存付款');
+  expect(form).toContain('保存付款');
+  // 登记只落待核实明细，钱在核实环节才出账：按钮不再分「申请/保存」两种文案。
+  expect(form).not.toContain('提交付款申请');
   expect(render({ error: '费用或付款明细已变化，请刷新后重试' })).toContain('费用或付款明细已变化，请刷新后重试');
 });
 

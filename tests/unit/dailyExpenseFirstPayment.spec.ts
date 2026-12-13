@@ -38,7 +38,7 @@ describe('registering the first payment together with a new daily expense', () =
     // 登记不是入账：费用与明细都落了库，但一分钱都还没动。
     expect(next.funds.entries).toHaveLength(0);
     expect(dailyExpensePaymentTotals(next.dailyExpenses[0])).toMatchObject({ paidMinor: 6000, remainingMinor: 4000, status: 'partial' });
-    expect(dailyExpensePaymentView(next, 'admin', result.id)).toMatchObject({ amountMinor: 10000, paidMinor: 6000, remainingMinor: 4000, status: 'partial', enabled: true });
+    expect(dailyExpensePaymentView(next, 'admin', result.id)).toMatchObject({ amountMinor: 10000, paidMinor: 6000, remainingMinor: 4000, status: 'partial' });
     // 视图必须带指纹：登记命令拿它防止「读到的是旧明细、却按新明细写」。
     const view = dailyExpensePaymentView(next, 'admin', result.id);
     expect(typeof view.fingerprint).toBe('string');

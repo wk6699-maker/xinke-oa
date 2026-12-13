@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { inventoryFixture } from '../inventory-fixture.mjs';
 
-it('daily expense payments persist atomically and cannot be forged through ordinary saves', async () => {
+// 日常费用付款的两段式：登记只落待核实明细，钱在资金核实环节才真正出账。
+it('daily expense payments register without a debit and post on reconciliation', async () => {
   const api = await inventoryFixture(19413);
   try {
     const state = (await api.request('/api/state')).body;
@@ -9,12 +10,13 @@ it('daily expense payments persist atomically and cannot be forged through ordin
     expect((await api.request('/api/state', { payload: state.payload }, 'PUT', { 'if-match': String(state.version) })).status).toBe(200);
     const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'daily-account', version: 1, data: { name: 'Daily fixture', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, enabled: true, grants: [] } });
     expect(account.status, JSON.stringify(account.body)).toBe(200);
+    const accountId = account.body.result.account.id;
     const upload = await api.request('/api/uploads', { name: 'proof.txt', mime: 'text/plain', dataUrl: 'data:text/plain;base64,cHJvb2Y=' });
     expect(upload.status, JSON.stringify(upload.body)).toBe(201);
     const context = await api.request('/api/daily-expense-payment?id=daily');
     expect(context.status, JSON.stringify(context.body)).toBe(200);
-    const command = { type: 'dailyExpense.pay', operationId: 'daily-payment', data: { id: 'daily', fingerprint: context.body.fingerprint, amount: '60', date: '2026-11-15', method: '现金', attachments: [upload.body.attachment] }, funds: { version: 2, splits: [{ accountId: account.body.result.account.id, amountMinor: 6000 }] } };
-    const ledger = `/api/funds/ledger?accountId=${account.body.result.account.id}`;
+    const command = { type: 'dailyExpense.pay', operationId: 'daily-payment', data: { id: 'daily', fingerprint: context.body.fingerprint, amount: '60', date: '2026-11-15', method: '现金', accountId, attachments: [upload.body.attachment] } };
+    const ledger = `/api/funds/ledger?accountId=${accountId}`;
     await api.withWriteFailure(async () => {
       expect((await api.request('/api/inventory/commands', command)).status).not.toBe(200);
       expect((await api.request('/api/daily-expense-payment?id=daily')).body.paidMinor).toBe(0);
@@ -23,7 +25,25 @@ it('daily expense payments persist atomically and cannot be forged through ordin
     const first = await api.request('/api/inventory/commands', command);
     expect(first.status, JSON.stringify(first.body)).toBe(200);
     expect((await api.request('/api/inventory/commands', command)).body.replay).toBe(true);
-    expect((await api.request('/api/daily-expense-payment?id=daily')).body).toMatchObject({ paidMinor: 6000, remainingMinor: 4000 });
+    // 登记完：明细在（已登记金额 60）、钱没动、没核实完所以仍是未付清。
+    expect((await api.request('/api/daily-expense-payment?id=daily')).body).toMatchObject({ paidMinor: 6000, remainingMinor: 4000, status: 'partial' });
+    expect((await api.request(ledger)).body).toMatchObject({ closingMinor: 10000 });
+    expect((await api.request(ledger)).body.entries).toHaveLength(0);
+    // 带资金请求想跳过核实直接入账，必须被拒。指纹要用登记之后最新的，
+    // 否则会被指纹校验先挡下，测不到资金守卫本身。
+    const fresh = (await api.request('/api/daily-expense-payment?id=daily')).body;
+    const forged = { ...command, operationId: 'daily-forged', data: { ...command.data, fingerprint: fresh.fingerprint, amount: '40' }, funds: { version: (await api.request('/api/funds/accounts')).body.version, splits: [{ accountId, amountMinor: 4000 }] } };
+    const rejected = await api.request('/api/inventory/commands', forged);
+    expect(rejected.status, JSON.stringify(rejected.body)).toBe(400);
+    expect(rejected.body.error).toContain('尚不支持资金分配');
+    expect((await api.request(ledger)).body.entries).toHaveLength(0);
+    // 核实这一笔，钱才出账。
+    const history = (await api.request('/api/funds/history')).body;
+    const row = history.pending.find((item: any) => item.sourceType === 'dailyExpensePayment');
+    expect(row).toMatchObject({ amountMinor: 6000, accountIds: [accountId] });
+    const reconciled = await api.request('/api/funds/commands', { type: 'funds.reconcile', operationId: 'daily-reconcile', version: (await api.request('/api/funds/accounts')).body.version, sourceVersion: 1, key: row.key, fingerprint: row.fingerprint, reason: '核对无误', verificationAttachments: [upload.body.attachment], splits: [{ accountId, amountMinor: 6000 }] });
+    expect(reconciled.status, JSON.stringify(reconciled.body)).toBe(200);
+    expect((await api.request('/api/daily-expense-payment?id=daily')).body).toMatchObject({ paidMinor: 6000, remainingMinor: 4000, status: 'partial' });
     expect((await api.request(ledger)).body).toMatchObject({ closingMinor: 4000 });
     expect((await api.request(ledger)).body.entries).toHaveLength(1);
     for (const change of ['paymentRecords', 'amount', 'delete']) {

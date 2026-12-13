@@ -3,7 +3,9 @@ import { inventoryCommand } from './inventory.mjs';
 import { previewFundsHistory } from './funds-history.mjs';
 import { postFundsEvent } from './funds-ledger.mjs';
 
-export const actualFundsTypes = ['refund.save', 'supplierRefund.save', 'dailyExpense.pay'];
+// 日常费用付款不在此列：它与工资付款一样，登记只落业务明细，入账发生在资金核实环节
+// （reconcileFundsHistory）。带 funds 提交会被 inventoryFundsCommand 的「尚不支持资金分配」挡下。
+export const actualFundsTypes = ['refund.save', 'supplierRefund.save'];
 
 export function actualFundsOperation(payload, command) {
   return payload.funds?.operations?.[`inventory-actual:${command.operationId}`];

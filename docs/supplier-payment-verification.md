@@ -16,10 +16,12 @@
 
 本次不变更客户退款、供应商退款、工资和日常费用的入账规则，不新增供应商付款驳回机制。
 
+> 2026-12-13 补记：日常费用的入账规则此后已变更（bug 09）——`dailyExpense.pay` 与工资一样登记只落待核实明细，核实才入账。上述「审批实际付款接入相同待核实流程」在 `server/inventory-actual-funds.mjs` 里现在只覆盖 `refund.save` 与 `supplierRefund.save`。
+
 ## 实现位置
 
 - `server/supplier-payment-funds.mjs`：保存待核实账户分配，移除新采购付款登记时直接入账的行为。
-- `server/inventory-actual-funds.mjs`：审批实际付款接入相同待核实流程。
+- `server/inventory-actual-funds.mjs`：审批实际付款接入相同待核实流程（2026-12-13 起仅 `refund.save` / `supplierRefund.save`，日常费用已移出）。
 - `server/inventory-funds-command.mjs`：禁止已提交付款通过缺少资金字段的旧请求绕过精确重试。
 - `server/funds-history.mjs`：读取提交账户，核实校验原分配及凭证，确认后记账。
 

@@ -102,7 +102,7 @@ export function dailyExpensePaymentView(payload, userId, id, permits) {
   const { paidMinor, status } = dailyExpensePaymentTotals(expense);
   if (!Number.isSafeInteger(paidMinor) || paidMinor < 0 || paidMinor > amountMinor) throw new Error('历史付款金额异常，请先核实');
   // accountId 是保存费用时选定的账户；登记后续付款时若资金请求里没带账户，就回退到它。
-  return { id, docId: expense.docId, amountMinor, paidMinor, remainingMinor: amountMinor - paidMinor, status, accountId: expense.accountId ?? null, fingerprint: signature(expense), enabled: Boolean(payload.inventory?.financeWorkflow?.enabled) };
+  return { id, docId: expense.docId, amountMinor, paidMinor, remainingMinor: amountMinor - paidMinor, status, accountId: expense.accountId ?? null, fingerprint: signature(expense) };
 }
 
 export function payDailyExpense(payload, userId, command, { permits, paymentAttachments }) {

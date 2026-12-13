@@ -6,17 +6,15 @@ import { useEffect, useRef, useState } from 'react';
 import { Paperclip, Plus, Trash2, X } from 'lucide-react';
 import type { DailyExpense } from '../types/domain';
 import type { InventoryAttachment } from '../types/inventory';
-import type { ActualFundsTarget } from '../services/inventoryActualRecovery';
 import type { DailyExpensePaymentStatus } from '../../shared/payment-status.mjs';
 import {
   dailyExpensePaymentOperation, dailyExpensePaymentRecordStatusLabel,
   dailyExpensePaymentSubmitIssue, dailyExpenseStatusLabels, dailyExpenseTotals,
   type DailyExpensePaymentDraft, type DailyExpensePendingOperation,
 } from '../services/dailyExpensePayment';
-import { fundsDecimalToMinor, fundsMinorToDecimal } from '../services/fundsMoney';
+import { fundsMinorToDecimal } from '../services/fundsMoney';
 import { randomUUID } from '../services/uuid';
 import { ScrollableRecords } from './Common';
-import { InventoryActualFunds } from './InventoryActualFunds';
 import { PaymentAccountSelect } from './PaymentAccountSelect';
 import './DailyExpensePayment.css';
 
@@ -31,7 +29,6 @@ type Context = {
   remainingMinor: number;
   status: DailyExpensePaymentStatus;
   accountId: string | null;
-  enabled: boolean;
 };
 
 export type DailyExpensePaymentSummary = Pick<Context, 'amountMinor' | 'paidMinor' | 'remainingMinor' | 'status'>;
@@ -50,7 +47,7 @@ const emptyDraft = (amount = '', method = '银行转账', accountId = ''): Daily
 
 // 弹窗的展示层单独导出，是为了让静态渲染测试能检查三段结构与字段顺序；
 // 它不是通用外壳：数据、回调都只服务于日常费用付款。
-export function DailyExpensePaymentView({ docId, expenseType, reimburser, summary, history, error, busy, formOpen, enabled, draft, accountId, onClose, onOpenForm, onCancelForm, onDraftChange, onAccountChange, onUpload, onRemoveAttachment, onSubmit }: {
+export function DailyExpensePaymentView({ docId, expenseType, reimburser, summary, history, error, busy, formOpen, draft, accountId, onClose, onOpenForm, onCancelForm, onDraftChange, onAccountChange, onUpload, onRemoveAttachment, onSubmit }: {
   docId: string;
   expenseType: string;
   reimburser: string;
@@ -59,7 +56,6 @@ export function DailyExpensePaymentView({ docId, expenseType, reimburser, summar
   error: string;
   busy: boolean;
   formOpen: boolean;
-  enabled: boolean;
   draft: DailyExpensePaymentDraft;
   accountId: string;
   onClose: () => void;
@@ -109,7 +105,7 @@ export function DailyExpensePaymentView({ docId, expenseType, reimburser, summar
         <div className="attachment-list" aria-live="polite">{draft.attachments.map(file => <div className="attachment-item" key={file.id}><a href={file.url} target="_blank" rel="noreferrer">{file.name}</a><button type="button" className="icon-btn danger" title="移除凭证" aria-label={`移除凭证${file.name}`} onClick={() => onRemoveAttachment(file.id)}><Trash2 size={14} /></button></div>)}</div>
         {!draft.attachments.length && <span className="attachment-empty">暂无凭证</span>}
       </div></fieldset>
-      <div className="modal-actions"><button type="button" className="secondary-btn" disabled={busy} onClick={onCancelForm}>取消</button><button type="submit" className="primary-btn" disabled={busy}>{busy ? '保存中…' : enabled ? '提交付款申请' : '保存付款'}</button></div>
+      <div className="modal-actions"><button type="button" className="secondary-btn" disabled={busy} onClick={onCancelForm}>取消</button><button type="submit" className="primary-btn" disabled={busy}>{busy ? '保存中…' : '保存付款'}</button></div>
     </form>}
   </div></div>;
 }
@@ -117,7 +113,6 @@ export function DailyExpensePaymentView({ docId, expenseType, reimburser, summar
 export function DailyExpensePayment({ expense, onClose, onSaved }: { expense: DailyExpense | null; onClose: () => void; onSaved: () => void }) {
   const expenseId = expense?.id ?? '';
   const [context, setContext] = useState<Context>();
-  const [funding, setFunding] = useState<ActualFundsTarget | null>(null);
   const [extraRecords, setExtraRecords] = useState<PaymentRecord[]>([]);
   const [formOpen, setFormOpen] = useState(false);
   const [draft, setDraft] = useState<DailyExpensePaymentDraft>(emptyDraft);
@@ -171,17 +166,12 @@ export function DailyExpensePayment({ expense, onClose, onSaved }: { expense: Da
         throw new Error('费用或付款明细已变化，请刷新后重试');
       }
       setContext(latest);
+      // 登记只落业务明细（待核实），不动资金账户：入账发生在资金核实环节。
       const operation = dailyExpensePaymentOperation(draft, latest, pending.current, randomUUID);
-      if (latest.enabled) {
-        pending.current = { signature: operation.signature, operationId: operation.operationId };
-        const body = await request<{ result: PaymentRecord; replay: boolean }>('/api/inventory/commands', { type: 'dailyExpense.pay', data: operation.data, operationId: operation.operationId });
-        pending.current = undefined;
-        await afterRegistered(body.result);
-      } else {
-        // 走「确认资金收付」时先收起表单：那个弹窗叠在本弹窗之上，表单留着会挡住它的按钮。
-        setFormOpen(false);
-        setFunding({ type: 'dailyExpense.pay', data: operation.data, amountMinor: fundsDecimalToMinor(draft.amount), accountId: draft.accountId });
-      }
+      pending.current = { signature: operation.signature, operationId: operation.operationId };
+      const body = await request<{ result: PaymentRecord; replay: boolean }>('/api/inventory/commands', { type: 'dailyExpense.pay', data: operation.data, operationId: operation.operationId });
+      pending.current = undefined;
+      await afterRegistered(body.result);
     } catch (cause) { setError((cause as Error).message); }
     finally { locked.current = false; setBusy(false); }
   }
@@ -200,7 +190,6 @@ export function DailyExpensePayment({ expense, onClose, onSaved }: { expense: Da
       error={error}
       busy={busy}
       formOpen={formOpen}
-      enabled={Boolean(context?.enabled)}
       draft={draft}
       accountId={draft.accountId}
       onClose={onClose}
@@ -212,7 +201,5 @@ export function DailyExpensePayment({ expense, onClose, onSaved }: { expense: Da
       onRemoveAttachment={id => setDraft(current => ({ ...current, attachments: current.attachments.filter(item => item.id !== id) }))}
       onSubmit={() => { void submit(); }}
     />}
-    {/* 叠在本弹窗之上，必须在它之后渲染：两个 overlay 同级，DOM 顺序决定谁在上面。 */}
-    <InventoryActualFunds scope="dailyExpense.pay" target={funding} onClose={() => setFunding(null)} onSaved={() => { setFunding(null); void afterRegistered(); }} />
   </>;
 }

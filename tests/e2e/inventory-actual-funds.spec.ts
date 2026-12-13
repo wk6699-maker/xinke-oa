@@ -72,14 +72,18 @@ test('customer refund records the refund and mirrored receipt without a funds co
   expect((await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body.closingMinor).toBe(10000);
 });
 
-test('daily expense actual payment recovers after refresh without a second debit', async ({ page }, testInfo) => {
+// 日常费用付款登记只落待核实明细：不动资金账户，钱在资金核实环节才出账。
+// 失败重试必须复用同一个 operationId，否则会多登记一条。
+test('daily expense payment registers once without a debit and survives a retry', async ({ page }, testInfo) => {
   test.setTimeout(120000);
   const state = (await api.request('/api/state')).body;
-  state.payload.dailyExpenses = [{ id: 'browser-daily', docId: 'DAY-BROWSER', amount: 100, reimburser: '日常报销', type: '办公费', date: '2026-11-15', attachments: [] }];
+  state.payload.dailyExpenses = [{ id: 'browser-daily', docId: 'DAY-BROWSER', amount: 100, reimburser: '日常报销', type: '办公费', date: '2026-11-15', accountId: 'browser-daily-account', attachments: [] }];
   expect((await api.request('/api/state', { payload: state.payload }, 'PUT', { 'if-match': String(state.version) })).status).toBe(200);
   const accounts = (await api.request('/api/funds/accounts')).body;
   const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-daily-account', version: accounts.version, data: { name: 'Browser daily cash', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, enabled: true, grants: [{ userId: 'admin', rights: ['view', 'post', 'reconcile', 'export'] }] } });
   expect(account.status, JSON.stringify(account.body)).toBe(200);
+  const accountId = account.body.result.account.id;
+  const ledger = async () => (await api.request(`/api/funds/ledger?accountId=${accountId}`)).body;
   await page.goto('http://127.0.0.1:5307');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
@@ -92,40 +96,35 @@ test('daily expense actual payment recovers after refresh without a second debit
   await form.getByRole('button', { name: '登记付款', exact: true }).click();
   await form.getByLabel('付款金额', { exact: true }).fill('60');
   await form.getByLabel('付款日期', { exact: true }).fill('2026-11-15');
-  await form.getByLabel('日常费用付款方式', { exact: true }).selectOption(account.body.result.account.id);
+  await form.getByLabel('日常费用付款方式', { exact: true }).selectOption(accountId);
   await form.locator('input[type="file"]').setInputFiles({ name: 'proof.txt', mimeType: 'text/plain', buffer: Buffer.from('proof') });
-  await expect(form.getByRole('button', { name: '保存付款', exact: true })).toBeEnabled();
-  await form.getByRole('button', { name: '保存付款', exact: true }).click();
-  const modal = page.getByRole('dialog', { name: '确认资金收付', exact: true });
-  await modal.getByLabel('收付账户1', { exact: true }).selectOption(account.body.result.account.id);
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false);
-    await modal.getByRole('button', { name: '确认收付', exact: true }).scrollIntoViewIfNeeded();
-    await expect(modal.getByRole('button', { name: '确认收付', exact: true })).toBeInViewport();
-    await page.screenshot({ path: testInfo.outputPath(`daily-actual-${width}.png`), fullPage: true });
+    await expect(form.getByRole('button', { name: '保存付款', exact: true })).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath(`daily-payment-${width}.png`), fullPage: true });
   }
+  await page.setViewportSize({ width: 1280, height: 844 });
+  // 第一次请求在发出前就被掐断：服务端没落库，重试应当复用同一个 operationId 成功登记一笔。
   const requests: unknown[] = [];
   await page.route('**/api/inventory/commands', async route => {
     if (route.request().postDataJSON().type !== 'dailyExpense.pay') return route.continue();
     requests.push(route.request().postDataJSON());
-    if (requests.length === 1) {
-      const response = await route.fetch();
-      expect(response.ok(), await response.text()).toBe(true);
-      await route.abort('failed');
-    } else await route.continue();
+    if (requests.length === 1) await route.abort('failed');
+    else await route.continue();
   });
-  await modal.getByRole('button', { name: '确认收付', exact: true }).click();
-  await expect(modal.getByRole('button', { name: '重试原收付', exact: true })).toBeVisible();
-  await page.reload();
-  await modal.getByRole('button', { name: '重试原收付', exact: true }).click();
-  await expect(modal).toHaveCount(0);
-  expect(requests).toHaveLength(2);
-  expect(requests[0]).toEqual(requests[1]);
-  const ledger = (await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body;
-  expect(ledger.entries).toHaveLength(1);
-  expect(ledger.closingMinor).toBe(4000);
-  expect((await api.request('/api/daily-expense-payment?id=browser-daily')).body).toMatchObject({ paidMinor: 6000, remainingMinor: 4000 });
+  await form.getByRole('button', { name: '保存付款', exact: true }).click();
+  await expect(form.locator('.inventory-error')).toBeVisible();
+  await page.unroute('**/api/inventory/commands');
+  await form.getByRole('button', { name: '保存付款', exact: true }).click();
+  await expect(form.locator('.daily-expense-payment-form')).toHaveCount(0);
+  expect(requests).toHaveLength(1);
+  // 登记完成，但钱没动：待核实明细在，资金账户分文未出。
+  await expect(form.getByText('待核实').first()).toBeVisible();
+  const ledgerBody = await ledger();
+  expect(ledgerBody.entries).toHaveLength(0);
+  expect(ledgerBody.closingMinor).toBe(10000);
+  expect((await api.request('/api/daily-expense-payment?id=browser-daily')).body).toMatchObject({ paidMinor: 6000, remainingMinor: 4000, status: 'partial' });
 });
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(150000);
