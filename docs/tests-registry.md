@@ -2,9 +2,9 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：217 个文件；E2E：43 个文件。
+单元：218 个文件；E2E：43 个文件。
 
-计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/` 下 9 个）与非 `.spec` 命名（`*.test.ts` 2 个）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 会数出 206，与这里的 217 不等 —— 差的正是 `tests/unit/telemetry/` 下的 9 个与 2 个 `*.test.ts` 命名（206 + 9 + 2 = 217），不是账错了。
+计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
 ## tests/unit
 
@@ -222,6 +222,7 @@
 - `tests/unit/telemetry/recentEndpoint.spec.ts`
 - `tests/unit/telemetry/transport.spec.ts`
 - `tests/unit/telemetryRetention.spec.ts`
+- `tests/unit/testsRegistryCounts.spec.ts` —— 守 `docs/tests-registry.md` 头部计数行：解析标准写法、认不出时返回 null 并报「缺少计数行」、单元数与 E2E 数各自单独报差异。计数比对本身在 `npm run check:registry` 里跑，文件本身只钉规则。
 - `tests/unit/userCredentials.spec.ts`
 - `tests/unit/viewerAuthorizationApi.spec.ts`
 - `tests/unit/viteWatch.spec.ts`

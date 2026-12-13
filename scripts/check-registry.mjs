@@ -34,13 +34,45 @@ function walk(dir, files = []) {
 
 const rel = (file) => relative(root, file).replaceAll("\\", "/");
 
+/** 登记表的计数行，形如「单元：217 个文件；E2E：43 个文件。」 */
+const COUNT_LINE =
+  /单元：(\d+) 个文件；E2E：(\d+) 个文件。/;
+
+/**
+ * 从登记表正文里取计数行。
+ *
+ * 取不到返回 null —— 计数行被删或被改写都算失败，因为它就是本检查要比对的对象。
+ */
+export function parseRegistryCounts(text) {
+  const match = text.match(COUNT_LINE);
+  return match ? { unit: Number(match[1]), e2e: Number(match[2]) } : null;
+}
+
+/**
+ * 比对登记表的计数行与实测文件数，返回差异描述（空数组表示一致）。
+ *
+ * 计数行是读者判断「要不要再翻一遍列表」的依据，写错会让人少看一眼；而它偏偏是手工维护的，
+ * 加一个用例文件就会漂。把比对放进 gate，漂的那一步就直接暴露，不必等谁下次读到才发现。
+ */
+export function compareRegistryCounts(parsed, byDir) {
+  if (!parsed) {
+    return ["docs/tests-registry.md 缺少「单元：N 个文件；E2E：M 个文件。」计数行"];
+  }
+  const actualUnit = byDir.find((entry) => entry.dir === "tests/unit")?.total;
+  const actualE2e = byDir.find((entry) => entry.dir === "tests/e2e")?.total;
+  const diffs = [];
+  if (parsed.unit !== actualUnit) diffs.push(`计数行写单元 ${parsed.unit} 个，实际 ${actualUnit} 个`);
+  if (parsed.e2e !== actualE2e) diffs.push(`计数行写 E2E ${parsed.e2e} 个，实际 ${actualE2e} 个`);
+  return diffs;
+}
+
 /**
  * 按目录收集用例文件，并逐个判断是否被 `docs/` 引用。
  *
  * 引用判定是**字符串包含**：`docs/` 下所有 md 拼成一个大字符串，看它是否包含该文件的
  * 完整相对路径。所以登记时必须写完整路径（`tests/e2e/foo.spec.ts`），只写文件名不行。
- * 这个判定不校验登记表里的计数行——把「E2E：41 个文件」改成 40 不会报错，因为计数是
- * 人写给读者看的摘要，不是本检查的依据（依据永远是「文件有没有被提到」）。
+ * 计数行另有比对（`compareRegistryCounts`）：被引用的文件数对了，计数行写的数也可能错，
+ * 两者是两件事，各自都要过。
  */
 export function findUnregistered() {
   const byDir = TEST_DIRS.map((name) => {
@@ -70,18 +102,21 @@ export function findUnregistered() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const result = findUnregistered();
   const counts = result.byDir.map((d) => `${d.dir} ${d.total}`).join(" / ");
+  const registryText = readFileSync(join(root, "docs/tests-registry.md"), "utf8");
+  const countDiffs = compareRegistryCounts(parseRegistryCounts(registryText), result.byDir);
   if (process.argv.includes("--list")) {
     for (const dir of result.byDir) for (const file of dir.files) console.log(file);
   }
-  if (result.unregistered.length === 0) {
-    console.log(`check-registry: OK（${result.total} 个用例：${counts}，全部已登记）`);
+  if (result.unregistered.length === 0 && countDiffs.length === 0) {
+    console.log(`check-registry: OK（${result.total} 个用例：${counts}，全部已登记，计数行一致）`);
   } else {
     console.error(
-      `check-registry: 失败（${result.total} 个用例：${counts}，${result.unregistered.length} 个未登记）`,
+      `check-registry: 失败（${result.total} 个用例：${counts}，${result.unregistered.length} 个未登记，${countDiffs.length} 处计数不符）`,
     );
     for (const file of result.unregistered) console.error(`  未登记：${file}`);
+    for (const diff of countDiffs) console.error(`  计数不符：${diff}`);
     console.error(
-      "\n新增用例必须在 docs/tests-registry.md 加一行（写完整相对路径），否则门禁不会通过。",
+      "\n新增用例必须在 docs/tests-registry.md 加一行（写完整相对路径），并把文件头计数行改成实测数，否则门禁不会通过。",
     );
     process.exit(1);
   }
