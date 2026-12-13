@@ -6,9 +6,13 @@
 
 ## 基线数字
 
-**采集日期：2026-12-13（票 04 公司费用付款管理板块之后）。** 下表每个数字都来自 232 上当日 `npm run gate` / `build` / `lint` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/home/wangke/xoa-t04`**（本机 `rsync -a --delete --exclude node_modules --exclude .git --exclude data --exclude .env --exclude dist --exclude .agents --exclude playwright-report --exclude test-results` 同步当前工作树全量，`node_modules` 软链到 232 已有的 `~/xinke-oa/node_modules`），Node v22.23.5。
+**采集日期：2026-12-13（票 06 资金来源编号跳转之后）。** 下表每个数字都来自 232 上当日 `npm run gate` / `build` / `lint` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/home/wangke/xoa-b06`**（本机 `rsync -a --delete --exclude node_modules --exclude .git --exclude data --exclude .env --exclude dist --exclude .agents --exclude playwright-report --exclude test-results` 同步当前工作树全量，`node_modules` 软链到 232 已有的 `~/xinke-oa/node_modules`），Node v22.23.5。
 
-**本批改动（相对 `b523737`，票 04 公司费用付款管理板块）**：财务管理下多了「公司费用付款管理」二级板块（排在资金账户管理之后），原「费用统计」入口消失。页面两个页签：「日常费用」是原日常费用列表的整块搬迁（含票 03 的付款三列与登记付款弹窗），「工资记录」搬入原费用统计页的工资记录部分——两张卡（工资费用、已发放工资）与六列表格原样保留、数字口径不变，并可登记工资付款。`CompanyExpensePage.tsx` 从 279 行的单页改成页签容器，日常费用那一半直接复用 `DailyExpensesView`；删除 `src/hooks/useCompanyExpenseFilters.ts`、`src/hooks/useCompanyExpenseRows.ts`、`src/services/companyExpenses.ts` 三个只为旧费用统计服务的文件。
+**本批改动（相对 `2668e4d`，票 06 资金来源编号跳转）**：资金核实页上点日常费用付款或工资付款的来源编号，落到「公司费用付款管理」的对应页签并定位到那一条记录，两边都有「清除来源筛选」。`pageHandlers.ts` 的 `openFundsBusiness` 两支改为 `setActive('financial')` + `setFinancialView('companyExpensePayments')` + `setCompanyExpenseTab(...)`，权限改成 `canViewCompanyExpenses` 与原权限键两个都查（工资侧放宽为 `payroll` 或 `payrollOwn`）。页签状态 `companyExpenseTab` 提升到 `App.tsx` 并进导航快照，从资金核实跳过去落在工资记录页签，切走再回来不会跳回日常费用。`CompanyPayrollSummary.tsx` 新增并导出 `payrollRecordsForSource` 与 `filterPayrollRecords`：有来源定位时整段用户筛选（月份区间、状态、员工关键字）短路，只按定位过滤——否则用户此前设过的区间会把目标记录挡在外面，明明定位到了却是空列表；定位变化时回第 1 页。`useDailyExpenseDomain.ts` 的 `fundsSourceFocus` 改按值进依赖、不走 `callbacks`：`callbacks` 由父层 effect 更新，渲染期读到的是上一轮闭包，定位清掉后列表要等一次无关重渲染才恢复。`PayrollView.tsx` 不再把 `fundsSourceFocus` 传给 `PayrollPanel`（其 `sourceId` / `onClearSource` 属性保留给票 05）。单元用例数因此从 1531 变为 **1541 通过 + 1 跳过（共 1542 项）**；文件数 216→**217**、用例登记 259→**260**（unit 217 / e2e 43）；`check-size` 与 `check-boundaries` 分别保持 **354** / **330**（本批未新增 `src/` 文件，新增的 `tests/unit/fundsSourceJumpHandlers.spec.ts` 不在扫描范围内）。232 实测 `gate` 退出码 0，`lint` 无输出行。**反向验证**：删掉 `filterPayrollRecords` 里的 `!!sourceId ||` 短路，`tests/unit/companyExpensePaymentsPage.spec.tsx` 的「有来源定位时用户的排除性筛选不生效」一例立即变红（`expect(...).toEqual(['rec-2'])` 收到 `[]`），还原后 11 例全绿。
+
+> 232 全量 e2e（`~/t06`，5174 vite，`TMPDIR=$HOME/tmp-e2e`）：**148 passed / 0 failed / 13 skipped，6.9 分钟**，比票 04 那批的 146 passed 正好多 2 条（本票新增的两条来源编号用例）。
+
+> **上一批（历史记录，相对 `b523737`，票 04 公司费用付款管理板块）**：财务管理下多了「公司费用付款管理」二级板块（排在资金账户管理之后），原「费用统计」入口消失。页面两个页签：「日常费用」是原日常费用列表的整块搬迁（含票 03 的付款三列与登记付款弹窗），「工资记录」搬入原费用统计页的工资记录部分——两张卡（工资费用、已发放工资）与六列表格原样保留、数字口径不变，并可登记工资付款。`CompanyExpensePage.tsx` 从 279 行的单页改成页签容器，日常费用那一半直接复用 `DailyExpensesView`；删除 `src/hooks/useCompanyExpenseFilters.ts`、`src/hooks/useCompanyExpenseRows.ts`、`src/services/companyExpenses.ts` 三个只为旧费用统计服务的文件。
 
 > 权限与导航：板块准入沿用 `companyExpenses` 权限键、不新开键（`src/services/pageAccess.ts` 把这个板块并进财务管理的准入分支，只有公司台账权限的账号不会被弹走）；`src/services/pageTitles.ts` 与 `src/services/appBootstrap.ts` 认新板块并改写旧存储值，老用户升级后不落回默认页；「公司台账管理」一级按钮改为只展开子菜单、不再跳转（与财务管理、进销存管理一致）。
 
@@ -68,13 +72,13 @@
 | ESLint | 0 error / **0 warning**（票 07 遗留的 `src/services/telemetry/install.ts:40` 未使用导入已由 `473691b` 清掉，2026-12-09 232 实测 `LINT_EXIT=0` 且无任何输出行） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 216 文件 / 1531 项通过 + 1 跳过（共 1532 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
+| 单元测试 | 217 文件 / 1541 项通过 + 1 跳过（共 1542 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
 | 规模检查 | 扫描 354 个文件，豁免 0 个 | `npm run check:size` |
 | import 边界 | 扫描 330 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
-| 用例登记 | 259 个用例（单元 216 / E2E 43）全部已登记 | `npm run check:registry` |
-| 构建 | 主 chunk 509.00KB / gzip 143.61KB（`dist/assets/index-Bwgt5WU_.js`，508997 字节；比票 03 那批多 4165 字节，来自公司费用付款管理页签容器、工资登记弹窗的三段式与加载期禁用入口） | `npm run build` |
-| 主 CSS | 179.68KB / gzip 29.84KB（`dist/assets/index-B9d4oIYS.css`，179677 字节；比票 03 那批多 8675 字节，来自页签样式与日常费用列表搬进新页面后的网格调整） | `npm run build` |
+| 用例登记 | 260 个用例（单元 217 / E2E 43）全部已登记 | `npm run check:registry` |
+| 构建 | 主 chunk 509.72KB / gzip 143.85KB（`dist/assets/index-CoZocQIj.js`；比票 04 那批多 725 字节，来自 `filterPayrollRecords` 的来源短路与「清除来源筛选」按钮） | `npm run build` |
+| 主 CSS | 179.68KB / gzip 29.84KB（`dist/assets/index-B9d4oIYS.css`，179677 字节；与票 04 那批逐字节相同，本票没动样式，文件名 hash 也没变） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |
 
 `npm run audit:hi` 的六项指标不在这张表里——它们的口径与 `gate` 各项完全不同，单列在下一节「审计指标口径」，具体数值见每次的运行报告。
