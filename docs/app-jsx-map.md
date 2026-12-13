@@ -118,35 +118,35 @@
 每条给「命令 + 期望命中行」。文件版本一变就重跑，命中值与期望不符即说明快照已过期，整张地图的行号都要重采。
 
 ```text
-# 格式：名称｜命令（在仓库根执行）｜期望（命令输出里必须出现该 file:line）
-应用入口｜grep -nF "export default function App()" src/App.tsx｜src/App.tsx:119
-应用主体｜grep -nF "function AppContent()" src/App.tsx｜src/App.tsx:123
-导航读取｜grep -nF "const navigation = readNavigationState()" src/App.tsx｜src/App.tsx:125
-登录会话 hooks 收尾｜grep -nF "} = useLoginSessionState();" src/App.tsx｜src/App.tsx:132
-权限 body class｜grep -nF 'classList.add("no-permission-dashboard")' src/App.tsx｜src/App.tsx:1344
-审计分页辅助｜grep -nF "const auditPagination" src/App.tsx｜src/App.tsx:1370
-客户目录面板辅助｜grep -nF "const regionDirectoryPanel" src/App.tsx｜src/App.tsx:1381
-资金跳转工厂｜grep -nF "const fundsHandlers = createFundsHandlers(" src/App.tsx｜src/App.tsx:1419
-装配上下文｜grep -nF "const pages = usePageAssembly(" src/App.tsx｜src/App.tsx:1423
-认证中短路｜grep -nF "if (authChecking) return null" src/App.tsx｜src/App.tsx:1502
-登录页入口｜grep -nF 'className="login-page"' src/App.tsx｜src/App.tsx:1506
-客户分组树辅助｜grep -nF "const renderClientGroup" src/App.tsx｜src/App.tsx:1635
-成本行渲染辅助｜grep -nF "function renderCostRows" src/App.tsx｜src/App.tsx:1654
-主 return 起始｜grep -nF "  return (" src/App.tsx｜src/App.tsx:1677
-应用外壳｜grep -nF "app-shell" src/App.tsx｜src/App.tsx:1678
-移动菜单遮罩｜grep -nF "mobile-nav-backdrop" src/App.tsx｜src/App.tsx:1680
-侧栏挂载｜grep -nF "<AppSidebar" src/App.tsx｜src/App.tsx:1685
-顶栏挂载｜grep -nF "<AppTopBar" src/App.tsx｜src/App.tsx:1719
-页面插槽｜grep -nF "{pages}" src/App.tsx｜src/App.tsx:1734
-资金二级视图分支｜grep -nF "<FundsLedgerView" src/App.tsx｜src/App.tsx:1736
-库存分支｜grep -nF "<InventoryView" src/App.tsx｜src/App.tsx:1752
-Toast｜grep -nF 'className="toast"' src/App.tsx｜src/App.tsx:1772
-费用统计旧存储迁移｜grep -nF "旧存储把「费用统计」记成" src/App.tsx｜src/App.tsx:189
-发票二级视图分支｜grep -nF "<InvoiceLedgerView" src/App.tsx｜src/App.tsx:1737
-客户退款二级视图分支｜grep -nF "<CustomerRefundsView" src/App.tsx｜src/App.tsx:1753
-页面分发与弹窗宿主挂载｜grep -nF "<RootModals ctx={ctx} />" src/components/PageAssembly.tsx｜src/components/PageAssembly.tsx:33
-弹窗宿主实现｜grep -nF "export function RootModals(" src/components/modals/RootModals.tsx｜src/components/modals/RootModals.tsx:25
-顶栏实现｜grep -nF "export default function AppTopBar({" src/components/AppTopBar.tsx｜src/components/AppTopBar.tsx:8
+# 格式：名称｜命令（在仓库根执行）｜期望（grep -nH 输出中任一行须含该 file:line，多命中时取含它的那一行）
+应用入口｜grep -nH -F "export default function App()" src/App.tsx｜src/App.tsx:119
+应用主体｜grep -nH -F "function AppContent()" src/App.tsx｜src/App.tsx:123
+导航读取｜grep -nH -F "const navigation = readNavigationState()" src/App.tsx｜src/App.tsx:125
+登录会话 hooks 收尾｜grep -nH -F "} = useLoginSessionState();" src/App.tsx｜src/App.tsx:132
+权限 body class｜grep -nH -F 'classList.add("no-permission-dashboard")' src/App.tsx｜src/App.tsx:1344
+审计分页辅助｜grep -nH -F "const auditPagination" src/App.tsx｜src/App.tsx:1370
+客户目录面板辅助｜grep -nH -F "const regionDirectoryPanel" src/App.tsx｜src/App.tsx:1381
+资金跳转工厂｜grep -nH -F "const fundsHandlers = createFundsHandlers(" src/App.tsx｜src/App.tsx:1419
+装配上下文｜grep -nH -F "const pages = usePageAssembly(" src/App.tsx｜src/App.tsx:1423
+认证中短路｜grep -nH -F "if (authChecking) return null" src/App.tsx｜src/App.tsx:1502
+登录页入口｜grep -nH -F 'className="login-page"' src/App.tsx｜src/App.tsx:1506
+客户分组树辅助｜grep -nH -F "const renderClientGroup" src/App.tsx｜src/App.tsx:1635
+成本行渲染辅助｜grep -nH -F "function renderCostRows" src/App.tsx｜src/App.tsx:1654
+主 return 起始｜grep -nH -F "  return (" src/App.tsx｜src/App.tsx:1677
+应用外壳｜grep -nH -F "app-shell" src/App.tsx｜src/App.tsx:1678
+移动菜单遮罩｜grep -nH -F "mobile-nav-backdrop" src/App.tsx｜src/App.tsx:1680
+侧栏挂载｜grep -nH -F "<AppSidebar" src/App.tsx｜src/App.tsx:1685
+顶栏挂载｜grep -nH -F "<AppTopBar" src/App.tsx｜src/App.tsx:1719
+页面插槽｜grep -nH -F "{pages}" src/App.tsx｜src/App.tsx:1734
+资金二级视图分支｜grep -nH -F "<FundsLedgerView" src/App.tsx｜src/App.tsx:1736
+库存分支｜grep -nH -F "<InventoryView" src/App.tsx｜src/App.tsx:1752
+Toast｜grep -nH -F 'className="toast"' src/App.tsx｜src/App.tsx:1772
+费用统计旧存储迁移｜grep -nH -F "旧存储把「费用统计」记成" src/App.tsx｜src/App.tsx:189
+发票二级视图分支｜grep -nH -F "<InvoiceLedgerView" src/App.tsx｜src/App.tsx:1737
+客户退款二级视图分支｜grep -nH -F "<CustomerRefundsView" src/App.tsx｜src/App.tsx:1753
+页面分发与弹窗宿主挂载｜grep -nH -F "<RootModals ctx={ctx} />" src/components/PageAssembly.tsx｜src/components/PageAssembly.tsx:33
+弹窗宿主实现｜grep -nH -F "export function RootModals(" src/components/modals/RootModals.tsx｜src/components/modals/RootModals.tsx:25
+顶栏实现｜grep -nH -F "export default function AppTopBar({" src/components/AppTopBar.tsx｜src/components/AppTopBar.tsx:8
 ```
 
 ## 维护规则
