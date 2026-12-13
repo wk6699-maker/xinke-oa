@@ -47,6 +47,10 @@ interface FundsHandlerDeps {
   setPendingCostId: AnyFn;
   setCostRecordSelection: AnyFn;
   setRecordTab: AnyFn;
+  /** 票 06：公司费用付款管理板块的准入键与页签、板块视图的写入入口。 */
+  canViewCompanyExpenses: boolean;
+  setFinancialView: AnyFn;
+  setCompanyExpenseTab: AnyFn;
 }
 
 interface InvoiceHandlerDeps {
@@ -112,19 +116,23 @@ export function createFundsHandlers(deps: FundsHandlerDeps) {
     canViewClients, canViewCost, canViewFee, canViewPayment, clients, costs, records, payments,
     setSelectedId, setProfitDetailScope, setFeeRecordSearch, setDetailFeePage, setDetailPaymentPage, setDetailCostPage,
     setPendingCostRecordSelection, setPendingCostId, setCostRecordSelection, setRecordTab,
+    canViewCompanyExpenses, setFinancialView, setCompanyExpenseTab,
   } = deps;
 
   function openFundsBusiness(source: FundsSource, target: FundsSource['records'][number]) {
     const denied = () => { throw new Error('来源记录不存在或无业务页面查看权限'); };
     if (source.type === 'borrowing') { if (!canAccess('borrowingView')) return denied(); setCompanyExpensesExpanded(true); setFundsSourceFocus({ type: source.type, id: target.id, keyword: target.sourceNumber || target.id }); setActive('borrowing'); return; }
+    // 票 06：两支都落到「公司费用付款管理」板块的对应页签，让用户在那儿把事办完。
     if (source.type === 'payrollPayment') {
-      if (!canAccess('payroll')) return denied();
-      setFundsSourceFocus({ type: source.type, id: target.id }); setActive('payroll'); return;
+      if (!canViewCompanyExpenses || !(canAccess('payroll') || canAccess('payrollOwn'))) return denied();
+      setFundsSourceFocus({ type: source.type, id: target.id }); setCompanyExpenseTab('payroll');
+      setFinancialView('companyExpensePayments'); setActive('financial'); return;
     }
     if (source.type === 'dailyExpensePayment') {
-      if (!canViewDailyExpenses || !dailyExpenses.some((item: { id: string }) => item.id === target.id)) return denied();
+      if (!canViewCompanyExpenses || !canViewDailyExpenses || !dailyExpenses.some((item: { id: string }) => item.id === target.id)) return denied();
       setDailyExpenseSearch(''); setDailyExpenseFilters({ startDate: '', endDate: '', expenseType: '', reimburser: '' }); setDailyExpensePage(1);
-      setFundsSourceFocus({ type: source.type, id: target.id }); setActive('dailyExpenses'); return;
+      setFundsSourceFocus({ type: source.type, id: target.id }); setCompanyExpenseTab('daily');
+      setFinancialView('companyExpensePayments'); setActive('financial'); return;
     }
     if (source.type === 'supplierPayment' || source.type === 'supplierRefund' || (target.inventoryDocumentId && source.type === 'customerRefund')) {
       if (!canViewInventory || !canAccess(source.type === 'supplierPayment' ? 'inventoryPurchaseView' : source.type === 'supplierRefund' ? 'inventorySupplierReturns' : 'inventoryCustomerReturns')) return denied();

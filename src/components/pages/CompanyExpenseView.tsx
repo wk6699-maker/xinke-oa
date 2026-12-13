@@ -26,6 +26,14 @@ export function CompanyExpenseView({ ctx }: { ctx: PageAssemblyContext }) {
         canPayPayroll={canPayPayroll}
         onPayPayroll={setPaying}
         payrollReloadToken={reloadToken}
+        payrollSourceId={
+          ctx.fundsSourceFocus?.type === "payrollPayment"
+            ? ctx.fundsSourceFocus.id
+            : undefined
+        }
+        onClearPayrollSource={() => ctx.setFundsSourceFocus(null)}
+        tab={ctx.companyExpenseTab}
+        onTabChange={ctx.setCompanyExpenseTab}
       />
       {paying && (
         <PayrollPaymentDialog

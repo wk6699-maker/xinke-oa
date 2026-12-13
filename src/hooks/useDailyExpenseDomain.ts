@@ -46,7 +46,6 @@ export type DailyExpenseDomainCallbacks = {
   getAttachmentHelpers: () => AttachmentHelpersPort;
   getCanViewDailyExpenses: () => boolean;
   isPageRestoring: () => boolean;
-  getFundsSourceFocus: () => { type: string; id: string } | null;
 };
 
 export type DailyExpenseDomainDeps = {
@@ -54,6 +53,11 @@ export type DailyExpenseDomainDeps = {
   dailyExpenseTypes: string[];
   reimbursers: string[];
   attachmentUploadGeneration: MutableRefObject<number>;
+  /**
+   * 资金来源定位（票 06）。直接传值而不是走 callbacks：callbacks 由父层的 effect 更新，
+   * 渲染期读到的还是上一轮闭包，定位被清掉后列表要等一次无关重渲染才恢复。
+   */
+  fundsSourceFocus: { type: string; id: string } | null;
   callbacks: RefObject<DailyExpenseDomainCallbacks>;
 };
 
@@ -62,6 +66,7 @@ export function useDailyExpenseDomain({
   dailyExpenseTypes,
   reimbursers,
   attachmentUploadGeneration,
+  fundsSourceFocus,
   callbacks,
 }: DailyExpenseDomainDeps) {
   const dailyExpenseAttachmentInput = useRef<HTMLInputElement | null>(null);
@@ -110,7 +115,6 @@ export function useDailyExpenseDomain({
   const getDailyExpenseOperations = () => callbacks.current.getDailyExpenseOperations();
   const getServerSync = () => callbacks.current.getServerSync();
   const getCanViewDailyExpenses = () => callbacks.current.getCanViewDailyExpenses();
-  const getFundsSourceFocus = () => callbacks.current.getFundsSourceFocus();
   const collectPendingAttachments = (
     event: ChangeEvent<HTMLInputElement>,
     existingAttachments: Array<Attachment | PendingAttachment>,
@@ -341,7 +345,6 @@ export function useDailyExpenseDomain({
     );
   }
 
-  const fundsSourceFocus = getFundsSourceFocus();
   const dailyExpenseRows = useDailyExpenseModule(dailyExpenses, dailyExpenseSearch, dailyExpenseDateDescending, dailyExpenseFilters).entries.filter(item => fundsSourceFocus?.type !== 'dailyExpensePayment' || item.id === fundsSourceFocus.id);
   function exportDailyExpenses() {
     if (!getCanViewDailyExpenses() || !dailyExpenseRows.length) return;
