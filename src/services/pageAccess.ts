@@ -24,7 +24,8 @@ export type FinancialView =
   | "supplierReturns"
   | "customerPayments"
   | "reminders"
-  | "customerRefunds";
+  | "customerRefunds"
+  | "companyExpensePayments";
 
 export interface PageAccessContext {
   canAccess: (permission: PermissionKey) => boolean;
@@ -53,7 +54,8 @@ export function canStayOnPage(
   if (page === "dashboard") return context.canViewDashboard;
   if (page === "inventory") return context.canViewInventory;
   if (page === "clients") return context.canViewClients;
-  if (page === "companyExpenses") return context.canViewCompanyExpenses;
+  // 「费用统计」已并入财务管理的「公司费用付款管理」二级板块，companyExpenses 只剩
+  // 旧持久值的兼容形态（readNavigationState 会把它改写成 financial），不再单独成页。
   if (page === "dailyExpenses") return context.canViewDailyExpenses;
   if (page === "companyInfo") return context.canViewCompanyInfo;
   if (page === "payroll") {
@@ -78,6 +80,8 @@ function canStayOnFinancialView(
   if (financialView === "customerRefunds") return context.canAccess("customerRefunds");
   if (financialView === "reminders") return context.canAccess("financialCustomerReminders");
   if (financialView === "customerPayments") return context.canViewCostPaymentStatistics;
+  // 公司费用付款管理并进财务管理分支，沿用公司台账权限键，不新开权限。
+  if (financialView === "companyExpensePayments") return context.canViewCompanyExpenses;
   return (
     context.canViewInventory &&
     context.canAccess("inventoryCost") &&
@@ -111,7 +115,12 @@ export function resolvePageFallback(
   ) {
     return { page: "financial", financialView: "customerRefunds" };
   }
-  return { page: preferredPage(context), financialView };
+  const preferred = preferredPage(context);
+  // 公司台账权限的落位是「公司费用付款管理」，它现在挂在财务管理之下。
+  if (preferred === "companyExpenses") {
+    return { page: "financial", financialView: "companyExpensePayments" };
+  }
+  return { page: preferred, financialView };
 }
 
 function preferredPage(context: PageAccessContext): AppPage {

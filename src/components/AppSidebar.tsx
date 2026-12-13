@@ -20,7 +20,7 @@ export function AppSidebar({
   hasFilteredClients: boolean; renderClientGroup: (group: ClientGroup) => ReactNode;
   onDashboard: () => void; onClients: () => void; onCompanyExpenses: () => void;
   onDailyExpenses: () => void; onCompanyInfo: () => void; onUsers: () => void; onLogout: () => void;
-  onInventory: () => void; onFinancial: (view: 'funds' | 'invoices' | 'approvals' | 'profit' | 'suppliers' | 'supplierPurchases' | 'supplierReturns' | 'customerPayments' | 'reminders' | 'customerRefunds') => void;
+  onInventory: () => void; onFinancial: (view: 'funds' | 'invoices' | 'approvals' | 'profit' | 'suppliers' | 'supplierPurchases' | 'supplierReturns' | 'customerPayments' | 'reminders' | 'customerRefunds' | 'companyExpensePayments') => void;
   canViewCustomerRefunds: boolean;
   canViewFunds?: boolean;
   canViewInvoices?: boolean;
@@ -66,6 +66,7 @@ export function AppSidebar({
         <button className={active === 'financial' && !overviewActive ? 'nav-item active' : 'nav-item'} onClick={() => setFinancialExpanded(value => !value)} aria-expanded={financialExpanded}><CircleDollarSign size={17} />财务管理</button>
         {financialExpanded && <div className="sub-nav">
           {canViewFunds && <button className={`sub-nav-item ${active === 'financial' && financialView === 'funds' ? 'active' : ''}`} onClick={() => onFinancial('funds')}>资金账户管理</button>}
+          {canViewCompanyExpenses && <button className={`sub-nav-item ${active === 'financial' && financialView === 'companyExpensePayments' ? 'active' : ''}`} onClick={() => onFinancial('companyExpensePayments')}>公司费用付款管理</button>}
           {canViewInvoices && <button className={`sub-nav-item ${active === 'financial' && financialView === 'invoices' ? 'active' : ''}`} onClick={() => onFinancial('invoices')}>发票台账管理</button>}
           {canViewCustomerRefunds && <button className={`sub-nav-item ${active === 'financial' && financialView === 'customerRefunds' ? 'active' : ''}`} onClick={() => onFinancial('customerRefunds')}>客户退款管理</button>}
           {canViewInventory && canViewInventoryCost && <>

@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
-import { PayrollPaymentForm, payrollPaymentIssue, payrollPaymentMissing, payrollPaymentSubmitIssue, type PayrollPaymentDraft } from '../../src/components/PayrollPaymentDialog';
+import { PayrollPaymentForm, payrollPaymentIssue, payrollPaymentMissing, payrollPaymentSubmitIssue, type PayrollPaymentDraft, type PayrollPaymentHistoryRow } from '../../src/components/PayrollPaymentDialog';
 
 const record = { id: 'record-1', employeeName: '王科', month: '2026-11', recordNumber: 'GZ-202611-00001' };
 const context = { id: 'record-1', docId: 'GZ-202611-00001', amountMinor: 800000, paidMinor: 300000, remainingMinor: 500000 };
@@ -9,16 +9,27 @@ const draft = (extra: Partial<PayrollPaymentDraft> = {}): PayrollPaymentDraft =>
   amount: '5000.00', date: '2026-11-20', method: '银行转账', accountId: 'account-bank', note: '', attachments: [], ...extra,
 });
 
+const historyRow = (extra: Partial<PayrollPaymentHistoryRow> = {}): PayrollPaymentHistoryRow => ({
+  id: 'payment-1', date: '2026-11-20', amount: 3000, method: '银行转账', note: '第一期',
+  attachments: [], operatorId: 'admin', operatorName: 'Admin', status: 'pending', ...extra,
+});
+
 function render(extra: Partial<Parameters<typeof PayrollPaymentForm>[0]> = {}) {
   return renderToStaticMarkup(<PayrollPaymentForm
-    record={record} context={context} draft={draft()} busy={false} error="" canSubmit
-    onChange={() => {}} onUpload={() => {}} onRemoveAttachment={() => {}} onClose={() => {}} onSubmit={() => {}}
+    record={record} context={context} loaded history={[historyRow()]} draft={draft()} busy={false} error="" canSubmit
+    formOpen onChange={() => {}} onUpload={() => {}} onRemoveAttachment={() => {}} onOpenForm={() => {}}
+    onCancelForm={() => {}} onClose={() => {}} onSubmit={() => {}}
     {...extra}
   />);
 }
 
+// 弹窗与日常费用付款弹窗同形：汇总 → 明细表 → 内嵌登记表单，表单默认收起。
+function renderClosed(extra: Partial<Parameters<typeof PayrollPaymentForm>[0]> = {}) {
+  return render({ formOpen: false, ...extra });
+}
+
 it('shows the salary total, what is already registered and what is left', () => {
-  const html = render();
+  const html = renderClosed();
   expect(html).toContain('应发');
   expect(html).toContain('8,000.00');
   expect(html).toContain('已登记');
@@ -81,8 +92,47 @@ it('opens the file picker from 付款凭证 by wrapping the input in a label', (
 
 // 没有附件时不渲染 .record-attachments：它自带边框与底色，空着就是付款凭证后面那个空方块。
 it('renders no empty attachment box before any voucher is uploaded', () => {
-  expect(render()).not.toContain('record-attachments');
+  expect(render({ history: [] })).not.toContain('record-attachments');
   const withFile = render({ draft: draft({ attachments: [{ id: 'a1', name: '凭证.txt', url: '/u/a1', mime: 'text/plain', size: 5 }] }) });
   expect(withFile).toContain('record-attachments');
   expect(withFile).toContain('凭证.txt');
+});
+
+// 票 04：工资记录页签上的付款弹窗要与日常费用付款弹窗同形——汇总、明细表、内嵌表单三段。
+it('lays out the three sections of the daily-expense payment dialog: summary, history, embedded form', () => {
+  const closed = renderClosed();
+  expect(closed).toContain('aria-label="工资付款明细表"');
+  for (const label of ['付款日期', '金额', '方式', '备注', '附件', '经办人', '状态']) {
+    expect(closed).toContain(label);
+  }
+  expect(closed).toContain('2026-11-20');
+  expect(closed).toContain('3000.00');
+  expect(closed).toContain('第一期');
+  expect(closed).toContain('待核实');
+  // 表单收起时只剩「登记付款」入口，付款字段一概不渲染。
+  expect(closed).toContain('登记付款');
+  expect(closed).not.toContain('付款金额');
+  // 展开后表单在明细表之下，明细表仍在。
+  const opened = render();
+  expect(opened).toContain('aria-label="工资付款明细表"');
+  expect(opened.indexOf('工资付款明细表')).toBeLessThan(opened.indexOf('付款金额'));
+});
+
+it('marks a rejected installment and keeps the empty-state row when nothing is registered', () => {
+  expect(renderClosed({ history: [historyRow({ status: 'rejected' })] })).toContain('funds-rejected-status');
+  expect(renderClosed({ history: [historyRow({ status: 'verified' })] })).toContain('已核实');
+  expect(renderClosed({ history: [] })).toContain('暂无付款记录');
+});
+
+it('hides the 登记付款 entry once the whole wage is registered', () => {
+  const settled = { amountMinor: 800000, paidMinor: 800000, remainingMinor: 0 };
+  const html = renderClosed({ context: settled });
+  expect(html).not.toContain('登记付款</button>');
+});
+
+// 上下文没回来时按钮必须已经在，否则点它的用例与用户都会点空；用禁用代替消失。
+it('renders the 登记付款 entry disabled while the payment context is still loading', () => {
+  const html = renderClosed({ loaded: false, context: { amountMinor: 0, paidMinor: 0, remainingMinor: 0 } });
+  expect(html).toContain('payroll-payment-add');
+  expect(html).toMatch(/class="secondary-btn payroll-payment-add" disabled/);
 });

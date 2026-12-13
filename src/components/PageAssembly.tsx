@@ -23,11 +23,11 @@ export function usePageAssembly(ctx: PageAssemblyContext): ReactNode {
     <>
       {ctx.active === "dashboard" && <DashboardView ctx={ctx} />}
       {ctx.active === "borrowing" && <BorrowingView ctx={ctx} />}
-      {ctx.active === "companyExpenses" && <CompanyExpenseView ctx={ctx} />}
       {ctx.active === "payroll" && <PayrollView ctx={ctx} />}
       {ctx.active === "companyInfo" && <CompanyInfoView ctx={ctx} />}
       {ctx.active === "dailyExpenses" && <DailyExpensesView ctx={ctx} />}
       {ctx.active === "financial" && ctx.financialView === "profit" && <ProfitView ctx={ctx} />}
+      {ctx.active === "financial" && ctx.financialView === "companyExpensePayments" && <CompanyExpenseView ctx={ctx} />}
       {ctx.active === "clients" && <ClientsView ctx={ctx} />}
       {ctx.active === "users" && <UsersView ctx={ctx} />}
       <RootModals ctx={ctx} />

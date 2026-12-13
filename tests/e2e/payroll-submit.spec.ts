@@ -67,12 +67,20 @@ test('saving wages keeps the record a draft and registering a payment makes it u
   expect(historyBefore.body.pending.filter((item: { sourceType: string }) => item.sourceType === 'payrollPayment')).toEqual([]);
 
   // 登记一笔付款之后才是「未付清」，此时资金核实列表出现一条待核实证据。
+  // 弹窗是三段式：明细表 + 默认收起的表单，先点开「登记付款」入口再填。
   await row.getByRole('button', { name: '登记付款', exact: true }).click();
   const payment = paymentDialog(page);
+  await payment.locator('.payroll-payment-add').click();
   await expect(payment.getByLabel('工资付款金额', { exact: true })).toHaveValue('3500.00');
   await payment.getByLabel('工资付款方式', { exact: true }).selectOption({ label: '工资付款账户' });
   await payment.getByLabel('上传工资付款凭证', { exact: true }).setInputFiles({ name: '工资付款凭证.txt', mimeType: 'text/plain', buffer: Buffer.from('payroll proof') });
-  await payment.getByRole('button', { name: '登记付款', exact: true }).click();
+  await payment.locator('form').getByRole('button', { name: '登记付款', exact: true }).click();
+  // 保存后表单收起、弹窗留着，明细表里出现这一笔；这一笔把 3500 全额登记完，
+  // 剩余为 0，入口按钮随之消失。关掉弹窗才回到列表。
+  await expect(payment.locator('.payroll-payment-list tbody tr')).toHaveCount(1);
+  await expect(payment.locator('.payroll-payment-add')).toHaveCount(0);
+  // 弹窗里有两个「关闭」（头部 X 图标 + 底栏按钮），按类名 + 文本定位底栏那个。
+  await payment.locator('.small-btn').filter({ hasText: '关闭' }).click();
   await expect(payment).toHaveCount(0);
   await expect(row.locator('.payroll-status')).toHaveText('未付清');
   const history = await api.request('/api/funds/history');

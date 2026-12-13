@@ -3,17 +3,32 @@
  * 指纹按整条记录计算，所以每次打开与每次登记成功后都要重新拉上下文。
  */
 import { useEffect, useRef, useState } from 'react';
-import { Check, Paperclip, X } from 'lucide-react';
-import { Modal } from './Common';
+import { Check, Paperclip, Plus, X } from 'lucide-react';
+import { Modal, ScrollableRecords } from './Common';
 import { PaymentAccountSelect } from './PaymentAccountSelect';
 import { fundsDecimalToMinor, fundsMinorToDecimal } from '../services/fundsMoney';
 import { randomUUID } from '../services/uuid';
 import type { InventoryAttachment } from '../types/inventory';
 import type { PayrollRecord } from '../types/payroll';
 import { pickedFiles } from '../services/payrollAttachments';
+import { payrollPaymentStatusLabels } from '../services/payrollPayments';
 import './PayrollPanel.css';
 
-export type PayrollPaymentContext = { id: string; docId: string; amountMinor: number; paidMinor: number; remainingMinor: number; fingerprint: string };
+// 明细行与汇总同源：都来自一次上下文读取，弹窗里不会出现汇总已刷新、明细还旧的情况。
+export type PayrollPaymentHistoryRow = {
+  id: string;
+  date: string;
+  amount: number;
+  method: string;
+  note?: string;
+  attachments?: { id: string; name: string; url: string }[];
+  operatorId?: string;
+  operatorName?: string;
+  status: 'pending' | 'verified' | 'rejected';
+  recordNumber?: string;
+};
+
+export type PayrollPaymentContext = { id: string; docId: string; amountMinor: number; paidMinor: number; remainingMinor: number; fingerprint: string; history?: PayrollPaymentHistoryRow[] };
 
 export type PayrollPaymentDraft = {
   amount: string;
@@ -57,28 +72,53 @@ export function payrollPaymentSubmitIssue(draft: PayrollPaymentDraft, context: P
   return payrollPaymentIssue(draft, context) || payrollPaymentMissing(draft);
 }
 
-export function PayrollPaymentForm({ record, context, draft, busy, error, canSubmit, onChange, onUpload, onRemoveAttachment, onClose, onSubmit }: {
+export function PayrollPaymentForm({ record, context, loaded, history, draft, busy, error, canSubmit, formOpen, onOpenForm, onCancelForm, onChange, onUpload, onRemoveAttachment, onClose, onSubmit }: {
   record: Pick<PayrollRecord, 'id' | 'employeeName' | 'month'>;
   context: Pick<PayrollPaymentContext, 'amountMinor' | 'paidMinor' | 'remainingMinor'>;
+  /** 付款上下文是否已到。未到时入口按钮照样渲染、只是禁用，避免用例与用户点空。 */
+  loaded: boolean;
+  history: PayrollPaymentHistoryRow[];
   draft: PayrollPaymentDraft;
   busy: boolean;
   error: string;
   canSubmit: boolean;
+  formOpen: boolean;
+  onOpenForm: () => void;
+  onCancelForm: () => void;
   onChange: (patch: Partial<PayrollPaymentDraft>) => void;
   onUpload: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
   onClose: () => void;
   onSubmit: () => void;
 }) {
+  // 入口按钮在上下文到位前就渲染：上下文回来才知道还有没有未登记金额，
+  // 但「按钮不存在」会让点它的用例与用户都点空，禁用比消失更稳。
+  const canRegister = !loaded || context.remainingMinor > 0;
   return <Modal title="登记工资付款" onClose={() => { if (!busy) onClose(); }} className="payroll-modal payroll-editor">
-    <form onSubmit={event => { event.preventDefault(); if (canSubmit) onSubmit(); }}>
-      <div className="payroll-editor-body">
-        <p className="payroll-payment-target">{record.employeeName} · {record.month} 工资</p>
-        <div className="payroll-payment-figures" aria-live="polite">
-          <span>应发<strong>¥{money(context.amountMinor)}</strong></span>
-          <span>已登记<strong>¥{money(context.paidMinor)}</strong></span>
-          <span className="remaining">未登记<strong>¥{money(context.remainingMinor)}</strong></span>
-        </div>
+    <div className="payroll-editor-body">
+      <p className="payroll-payment-target">{record.employeeName} · {record.month} 工资</p>
+      <div className="payroll-payment-figures" aria-live="polite">
+        <span>应发<strong>¥{money(context.amountMinor)}</strong></span>
+        <span>已登记<strong>¥{money(context.paidMinor)}</strong></span>
+        <span className="remaining">未登记<strong>¥{money(context.remainingMinor)}</strong></span>
+      </div>
+      {error && !formOpen && <p className="payroll-error" role="alert">{error}</p>}
+      <ScrollableRecords className="inventory-table-wrap payroll-payment-history"><table className="payroll-payment-list" aria-label="工资付款明细表"><thead><tr>
+        {['付款日期', '金额', '方式', '备注', '附件', '经办人', '状态'].map(label => <th key={label}>{label}</th>)}
+      </tr></thead><tbody>
+        {history.map(payment => <tr key={payment.id}>
+          <td>{payment.date}</td>
+          <td>{payment.amount.toFixed(2)}</td>
+          <td>{payment.method}</td>
+          <td>{payment.note || '-'}</td>
+          <td><div className="record-attachments">{payment.attachments?.length ? payment.attachments.map(file => <a key={file.id} href={file.url} target="_blank" rel="noreferrer" title={file.name}><Paperclip size={13} />{file.name}</a>) : <span>-</span>}</div></td>
+          <td>{payment.operatorName || payment.operatorId || '-'}</td>
+          <td className={payment.status === 'rejected' ? 'funds-rejected-status' : ''}>{payrollPaymentStatusLabels[payment.status]}</td>
+        </tr>)}
+        {!history.length && <tr><td colSpan={7} className="inventory-empty">暂无付款记录</td></tr>}
+      </tbody></table></ScrollableRecords>
+      {!formOpen && canRegister && <button type="button" className="secondary-btn payroll-payment-add" disabled={busy || !loaded} onClick={onOpenForm}><Plus size={15} />登记付款</button>}
+      {formOpen && <form onSubmit={event => { event.preventDefault(); if (canSubmit) onSubmit(); }}>
         <fieldset disabled={busy} className="payroll-section"><legend>付款信息</legend>
           <div className="payroll-form">
             <label>付款金额<input required aria-label="工资付款金额" type="number" min="0.01" max={context.remainingMinor / 100} step="0.01" value={draft.amount} onFocus={event => event.target.select()} onChange={event => onChange({ amount: event.target.value })} /></label>
@@ -95,15 +135,20 @@ export function PayrollPaymentForm({ record, context, draft, busy, error, canSub
             {draft.attachments.length > 0 && <div className="record-attachments">{draft.attachments.map(file => <span key={file.id}><a href={file.url} target="_blank" rel="noreferrer">{file.name}</a><button type="button" className="icon-btn" title="移除凭证" aria-label={`移除${file.name}`} onClick={() => onRemoveAttachment(file.id)}><X size={13} /></button></span>)}</div>}
           </div>
         </fieldset>
-      </div>
-      <div className="payroll-editor-footer">
-        {error && <p className="payroll-error" role="alert">{error}</p>}
-        <div className="modal-actions">
-          <button type="button" className="small-btn" disabled={busy} onClick={onClose}>取消</button>
-          <button className="primary small-btn" disabled={busy || !canSubmit}>{busy ? '登记中...' : <><Check size={15} />登记付款</>}</button>
+        <div className="payroll-editor-footer">
+          {error && <p className="payroll-error" role="alert">{error}</p>}
+          <div className="modal-actions">
+            <button type="button" className="small-btn" disabled={busy} onClick={onCancelForm}>取消</button>
+            <button className="primary small-btn" disabled={busy || !canSubmit}>{busy ? '登记中...' : <><Check size={15} />登记付款</>}</button>
+          </div>
         </div>
+      </form>}
+    </div>
+    <div className="payroll-editor-footer">
+      <div className="modal-actions">
+        <button type="button" className="small-btn" disabled={busy} onClick={onClose}>关闭</button>
       </div>
-    </form>
+    </div>
   </Modal>;
 }
 
@@ -117,6 +162,8 @@ export function PayrollPaymentDialog({ record, apiFetch, onClose, onSaved }: {
   const [draft, setDraft] = useState<PayrollPaymentDraft>(() => emptyPayrollPaymentDraft());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // 登记成功后表单收起、弹窗留着：用户能立刻看到刚记下的那一笔进了明细。
+  const [formOpen, setFormOpen] = useState(false);
   const locked = useRef(false);
   // 同一份表单内容重试复用同一个操作 ID；内容变化才换新，避免重复登记两笔。
   const pending = useRef<{ signature: string; operationId: string } | undefined>(undefined);
@@ -130,7 +177,7 @@ export function PayrollPaymentDialog({ record, apiFetch, onClose, onSaved }: {
   }
   useEffect(() => {
     let live = true;
-    setContext(undefined); setError(''); pending.current = undefined;
+    setContext(undefined); setError(''); setFormOpen(false); pending.current = undefined;
     apiFetch(`/api/payroll/payment?id=${encodeURIComponent(record.id)}`).then(async response => {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || '工资付款上下文加载失败');
@@ -171,15 +218,23 @@ export function PayrollPaymentDialog({ record, apiFetch, onClose, onSaved }: {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || '登记付款失败');
       pending.current = undefined;
-      onClose();
+      // 保存后：表单收起、弹窗留着，并重拉上下文让明细与汇总一起更新。
+      setFormOpen(false);
+      setDraft(emptyPayrollPaymentDraft());
+      await refresh();
       await onSaved();
     } catch (reason) { setError(reason instanceof Error ? reason.message : '登记付款失败'); }
     finally { locked.current = false; setBusy(false); }
   }
   // 这里只拦「填错了」：金额格式与上限。账户、日期、凭证空着不压按钮，点提交时由 submit 统一提示。
   const issue = context ? payrollPaymentIssue(draft, context) : '';
-  return <PayrollPaymentForm record={record} context={context || { amountMinor: 0, paidMinor: 0, remainingMinor: 0 }} draft={draft}
+  return <PayrollPaymentForm record={record} context={context || { amountMinor: 0, paidMinor: 0, remainingMinor: 0 }} loaded={Boolean(context)}
+    history={context?.history || []}
+    draft={draft}
     busy={busy} error={error || (context ? '' : '正在加载工资付款信息')} canSubmit={Boolean(context) && !issue && !busy}
+    formOpen={formOpen}
+    onOpenForm={() => { setError(''); setFormOpen(true); }}
+    onCancelForm={() => { setError(''); setFormOpen(false); }}
     onChange={patch => { setDraft(current => ({ ...current, ...patch })); }}
     onUpload={files => { void upload(files); }}
     onRemoveAttachment={id => setDraft(current => ({ ...current, attachments: current.attachments.filter(file => file.id !== id) }))}

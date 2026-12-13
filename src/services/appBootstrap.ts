@@ -573,6 +573,7 @@ export function readNavigationState() {
     selectedId: "",
     recordTab: "fee" as const,
     inventoryView: "summary",
+    financialView: undefined as "companyExpensePayments" | undefined,
   };
   if (typeof window === "undefined") return fallback;
   try {
@@ -585,8 +586,15 @@ export function readNavigationState() {
           inventoryView: string;
         }>)
       : {};
+    // 旧版本把「费用统计」存在 active === "companyExpenses" 下，它已并入财务管理
+    // 的「公司费用付款管理」二级板块：读回时一并改写成 financial 并指名二级视图，
+    // 老用户升级后不会落回默认页。
+    const legacyCompanyExpenses = value.active === "companyExpenses";
     return {
-      active:
+      financialView: legacyCompanyExpenses ? ("companyExpensePayments" as const) : undefined,
+      active: legacyCompanyExpenses
+        ? ("financial" as const)
+        :
         value.active === "clients" ||
         value.active === "inventory" ||
         value.active === "financial" ||
@@ -627,6 +635,7 @@ export function readNavigationState() {
       selectedId: string;
       recordTab: "fee" | "payment" | "cost" | "info";
       inventoryView: string;
+      financialView?: "companyExpensePayments";
     };
   } catch {
     return fallback;

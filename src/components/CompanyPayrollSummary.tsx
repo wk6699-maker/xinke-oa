@@ -17,9 +17,17 @@ type PayrollFilters = { startMonth: string; endMonth: string; status: string };
 export function CompanyPayrollSummary({
   apiFetch,
   formatMoney,
+  canPay,
+  onPay,
+  reloadToken = 0,
 }: {
   apiFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   formatMoney: (value: number) => string;
+  /** 能否登记工资付款；与「登记付款」列的显隐一一对应。 */
+  canPay?: boolean;
+  onPay?: (record: PayrollRecord) => void;
+  /** 变化即重新拉取工资记录：登记完一笔付款后由外层递增。 */
+  reloadToken?: number;
 }) {
   const [records, setRecords] = useState<PayrollRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,7 +63,7 @@ export function CompanyPayrollSummary({
     return () => {
       active = false;
     };
-  }, [apiFetch]);
+  }, [apiFetch, reloadToken]);
 
   const filtered = useMemo(() => {
     const keyword = search.trim().toLowerCase();
@@ -194,6 +202,7 @@ export function CompanyPayrollSummary({
           <span>扣款合计</span>
           <span>实发工资</span>
           <span>状态</span>
+          {canPay && <span>操作</span>}
         </div>
         {entries.map((record) => (
           <div
@@ -206,6 +215,17 @@ export function CompanyPayrollSummary({
             <span data-label="扣款合计">{formatMoney(record.deduction)}</span>
             <strong data-label="实发工资">{formatMoney(record.net)}</strong>
             <span data-label="状态">{statusLabels[record.status]}</span>
+            {canPay && (
+              <span data-label="操作">
+                <button
+                  type="button"
+                  className="text-btn payroll-record-pay"
+                  onClick={() => onPay?.(record)}
+                >
+                  登记付款
+                </button>
+              </span>
+            )}
           </div>
         ))}
         {!filtered.length && (

@@ -42,7 +42,6 @@ import { useReceiptAccountState } from "./hooks/useReceiptAccountState";
 import { useUiMenuState } from "./hooks/useUiMenuState";
 import { useProfitAnalysis } from "./hooks/useProfitAnalysis";
 import { useDashboardSummary } from "./hooks/useDashboardSummary";
-import { useCompanyExpenseRows } from "./hooks/useCompanyExpenseRows";
 import { useAuditSearch } from "./hooks/useAuditSearch";
 import { useCollapsibleList } from "./hooks/useCollapsibleList";
 import { useDebouncedValue } from "./hooks/useDebouncedValue";
@@ -51,7 +50,6 @@ import { useProfitFilters } from "./hooks/useProfitFilters";
 import { useDashboardFilters } from "./hooks/useDashboardFilters";
 import { useLoginSessionState } from "./hooks/useLoginSessionState";
 import { useDirectoryCollapseState } from "./hooks/useDirectoryCollapseState";
-import { useCompanyExpenseFilters } from "./hooks/useCompanyExpenseFilters";
 import { useCostSelectionState } from "./hooks/useCostSelectionState";
 import { useInventorySourceState } from "./hooks/useInventorySourceState";
 import { permissionGroupSelection, updatePermissionSelection } from "./services/permissions";
@@ -187,8 +185,11 @@ function AppContent() {
   >(navigation.active);
   const [dashboardSettlementJump, setDashboardSettlementJump] = useState<SettlementJump | null>(null);
   const [dashboardUnknownCostFilter, setDashboardUnknownCostFilter] = useState<{ start: string; end: string; metric?: 'total' | 'paid' | 'unpaid' } | null>(null);
-  const [financialView, setFinancialView] = useState<'funds' | 'invoices' | 'approvals' | 'profit' | 'suppliers' | 'supplierPurchases' | 'supplierReturns' | 'customerPayments' | 'reminders' | 'customerRefunds'>(() => {
-    try { const stored = localStorage.getItem('yunqiao-financial-view'); return stored === 'approvals' ? 'funds' : stored === 'funds' || stored === 'invoices' || stored === 'customerRefunds' || stored === 'customerPayments' || stored === 'profit' || stored === 'reminders' || stored === 'supplierPurchases' || stored === 'supplierReturns' ? stored : 'suppliers'; } catch { return 'suppliers'; }
+  const [financialView, setFinancialView] = useState<'funds' | 'invoices' | 'approvals' | 'profit' | 'suppliers' | 'supplierPurchases' | 'supplierReturns' | 'customerPayments' | 'reminders' | 'customerRefunds' | 'companyExpensePayments'>(() => {
+    // 旧存储把「费用统计」记成 active === "companyExpenses"，readNavigationState 已把它
+    // 改写成 financial + companyExpensePayments；这条优先于 localStorage 里的旧二级视图。
+    if (navigation.financialView === "companyExpensePayments") return "companyExpensePayments";
+    try { const stored = localStorage.getItem('yunqiao-financial-view'); return stored === 'approvals' ? 'funds' : stored === 'funds' || stored === 'invoices' || stored === 'customerRefunds' || stored === 'customerPayments' || stored === 'profit' || stored === 'reminders' || stored === 'supplierPurchases' || stored === 'supplierReturns' || stored === 'companyExpensePayments' ? stored : 'suppliers'; } catch { return 'suppliers'; }
   });
   useEffect(() => { try { localStorage.setItem('yunqiao-financial-view', financialView); } catch { /* Storage may be unavailable. */ } }, [financialView]);
   const {
@@ -335,12 +336,8 @@ function AppContent() {
     dailyExpenses, dailyExpenseTypes, reimbursers, attachmentUploadGeneration,
     callbacks: dailyExpenseDomainCallbacks,
   });
-  const {
-    companyExpenseFilters, setCompanyExpenseFilters,
-    companyExpenseSearch, setCompanyExpenseSearch,
-    companyExpenseDateDescending, setCompanyExpenseDateDescending,
-    companyExpenseCollapsed, setCompanyExpenseCollapsed,
-  } = useCompanyExpenseFilters();
+  // 公司费用付款管理只剩工资记录页签的折叠开关：日常费用页签用的是日常费用自己的筛选状态。
+  const [companyExpenseCollapsed, setCompanyExpenseCollapsed] = useState(true);
   const {
     dashboardDateRange,
     setDashboardDateRange,
@@ -348,7 +345,6 @@ function AppContent() {
     setDashboardFilterOpen,
   } = useDashboardFilters();
   const [companyExpensesExpanded, setCompanyExpensesExpanded] = useState(false);
-  const { page: companyExpensePage, setPage: setCompanyExpensePage, pageSize: companyExpensePageSize, setPageSize: setCompanyExpensePageSize } = usePaginationState();
   const { page: companyInfoPage, setPage: setCompanyInfoPage, pageSize: companyInfoPageSize, setPageSize: setCompanyInfoPageSize } = usePaginationState();
   const {
     costRecordSelection, setCostRecordSelection,
@@ -510,10 +506,7 @@ function AppContent() {
     recentClientsCollapsed: [recentClientsCollapsed, setRecentClientsCollapsed],
     remindersPage: [remindersPage, setRemindersPage], remindersPageSize: [remindersPageSize, setRemindersPageSize],
     remindersCollapsed: [remindersCollapsed, setRemindersCollapsed], dashboardDateRange: [dashboardDateRange, setDashboardDateRange],
-    companyExpenseFilters: [companyExpenseFilters, setCompanyExpenseFilters], companyExpenseSearch: [companyExpenseSearch, setCompanyExpenseSearch],
-    companyExpenseDateDescending: [companyExpenseDateDescending, setCompanyExpenseDateDescending],
     companyExpenseCollapsed: [companyExpenseCollapsed, setCompanyExpenseCollapsed], companyExpensesExpanded: [companyExpensesExpanded, setCompanyExpensesExpanded],
-    companyExpensePage: [companyExpensePage, setCompanyExpensePage], companyExpensePageSize: [companyExpensePageSize, setCompanyExpensePageSize],
     dailyExpenseSearch: [dailyExpenseSearch, setDailyExpenseSearch], dailyExpenseDateDescending: [dailyExpenseDateDescending, setDailyExpenseDateDescending],
     dailyExpenseFilters: [dailyExpenseFilters, setDailyExpenseFilters],
     dailyExpensePage: [dailyExpensePage, setDailyExpensePage], dailyExpensePageSize: [dailyExpensePageSize, setDailyExpensePageSize],
@@ -624,17 +617,6 @@ function AppContent() {
       Math.min(current, profitAnalysisPageCount),
     );
   }, [profitAnalysisPageCount, setProfitAnalysisPage]);
-  const { companyExpenseRows, companyExpenseTotal } = useCompanyExpenseRows({
-    expenses: dailyExpenses,
-    filters: companyExpenseFilters,
-    search: companyExpenseSearch,
-    dateDescending: companyExpenseDateDescending,
-  });
-  const { pageCount: companyExpensePageCount, entries: companyExpensePageEntries } = useListPagination(companyExpenseRows, companyExpensePage, setCompanyExpensePage, companyExpensePageSize);
-  useEffect(() => {
-    if (pageSnapshot.restoring) return;
-    setCompanyExpensePage(1);
-  }, [companyExpenseFilters, pageSnapshot.restoring, setCompanyExpensePage]);
   const {
     filtered: filteredCompanyInfoEntries,
     pageCount: companyInfoPageCount,
@@ -1445,10 +1427,6 @@ function AppContent() {
     setActive, setFinancialView, setInventoryView,
     fundsSourceFocus, setFundsSourceFocus,
     canViewCompanyExpenses, companyExpenseCollapsed, setCompanyExpenseCollapsed,
-    companyExpenseRows, companyExpenseSearch, setCompanyExpenseSearch, companyExpenseFilters, setCompanyExpenseFilters,
-    companyExpenseTotal, companyExpenseDateDescending, setCompanyExpenseDateDescending,
-    companyExpensePageEntries, companyExpensePage, companyExpensePageSize, companyExpensePageCount,
-    setCompanyExpensePage, setCompanyExpensePageSize,
     payrollPermissions,
     // profit
     profitAnalysisCollapsed, setProfitAnalysisCollapsed, profitSearch, setProfitSearch, profitArrearsOnly, setProfitArrearsOnly,
@@ -1708,7 +1686,7 @@ function AppContent() {
         clientsExpanded={clientsExpanded} companyExpensesExpanded={companyExpensesExpanded} clientGroups={clientGroups}
         hasFilteredClients={filteredClients.length > 0} renderClientGroup={renderClientGroup}
         onDashboard={() => { setActive("dashboard"); setMobileNavOpen(false); }}
-        canViewInventoryPage={key => canAccess(key as PermissionKey)} canViewSupplierAccounting={canAccess('financialSupplierAccounting')} canViewSupplierPurchases={canAccess('supplierPurchaseView')} canViewSupplierReturns={canAccess('supplierReturnView')} financialView={financialView} canViewCustomerRefunds={canAccess('customerRefunds')} canViewFunds={(canAccess('fundsView') || canAccess('fundsHistoryView'))} canViewInvoices={canAccess('invoiceLedgerView')} canViewFinancial={(canAccess('fundsView') || canAccess('fundsHistoryView')) || canAccess('invoiceLedgerView') || canAccess('customerRefunds') || canAccess('financial') || canViewCostPaymentStatistics || canAccess('supplierPurchaseView') || canAccess('supplierReturnView')} canViewReminders={canAccess('financialCustomerReminders')} canViewCostPayments={canViewCostPaymentStatistics} canViewClientProfitAnalysis={canViewClientProfitAnalysis}
+        canViewInventoryPage={key => canAccess(key as PermissionKey)} canViewSupplierAccounting={canAccess('financialSupplierAccounting')} canViewSupplierPurchases={canAccess('supplierPurchaseView')} canViewSupplierReturns={canAccess('supplierReturnView')} financialView={financialView} canViewCustomerRefunds={canAccess('customerRefunds')} canViewFunds={(canAccess('fundsView') || canAccess('fundsHistoryView'))} canViewInvoices={canAccess('invoiceLedgerView')} canViewFinancial={(canAccess('fundsView') || canAccess('fundsHistoryView')) || canAccess('invoiceLedgerView') || canAccess('customerRefunds') || canAccess('financial') || canViewCostPaymentStatistics || canAccess('supplierPurchaseView') || canAccess('supplierReturnView') || canViewCompanyExpenses} canViewReminders={canAccess('financialCustomerReminders')} canViewCostPayments={canViewCostPaymentStatistics} canViewClientProfitAnalysis={canViewClientProfitAnalysis}
         onFinancial={view => { setFinancialView(view); setInventorySourceId(undefined); setActive('financial'); setMobileNavOpen(false); }}
         inventoryView={inventoryView} inventoryExpanded={inventoryExpanded} canViewInventoryCost={session?.role === '管理员' || Boolean(sessionPermissionGroup?.permissions.includes('inventoryCost'))}
         onInventoryView={view => { setInventorySourceId(undefined); setInventoryView(view); setActive('inventory'); setMobileNavOpen(false); }}
@@ -1728,7 +1706,7 @@ function AppContent() {
           setClientsExpanded((current) => alreadyOnClients ? !current : false);
           if (!alreadyOnClients) setMobileNavOpen(false);
         }}
-        onCompanyExpenses={() => { setActive("companyExpenses"); setCompanyExpensesExpanded((current) => !current); setMobileNavOpen(false); }}
+        onCompanyExpenses={() => { setCompanyExpensesExpanded((current) => !current); setMobileNavOpen(false); }}
         onDailyExpenses={() => { setActive("dailyExpenses"); setCompanyExpensesExpanded(true); setMobileNavOpen(false); }}
         onCompanyInfo={() => { setActive("companyInfo"); setCompanyExpensesExpanded(true); setMobileNavOpen(false); }}
         onUsers={() => { setActive("users"); setMobileNavOpen(false); }} onLogout={logout}
