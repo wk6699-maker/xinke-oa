@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { inventoryFixture } from '../inventory-fixture.mjs';
 import { reloadAndWaitForApp } from './support/app-ready';
@@ -22,6 +22,15 @@ test.beforeAll(async () => {
   throw new Error('Vite未启动');
 });
 test.afterAll(async () => { if (vite && vite.exitCode === null) { vite.kill(); await new Promise(resolve => vite.once('exit', resolve)); } await api?.close(); });
+
+// 侧栏父级按钮是 toggle：这条链路里来回切换台账页与付款页，直接点父级会把已展开的子项折叠掉，
+// 所以按 aria-expanded 判一次再点，写成幂等的 openSub（与 payroll-payments.spec.ts 同口径）。
+async function openSub(page: Page, parent: string, child: string) {
+  const sidebar = page.locator('.app-sidebar');
+  const parentButton = sidebar.getByRole('button', { name: parent, exact: true });
+  if ((await parentButton.getAttribute('aria-expanded')) !== 'true') await parentButton.click();
+  await sidebar.getByRole('button', { name: child, exact: true }).click();
+}
 
 // 记录级只有三态：草稿不计费用，未付清与已发放都按「应发减缺勤」计入。
 // 这条用例同时锁住票 05 的费用口径：已登记付款但未核实（未付清）不能漏计。
@@ -84,8 +93,7 @@ test('工资登记筛选导出刷新及移动端滑动', async ({ page }, testIn
     await expect(page.locator('.app-shell')).not.toHaveClass(/mobile-nav-open/);
   }
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.locator('.app-sidebar').getByRole('button', { name: '公司台账管理', exact: true }).click();
-  await page.locator('.app-sidebar').getByRole('button', { name: '工资管理', exact: true }).click();
+  await openSub(page, '公司台账管理', '工资管理');
   await page.getByRole('button', { name: '登记工资', exact: true }).click();
   const modal = page.locator('.payroll-modal');
   const employee = modal.getByRole('combobox', { name: '员工', exact: true });
@@ -126,8 +134,19 @@ test('工资登记筛选导出刷新及移动端滑动', async ({ page }, testIn
   await expect(page.locator('.payroll-summary')).toContainText('7,100.00');
   // 刚保存的记录一笔付款都没有，状态必须是草稿。
   await expect(page.locator('.payroll-table tbody .payroll-status')).toHaveText('草稿');
-  // 草稿 + 登记付款路径：登记一笔后转未付清，且付款不再经过记录级审批。
-  await page.getByRole('button', { name: '登记付款', exact: true }).click();
+  // 票 05 起工资管理页只管工资：表头没有发放日期列，行内也没有「登记付款」。
+  await expect(page.locator('.payroll-table thead')).not.toContainText('发放日期');
+  await expect(page.locator('.payroll-table tbody .payroll-paid-date')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '登记付款', exact: true })).toHaveCount(0);
+  // 登记付款改走「公司费用付款管理」的工资记录页签：登记一笔后转未付清，且不经过记录级审批。
+  await openSub(page, '财务管理', '公司费用付款管理');
+  await page.getByRole('tab', { name: '工资记录', exact: true }).click();
+  const boardPanel = page.locator('.company-expense-analysis-panel');
+  const collapseHead = boardPanel.locator('.panel-collapse-head');
+  if ((await collapseHead.getAttribute('aria-expanded')) !== 'true') await collapseHead.click();
+  const boardRow = boardPanel.locator('.profit-analysis-row').filter({ hasText: '仓管' });
+  await expect(boardRow).toContainText('7,100.00');
+  await boardRow.getByRole('button', { name: '登记付款', exact: true }).click();
   // Modal 组件没有 role="dialog"，只能按标题过滤 .modal。
   const payment = page.locator('.modal').filter({ has: page.getByRole('heading', { name: '登记工资付款', exact: true }) });
   await expect(payment.locator('.payroll-payment-target')).toHaveText(/^仓管 · \d{4}-\d{2} 工资$/);
@@ -143,8 +162,11 @@ test('工资登记筛选导出刷新及移动端滑动', async ({ page }, testIn
   await expect(payment.locator('.payroll-payment-add')).toHaveCount(0);
   await payment.locator('.small-btn').filter({ hasText: '关闭' }).click();
   await expect(payment).toHaveCount(0);
+  await expect(boardRow.locator('[data-label="状态"]')).toHaveText('未付清');
+  // 回工资管理页：状态跟着同步，列表仍然不展示发放日期与付款笔数。
+  await openSub(page, '公司台账管理', '工资管理');
   await expect(page.locator('.payroll-table tbody .payroll-status')).toHaveText('未付清');
-  await expect(page.locator('.payroll-table tbody .payroll-paid-date')).toContainText('共 1 笔');
+  await expect(page.locator('.payroll-table tbody .payroll-paid-date')).toHaveCount(0);
   await page.getByRole('button', { name: '登记工资', exact: true }).click();
   await employee.fill('仓管');
   await modal.getByRole('option', { name: '仓管', exact: true }).click();

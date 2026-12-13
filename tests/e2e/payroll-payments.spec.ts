@@ -52,6 +52,15 @@ async function openSub(page: Page, parent: string, child: string) {
 async function openPayroll(page: Page) {
   await openSub(page, '公司台账管理', '工资管理');
 }
+// 票 05 起付款入口只在「公司费用付款管理」的工资记录页签：切到那个页签并展开折叠面板。
+async function openBoardPayroll(page: Page) {
+  await openSub(page, '财务管理', '公司费用付款管理');
+  await page.getByRole('tab', { name: '工资记录', exact: true }).click();
+  const panel = page.locator('.company-expense-analysis-panel');
+  const collapseHead = panel.locator('.panel-collapse-head');
+  if ((await collapseHead.getAttribute('aria-expanded')) !== 'true') await collapseHead.click();
+  return panel;
+}
 async function openHistory(page: Page) {
   await openSub(page, '财务管理', '资金账户管理');
   await page.getByRole('tab', { name: '资金核实', exact: true }).click();
@@ -63,6 +72,8 @@ const revokeDialog = (page: Page) => page.locator('.modal').filter({ has: page.g
 const historyPanel = (page: Page) => page.getByRole('tabpanel', { name: '资金核实', exact: true });
 const historyRow = (page: Page, amount: string) => historyPanel(page).locator('.funds-history-table tbody tr').filter({ hasText: amount });
 const payrollRow = (page: Page, employee: string) => page.locator('.payroll-table tbody tr').filter({ hasText: employee });
+// 公司费用付款管理工资记录页签的行（表头复用 .profit-analysis-row，排除掉才是数据行）。
+const boardRow = (page: Page, employee: string) => page.locator('.company-expense-analysis-panel .profit-analysis-row:not(.profit-analysis-head)').filter({ hasText: employee });
 const ledgerMinor = async () => (await api.request(`/api/funds/ledger?accountId=${accountId}`)).body.closingMinor;
 const payrollRecord = async (employeeName: string) => (await api.request('/api/payroll')).body.records.find((item: { employeeName: string }) => item.employeeName === employeeName);
 async function saveSalary(employee: string, note: string) {
@@ -86,7 +97,7 @@ const submitButton = (dialog: ReturnType<typeof paymentDialog>) => dialog.locato
 // 底栏那个是 .small-btn，按类名 + 文本定位才唯一。
 const closeButton = (dialog: ReturnType<typeof paymentDialog>) => dialog.locator('.small-btn').filter({ hasText: '关闭' });
 async function registerPayment(page: Page, employee: string, expectedDefault: string, amount: string, expectedRows: number) {
-  await payrollRow(page, employee).getByRole('button', { name: '登记付款', exact: true }).click();
+  await boardRow(page, employee).getByRole('button', { name: '登记付款', exact: true }).click();
   const dialog = paymentDialog(page);
   await openPaymentForm(dialog);
   await expect(dialog.getByLabel('工资付款金额', { exact: true })).toHaveValue(expectedDefault);
@@ -109,7 +120,10 @@ test('登记付款弹窗拉上下文、拒绝超限金额并在网络失败后�
   await signIn(page);
   await openPayroll(page);
   const row = payrollRow(page, '张三');
-  await row.getByRole('button', { name: '登记付款', exact: true }).click();
+  // 票 05：工资管理页没有行内登记付款入口，付款统一走公司费用付款管理的工资记录页签。
+  await expect(row.getByRole('button', { name: '登记付款', exact: true })).toHaveCount(0);
+  await openBoardPayroll(page);
+  await boardRow(page, '张三').getByRole('button', { name: '登记付款', exact: true }).click();
   const dialog = paymentDialog(page);
   // 上下文：应发 / 已登记 / 未登记三段金额来自只读上下文接口，而不是列表数据。
   await expect(dialog.locator('.payroll-payment-target')).toHaveText(`张三 · ${MONTH} 工资`);
@@ -165,10 +179,10 @@ test('登记付款弹窗拉上下文、拒绝超限金额并在网络失败后�
   expect(record.paymentRecords).toHaveLength(1);
   expect(record.paymentRecords[0].amount).toBe(400);
   expect(record.status).toBe('unpaid');
-  await expect(row.locator('.payroll-status')).toHaveText('未付清');
+  await expect(boardRow(page, '张三').locator('[data-label="状态"]')).toHaveText('未付清');
 
   // 响应丢失但服务端已落库：再点一次必须提示刷新，而不是拿旧指纹重复登记。
-  await row.getByRole('button', { name: '登记付款', exact: true }).click();
+  await boardRow(page, '张三').getByRole('button', { name: '登记付款', exact: true }).click();
   const next = paymentDialog(page);
   // 上一笔 400 已登记，明细表里已经有一行。
   await expect(next.locator('.payroll-payment-list tbody tr')).toHaveCount(1);
@@ -207,11 +221,14 @@ test('两笔登记后核实第一笔只减一笔余额，撤销核实回滚，�
   await signIn(page);
   await openPayroll(page);
   const row = payrollRow(page, '仓管');
+  await expect(row.getByRole('button', { name: '登记付款', exact: true })).toHaveCount(0);
+  // 付款入口在「公司费用付款管理」的工资记录页签；列表本身不再展示付款笔数。
+  await openBoardPayroll(page);
   await registerPayment(page, '仓管', '1000.00', '800', 1);
-  await expect(row.locator('.payroll-status')).toHaveText('未付清');
-  await expect(row.locator('.payroll-paid-date')).toContainText('共 1 笔');
+  await expect(boardRow(page, '仓管').locator('[data-label="状态"]')).toHaveText('未付清');
+  expect((await payrollRecord('仓管')).paymentRecords).toHaveLength(1);
   await registerPayment(page, '仓管', '200.00', '200', 2);
-  await expect(row.locator('.payroll-paid-date')).toContainText('共 2 笔');
+  expect((await payrollRecord('仓管')).paymentRecords).toHaveLength(2);
   expect(await ledgerMinor()).toBe(100000);
 
   // 资金核实页：两笔工资付款各一条待核实证据，来源 key 互不相同。
@@ -258,5 +275,7 @@ test('两笔登记后核实第一笔只减一笔余额，撤销核实回滚，�
   expect(await ledgerMinor()).toBe(0);
   await openPayroll(page);
   await expect(row.locator('.payroll-status')).toHaveText('已发放');
-  await expect(row.locator('.payroll-paid-date')).toContainText('共 2 笔');
+  // 发放日期与笔数只在工资条详情里，列表不再展示。
+  await expect(row.locator('.payroll-paid-date')).toHaveCount(0);
+  expect((await payrollRecord('仓管')).paymentRecords).toHaveLength(2);
 });

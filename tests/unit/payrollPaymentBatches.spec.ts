@@ -20,7 +20,7 @@ const record = (overrides: Partial<PayrollRecord> = {}): PayrollRecord => ({
 
 const accountNames = { 'account-bank': '工行基本户', 'account-cash': '备用金' };
 
-describe('工资列表的发放日期列', () => {
+describe('工资条详情的发放日期与笔数', () => {
   it('没有付款明细时显示占位符，而不是「共 0 笔」', () => {
     expect(payrollPaymentDateLabel(record())).toBe('—');
   });

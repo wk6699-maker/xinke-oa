@@ -2,9 +2,9 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：207 个文件；E2E：42 个文件。
+单元：217 个文件；E2E：43 个文件。
 
-计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/` 下 9 个）与非 `.spec` 命名（`*.test.ts` 2 个）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 会数出 196，与这里的 207 不等 —— 差的正是 `tests/unit/telemetry/` 下的 9 个与 2 个 `*.test.ts` 命名（196 + 9 + 2 = 207），不是账错了。
+计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/` 下 9 个）与非 `.spec` 命名（`*.test.ts` 2 个）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 会数出 206，与这里的 217 不等 —— 差的正是 `tests/unit/telemetry/` 下的 9 个与 2 个 `*.test.ts` 命名（206 + 9 + 2 = 217），不是账错了。
 
 ## tests/unit
 
@@ -169,14 +169,14 @@
 - `tests/unit/payrollReview.spec.ts`
 - `tests/unit/payrollLegacyReadPath.spec.ts` —— 票 08：老模型记录经 `GET /api/payroll` 读路径带出归一化补出的 legacy 明细且状态仍「已发放」，幂等不产生第二条、带 64 位指纹、读路径不写库（状态版本不变）。
 - `tests/unit/permissionAdmin.spec.ts`
-- `tests/unit/payrollPanelPayments.spec.tsx` —— 工资页把保存与付款拆开后的列表行为：未付清记录展示「共 N 笔」与最近一笔日期、登记付款按钮按 `payrollPay` 权限与未付金额双重门控。
+- `tests/unit/payrollPanelPayments.spec.tsx` —— 票 05：工资管理页只管工资——表头九列没有发放日期、任何权限都没有行内「登记付款」、空表按九列显示「暂无工资记录」；工资条详情（静态注入 `initialDetail`）仍列出「发放日期」与「付款明细」；已发放/待发放汇总、驳回笔不计入、复制到其他月份丢付款的纯函数口径保持。
 - `tests/unit/permissionDefaults.spec.ts`
-- `tests/unit/payrollPaymentBatches.spec.ts` —— 票 04：工资付款多笔的展示面——批次排序、工资条与 CSV 导出按批次展开、无明细仍占一行、未登记余额行。
+- `tests/unit/payrollPaymentBatches.spec.ts` —— 票 04/05：工资付款多笔的展示面——批次排序、工资条与 CSV 导出按批次展开、无明细仍占一行、未登记余额行；describe 名改为「工资条详情的发放日期与笔数」，断言未变（列表侧不再有发放日期列）。
 - `tests/unit/permissionHierarchySelection.spec.ts`
 - `tests/unit/payrollPaymentDialog.spec.tsx` —— 登记付款弹窗：拉上下文三段金额、金额超限被拒、指纹变化提示刷新、网络失败后重试复用同一 operationId。
-- `tests/unit/payrollPaymentNumbers.spec.tsx` —— 工资页列出付款明细单号：列表的发放日期列逐笔列出单号（多笔全列、无明细不出单号）、工资条弹窗按批次列出单号/日期/金额/状态。
+- `tests/unit/payrollPaymentNumbers.spec.tsx` —— 票 05：工资页列表不再列付款明细单号（无发放日期列、无 `payroll-paid-date`、无 `FK-` 单号，多笔也一样），单号只在工资条详情弹窗的付款明细里逐笔列出（单号/金额/状态）。
 - `tests/unit/payrollAttachmentPicker.spec.ts` —— 付款凭证上传前先复制文件快照：`input.files` 是活引用，清空 `input.value` 会让它原地变空，所以必须在清空之前 `Array.from`，否则凭证上传静默失败。
-- `tests/unit/payrollEditorPayment.spec.tsx` —— 票 11/12：登记工资弹窗的款项状态——新记录默认未付款且不出现任何付款字段、款项状态是下拉且与工资月份/员工同一行、选已付款展开金额/日期/账户/凭证且金额默认等于实发（付款方式不再单列）、备注排在付款信息之后、付款凭证用 `<label>` 包裹隐藏 input 以触发文件选择框、无 `payrollPay` 时已付款置灰并说明理由、编辑已有记录的弹窗不出现款项状态与付款控件。
+- `tests/unit/payrollEditorPayment.spec.tsx` —— 票 05：登记工资弹窗只管工资——没有款项状态下拉、没有任何付款字段（金额/日期/账户/凭证）、提交按钮固定「确定提交」、基本信息行只有工资月份与员工（编辑已有记录同样）、无 `payrollPay` 权限也不出现「已付款」选项与提示、保存默认落草稿且 `paymentRecords` 为空、九项工资标签仍在。
 - `tests/unit/productImport.spec.ts`
 - `tests/unit/payrollReconcileRevoke.spec.ts` —— 票 02：核实结果的更正落到笔——撤销核实与删除已驳回付款只作用于那一笔，其他笔与记录状态按明细重算。
 - `tests/unit/productScan.spec.ts`
@@ -259,9 +259,9 @@
 - `tests/e2e/mobile-layout.spec.ts`
 - `tests/e2e/navigation.spec.ts`
 - `tests/e2e/openingImport.spec.ts`
-- `tests/e2e/payroll-payments.spec.ts` —— 票 07：登记付款弹窗拉上下文、拒绝超限金额、网络失败后复用同一 operationId、指纹变化提示刷新；两笔登记—核实第一笔只减一笔余额—撤销回滚—全部核实变已发放的完整链路。
-- `tests/e2e/payroll-submit.spec.ts`
-- `tests/e2e/payroll.spec.ts`
+- `tests/e2e/payroll-payments.spec.ts` —— 票 07/05：登记付款弹窗拉上下文、拒绝超限金额、网络失败后复用同一 operationId、指纹变化提示刷新；两笔登记—核实第一笔只减一笔余额—撤销回滚—全部核实变已发放的完整链路。付款入口从公司费用付款管理的工资记录页签打开，工资管理页只显示状态、不显示发放日期与笔数。
+- `tests/e2e/payroll-submit.spec.ts` —— 票 05：保存工资只产生草稿、从公司费用付款管理工资记录页签登记一笔付款才转「未付清」、资金核实后转「已发放」；工资管理页没有发放日期列与行内付款入口。
+- `tests/e2e/payroll.spec.ts` —— 总览公司费用把未付清工资计入并随月份筛选；工资页登记、筛选、导出、刷新与移动端滑动，登记付款改走公司费用付款管理工资记录页签（票 05）。
 - `tests/e2e/productImport.spec.ts`
 - `tests/e2e/productScan.spec.ts`
 - `tests/e2e/purchase-actions-layout.spec.ts`
