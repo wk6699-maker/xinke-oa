@@ -16,7 +16,7 @@
  * 第二层原因（2026-12-12 全量实测）：单纯等待不够。同一个 spec 单独跑 18 passed、
  * 和 `funds-accounts` 一起跑 38 passed，只有跑到全量第 106 条时才失败；失败那次
  * trace 里 `#root` 空了整整 15s，console 打出 5–8 次 `net::ERR_INSUFFICIENT_RESOURCES`
- * （`RecordFilter.css`、`inventoryActualRecovery.ts`、`SupplierPaymentFunds.css`、
+ * （`RecordFilter.css`、`SupplierPaymentFunds.css`、
  * `fundsHistoryPresentation.ts`、`purchaseSettlement.ts`）。这是 Chromium 跨 test
  * 累积的资源耗尽 —— 模块请求被内核直接拒绝，页面永久白屏，等多久都不会挂载。
  * `mobile-layout.spec.ts:325` 早就记过同一个现象，那里的修法是每 5 次换新 context。

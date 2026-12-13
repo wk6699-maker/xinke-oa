@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：218 个文件；E2E：43 个文件。
+单元：217 个文件；E2E：43 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -99,7 +99,6 @@
 - `tests/unit/jsonCompare.spec.ts` —— 键序无关的 JSON 语义相等：对象键序不同判等、undefined 属性按 JSON 规则丢弃、Date 与 ISO 字符串等价；真实差异（值、多字段、空数组 vs 缺属性、类型、数组顺序）仍判不等。
 - `tests/unit/inventoryActualFunds.spec.ts`
 - `tests/unit/inventoryActualFundsApi.spec.ts`
-- `tests/unit/inventoryActualRecovery.spec.ts`
 - `tests/unit/inventoryApi.spec.ts`
 - `tests/unit/inventoryCategories.spec.ts`
 - `tests/unit/inventoryCountPreview.spec.tsx`
