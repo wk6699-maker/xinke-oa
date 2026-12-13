@@ -51,6 +51,7 @@ export default function DailyExpensesPage({
   pageCount,
   onPageChange,
   onPageSizeChange,
+  heading = "日常费用管理",
 }: {
   filterOpen: boolean;
   onFilterOpenChange: (open: boolean) => void;
@@ -86,12 +87,14 @@ export default function DailyExpensesPage({
   pageCount: number;
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
+  /** 页面标题。嵌在公司费用付款管理的页签里时由外层给一个不重复的叫法。 */
+  heading?: string;
 }) {
   return (
     <section className="daily-expenses-page">
       <div className="panel-head daily-expenses-head">
         <div className="daily-expenses-title">
-          <h3>日常费用管理</h3>
+          <h3>{heading}</h3>
           <RecordFilter title="日常费用筛选" open={filterOpen} centered active={Boolean(filters.startDate || filters.endDate)} onOpenChange={onFilterOpenChange}>
             <label>开始日期<input type="date" value={filters.startDate} max={filters.endDate || undefined} onChange={event => onFiltersChange({ ...filters, startDate: event.target.value })} /></label>
             <label>结束日期<input type="date" value={filters.endDate} min={filters.startDate || undefined} onChange={event => onFiltersChange({ ...filters, endDate: event.target.value })} /></label>

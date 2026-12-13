@@ -33,6 +33,21 @@ it('labels the record-level three states and never the retired payment wording',
   expect(html).not.toContain('已驳回');
 });
 
+it('shows the payment entry only when the account may register payroll payments', () => {
+  // 票 04 第 5 条：工资记录页签自己就能登记付款，入口挂在这张表的操作列上。
+  const withoutPay = renderToStaticMarkup(
+    <CompanyPayrollSummary apiFetch={apiFetch} formatMoney={money} />,
+  );
+  expect(withoutPay).toContain('<span>状态</span></div>');
+  expect(withoutPay).not.toContain('>操作<');
+  expect(withoutPay).not.toContain('payroll-record-pay');
+  const withPay = renderToStaticMarkup(
+    <CompanyPayrollSummary apiFetch={apiFetch} formatMoney={money} canPay onPay={() => {}} />,
+  );
+  // 静态渲染时还没有记录，能看到的是表头在「状态」之后多出一列「操作」；行内入口由 e2e 覆盖。
+  expect(withPay).toContain('<span>状态</span><span>操作</span></div>');
+});
+
 it('keeps the overview payroll KPI on the accrued basis without the retired approval wording', () => {
   const html = renderToStaticMarkup(
     <DashboardOperatingSummary

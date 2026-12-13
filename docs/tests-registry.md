@@ -27,6 +27,7 @@
 - `tests/unit/clientAddressRateLimit.spec.ts`
 - `tests/unit/clientTimestampOwnership.spec.tsx` —— 守「客户端不伪造服务端时间戳」：本地新建/编辑记录只带 operatorId/Name，不带 `operatorUpdatedAt`；三个真实列表行组件缺该字段时不崩、不出 `Invalid Date`。
 - `tests/unit/companyInfoEncryptionKey.spec.ts`
+- `tests/unit/companyExpensePaymentsPage.spec.tsx` —— 票 04：公司费用付款管理页两个页签与默认页签、工资页签保留六列汇总、无工资权限时页签栏消失、导航快照与标题映射、旧存储值改写到新键。
 - `tests/unit/companyPayrollSummaryRender.spec.tsx` —— 费用统计页两个工资口径的静态渲染：工资费用按应计全计、已发放只累加已核实明细，三态标签不再出现「待核实 / 待登记付款 / 已驳回」。
 - `tests/unit/confirmedPayment.spec.ts`
 - `tests/unit/costInvoiceSupplier.spec.ts`
@@ -228,6 +229,7 @@
 
 - `tests/e2e/business.spec.ts`
 - `tests/e2e/clientTimestampOwnership.spec.ts` —— 守「客户端不伪造服务端时间戳」在真实链路上成立：挂 `page.on('request')` 截 PUT 请求体，断言请求发出前那一刻记录里没有客户端自盖的 `operatorUpdatedAt`；编辑已有费用不覆盖服务端已给的值；本地新建在服务端确认前显示操作员而不是 `Invalid Date`。
+- `tests/e2e/company-expense-payments.spec.ts` —— 票 04：公司费用付款管理板块挂在财务管理下，两个页签默认停在日常费用、列表带付款三列；工资记录页签保留六列并能登记付款，保存后表单收起、弹窗留着。
 - `tests/e2e/cost-payments.spec.ts`
 - `tests/e2e/customer-deletion.spec.ts`
 - `tests/e2e/customer-payment-editor.spec.ts`

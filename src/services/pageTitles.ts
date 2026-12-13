@@ -48,11 +48,13 @@ export function pageTitle(active: string, context: PageTitleContext): string {
                 ? "客户利润分析"
                 : financialView === "customerPayments"
                   ? "客户零星付款管理"
-                  : financialView === "supplierPurchases"
-                    ? "供应商采购结算"
-                    : financialView === "supplierReturns"
-                      ? "供应商退款管理"
-                      : "供应商往来统计";
+                  : financialView === "companyExpensePayments"
+                    ? "公司费用付款管理"
+                    : financialView === "supplierPurchases"
+                      ? "供应商采购结算"
+                      : financialView === "supplierReturns"
+                        ? "供应商退款管理"
+                        : "供应商往来统计";
   }
   if (active === "inventory") {
     const inventoryView = context.inventoryView;

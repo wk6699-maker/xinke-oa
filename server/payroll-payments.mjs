@@ -50,7 +50,15 @@ export function payrollPaymentView(payload, userId, id) {
     return sum + amount;
   }, 0);
   if (paidMinor > totalMinor) fail('历史付款金额异常，请先核实');
-  return { id: record.id, docId: record.recordNumber || record.id, amountMinor: totalMinor, paidMinor, remainingMinor: totalMinor - paidMinor, fingerprint: signature(record) };
+  // 明细随上下文一起下发：弹窗要在一屏里展示「汇总 → 明细 → 登记表单」三段，
+  // 明细与汇总必须来自同一次读取，否则登记后刷新会出现汇总已变、明细还旧的半截状态。
+  const history = (Array.isArray(record.paymentRecords) ? record.paymentRecords : []).map(payment => ({
+    id: payment.id, date: payment.date, amount: payment.amount, method: payment.method, note: payment.note || '',
+    attachments: Array.isArray(payment.attachments) ? payment.attachments : [],
+    operatorId: payment.operatorId || '', operatorName: payment.operatorName || '', status: payment.status,
+    recordNumber: payment.recordNumber || '',
+  }));
+  return { id: record.id, docId: record.recordNumber || record.id, amountMinor: totalMinor, paidMinor, remainingMinor: totalMinor - paidMinor, fingerprint: signature(record), history };
 }
 
 // 登记一笔付款：校验顺序固定，任一校验失败整体不落库。

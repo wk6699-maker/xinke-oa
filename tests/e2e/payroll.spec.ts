@@ -132,10 +132,16 @@ test('工资登记筛选导出刷新及移动端滑动', async ({ page }, testIn
   const payment = page.locator('.modal').filter({ has: page.getByRole('heading', { name: '登记工资付款', exact: true }) });
   await expect(payment.locator('.payroll-payment-target')).toHaveText(/^仓管 · \d{4}-\d{2} 工资$/);
   await expect(payment.locator('.payroll-payment-figures')).toContainText('未登记');
+  // 三段式弹窗：明细表 + 默认收起的表单，先点开入口再填。
+  await payment.locator('.payroll-payment-add').click();
   await expect(payment.getByLabel('工资付款金额', { exact: true })).toHaveValue('7100.00');
   await payment.getByLabel('工资付款方式', { exact: true }).selectOption(payrollAccountId);
   await payment.getByLabel('上传工资付款凭证', { exact: true }).setInputFiles({ name: '工资付款凭证.txt', mimeType: 'text/plain', buffer: Buffer.from('proof') });
-  await payment.getByRole('button', { name: '登记付款', exact: true }).click();
+  await payment.locator('form').getByRole('button', { name: '登记付款', exact: true }).click();
+  // 保存后弹窗留着、表单收起：明细表里出现这一笔，7100 全额登记完所以入口按钮消失。
+  await expect(payment.locator('.payroll-payment-list tbody tr')).toHaveCount(1);
+  await expect(payment.locator('.payroll-payment-add')).toHaveCount(0);
+  await payment.locator('.small-btn').filter({ hasText: '关闭' }).click();
   await expect(payment).toHaveCount(0);
   await expect(page.locator('.payroll-table tbody .payroll-status')).toHaveText('未付清');
   await expect(page.locator('.payroll-table tbody .payroll-paid-date')).toContainText('共 1 笔');

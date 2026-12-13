@@ -6,9 +6,17 @@
 
 ## 基线数字
 
-**采集日期：2026-12-13（票 03 日常费用列表付款进度之后）。** 下表每个数字都来自 232 上当日 `npm run gate` / `build` / `lint` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/home/wangke/gate-t03c`**（本机 `rsync -a --delete --exclude node_modules --exclude .git --exclude dist --exclude data --exclude test-results --exclude playwright-report` 同步当前工作树全量，`node_modules` 软链到 232 已有的 `~/xinke-oa/node_modules`），Node v22.23.5。
+**采集日期：2026-12-13（票 04 公司费用付款管理板块之后）。** 下表每个数字都来自 232 上当日 `npm run gate` / `build` / `lint` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/home/wangke/xoa-t04`**（本机 `rsync -a --delete --exclude node_modules --exclude .git --exclude data --exclude .env --exclude dist --exclude .agents --exclude playwright-report --exclude test-results` 同步当前工作树全量，`node_modules` 软链到 232 已有的 `~/xinke-oa/node_modules`），Node v22.23.5。
 
-> **本批改动（相对 `b523737`，票 03 日常费用列表付款进度）**：财务在列表上就能看清一条日常费用付了多少、还差多少，不用点进去。`DailyExpenseTable.tsx` 新增「已付金额（元）」「待付金额（元）」「付款状态」三列，数值取 `shared/payment-status.mjs` 的 `dailyExpensePaymentTotals`（与票 01 的服务端视图同一份实现，不各算一遍），被驳回的明细不计已付、有待核实的明细不算已付清；操作列原「日常费用付款」改为「登记付款」，仍按 `permissions.pay` 门控。网格从 9 列改 12 列（`min-width` 1020→1240px），表头第 6/7/8 列居中。
+**本批改动（相对 `b523737`，票 04 公司费用付款管理板块）**：财务管理下多了「公司费用付款管理」二级板块（排在资金账户管理之后），原「费用统计」入口消失。页面两个页签：「日常费用」是原日常费用列表的整块搬迁（含票 03 的付款三列与登记付款弹窗），「工资记录」搬入原费用统计页的工资记录部分——两张卡（工资费用、已发放工资）与六列表格原样保留、数字口径不变，并可登记工资付款。`CompanyExpensePage.tsx` 从 279 行的单页改成页签容器，日常费用那一半直接复用 `DailyExpensesView`；删除 `src/hooks/useCompanyExpenseFilters.ts`、`src/hooks/useCompanyExpenseRows.ts`、`src/services/companyExpenses.ts` 三个只为旧费用统计服务的文件。
+
+> 权限与导航：板块准入沿用 `companyExpenses` 权限键、不新开键（`src/services/pageAccess.ts` 把这个板块并进财务管理的准入分支，只有公司台账权限的账号不会被弹走）；`src/services/pageTitles.ts` 与 `src/services/appBootstrap.ts` 认新板块并改写旧存储值，老用户升级后不落回默认页；「公司台账管理」一级按钮改为只展开子菜单、不再跳转（与财务管理、进销存管理一致）。
+
+> 工资侧同批调整：`PayrollPaymentDialog.tsx` 的「登记付款」入口按钮在付款上下文加载期间就渲染、只置禁用（原先 `context` 未到时 `remainingMinor` 兜底为 0，按钮根本不出现，用例与用户都会点空）；保存后表单收起、弹窗留着，不再关窗。配套新增 `tests/unit/companyExpensePaymentsPage.spec.tsx` 与 `tests/e2e/company-expense-payments.spec.ts`，改写 `payrollPaymentDialog.spec.tsx`（补 `loaded` 与加载期禁用一例）、`companyPayrollSummaryRender.spec.tsx`、`navigation.spec.ts`、`mobile-layout.spec.ts`、三条工资 e2e（登记完剩余额度为 0 时入口按钮本应消失）。单元用例数因此从 1518 变为 **1531 通过 + 1 跳过（共 1532 项）**；文件数 215→**216**、用例登记 257→**259**；`check-size` 357→**354**、`check-boundaries` 333→**330**（各 −3，正好对应删除的三个源文件，本批未新增 `src/` 文件）。232 实测 `gate` 退出码 0，`lint` 无输出行。**反向验证**：把 `PayrollPaymentForm` 的 `loaded` 参数去掉、退回 `canRegister = context.remainingMinor > 0`，`payrollPaymentDialog.spec.tsx` 的「加载期入口禁用」一例立即变红，还原后 11 例全绿。
+
+> 232 全量 e2e（`~/xoa-t04`，8791 API + 5180 vite，`TMPDIR=$HOME/tmp-e2e`）：**146 passed / 0 failed / 13 skipped，7.0 分钟**，票 04 未引入 e2e 回归。
+
+> **上一批（历史记录，相对 `b523737`，票 03 日常费用列表付款进度）**：财务在列表上就能看清一条日常费用付了多少、还差多少，不用点进去。`DailyExpenseTable.tsx` 新增「已付金额（元）」「待付金额（元）」「付款状态」三列，数值取 `shared/payment-status.mjs` 的 `dailyExpensePaymentTotals`（与票 01 的服务端视图同一份实现，不各算一遍），被驳回的明细不计已付、有待核实的明细不算已付清；操作列原「日常费用付款」改为「登记付款」，仍按 `permissions.pay` 门控。网格从 9 列改 12 列（`min-width` 1020→1240px），表头第 6/7/8 列居中。
 >
 > `DailyExpensePayment.tsx` 从五行表单改成三段式：费用汇总行（费用/已付/待付/状态）→ 逐笔明细表（付款日期、金额、方式、备注、附件、经办人、状态，驳回的一笔标红显示「已驳回」）→ 内嵌登记表单（金额、日期、方式、备注、凭证）。没有待付金额时不出现「登记付款」按钮，表单整块不渲染；保存成功后表单收起、弹窗留着、汇总与明细就地刷新，列表刷新由 `onSaved` 触发的轮询完成——不再像旧版那样一提交就关窗。提交前重新拉一次 `/api/daily-expense-payment` 比对 `fingerprint`，费用或明细在填表期间被改动就拒绝并提示刷新。
 >
@@ -60,13 +68,13 @@
 | ESLint | 0 error / **0 warning**（票 07 遗留的 `src/services/telemetry/install.ts:40` 未使用导入已由 `473691b` 清掉，2026-12-09 232 实测 `LINT_EXIT=0` 且无任何输出行） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 215 文件 / 1518 项通过 + 1 跳过（共 1519 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
-| 规模检查 | 扫描 357 个文件，豁免 0 个 | `npm run check:size` |
-| import 边界 | 扫描 333 个文件，src 根仅 App/main | `npm run check:boundaries` |
+| 单元测试 | 216 文件 / 1531 项通过 + 1 跳过（共 1532 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
+| 规模检查 | 扫描 354 个文件，豁免 0 个 | `npm run check:size` |
+| import 边界 | 扫描 330 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
-| 用例登记 | 257 个用例（单元 215 / E2E 42）全部已登记 | `npm run check:registry` |
-| 构建 | 主 chunk 504.83KB / gzip 142.75KB（`dist/assets/index-CTfPqHtJ.js`，504832 字节；比票 02 那批多 5005 字节，来自付款弹窗三段式、列表三列与新增的 `src/services/dailyExpensePayment.ts`）；耗时未采集（随负载波动，同一份代码跑出不同值属正常，主 chunk 体积才是硬数字） | `npm run build` |
-| 主 CSS | 171.00KB / gzip 28.60KB（`dist/assets/index-Brcdc_q-.css`，171002 字节；比票 02 那批多 823 字节，来自新增的 `DailyExpensePayment.css` 与 `ui-ux-overrides.css` 的 9→12 列网格） | `npm run build` |
+| 用例登记 | 259 个用例（单元 216 / E2E 43）全部已登记 | `npm run check:registry` |
+| 构建 | 主 chunk 509.00KB / gzip 143.61KB（`dist/assets/index-Bwgt5WU_.js`，508997 字节；比票 03 那批多 4165 字节，来自公司费用付款管理页签容器、工资登记弹窗的三段式与加载期禁用入口） | `npm run build` |
+| 主 CSS | 179.68KB / gzip 29.84KB（`dist/assets/index-B9d4oIYS.css`，179677 字节；比票 03 那批多 8675 字节，来自页签样式与日常费用列表搬进新页面后的网格调整） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |
 
 `npm run audit:hi` 的六项指标不在这张表里——它们的口径与 `gate` 各项完全不同，单列在下一节「审计指标口径」，具体数值见每次的运行报告。

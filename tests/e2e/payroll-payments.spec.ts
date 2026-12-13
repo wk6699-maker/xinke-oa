@@ -74,14 +74,31 @@ async function saveSalary(employee: string, note: string) {
 async function uploadProof(dialog: ReturnType<typeof paymentDialog>, label: string, name: string) {
   await dialog.getByLabel(label, { exact: true }).setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from('e2e proof') });
 }
-async function registerPayment(page: Page, employee: string, expectedDefault: string, amount: string) {
+// 弹窗与日常费用付款弹窗同形：汇总、明细表、内嵌表单三段，表单默认收起，
+// 所以要登记一笔得先在明细表下方点开「登记付款」入口。表单内的提交按钮同名，
+// 只能按所在容器区分：入口是 .payroll-payment-add，提交在 form 里。
+const openPaymentForm = async (dialog: ReturnType<typeof paymentDialog>) => {
+  await dialog.locator('.payroll-payment-add').click();
+  await expect(dialog.getByLabel('工资付款金额', { exact: true })).toBeVisible();
+};
+const submitButton = (dialog: ReturnType<typeof paymentDialog>) => dialog.locator('form').getByRole('button', { name: '登记付款', exact: true });
+// 弹窗里有两个「关闭」：头部 X 图标的 aria-label 也是「关闭」，按名字找会撞上两个元素。
+// 底栏那个是 .small-btn，按类名 + 文本定位才唯一。
+const closeButton = (dialog: ReturnType<typeof paymentDialog>) => dialog.locator('.small-btn').filter({ hasText: '关闭' });
+async function registerPayment(page: Page, employee: string, expectedDefault: string, amount: string, expectedRows: number) {
   await payrollRow(page, employee).getByRole('button', { name: '登记付款', exact: true }).click();
   const dialog = paymentDialog(page);
+  await openPaymentForm(dialog);
   await expect(dialog.getByLabel('工资付款金额', { exact: true })).toHaveValue(expectedDefault);
   await dialog.getByLabel('工资付款金额', { exact: true }).fill(amount);
   await dialog.getByLabel('工资付款方式', { exact: true }).selectOption(accountId);
   await uploadProof(dialog, '上传工资付款凭证', '工资付款凭证.txt');
-  await dialog.getByRole('button', { name: '登记付款', exact: true }).click();
+  await submitButton(dialog).click();
+  // 保存后表单收起、弹窗留着：刚登记的那一笔立刻出现在明细表里。
+  await expect(dialog.locator('.payroll-payment-list tbody tr')).toHaveCount(expectedRows);
+  // 本用例每笔都把剩余额度登记完，剩余为 0 时入口按钮就该消失；还有余额时才在。
+  await expect(dialog.locator('.payroll-payment-add')).toHaveCount(0);
+  await closeButton(dialog).click();
   await expect(dialog).toHaveCount(0);
 }
 
@@ -99,13 +116,17 @@ test('登记付款弹窗拉上下文、拒绝超限金额并在网络失败后�
   await expect(dialog.locator('.payroll-payment-figures')).toContainText(`应发¥${money(100000)}`);
   await expect(dialog.locator('.payroll-payment-figures')).toContainText(`已登记¥${money(0)}`);
   await expect(dialog.locator('.payroll-payment-figures')).toContainText(`未登记¥${money(100000)}`);
+  // 明细表先给出现状，表单默认收起，点开才出现金额输入。
+  await expect(dialog.locator('.payroll-payment-list')).toContainText('暂无付款记录');
+  await expect(dialog.getByLabel('工资付款金额', { exact: true })).toHaveCount(0);
+  await openPaymentForm(dialog);
   const amount = dialog.getByLabel('工资付款金额', { exact: true });
   await expect(amount).toHaveValue('1000.00');
 
   // 金额超限：输入框上限就是未登记金额，超额时提交按钮不可用。
   await expect(amount).toHaveAttribute('max', '1000');
   await amount.fill('1000.01');
-  await expect(dialog.getByRole('button', { name: '登记付款', exact: true })).toBeDisabled();
+  await expect(submitButton(dialog)).toBeDisabled();
   // 服务端同样拒绝：绕过浏览器直接发一条超额命令，返回中文校验文案且不落库。
   const context = (await api.request(`/api/payroll/payment?id=${(await payrollRecord('张三')).id}`)).body;
   const rejected = await api.request('/api/payroll/commands', { type: 'payroll.payment.register', operationId: 'over-limit', data: { id: context.id, fingerprint: context.fingerprint, amount: 1000.01, date: '2026-12-09', method: '银行转账', accountId, note: '', attachments: [] } });
@@ -116,7 +137,7 @@ test('登记付款弹窗拉上下文、拒绝超限金额并在网络失败后�
   await amount.fill('400');
   await dialog.getByLabel('工资付款方式', { exact: true }).selectOption(accountId);
   await uploadProof(dialog, '上传工资付款凭证', '工资付款凭证.txt');
-  await expect(dialog.getByRole('button', { name: '登记付款', exact: true })).toBeEnabled();
+  await expect(submitButton(dialog)).toBeEnabled();
 
   // 网络失败（请求根本没到服务端）：重试必须复用同一个操作 ID，否则会重复登记。
   const sent: { operationId: string }[] = [];
@@ -127,10 +148,15 @@ test('登记付款弹窗拉上下文、拒绝超限金额并在网络失败后�
     if (sent.length === 1) return route.abort('failed');
     return route.continue();
   });
-  await dialog.getByRole('button', { name: '登记付款', exact: true }).click();
+  await submitButton(dialog).click();
   await expect(dialog.getByRole('alert')).toBeVisible();
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: '登记付款', exact: true }).click();
+  await submitButton(dialog).click();
+  // 成功后表单收起、弹窗留着，明细表里立刻有这一笔；关掉弹窗才回到列表。
+  await expect(dialog.locator('.payroll-payment-list tbody tr')).toHaveCount(1);
+  await expect(dialog.locator('.payroll-payment-list')).toContainText('400.00');
+  await expect(dialog.locator('.payroll-payment-add')).toBeVisible();
+  await closeButton(dialog).click();
   await expect(dialog).toHaveCount(0);
   await page.unroute('**/api/payroll/commands');
   expect(sent).toHaveLength(2);
@@ -144,7 +170,10 @@ test('登记付款弹窗拉上下文、拒绝超限金额并在网络失败后�
   // 响应丢失但服务端已落库：再点一次必须提示刷新，而不是拿旧指纹重复登记。
   await row.getByRole('button', { name: '登记付款', exact: true }).click();
   const next = paymentDialog(page);
-  // 上一笔 400 已登记，未登记余额只剩 600，默认金额随上下文更新。
+  // 上一笔 400 已登记，明细表里已经有一行。
+  await expect(next.locator('.payroll-payment-list tbody tr')).toHaveCount(1);
+  await openPaymentForm(next);
+  // 未登记余额只剩 600，默认金额随上下文更新。
   await expect(next.getByLabel('工资付款金额', { exact: true })).toHaveValue('600.00');
   await next.getByLabel('工资付款方式', { exact: true }).selectOption(accountId);
   await uploadProof(next, '上传工资付款凭证', '工资付款凭证.txt');
@@ -158,9 +187,9 @@ test('登记付款弹窗拉上下文、拒绝超限金额并在网络失败后�
     expect(response.ok(), await response.text()).toBe(true);
     await route.abort('failed');
   });
-  await next.getByRole('button', { name: '登记付款', exact: true }).click();
+  await submitButton(next).click();
   await expect(next.getByRole('alert')).toBeVisible();
-  await next.getByRole('button', { name: '登记付款', exact: true }).click();
+  await submitButton(next).click();
   await expect(next.getByRole('alert')).toContainText('数据已变化，请刷新后重试');
   await page.unroute('**/api/payroll/commands');
   expect(retried).toHaveLength(1);
@@ -178,10 +207,10 @@ test('两笔登记后核实第一笔只减一笔余额，撤销核实回滚，�
   await signIn(page);
   await openPayroll(page);
   const row = payrollRow(page, '仓管');
-  await registerPayment(page, '仓管', '1000.00', '800');
+  await registerPayment(page, '仓管', '1000.00', '800', 1);
   await expect(row.locator('.payroll-status')).toHaveText('未付清');
   await expect(row.locator('.payroll-paid-date')).toContainText('共 1 笔');
-  await registerPayment(page, '仓管', '200.00', '200');
+  await registerPayment(page, '仓管', '200.00', '200', 2);
   await expect(row.locator('.payroll-paid-date')).toContainText('共 2 笔');
   expect(await ledgerMinor()).toBe(100000);
 
