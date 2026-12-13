@@ -321,6 +321,8 @@ PowerShell 直接跑 `npm`/`npx` 会被执行策略拦截；用 `cmd /c npm ...`
 - [ADR 0002](adr/0002-moving-average-inventory-cost.md)：移动加权平均成本。
 - [ADR 0003](adr/0003-inventory-confirmation-and-reversal.md)：库存确认与冲销。
 - [ADR 0004](adr/0004-dispatch-purchase-source-cost.md)：出库采购来源成本。
+- [ADR 0005](adr/0005-ui-contract-baseline.md)：UI 契约基准（现状最佳实践、2px 间距、一个 Modal）。
+- [ADR 0006](adr/0006-derived-payment-status-and-consolidated-entry.md)：公司费用付款的形态——付款状态由明细派生不落库、入口归拢到公司费用付款管理、日常费用与工资共用一套明细与核实流程。
 - P0 结构治理（当时的治理地图未纳入版本库，仓库内无留存）：立质量门禁（ESLint + 1200 行上限 + import 边界脚本）、拆 `App.tsx` 第一刀、拆 `server.mjs` 第一刀、src 根归层、双锁文件收敛为 npm、文档单真源化、`App.tsx` 第二刀的状态注册表与集合 state 收口（2A/2B/2C）、客户域 hooks（2D，含默认地区与附件收集收口）。
 - 不引入 tsconfig path alias；边界规则以脚本为可执行版本。
 - ESLint 覆盖 `src/`、`tests/`、`server.mjs`、`server/`、`shared/` 五个文件模式（`tests/` 由票 `#04` 纳入，`server.mjs`/`server/`/`shared/` 由票 `#03` 解锁；此前裁决「ESLint 不覆盖 `server/`」已作废）。`scripts/` 仍不在覆盖内——注意这与 `lint.files` 含 `scripts` 并不矛盾：`scripts/` 的文件会被 `eslint .` 遍历解析，但没有任何配置段匹配，因此不受任何规则约束（`eslint --print-config scripts/check-size.mjs` 返回 `rules: {}`，连 `no-undef` 与 `process` 全局都没注入），这就是 `lint.files` 里要列它的原因。服务端另有第二条独立检查 `npm run typecheck:server`（`tsconfig.server.json`），两者分工不重叠——ESLint 按语法作用域判 `no-undef`，类型检查按模块解析判 TS2304，漏报集合不重合。解锁依据见 [module-boundaries.md](module-boundaries.md) 的「已裁决事项」。
