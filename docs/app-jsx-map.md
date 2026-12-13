@@ -1,19 +1,168 @@
-# App.tsx 页面 JSX 分区测绘
+# src/App.tsx 结构与页面分工地图
 
-**用途**：给「把 `src/App.tsx` 的页面 JSX 拆成组件」这张票提供逐块行号与依赖表。只记录、不动代码。
+**用途**：记录当前 `src/App.tsx` 的职责边界、页面与弹窗的落点、以及行号重查方法。这是一张结构地图，不是拆分计划。
 
-## 读取基线（行号随时可能漂移，务必先核对）
+> **2026-11-30 版整份作废。** 上一版测绘的是 7,443 行的 `src/App.tsx`，给出「可拆 45 块、约 3,480 行」的方案与逐块行号。此后页面 JSX 已搬进 `src/components/pages/`、根级弹窗搬进 `src/components/modals/`，现在 `src/App.tsx` 只有 1,780 行，旧行号不再对应任何现有代码。旧计划原文保留在文末「历史附录」，仅供追溯，不得当作开工依据。
+
+## 读取基线（2026-12-13 快照）
 
 | 项 | 值 |
 | --- | --- |
-| 读取时刻 | 2026-11-30 08:41（`src/App.tsx` 最后写入 08:40:49） |
-| 文件规模 | 7,443 行 |
-| SHA-1 | `B4DC9A476C67C96DF96E5960F1384BC21479388442A676002DFB88DEF28F8411` |
-| 复核（08:48） | 文件又被并发写入一次，hash 变为 `C16596A0B2F85B9C7BE5C5583FB1E8194D58CDDB3726DBEF5BA5077662EDE226`，行数仍 7,443；抽查锚点（4255 return、4258 backdrop、5109 cost-record-selector、5432 email-schedule、5587 audit-log、7262 权限确认、7395 密码弹窗）全部未变，故下表行号仍可用 |
-| 主 `return (` | 第 4255 行；JSX 体 4256–7440（3,185 行，占全文 43%） |
-| 读取时的并发改动 | records/payments 域正被搬进 `src/hooks/useRecordDomain.ts`（未跟踪），`git status` 为 `M docs/current-state.md`、`M src/App.tsx`、`?? src/hooks/useRecordDomain.ts`。同一小时内文件被写过多次，行数从 8,164 降到 7,443 |
+| 采样时刻 | `2026-12-13T19:53:40+08:00`（`date -Iseconds`） |
+| 文件 | `src/App.tsx` |
+| 行数 | `1,780`（`wc -l src/App.tsx`） |
+| SHA-256 | `f4341df9ecfc3f91ebe1d2e42f714abc7e5878894ab1db5c5ab1ec9723a1c559`（`shasum -a 256`） |
+| 分支 / 提交 | `ticket/08-app-jsx-map` @ `1a6442a` |
+| 采样时工作区 | `git status` 干净 |
 
-**行号只在下表「读取时刻」快照内有效。** 拿票开工前先 `git status`/`git diff` 确认 `src/App.tsx` 没再变；变了就按文末「行号重查锚点」用 grep 重新定位，别按本表盲搬。本次快照与 7,497 行版本的 JSX 逐行同构（仅 1 行 hook 参数不同），所以下表在相邻版本上通常只差几十行。
+**上一版基线（2026-11-30 08:41，`src/App.tsx` 7,443 行）已作废。** 那一版主 `return (` 在 4255 行、JSX 体 4256–7440；现在主 `return (` 在 1677 行。本文正文所有行号只对上面这个 1,780 行版本有效；旧版行号只出现在历史附录里，不可用于定位。
+
+文件一变（加/删任何一行）本文行号即失效，先重新采样（`wc -l` + `shasum -a 256` + `date -Iseconds`），再按「行号重查锚点」重新定位。
+
+## 现状：三层分工
+
+| 层 | 文件 | 行数（实测） | 承担 |
+| --- | --- | --- | --- |
+| 装配外壳 | `src/App.tsx` | 1,780 | 状态与域 hooks 编排、权限派生、导航快照、登录页、页面装配上下文、应用外壳 JSX、6 条页内视图分支、Toast |
+| 页面分发 | `src/components/PageAssembly.tsx` | 36 | 按 `active`（及 `financialView`）分发 9 条页面条件，末尾挂根级弹窗宿主；页面插槽在 `src/App.tsx:1734` 的 `{pages}` |
+| 页面上下文 | `src/components/pages/PageViewContext.ts` | 17 | `PageAssemblyContext`：页面公共字段 + `[key: string]: any` |
+| 跳转回调工厂 | `src/components/pages/pageHandlers.ts` | 279 | `createFundsHandlers`(111) / `createInvoiceHandlers`(161) / `createInventoryHandlers`(213) / `createPaymentsHandlers`(242) |
+| 页面视图 | `src/components/pages/*View.tsx` | 15 个文件、717 行 | 每个 `active` / 二级视图的渲染主体 |
+| 根级弹窗宿主 | `src/components/modals/RootModals.tsx` | 391 | 从 `ctx` 取字段，拼 21 个弹窗/分支组件的 props |
+| 顶栏 | `src/components/AppTopBar.tsx` | 140 | 标题、返回/前进、移动菜单、库存工具槽、账户菜单 |
+
+`src/components/pages/` 合计 1,013 行 = 15 个 View（717）+ `pageHandlers.ts`（279）+ `PageViewContext.ts`（17）；`src/components/modals/` 4 个文件合计 823 行 = `RootModals.tsx`（391）+ `CostEditModal.tsx`（261）+ `CustomerInfoEditor.tsx`（131）+ `PaymentInvoiceSourcePicker.tsx`（40）。其余弹窗组件仍在 `src/components/` 顶层（`PaymentModal.tsx`、`RecordModal.tsx`、`UserModal.tsx` 等），由 `RootModals` 直接引用。
+
+页面壳与表格行组件在 `src/components/ModulePages.tsx`（`ClientManagementPage`、`FeeDetailPage`、`ClientListToolbar`、`RecentClientsPanel`、`CostRecordRow` 等）；客户详情四个 tab 在 `CustomerFeeTab.tsx` / `CustomerPaymentTab.tsx` / `CustomerCostTab.tsx` / `CustomerInfoTab.tsx`，由 `ClientsView` 引用。
+
+**页面渲染在两处分发。** `PageAssembly` 分发 9 条：dashboard、borrowing、payroll、companyInfo、dailyExpenses、financial+profit、financial+companyExpensePayments、clients、users。资金域另 5 个二级视图（funds、invoices、reminders、customerRefunds、customerPayments）与库存（`inventory`，含 `financial` 下的供应商三视图）仍由 `src/App.tsx` 主 `return` 直接渲染（1736–1768），权限守卫写在调用处。
+
+## src/App.tsx 里还剩什么
+
+| 区段（当前行号） | 内容 |
+| --- | --- |
+| 1–118 | 文件头注释与全部 import：41 条 `./hooks/*` 导入、7 个 lucide 图标（Check / CircleDollarSign / ExternalLink / FileText / ShieldCheck / Eye / EyeOff）、6 个页面 View、`pageHandlers` 四个工厂、`AppTopBar`、`AppSidebar`、`usePageAssembly`、`readNavigationState` |
+| 119–121 | `App()` 只做 `NavigationHistoryProvider` 包装 |
+| 123–1422 | `AppContent()` 编排主体：`useNavigationHistory`（124）、`readNavigationState`（125）、登录会话 `useLoginSessionState`（126–132）、集合状态 `useAppState`（133–157）、40 余个域与 UI hooks、41 处 `useEffect`（导航快照 1304–1310、权限 body class 1329–1358、会话超时、服务端同步等）、业务命令与回调 |
+| 1423–1500 | `usePageAssembly({...})`：把 9 个页面与根级弹窗要用的数据、setter、跳转回调逐项汇成 `ctx`（78 行） |
+| 1502–1618 | 认证中短路（1502）；登录页（1504–1618）：`className="login-page"`（1506）、`POST /api/auth/login`、成功后重置导航与折叠态 |
+| 1620–1675 | 四个内联渲染辅助（见下） |
+| 1677–1779 | 应用外壳：`div className={"app-shell " + ...}`（1678）、移动菜单遮罩（1680）、`AppSidebar`（1685–1717）、`main`（1718–1770）、`AppTopBar`（1719–1733）、`{pages}`（1734）、6 条页内视图分支（1736–1768）、Toast（1771–1776） |
+
+四个仍在 App 里的内联渲染辅助：
+
+| 辅助 | 行号 | 说明 |
+| --- | --- | --- |
+| `auditPagination` | 1370–1379 | `DashboardPagination` 的审计分页 props 拼装，随后作为 `ctx` 字段交给 `UsersView` |
+| `regionDirectoryPanel` | 1381–1421 | 客户目录面板：组件已是 `CustomerDirectoryPanel`，App 只拼 props |
+| `renderClientGroup` | 1635–1653 | 侧栏客户分组树：组件 `ClientGroupTree`，App 拼 props |
+| `renderCostRows` | 1654–1674 | 客户成本 tab 的行渲染：`CostRecordRow` / `CostRecordGroup` + 累计成本 + 来源跳转 |
+
+### 哪些已经不在这里
+
+| 已不在 App.tsx 的东西 | 现在在哪 |
+| --- | --- |
+| 顶栏整体布局与 `.topbar h2` 的 `document.querySelector` 文本覆写 | `src/components/AppTopBar.tsx` 按 props 渲染；`document.querySelector` 与 `"topbar h2"` 在 App.tsx 已 0 命中 |
+| 根级弹窗的条件渲染 | `src/components/modals/RootModals.tsx`（App.tsx 里只剩 `ctx` 传入） |
+| 各页面渲染主体 | `src/components/pages/*View.tsx`（经 `PageAssembly` 或 App 主 return 调用） |
+| 页面公共跳转逻辑 | `src/components/pages/pageHandlers.ts` 四个工厂 |
+| 客户目录/最近客户/详情 tab 的渲染 | `ModulePages.tsx` 与 4 个 `Customer*Tab.tsx`，经 `ClientsView` 调用 |
+| 旧 `renderCompanyExpenseAnalysisPanel` | 已 0 命中；「费用统计」页随票 04 退场（`src/App.tsx:189` 注释：旧存储 `active === "companyExpenses"` 已由 `readNavigationState` 迁移），该位置现在是 `pages/CompanyExpenseView.tsx` 的公司费用付款看板 |
+| 旧 `renderRegionDirectory` | 已 0 命中，换成 `regionDirectoryPanel` 拼 `CustomerDirectoryPanel` |
+| 旧 `renderAuditRows` | 已 0 命中，换成 `UsersView` 里的 `AuditLogPanel`（`src/components/AuditLogPanel.tsx`）+ `auditPagination` |
+| 旧的 `referenceTags` / `regionTagOptions` 派生 | 已 0 命中，随视图迁出 |
+
+## 页面与弹窗落点
+
+| active / 二级视图 | 文件（行数） | 渲染位置 |
+| --- | --- | --- |
+| dashboard | `pages/DashboardView.tsx`（89） | PageAssembly |
+| borrowing | `pages/BorrowingView.tsx`（14） | PageAssembly |
+| payroll | `pages/PayrollView.tsx`（26） | PageAssembly |
+| companyInfo | `pages/CompanyInfoView.tsx`（40） | PageAssembly |
+| dailyExpenses | `pages/DailyExpensesView.tsx`（72） | PageAssembly |
+| financial + profit | `pages/ProfitView.tsx`（52） | PageAssembly |
+| financial + companyExpensePayments | `pages/CompanyExpenseView.tsx`（51） | PageAssembly |
+| clients | `pages/ClientsView.tsx`（162） | PageAssembly |
+| users | `pages/UsersView.tsx`（56） | PageAssembly |
+| financial + funds | `pages/FundsLedgerView.tsx`（22，懒加载 `FundsAccounts`） | App 主 return 1736 |
+| financial + invoices | `pages/InvoiceLedgerView.tsx`（24，懒加载 `InvoiceLedger`） | App 主 return 1737 |
+| financial + reminders | `pages/RemindersView.tsx`（22） | App 主 return 1738 |
+| inventory / financial 供应商三视图 | `pages/InventoryView.tsx`（32，懒加载 `InventoryPanel`） | App 主 return 1752 |
+| financial + customerRefunds | `pages/CustomerRefundsView.tsx`（8） | App 主 return 1753 |
+| financial + customerPayments | `pages/CustomerPaymentsView.tsx`（47） | App 主 return 1754–1768 |
+
+根级弹窗宿主 `RootModals` 引 21 个组件：`ClientFormModal`、`ClientTypeManagerModal`、`FeeTypeManagerModal`、`EmployeeManagerModal`、`SupplierManagerModal`、`CostTypeManagerModal`、`RecordModal`、`DailyExpenseTypeManagerModal`、`ReimburserManagerModal`、`DailyExpenseModal`、`PaymentModal`、`CompanyInfoEditModal`、`BusinessInvoiceDetails`、`UnpaidCostsPanel`、`CostEditModal`、`CustomerInfoEditor`、`PaymentInvoiceSourcePicker`、`PermissionGroupModal`、`PermissionSaveConfirmModal`、`UserModal`、`PasswordModal`。
+
+## 对照旧 45 块计划：现状落点
+
+| 旧计划区块 | 现状 |
+| --- | --- |
+| 顶栏 | `src/components/AppTopBar.tsx`（140 行） |
+| 概览 / 财务汇总 | `pages/DashboardView.tsx` + 既有 `DashboardOperatingSummary` / `DashboardFinanceSummary` |
+| 公司台账 · 费用统计面板 | 「费用统计」页已随票 04 退场，该位置现在是 `pages/CompanyExpenseView.tsx` 的公司费用付款看板（旧 `renderCompanyExpenseAnalysisPanel` 不存在） |
+| 公司信息 | `pages/CompanyInfoView.tsx` + `CompanyInfoEditModal` |
+| 日常费用 | `pages/DailyExpensesView.tsx` + `DailyExpensesPage`（`src/components/` 顶层） |
+| 资金 5 个二级视图 | 5 个 View（见上表），跳转回调由 `pageHandlers` 提供 |
+| 库存 | `pages/InventoryView.tsx` → `InventoryPanel` |
+| 客户目录 / 最近客户 / 详情 4 tab | `pages/ClientsView.tsx` + `CustomerDirectoryPanel` + 4 个 tab 组件 |
+| 权限 / 定时邮件 / 审计（同一 `users` 页） | `pages/UsersView.tsx` |
+| 18 个弹窗 + 发票明细三件套 | `modals/RootModals.tsx` + 各 `src/components/*Modal.tsx` |
+
+**旧表的「建议文件」列整列作废。** 实测：旧概览表第 32–78 行提出 37 个建议路径，**37 个全部不存在**；其中 8 个以同名或近似名存在于 `src/components/` 顶层（`DailyExpensesPage`、`ReimburserManagerModal`、`DailyExpenseModal`、`PaymentModal`、`PermissionGroupModal`、`UserModal`、`PasswordModal`、`AppTopBar`），其余名字没有对应文件。特例：旧表写 `src/components/pages/AppTopbar.tsx`（实测该路径不存在），实际文件是 `src/components/AppTopBar.tsx`——只差大小写与目录，且它正是现行顶栏，不要因此再新建一个 `AppTopbar.tsx`。
+
+旧表另有 8 个「不搬 / 并入」行（`reloadServerSnapshot` 保留、`expandedGroups`+`toggleGroup` 留在 App、`moduleTabs`+`activeModuleTab` 并入等），同样按现状为准：这些正是今天仍在 `src/App.tsx` 里的部分。
+
+## 行号重查锚点（仅对 2026-12-13 / 1,780 行快照有效）
+
+每条给「命令 + 期望命中行」。文件版本一变就重跑，命中值与期望不符即说明快照已过期，整张地图的行号都要重采。
+
+```text
+# 格式：名称｜命令（在仓库根执行）｜期望（grep -nH 输出中任一行须含该 file:line，多命中时取含它的那一行）
+应用入口｜grep -nH -F "export default function App()" src/App.tsx｜src/App.tsx:119
+应用主体｜grep -nH -F "function AppContent()" src/App.tsx｜src/App.tsx:123
+导航读取｜grep -nH -F "const navigation = readNavigationState()" src/App.tsx｜src/App.tsx:125
+登录会话 hooks 收尾｜grep -nH -F "} = useLoginSessionState();" src/App.tsx｜src/App.tsx:132
+权限 body class｜grep -nH -F 'classList.add("no-permission-dashboard")' src/App.tsx｜src/App.tsx:1344
+审计分页辅助｜grep -nH -F "const auditPagination" src/App.tsx｜src/App.tsx:1370
+客户目录面板辅助｜grep -nH -F "const regionDirectoryPanel" src/App.tsx｜src/App.tsx:1381
+资金跳转工厂｜grep -nH -F "const fundsHandlers = createFundsHandlers(" src/App.tsx｜src/App.tsx:1419
+装配上下文｜grep -nH -F "const pages = usePageAssembly(" src/App.tsx｜src/App.tsx:1423
+认证中短路｜grep -nH -F "if (authChecking) return null" src/App.tsx｜src/App.tsx:1502
+登录页入口｜grep -nH -F 'className="login-page"' src/App.tsx｜src/App.tsx:1506
+客户分组树辅助｜grep -nH -F "const renderClientGroup" src/App.tsx｜src/App.tsx:1635
+成本行渲染辅助｜grep -nH -F "function renderCostRows" src/App.tsx｜src/App.tsx:1654
+主 return 起始｜grep -nH -F "  return (" src/App.tsx｜src/App.tsx:1677
+应用外壳｜grep -nH -F "app-shell" src/App.tsx｜src/App.tsx:1678
+移动菜单遮罩｜grep -nH -F "mobile-nav-backdrop" src/App.tsx｜src/App.tsx:1680
+侧栏挂载｜grep -nH -F "<AppSidebar" src/App.tsx｜src/App.tsx:1685
+顶栏挂载｜grep -nH -F "<AppTopBar" src/App.tsx｜src/App.tsx:1719
+页面插槽｜grep -nH -F "{pages}" src/App.tsx｜src/App.tsx:1734
+资金二级视图分支｜grep -nH -F "<FundsLedgerView" src/App.tsx｜src/App.tsx:1736
+库存分支｜grep -nH -F "<InventoryView" src/App.tsx｜src/App.tsx:1752
+Toast｜grep -nH -F 'className="toast"' src/App.tsx｜src/App.tsx:1772
+费用统计旧存储迁移｜grep -nH -F "旧存储把「费用统计」记成" src/App.tsx｜src/App.tsx:189
+发票二级视图分支｜grep -nH -F "<InvoiceLedgerView" src/App.tsx｜src/App.tsx:1737
+客户退款二级视图分支｜grep -nH -F "<CustomerRefundsView" src/App.tsx｜src/App.tsx:1753
+页面分发与弹窗宿主挂载｜grep -nH -F "<RootModals ctx={ctx} />" src/components/PageAssembly.tsx｜src/components/PageAssembly.tsx:33
+弹窗宿主实现｜grep -nH -F "export function RootModals(" src/components/modals/RootModals.tsx｜src/components/modals/RootModals.tsx:25
+顶栏实现｜grep -nH -F "export default function AppTopBar({" src/components/AppTopBar.tsx｜src/components/AppTopBar.tsx:8
+```
+
+## 维护规则
+
+- 改 `src/App.tsx` 后：重采样（`wc -l`、`shasum -a 256`、`date -Iseconds`），更新「读取基线」表，并逐条重跑上面的锚点。
+- 新增页面或弹窗：同时更新「页面与弹窗落点」与「src/App.tsx 里还剩什么」两节，不要只改代码。
+- 复核旧表「建议文件」是否真的不存在：先把旧文存成 `/tmp/old-app-jsx-map.md`，再跑下面这条（当前输出应为空，即 0 行）：
+
+```bash
+sed -n '32,78p' /tmp/old-app-jsx-map.md | awk -F'|' '{print $6}' | sed 's/[`\ ]//g' | xargs -I{} sh -c 'test -e "{}" && echo "EXISTS: {}" || true'
+```
+- 旧计划只作追溯：要按它开工，先确认「历史附录」里点名的每个文件都存在，再核每段行号。
+
+## 历史附录：2026-11-30 的 45 块计划（整节已作废）
+
+> **以下为旧版原文，自旧文第 18 行起逐字保留。整节失效：** 它基于 2026-11-30 的 7,443 行快照，其中的行号、「建议文件」列、组件名与「可拆 45 块、约 3,480 行」的结论都不再对应现在的代码（`renderCompanyExpenseAnalysisPanel` 等符号已不存在，所列 37 个建议路径一个都没落地）。仅用于追溯当时的判断，不得当作开工依据或现状事实。旧文把 `B4DC9A476C67C96DF96E5960F1384BC21479388442A676002DFB88DEF28F8411` 标为「SHA-1」，该值是 64 位十六进制（SHA-256 长度），按原文保留、不作更正。
 
 **测绘方法**：临时 TS AST 脚本（`C:\Users\wk669\AppData\Local\Temp\jsx-snap.mjs` 与 `dep-scan.cjs`）解析 JSX 边界与每块顶层标识符，人工核对边界与调用点。脚本与结果在临时目录，未进仓库。
 
