@@ -19,26 +19,18 @@ export function inventoryActualFunds(payload, userId, command) {
       !command.funds || typeof command.funds !== 'object' || Array.isArray(command.funds) ||
       Object.keys(command.funds).some(key => !['version', 'splits'].includes(key))) throw new Error('实际收付资金请求不正确');
   if (command.type === 'refund.save' && payload.inventory?.financeWorkflow?.enabled) throw new Error('审批退款须在实际付款环节入账');
-  if (command.type === 'dailyExpense.pay' && payload.inventory?.financeWorkflow?.enabled) throw new Error('日常费用须在审批后的实际付款环节入账');
   if (!['银行转账', '转账', '微信支付', '支付宝', '现金'].includes(command.data.method)) throw new Error('请选择实际收付方式');
   // 付款明细必须记住钱是从哪个账户出去的：核实环节拿明细上的 accountId 与核实账户比对。
   // 分摊明细由资金请求给出，账户在 postFundsEvent 里校验过登记权限；这里只把它带进业务命令。
   const business = { type: command.type, data: command.data, operationId: command.operationId, fundsAccountId: command.funds.splits?.[0]?.accountId };
   const executed = inventoryCommand(payload, userId, business);
   if (executed.replay && !actualFundsOperation(payload, command)) throw new Error('已有收付记录请通过历史资金核实');
-  let sourceType, sourceId;
-  if (command.type === 'dailyExpense.pay') {
-    sourceType = 'dailyExpensePayment';
-    sourceId = `expense:${command.data.id}:${executed.result.id}`;
-  } else {
-    sourceType = command.type === 'refund.save' ? 'customerRefund' : 'supplierRefund';
-    sourceId = `refund:${executed.result.id}`;
-  }
+  // 只剩退款两条路径：日常费用付款登记不入账，入账发生在资金核实环节。
+  const sourceType = command.type === 'refund.save' ? 'customerRefund' : 'supplierRefund';
+  const sourceId = `refund:${executed.result.id}`;
   const evidence = previewFundsHistory(executed.payload, { includePosted: true }).pending.find(item => item.sourceType === sourceType && item.sourceId === sourceId);
   if (!evidence || evidence.issues.length) throw new Error('实际收付证据不完整，未执行资金入账');
-  const permissions = sourceType === 'dailyExpensePayment' ? ['dailyExpenses', 'dailyExpensePay'] : sourceType === 'supplierPayment' ? ['supplierPurchaseView', 'supplierPaymentCreate', 'inventoryCost']
-    : sourceType === 'supplierRefund' ? ['supplierReturnView', 'supplierRefundCreate', 'inventoryCost']
-      : ['customerRefunds', 'customerRefundCreate'];
+  const permissions = sourceType === 'supplierRefund' ? ['supplierReturnView', 'supplierRefundCreate', 'inventoryCost'] : ['customerRefunds', 'customerRefundCreate'];
   // Replay must use the original posting evidence, not display numbers assigned
   // during persistence. The command boundary still validates current evidence.
   const evidenceFingerprint = executed.replay
