@@ -1,23 +1,19 @@
 /**
  * 日常费用录入弹窗：添加或修改日常费用的时间、费用类型、报销人、金额、付款账户与费用凭证。
+ *
+ * 添加时多一个「付款状态」下拉（照工资登记弹窗的款项状态长）：选未付款就不渲染付款账户，
+ * 这条费用先记着，不产生任何付款动作；选已付款就当场展开付款账户，保存时与费用一起登记首笔付款。
+ * 编辑时不出现任何付款控件——付款状态只在登记这一刻选一次，明细只能由「登记付款」产生。
  */
 import type { ChangeEvent, Dispatch, RefObject, SetStateAction } from "react";
 import { Check } from "lucide-react";
 import { Modal } from "./Common";
 import { AttachmentPanel } from "./AttachmentPanel";
 import { PaymentAccountSelect } from "./PaymentAccountSelect";
+import type { DailyExpenseFormDraft, DailyExpensePaymentMode } from "../services/dailyExpensePaymentDraft";
 import type { Attachment, DailyExpense, PendingAttachment } from "../types/domain";
 
-type DailyExpenseDraft = {
-  docId: string;
-  recordDate: string;
-  expenseType: string;
-  reimburser: string;
-  amount: string;
-  note: string;
-  accountId: string;
-  method: string;
-};
+export type DailyExpenseDraft = DailyExpenseFormDraft;
 
 export default function DailyExpenseModal({
   dailyExpenseModal,
@@ -32,6 +28,7 @@ export default function DailyExpenseModal({
   onRemoveSavedAttachment,
   onRemovePendingAttachment,
   dailyExpenseSaving,
+  canPay,
   onClose,
   onSave,
 }: {
@@ -47,6 +44,8 @@ export default function DailyExpenseModal({
   onRemoveSavedAttachment: (attachment: Attachment) => void;
   onRemovePendingAttachment: (id: string) => void;
   dailyExpenseSaving: boolean;
+  /** 有「登记日常费用付款」权限才可选已付款；没有就只留下未付款并对着一行提示。 */
+  canPay: boolean;
   onClose: () => void;
   onSave: () => void;
 }) {
@@ -136,9 +135,33 @@ export default function DailyExpenseModal({
             }
           />
         </label>
-        <label>付款账户
-          <PaymentAccountSelect label="日常费用付款账户" accountId={formDailyExpense.accountId} value={formDailyExpense.method} onChange={(method, accountId) => setFormDailyExpense(current => ({ ...current, method, accountId }))} />
-        </label>
+        {dailyExpenseModal === "new" && (
+          <label>
+            付款状态
+            <select
+              aria-label="日常费用付款状态"
+              value={formDailyExpense.payMode}
+              onChange={(event) =>
+                setFormDailyExpense((current) => ({
+                  ...current,
+                  payMode: event.target.value as DailyExpensePaymentMode,
+                }))
+              }
+            >
+              <option value="unpaid">未付款</option>
+              <option value="paid" disabled={!canPay}>已付款</option>
+            </select>
+            {!canPay && (
+              <span className="payroll-payment-mode-hint" role="note">无登记日常费用付款权限</span>
+            )}
+          </label>
+        )}
+        {(dailyExpenseModal !== "new" || formDailyExpense.payMode === "paid") && (
+          <label>
+            付款账户
+            <PaymentAccountSelect required={false} label="日常费用付款账户" accountId={formDailyExpense.accountId} value={formDailyExpense.method} onChange={(method, accountId) => setFormDailyExpense(current => ({ ...current, method, accountId }))} />
+          </label>
+        )}
         <label className="full">
           备注
           <textarea
@@ -154,7 +177,11 @@ export default function DailyExpenseModal({
           />
         </label>
         <AttachmentPanel
-          note="费用凭证必填，选中后立即上传"
+          note={
+            dailyExpenseModal === "new" && formDailyExpense.payMode === "paid"
+              ? "费用凭证同时作为付款凭证，必填，选中后立即上传"
+              : "费用凭证必填，选中后立即上传"
+          }
           inputRef={dailyExpenseAttachmentInput}
           savedAttachments={savedDailyExpenseAttachments}
           pendingAttachments={pendingDailyExpenseAttachments}

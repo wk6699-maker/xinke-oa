@@ -215,6 +215,7 @@ export function RootModals({ ctx }: { ctx: PageAssemblyContext }) {
         onRemoveSavedAttachment={ctx.removeSavedDailyExpenseAttachment}
         onRemovePendingAttachment={ctx.removePendingDailyExpenseAttachment}
         dailyExpenseSaving={ctx.dailyExpenseSaving}
+        canPay={ctx.canAccess("dailyExpensePay") && session.role !== "查看者"}
         onClose={ctx.closeDailyExpenseModal}
         onSave={ctx.saveDailyExpense}
       />

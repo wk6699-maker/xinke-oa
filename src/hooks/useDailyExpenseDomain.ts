@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { randomUUID } from '../services/uuid';
 import type { ChangeEvent, Dispatch, MutableRefObject, SetStateAction, RefObject } from "react";
-import { dailyExpenseRevision } from "../../shared/daily-expense-model.mjs";
+import { dailyExpenseSaveData, type DailyExpenseFormDraft } from "../services/dailyExpensePaymentDraft";
 import type { Attachment, AuditAction, DailyExpense, PendingAttachment } from "../types/domain";
 import { apiFetch } from "../services/apiClient";
 import { makeDailyExpenseDocId, toLocalDateTimeInputValue } from "../services/formatters";
@@ -70,7 +70,7 @@ export function useDailyExpenseDomain({
   const [dailyExpenseModal, setDailyExpenseModal] = useState<
     DailyExpense | "new" | null
   >(null);
-  const [formDailyExpense, setFormDailyExpense] = useState({
+  const [formDailyExpense, setFormDailyExpense] = useState<DailyExpenseFormDraft>({
     docId: "",
     recordDate: toLocalDateTimeInputValue().slice(0, 10),
     expenseType: "",
@@ -79,6 +79,7 @@ export function useDailyExpenseDomain({
     note: "",
     accountId: "",
     method: "",
+    payMode: "unpaid",
   });
   const dailyExpenseRequest = useRef<{ signature: string; operationId: string } | null>(null);
   const [pendingDailyExpenseAttachments, setPendingDailyExpenseAttachments] =
@@ -143,6 +144,8 @@ export function useDailyExpenseDomain({
         note: "",
         accountId: "",
         method: "",
+        // 默认未付款：进弹窗先记费用本身的账，要付款再选已付款展开账户。
+        payMode: "unpaid",
       });
       setSavedDailyExpenseAttachments([]);
     } else {
@@ -155,6 +158,8 @@ export function useDailyExpenseDomain({
         note: expense.note,
         accountId: expense.accountId || "",
         method: expense.method || "",
+        // 编辑不改付款状态，弹窗里也不给这个下拉；占位值只为让表单草稿结构一致。
+        payMode: "unpaid",
       });
       setSavedDailyExpenseAttachments(
         Array.isArray(expense.attachments) ? expense.attachments : [],
@@ -254,7 +259,13 @@ export function useDailyExpenseDomain({
       notify("请输入大于 0 的费用金额");
       return;
     }
-    if (!formDailyExpense.accountId) {
+    // 付款账户只在「这次保存会带付款」时必填：新建选已付款，或编辑一条被驳回待重提的费用。
+    // 选未付款时账户控件整块不渲染，这里再拦就是把人卡死在看不见的字段上。
+    const paymentsOnSave =
+      dailyExpenseModal === "new"
+        ? formDailyExpense.payMode === "paid"
+        : Boolean(dailyExpenseModal?.paymentRecords?.length);
+    if (paymentsOnSave && !formDailyExpense.accountId) {
       notify("请选择付款账户");
       return;
     }
@@ -269,24 +280,22 @@ export function useDailyExpenseDomain({
     setDailyExpenseSaving(true);
     try {
       const attachments = [...savedDailyExpenseAttachments];
-      const details = {
-        recordDate: formDailyExpense.recordDate,
-        expenseType: formDailyExpense.expenseType,
-        reimburser: formDailyExpense.reimburser,
-        amount: formDailyExpense.amount,
-        note: formDailyExpense.note.trim(),
+      const data = dailyExpenseSaveData({
+        form: formDailyExpense,
         attachments,
-        accountId: formDailyExpense.accountId,
-        method: formDailyExpense.method,
-      };
-      const data = { ...details, ...(dailyExpenseModal && dailyExpenseModal !== 'new' ? { id: dailyExpenseModal.id, revision: dailyExpenseRevision(dailyExpenseModal) } : {}) };
+        existing: dailyExpenseModal === "new" ? null : dailyExpenseModal,
+      });
       const signature = JSON.stringify(data);
       if (dailyExpenseRequest.current?.signature !== signature) dailyExpenseRequest.current = { signature, operationId: randomUUID() };
       const response = await apiFetch('/api/inventory/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'dailyExpense.save', operationId: dailyExpenseRequest.current.operationId, data }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error === 'FORBIDDEN' ? '没有日常费用登记或付款权限' : result.error || '保存日常费用失败');
       await getServerSync().pollNow();
-      notify("日常费用已保存，已提交资金核实待核实");
+      notify(
+        dailyExpenseModal === "new" && formDailyExpense.payMode === "unpaid"
+          ? "日常费用已保存，这笔尚未付款"
+          : "日常费用已保存，已提交资金核实待核实",
+      );
       await Promise.all(
         dailyExpenseAttachmentsToDelete.map((attachment) =>
           apiFetch(`/api/uploads/${encodeURIComponent(attachment.id)}`, {
