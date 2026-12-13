@@ -178,6 +178,8 @@ export function DailyExpensePayment({ expense, onClose, onSaved }: { expense: Da
         pending.current = undefined;
         await afterRegistered(body.result);
       } else {
+        // 走「确认资金收付」时先收起表单：那个弹窗叠在本弹窗之上，表单留着会挡住它的按钮。
+        setFormOpen(false);
         setFunding({ type: 'dailyExpense.pay', data: operation.data, amountMinor: fundsDecimalToMinor(draft.amount), accountId: draft.accountId });
       }
     } catch (cause) { setError((cause as Error).message); }
@@ -189,7 +191,6 @@ export function DailyExpensePayment({ expense, onClose, onSaved }: { expense: Da
     : totals;
   const history = expense ? [...(expense.paymentRecords || []), ...extraRecords.filter(item => !(expense.paymentRecords || []).some(payment => payment.id === item.id))] : [];
   return <>
-    <InventoryActualFunds scope="dailyExpense.pay" target={funding} onClose={() => setFunding(null)} onSaved={() => { setFunding(null); void afterRegistered(); }} />
     {expense && <DailyExpensePaymentView
       docId={expense.docId}
       expenseType={expense.expenseType}
@@ -211,5 +212,7 @@ export function DailyExpensePayment({ expense, onClose, onSaved }: { expense: Da
       onRemoveAttachment={id => setDraft(current => ({ ...current, attachments: current.attachments.filter(item => item.id !== id) }))}
       onSubmit={() => { void submit(); }}
     />}
+    {/* 叠在本弹窗之上，必须在它之后渲染：两个 overlay 同级，DOM 顺序决定谁在上面。 */}
+    <InventoryActualFunds scope="dailyExpense.pay" target={funding} onClose={() => setFunding(null)} onSaved={() => { setFunding(null); void afterRegistered(); }} />
   </>;
 }

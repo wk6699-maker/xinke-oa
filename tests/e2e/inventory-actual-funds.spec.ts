@@ -87,14 +87,15 @@ test('daily expense actual payment recovers after refresh without a second debit
   const sidebar = page.locator('.app-sidebar');
   await sidebar.getByRole('button', { name: '公司台账管理', exact: true }).click();
   await sidebar.getByRole('button', { name: '日常费用管理', exact: true }).click();
-  await page.getByRole('button', { name: '付款DAY-BROWSER', exact: true }).click();
-  const form = page.getByRole('dialog', { name: '日常费用付款', exact: true });
+  await page.getByRole('button', { name: '登记付款DAY-BROWSER', exact: true }).click();
+  const form = page.getByRole('dialog', { name: '日常费用付款明细', exact: true });
+  await form.getByRole('button', { name: '登记付款', exact: true }).click();
   await form.getByLabel('付款金额', { exact: true }).fill('60');
   await form.getByLabel('付款日期', { exact: true }).fill('2026-11-15');
   await form.getByLabel('日常费用付款方式', { exact: true }).selectOption(account.body.result.account.id);
   await form.locator('input[type="file"]').setInputFiles({ name: 'proof.txt', mimeType: 'text/plain', buffer: Buffer.from('proof') });
-  await expect(form.getByRole('button', { name: '选择付款账户', exact: true })).toBeEnabled();
-  await form.getByRole('button', { name: '选择付款账户', exact: true }).click();
+  await expect(form.getByRole('button', { name: '保存付款', exact: true })).toBeEnabled();
+  await form.getByRole('button', { name: '保存付款', exact: true }).click();
   const modal = page.getByRole('dialog', { name: '确认资金收付', exact: true });
   await modal.getByLabel('收付账户1', { exact: true }).selectOption(account.body.result.account.id);
   for (const width of [320, 390, 430]) {
