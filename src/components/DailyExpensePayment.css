@@ -1,0 +1,13 @@
+/* 日常费用付款弹窗与列表付款进度列的局部样式；不抽通用外壳，只服务票 03 的三段结构。 */
+.inventory-dialog.daily-expense-payment-modal { width: min(980px, 100%); box-sizing: border-box; }
+.daily-expense-payment-modal .inventory-table-wrap { margin: 12px 0; }
+.daily-expense-payment-modal .inventory-table-wrap table { min-width: 780px; }
+.daily-expense-payment-modal th,
+.daily-expense-payment-modal td { white-space: nowrap; }
+.daily-expense-payment-context { margin: 0 0 4px; overflow-wrap: anywhere; }
+.daily-expense-payment-summary { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; }
+.daily-expense-payment-summary span { display: inline-flex; align-items: baseline; gap: 4px; }
+.daily-expense-payment-add { justify-self: start; margin-top: 12px; }
+.daily-expense-payment-form h4 { margin: 16px 0 8px; }
+.daily-expense-row .funds-paid-status { color: #176342; }
+.daily-expense-row .funds-unpaid-status { color: #a13636; }

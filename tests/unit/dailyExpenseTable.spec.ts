@@ -27,7 +27,7 @@ it('keeps unpaid expenses editable and deletable only with permission', () => {
   const denied = render(expense, false);
   expect(disabled(denied, '编辑')).toBe(true);
   expect(disabled(denied, '删除')).toBe(true);
-  expect(denied).not.toContain(`aria-label="付款${expense.docId}"`);
+  expect(denied).not.toContain(`aria-label="登记付款${expense.docId}"`);
 });
 
 it('locks submitted payments but permits editing a single rejected payment', () => {
@@ -40,4 +40,35 @@ it('locks submitted payments but permits editing a single rejected payment', () 
   expect(disabled(rejected, '删除')).toBe(true);
   expect(disabled(render({ ...expense, paymentRecords: [{ ...payment, status: 'rejected' }] }, false), '编辑')).toBe(true);
   expect(disabled(render({ ...expense, paymentRecords: [{ ...payment, status: 'rejected' }, { ...payment, id: 'second', status: 'rejected' }] }), '编辑')).toBe(true);
+});
+
+it('renders paid, remaining and status columns from the payment records', () => {
+  const unpaid = render(expense);
+  for (const label of ['已付金额（元）', '待付金额（元）', '付款状态']) expect(unpaid).toContain(label);
+  expect(unpaid).toContain('<span>¥0.00</span><span>¥50.00</span><span class="funds-unpaid-status">未付款</span>');
+});
+
+it('counts only verified payments as fully paid and keeps pending money unpaid', () => {
+  const verified = render({ ...expense, paymentRecords: [{ ...payment, status: 'verified' }] });
+  expect(verified).toContain('<span>¥50.00</span><span>¥0.00</span><span class="funds-paid-status">已付款</span>');
+  // 金额够了但明细还待核实：钱登记了不等于钱出去了，仍是未付清。
+  const pending = render({ ...expense, paymentRecords: [{ ...payment, status: 'pending' }] });
+  expect(pending).toContain('<span>¥50.00</span><span>¥0.00</span><span class="funds-unpaid-status">未付清</span>');
+});
+
+it('shows a partial payment as unpaid with the remaining amount', () => {
+  const partial = render({ ...expense, paymentRecords: [{ ...payment, amount: 20, status: 'verified' }] });
+  expect(partial).toContain('<span>¥20.00</span><span>¥30.00</span><span class="funds-unpaid-status">未付清</span>');
+});
+
+it('does not count a rejected payment as paid', () => {
+  const rejected = render({ ...expense, paymentRecords: [{ ...payment, status: 'rejected' }] });
+  expect(rejected).toContain('<span>¥0.00</span><span>¥50.00</span><span class="funds-unpaid-status">未付款</span>');
+});
+
+it('offers the payment registration entry only to permitted accounts', () => {
+  const allowed = render(expense);
+  expect(allowed).toContain(`aria-label="登记付款${expense.docId}"`);
+  expect(disabled(allowed, '登记付款')).toBe(false);
+  expect(render(expense, false)).not.toContain(`aria-label="登记付款${expense.docId}"`);
 });

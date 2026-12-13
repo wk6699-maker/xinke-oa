@@ -1029,7 +1029,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .table-sort-button { display: inline-flex; align-items: center; gap: 4px; justify-self: start; border: 0; padding: 0; color: inherit; background: transparent; font: inherit; cursor: pointer; }
 .table-sort-button:hover { color: var(--ui-brand); }
 .daily-expenses-table { min-width: 0; }
-.daily-expense-row { min-width: 1020px; display: grid; grid-template-columns: 1.2fr .9fr 1fr .9fr 1fr .8fr 2fr .8fr 88px; gap: 10px; align-items: center; min-height: 56px; padding: 8px 21px; border-bottom: 1px solid var(--ui-brand-soft); color: var(--ui-ink-soft); font-size: 11px; }
+.daily-expense-row { min-width: 1240px; display: grid; grid-template-columns: 1.2fr .9fr 1fr .9fr 1fr .8fr .8fr .8fr 1.3fr 1.6fr .8fr 88px; gap: 10px; align-items: center; min-height: 56px; padding: 8px 21px; border-bottom: 1px solid var(--ui-brand-soft); color: var(--ui-ink-soft); font-size: 11px; }
 .company-expense-analysis-row,
 .company-expense-analysis-table .profit-analysis-head { grid-template-columns: .9fr 1fr .9fr 1.1fr 1fr 1.4fr; }
 .company-expense-analysis-table .table-sort-button { justify-self: start; }
@@ -1038,6 +1038,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .daily-expense-row strong { color: #2d4541; }
 .daily-expense-row-head > span:nth-child(6),
 .daily-expense-row-head > span:nth-child(7),
+.daily-expense-row-head > span:nth-child(8),
 .daily-expense-note { text-align: center; }
 .daily-expense-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .daily-expense-attachments { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px 7px; min-width: 0; text-align: center; }

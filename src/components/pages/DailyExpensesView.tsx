@@ -6,6 +6,11 @@ export function DailyExpensesView({ ctx }: { ctx: PageAssemblyContext }) {
   const session = ctx.session;
   const canView = ctx.canViewDailyExpenses;
   const canPay = ctx.canAccess("dailyExpenses");
+  // 弹窗持有的是打开那一刻的对象快照；轮询刷新后列表里的同 id 对象才是最新的
+  // 汇总与明细来源，所以每次渲染都按 id 取最新的那一份，取不到再退回快照。
+  const paymentExpense = ctx.dailyExpensePayment
+    ? ctx.dailyExpenses?.find((entry: { id: string }) => entry.id === ctx.dailyExpensePayment!.id) ?? ctx.dailyExpensePayment
+    : null;
   return (
     <>
       {canView && (
@@ -48,7 +53,7 @@ export function DailyExpensesView({ ctx }: { ctx: PageAssemblyContext }) {
       )}
       {canPay && (
         <DailyExpensePayment
-          expense={ctx.dailyExpensePayment}
+          expense={paymentExpense}
           onClose={() => ctx.setDailyExpensePayment(null)}
           onSaved={() => {
             void ctx.serverSync.pollNow();
