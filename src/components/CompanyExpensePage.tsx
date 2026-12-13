@@ -21,6 +21,8 @@ export default function CompanyExpensePage({
   canPayPayroll,
   onPayPayroll,
   payrollReloadToken,
+  payrollSourceId,
+  onClearPayrollSource,
   tab: tabProp,
   onTabChange,
 }: {
@@ -36,7 +38,10 @@ export default function CompanyExpensePage({
   onPayPayroll?: (record: PayrollRecord) => void;
   /** 工资记录重新拉取的信号：登记完一笔付款后由外层递增。 */
   payrollReloadToken?: number;
-  /** 当前页签；不传则组件自管（默认日常费用）。受控形态只为让静态渲染能检查工资页签。 */
+  /** 从资金核实页带来的工资记录 id：工资记录页签只显示这一条。 */
+  payrollSourceId?: string;
+  onClearPayrollSource?: () => void;
+  /** 当前页签；不传则组件自管（默认日常费用）。受控形态让资金核实的来源编号能指定落在哪个页签。 */
   tab?: ExpenseTab;
   onTabChange?: (next: ExpenseTab) => void;
 }) {
@@ -97,6 +102,8 @@ export default function CompanyExpensePage({
                 canPay={canPayPayroll}
                 onPay={onPayPayroll}
                 reloadToken={payrollReloadToken}
+                sourceId={payrollSourceId}
+                onClearSource={onClearPayrollSource}
               />
             </div>
           </section>

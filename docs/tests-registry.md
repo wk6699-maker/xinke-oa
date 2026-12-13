@@ -94,6 +94,7 @@
 - `tests/unit/fundsHierarchy.spec.tsx`
 - `tests/unit/fundsSectionPermissions.spec.tsx`
 - `tests/unit/fundsSource.spec.ts`
+- `tests/unit/fundsSourceJumpHandlers.spec.ts` —— 票 06：资金核实页点来源编号后的落点。工资付款落到公司费用付款管理的工资记录页签、日常费用付款落到日常费用页签，两者都把要定位的记录交给 `fundsSourceFocus`；无权限时不动落点，其余来源类型不受影响。
 - `tests/unit/inputNumber.spec.tsx`
 - `tests/unit/jsonCompare.spec.ts` —— 键序无关的 JSON 语义相等：对象键序不同判等、undefined 属性按 JSON 规则丢弃、Date 与 ISO 字符串等价；真实差异（值、多字段、空数组 vs 缺属性、类型、数组顺序）仍判不等。
 - `tests/unit/inventoryActualFunds.spec.ts`

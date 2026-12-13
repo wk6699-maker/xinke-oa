@@ -14,12 +14,58 @@ const statusLabels = payrollStatusLabels;
 
 type PayrollFilters = { startMonth: string; endMonth: string; status: string };
 
+/**
+ * 来源定位：从资金核实页点来源编号过来时只留那一条工资记录。
+ * 与日常费用侧的 `fundsSourceFocus` 同一口径——定位标识是业务记录 id，不是付款明细 id。
+ */
+export function payrollRecordsForSource(
+  records: PayrollRecord[],
+  sourceId?: string,
+): PayrollRecord[] {
+  return sourceId ? records.filter((record) => record.id === sourceId) : records;
+}
+
+/**
+ * 页签列表的过滤与排序。有来源定位时**只按定位过滤**，不套用户自己的筛选：
+ * 否则用户此前设过的月份区间或状态会把目标记录挡在外面，明明定位到了却看到空列表。
+ * 清除来源筛选（sourceId 置空）后，用户自己的筛选原样生效。
+ */
+export function filterPayrollRecords(
+  records: PayrollRecord[],
+  options: {
+    sourceId?: string;
+    filters: PayrollFilters;
+    search: string;
+    monthDescending: boolean;
+  },
+): PayrollRecord[] {
+  const { sourceId, filters, search, monthDescending } = options;
+  const keyword = search.trim().toLowerCase();
+  return payrollRecordsForSource(records, sourceId)
+    .filter(
+      (record) =>
+        !!sourceId ||
+        ((!filters.startMonth || record.month >= filters.startMonth) &&
+          (!filters.endMonth || record.month <= filters.endMonth) &&
+          (!filters.status || record.status === filters.status) &&
+          (!keyword || record.employeeName.toLowerCase().includes(keyword))),
+    )
+    .sort(
+      (left, right) =>
+        (monthDescending ? -1 : 1) *
+        (left.month.localeCompare(right.month) ||
+          left.employeeName.localeCompare(right.employeeName, "zh-CN")),
+    );
+}
+
 export function CompanyPayrollSummary({
   apiFetch,
   formatMoney,
   canPay,
   onPay,
   reloadToken = 0,
+  sourceId,
+  onClearSource,
 }: {
   apiFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   formatMoney: (value: number) => string;
@@ -28,6 +74,10 @@ export function CompanyPayrollSummary({
   onPay?: (record: PayrollRecord) => void;
   /** 变化即重新拉取工资记录：登记完一笔付款后由外层递增。 */
   reloadToken?: number;
+  /** 从资金核实页带来的定位记录 id：只显示这一条。 */
+  sourceId?: string;
+  /** 清除来源筛选，回到该页签的常规列表。 */
+  onClearSource?: () => void;
 }) {
   const [records, setRecords] = useState<PayrollRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -65,23 +115,10 @@ export function CompanyPayrollSummary({
     };
   }, [apiFetch, reloadToken]);
 
-  const filtered = useMemo(() => {
-    const keyword = search.trim().toLowerCase();
-    return records
-      .filter(
-        (record) =>
-          (!filters.startMonth || record.month >= filters.startMonth) &&
-          (!filters.endMonth || record.month <= filters.endMonth) &&
-          (!filters.status || record.status === filters.status) &&
-          (!keyword || record.employeeName.toLowerCase().includes(keyword)),
-      )
-      .sort(
-        (left, right) =>
-          (monthDescending ? -1 : 1) *
-          (left.month.localeCompare(right.month) ||
-            left.employeeName.localeCompare(right.employeeName, "zh-CN")),
-      );
-  }, [records, filters, search, monthDescending]);
+  const filtered = useMemo(
+    () => filterPayrollRecords(records, { sourceId, filters, search, monthDescending }),
+    [records, filters, search, monthDescending, sourceId],
+  );
 
   // 工资费用：应计口径，草稿不计、其余全计，金额是应发减缺勤。
   const salaryTotal = useMemo(() => payrollExpenseSummary(filtered), [filtered]);
@@ -92,6 +129,10 @@ export function CompanyPayrollSummary({
   useEffect(() => {
     setPage(1);
   }, [filters, search, pageSize]);
+  // 来源定位只留一条，别让它被分页挤到第二页去。
+  useEffect(() => {
+    setPage(1);
+  }, [sourceId]);
   useEffect(() => {
     setPage((current) => Math.min(current, pageCount));
   }, [pageCount]);
@@ -161,6 +202,14 @@ export function CompanyPayrollSummary({
             setSearch("");
           }}
         />
+        {/* 来源定位与常规筛选是两回事：清除它回到该页签的完整列表，不动用户自己的筛选条件。 */}
+        {sourceId && (
+          <ToolbarClear
+            filtered
+            label="清除来源筛选"
+            onClear={() => onClearSource?.()}
+          />
+        )}
       </div>
       {error && (
         <p className="company-expense-error" role="alert">

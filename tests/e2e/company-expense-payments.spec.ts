@@ -13,6 +13,9 @@ let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
 let accountId = '';
 let dailyDocId = '';
+/** 票 06 定位用例要用的业务记录 id：来源编号里的 id 就是它，不是明细 id。 */
+let payrollRecordId = '';
+let dailyExpenseId = '';
 const VITE = 'http://127.0.0.1:5311';
 // 工资面板按月份筛选，种子记录必须落在当前月才看得见。
 const MONTH = new Date().toLocaleDateString('sv-SE').slice(0, 7);
@@ -30,6 +33,12 @@ test.beforeAll(async () => {
   const salary = { ...Object.fromEntries(salaryFields.map((key: string) => [key, 0])), base: 1000 };
   const saved = await api.request('/api/payroll/commands', { type: 'save', data: { employeeId: employee.id, month: MONTH, ...salary, note: '板块用例' } });
   expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+  payrollRecordId = saved.body.result.id;
+  // 对照记录：定位到上面那一条时，它不该出现在工资记录页签里。
+  await api.request('/api/payroll/commands', { type: 'employeeCreate', name: '李四' });
+  const otherEmployee = (await api.request('/api/payroll')).body.employees.find((item: { name: string }) => item.name === '李四');
+  const otherSaved = await api.request('/api/payroll/commands', { type: 'save', data: { employeeId: otherEmployee.id, month: MONTH, ...salary, note: '板块对照' } });
+  expect(otherSaved.status, JSON.stringify(otherSaved.body)).toBe(200);
 
   // 费用凭证是必填项，没有附件服务端直接 400「请上传费用凭证附件」。
   const proof = await api.request('/api/uploads', { name: '板块凭证.txt', mime: 'text/plain', dataUrl: 'data:text/plain;base64,Ym9hcmQ=' });
@@ -37,8 +46,14 @@ test.beforeAll(async () => {
   expect([200, 201], JSON.stringify(proof.body)).toContain(proof.status);
   const expense = await api.request('/api/inventory/commands', { type: 'dailyExpense.save', operationId: 'board-daily', data: { amount: '100', recordDate: '2026-11-20', expenseType: '办公费', reimburser: '日常报销', note: '板块日常费用', attachments: [proof.body.attachment], accountId, method: '银行转账' } });
   expect(expense.status, JSON.stringify(expense.body)).toBe(200);
-  // 按备注取回这一条，不假定它是列表里的第一条。
-  dailyDocId = (await api.request('/api/state')).body.payload.dailyExpenses.find((item: { note: string }) => item.note === '板块日常费用').docId;
+  // 对照记录：定位到上面那一条时，它不该出现在日常费用页签里。
+  const otherExpense = await api.request('/api/inventory/commands', { type: 'dailyExpense.save', operationId: 'board-daily-other', data: { amount: '200', recordDate: '2026-11-21', expenseType: '差旅费', reimburser: '日常报销', note: '板块日常费用对照', attachments: [proof.body.attachment], accountId, method: '银行转账' } });
+  expect(otherExpense.status, JSON.stringify(otherExpense.body)).toBe(200);
+  // 按备注取回这一条，不假定它是列表里的第一条。业务记录 id 与 docId 是两回事。
+  const expenses = (await api.request('/api/state')).body.payload.dailyExpenses;
+  const focusedExpense = expenses.find((item: { note: string }) => item.note === '板块日常费用');
+  dailyDocId = focusedExpense.docId;
+  dailyExpenseId = focusedExpense.id;
   expect(dailyDocId).toBeTruthy();
 
   vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', '5311', '--strictPort'], { windowsHide: true, env: { ...process.env, VITE_API_TARGET: api.baseURL }, stdio: 'ignore' });
@@ -144,4 +159,79 @@ test('工资记录页签保留六列并能登记付款，保存后表单收起�
   // 页签后面的列表跟着刷新：状态从草稿变成未付清，已发放工资仍是 0（未核实不计入）。
   await expect(row.locator('[data-label="状态"]')).toHaveText('未付清');
   await expect(panel.locator('.profit-summary-grid')).toContainText('已发放工资¥0.00');
+});
+
+// 票 06：资金核实页点来源编号，要落到能处理它的地方，而不是只能看的旧页面。
+// 伪造一份资金核实预览，只留一条待核实记录，让 openSource 直接取到唯一业务记录而不弹「选择来源业务」。
+function pendingSource(sourceType: string, sourceId: string, recordId: string, documentNumber: string) {
+  return {
+    key: `${sourceType}-source`,
+    sourceType,
+    sourceId,
+    documentNumber,
+    source: { type: sourceType, id: sourceId, records: [{ id: recordId, documentId: recordId, paymentId: sourceId }] },
+    fingerprint: 'test',
+    amountMinor: 30000,
+    occurredOn: '2026-11-25',
+    method: '银行转账',
+    issues: [],
+  };
+}
+
+test('工资付款的来源编号落到公司费用付款管理的工资记录页签并定位到那一条', async ({ page }) => {
+  test.setTimeout(120000);
+  await page.route('**/api/funds/history', route => route.fulfill({ json: { version: 1, pending: [pendingSource('payrollPayment', 'test-payroll-payment', payrollRecordId, payrollRecordId)], verified: [], excluded: [] } }));
+  await signIn(page);
+  await openSub(page, '财务管理', '资金账户管理');
+  await page.locator('.funds-history-source-link').getByText(payrollRecordId, { exact: true }).click();
+
+  // 落点是公司费用付款管理，且停在工资记录页签，不是工资管理页。
+  await expect(page.locator('main h2')).toHaveText('公司费用付款管理');
+  const tabs = page.getByRole('tablist', { name: '公司费用付款管理页签' });
+  await expect(tabs.getByRole('tab', { name: '工资记录', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(tabs.getByRole('tab', { name: '日常费用', exact: true })).toHaveAttribute('aria-selected', 'false');
+
+  const panel = page.locator('.company-expense-analysis-panel');
+  const collapseHead = panel.locator('.panel-collapse-head');
+  if ((await collapseHead.getAttribute('aria-expanded')) !== 'true') await collapseHead.click();
+  // 表头行复用同一个类名，排除掉才是数据行。
+  const rows = panel.locator('.profit-analysis-row:not(.profit-analysis-head)');
+  // 定位到记录级：只剩那一条，对照记录被挡在外面。
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('张三');
+  await expect(panel).not.toContainText('李四');
+  // 能接着办事：登记付款入口还在。
+  await expect(rows.first().getByRole('button', { name: '登记付款', exact: true })).toBeVisible();
+
+  // 清除来源筛选回到该页签的常规列表。
+  await panel.getByRole('button', { name: '清除来源筛选', exact: true }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(panel).toContainText('李四');
+  await expect(panel.getByRole('button', { name: '清除来源筛选', exact: true })).toHaveCount(0);
+});
+
+test('日常费用付款的来源编号落到公司费用付款管理的日常费用页签并定位到那一条', async ({ page }) => {
+  test.setTimeout(120000);
+  await page.route('**/api/funds/history', route => route.fulfill({ json: { version: 1, pending: [pendingSource('dailyExpensePayment', 'test-daily-payment', dailyExpenseId, dailyDocId)], verified: [], excluded: [] } }));
+  await signIn(page);
+  await openSub(page, '财务管理', '资金账户管理');
+  await page.locator('.funds-history-source-link').getByText(dailyDocId, { exact: true }).click();
+
+  await expect(page.locator('main h2')).toHaveText('公司费用付款管理');
+  const tabs = page.getByRole('tablist', { name: '公司费用付款管理页签' });
+  await expect(tabs.getByRole('tab', { name: '日常费用', exact: true })).toHaveAttribute('aria-selected', 'true');
+
+  const daily = page.locator('.daily-expenses-page');
+  // 表头行复用同一个类名，排除掉才是数据行。
+  const rows = daily.locator('.daily-expense-row:not(.daily-expense-row-head)');
+  // 日常费用侧沿用既有过滤：定位到那一条，对照记录不出现。
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText(dailyDocId);
+  await expect(daily).not.toContainText('板块日常费用对照');
+  await expect(rows.first().getByRole('button', { name: `登记付款${dailyDocId}`, exact: true })).toBeVisible();
+
+  await daily.getByRole('button', { name: '清除来源筛选', exact: true }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(daily).toContainText('板块日常费用对照');
+  await expect(daily.getByRole('button', { name: '清除来源筛选', exact: true })).toHaveCount(0);
 });
