@@ -55,7 +55,7 @@
 | [codebase-design.md](codebase-design.md) | 深模块评估与后续模块化建议。 |
 | [domain-model-analysis.md](domain-model-analysis.md) | 全站领域模型与优先差异（含待验收场景表）。 |
 | [app-decomposition-research.md](app-decomposition-research.md) | `src/App.tsx` 职责聚类、拆分方案与行号映射（App 第二、三刀的输入）。 |
-| [app-jsx-map.md](app-jsx-map.md) | `src/App.tsx` 页面 JSX 分区测绘：45 个区块的行号、依赖分组、建议组件名与不宜拆区块（页面 JSX 拆分票的输入）。 |
+| [app-jsx-map.md](app-jsx-map.md) | `src/App.tsx` 现状结构地图：职责边界、页面与弹窗落点、行号重查锚点（2026-12-13 / 1,780 行快照；旧 45 块拆分计划已作废，原文存文末历史附录）。 |
 | [server-layering-research.md](server-layering-research.md) | `server.mjs` 请求层与业务层解耦研究（server 后续刀的输入）。 |
 | [test-environment-232.md](test-environment-232.md) | 232 测试环境研究笔记：主机、Node、仓库同步、SQLite、端口、Playwright、E2E 实测与落地缺口。 |
 | [ui-guidelines.md](ui-guidelines.md) | UI 常青契约：页面类型/顶栏工具槽、令牌、组件、交互与 check-ui 目标；spec 是计划，本文件是常青规则。 |
