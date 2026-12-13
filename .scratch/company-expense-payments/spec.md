@@ -1,6 +1,6 @@
 <!-- DSH-FORMAT: md-v1 -->
 <!-- DSH-TITLE: 付款职责归拢到公司费用付款管理 -->
-<!-- DSH-STATUS: ready-for-agent -->
+<!-- DSH-STATUS: closed -->
 <!-- DSH-LABELS: ready-for-agent -->
 <!-- DSH-IDEMPOTENCY-KEY: deck-d589101a-5990330 -->
 <!-- DSH-CREATED: 2026-12-12T18:14:46.931Z -->
@@ -223,5 +223,21 @@
 ### 票 05 要重写的两份既有用例
 
 `tests/unit/payrollEditorPayment.spec.tsx` 与 `tests/unit/payrollPanelPayments.spec.tsx` 必须在票 05 里按新契约重写，不是删掉、不是跳过。
+
+## Comments
+
+### local — 2026-12-13T12:20:23.388Z
+收口核对（8 张实施票已全部关闭，逐张核对其交付是否落在本规格的 Solution 上，2026-12-13 20:19）：
+
+- **01 日常费用付款的后端链路**：`saveDailyExpenseForReview` 新增 `payment` 入参，有账户即同一次往返里落首笔 `pending` 明细，`payment: null` 只存费用；`shared/payment-status.mjs` 成为工资与日常费用共用的三态派生唯一实现；撤销分支补上 `dailyExpensePayment`，与工资分支逐行对称。满足 Solution 第 1、3 条的「登记即待核实、核实时才动余额」。
+- **02 日常费用录入时说清付没付**：新增弹窗付款状态下拉，未付款时付款账户不渲染、`payment: null` 显式声明，已付款时展开账户（方式由账户带出、凭证回落费用凭证）；无 `dailyExpensePay` 权限时「已付款」禁用并提示。满足 Solution 第 1 条。
+- **03 列表看得到付款进度、能就地登记下一笔**：列表长出新三列，`DailyExpensePayment.tsx` 改成「汇总 + 明细表 + 内嵌登记表单」形态，保存后表单收起、弹窗留着、明细刷新；`DailyExpenseTable` 把「付款」按钮更名为「登记付款」并换图标。满足 Solution 第 2、3 条。
+- **04 公司费用付款管理板块**（a8ddd03）：财务管理下新增二级板块，两页签「日常费用 / 工资记录」，原费用统计页保留为 `CompanyExpenseView` 的数据源；「公司台账管理」一级按钮改为只展开子菜单不再跳转，`companyExpenses` 旧导航键由 `readNavigationState` 静默迁移。满足 Solution 第 5 条。
+- **05 工资管理页只管工资，不管付款**（f6fdda5）：列表撤发放日期列与行内「登记付款」按钮，录入表单撤款项状态与整个付款信息块、提交按钮固定「确定提交」；工资条详情弹窗的发放日期与付款明细原样保留；付款入口改由公司费用付款管理的工资记录页签承担。满足 Solution 第 4 条。
+- **06 来源编号落到能处理它的地方**（1758f3b）：日常费用付款的来源编号落到「日常费用」页签并定位该条，工资付款落到「工资记录」页签并定位该条，`kind：cash` 离职账户在错误文案里显式说明。满足 Solution 第 6 条。
+- **07 术语、界面约束与架构决策记录**（c339057）：`GLOSSARY.md` 统一「日常费用」并把「日常支出」记为别名，新增 ADR 0005（付款状态派生、核实后才动余额）与 ADR 0006（付款职责归拢、业务页只读），`docs/current-state.md` 生效决策摘要同步补入。满足三处副产品。
+- **08 把 app-jsx-map.md 对齐到现状**（6718dee）：文档从失效的 7,443 行快照重写为 1,780 行现状地图，旧 45 块计划降为明确标注失效的历史附录，28 条行号锚点可执行且逐条命中。
+
+规格层面的收口判据：8 条 Solution 全部有对应实现与验收证据，团队状态基线 232 gate 217 文件 / 1540 通过 + 1 跳过、check-registry 260 用例、全量 e2e 146 passed / 13 skipped / 0 failed。规格标记完成。
 
 ## 进度
