@@ -181,15 +181,17 @@ function AppContent() {
   } = useReceiptAccountState();
   const attachmentUploadGeneration = useRef(0);
   const [active, setActive] = useState<
-    "dashboard" | "clients" | "inventory" | "financial" | "companyExpenses" | "dailyExpenses" | "companyInfo" | "payroll" | "borrowing" | "users"
+    "dashboard" | "clients" | "inventory" | "financial" | "companyExpenses" | "dailyExpenses" | "companyInfo" | "payroll" | "users"
   >(navigation.active);
   const [dashboardSettlementJump, setDashboardSettlementJump] = useState<SettlementJump | null>(null);
   const [dashboardUnknownCostFilter, setDashboardUnknownCostFilter] = useState<{ start: string; end: string; metric?: 'total' | 'paid' | 'unpaid' } | null>(null);
-  const [financialView, setFinancialView] = useState<'funds' | 'invoices' | 'approvals' | 'profit' | 'suppliers' | 'supplierPurchases' | 'supplierReturns' | 'customerPayments' | 'reminders' | 'customerRefunds' | 'companyExpensePayments'>(() => {
+  const [financialView, setFinancialView] = useState<'funds' | 'invoices' | 'approvals' | 'profit' | 'suppliers' | 'supplierPurchases' | 'supplierReturns' | 'customerPayments' | 'reminders' | 'customerRefunds' | 'companyExpensePayments' | 'borrowing'>(() => {
     // 旧存储把「费用统计」记成 active === "companyExpenses"，readNavigationState 已把它
     // 改写成 financial + companyExpensePayments；这条优先于 localStorage 里的旧二级视图。
     if (navigation.financialView === "companyExpensePayments") return "companyExpensePayments";
-    try { const stored = localStorage.getItem('yunqiao-financial-view'); return stored === 'approvals' ? 'funds' : stored === 'funds' || stored === 'invoices' || stored === 'customerRefunds' || stored === 'customerPayments' || stored === 'profit' || stored === 'reminders' || stored === 'supplierPurchases' || stored === 'supplierReturns' || stored === 'companyExpensePayments' ? stored : 'suppliers'; } catch { return 'suppliers'; }
+    // 票 02：历史 active === "borrowing" 读回时已迁移成 financial + financialView='borrowing'。
+    if (navigation.financialView === "borrowing") return "borrowing";
+    try { const stored = localStorage.getItem('yunqiao-financial-view'); return stored === 'approvals' ? 'funds' : stored === 'funds' || stored === 'invoices' || stored === 'customerRefunds' || stored === 'customerPayments' || stored === 'profit' || stored === 'reminders' || stored === 'supplierPurchases' || stored === 'supplierReturns' || stored === 'companyExpensePayments' || stored === 'borrowing' ? stored : 'suppliers'; } catch { return 'suppliers'; }
   });
   useEffect(() => { try { localStorage.setItem('yunqiao-financial-view', financialView); } catch { /* Storage may be unavailable. */ } }, [financialView]);
   // 台账组容器的二级视图：与 financialView 同构，决定容器里实际显示哪一页。
@@ -1700,11 +1702,11 @@ function AppContent() {
         active={active} session={session} canViewDashboard={canViewDashboard} canViewClients={canViewClients} canViewInventory={canViewInventory} canViewUsers={canViewUsers}
         canViewCompanyExpenses={canViewCompanyExpenses} canViewDailyExpenses={canViewDailyExpenses} canViewCompanyInfo={canViewCompanyInfo}
         canViewPayroll={canAccess('payroll') || canAccess('payrollOwn')}
-        canViewBorrowing={canAccess('borrowingView')} onBorrowing={() => { setActive('borrowing'); setCompanyExpensesExpanded(true); setMobileNavOpen(false); }} onPayroll={() => { setActive('payroll'); setCompanyExpensesExpanded(true); setMobileNavOpen(false); }}
+        canViewBorrowing={canAccess('borrowingView')} onPayroll={() => { setActive('payroll'); setCompanyExpensesExpanded(true); setMobileNavOpen(false); }}
         clientsExpanded={clientsExpanded} companyExpensesExpanded={companyExpensesExpanded} clientGroups={clientGroups}
         hasFilteredClients={filteredClients.length > 0} renderClientGroup={renderClientGroup}
         onDashboard={() => { setActive("dashboard"); setMobileNavOpen(false); }}
-        canViewInventoryPage={key => canAccess(key as PermissionKey)} canViewSupplierAccounting={canAccess('financialSupplierAccounting')} canViewSupplierPurchases={canAccess('supplierPurchaseView')} canViewSupplierReturns={canAccess('supplierReturnView')} financialView={financialView} canViewCustomerRefunds={canAccess('customerRefunds')} canViewFunds={(canAccess('fundsView') || canAccess('fundsHistoryView'))} canViewInvoices={canAccess('invoiceLedgerView')} canViewFinancial={(canAccess('fundsView') || canAccess('fundsHistoryView')) || canAccess('invoiceLedgerView') || canAccess('customerRefunds') || canAccess('financial') || canViewCostPaymentStatistics || canAccess('supplierPurchaseView') || canAccess('supplierReturnView') || canViewCompanyExpenses} canViewReminders={canAccess('financialCustomerReminders')} canViewCostPayments={canViewCostPaymentStatistics} canViewClientProfitAnalysis={canViewClientProfitAnalysis}
+        canViewInventoryPage={key => canAccess(key as PermissionKey)} canViewSupplierAccounting={canAccess('financialSupplierAccounting')} canViewSupplierPurchases={canAccess('supplierPurchaseView')} canViewSupplierReturns={canAccess('supplierReturnView')} financialView={financialView} canViewCustomerRefunds={canAccess('customerRefunds')} canViewFunds={(canAccess('fundsView') || canAccess('fundsHistoryView'))} canViewInvoices={canAccess('invoiceLedgerView')} canViewFinancial={(canAccess('fundsView') || canAccess('fundsHistoryView')) || canAccess('invoiceLedgerView') || canAccess('customerRefunds') || canAccess('financial') || canViewCostPaymentStatistics || canAccess('supplierPurchaseView') || canAccess('supplierReturnView') || canViewCompanyExpenses || canAccess('borrowingView')} canViewReminders={canAccess('financialCustomerReminders')} canViewCostPayments={canViewCostPaymentStatistics} canViewClientProfitAnalysis={canViewClientProfitAnalysis}
         onFinancial={view => { setFinancialView(view); setInventorySourceId(undefined); setActive('financial'); setMobileNavOpen(false); }}
         inventoryView={inventoryView} inventoryExpanded={inventoryExpanded} canViewInventoryCost={session?.role === '管理员' || Boolean(sessionPermissionGroup?.permissions.includes('inventoryCost'))}
         onInventoryView={view => { setInventorySourceId(undefined); setInventoryView(view); setActive('inventory'); setMobileNavOpen(false); }}

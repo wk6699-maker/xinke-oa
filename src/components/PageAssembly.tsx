@@ -25,7 +25,7 @@ export function usePageAssembly(ctx: PageAssemblyContext): ReactNode {
   return (
     <>
       {ctx.active === "dashboard" && <DashboardView ctx={ctx} />}
-      {ctx.active === "borrowing" && <BorrowingView ctx={ctx} />}
+      {ctx.active === "financial" && ctx.financialView === "borrowing" && <BorrowingView ctx={ctx} />}
       {ctx.active === "payroll" && <PayrollView ctx={ctx} />}
       {ctx.active === "companyInfo" && <CompanyInfoView ctx={ctx} />}
       {ctx.active === "dailyExpenses" && <DailyExpensesView ctx={ctx} />}

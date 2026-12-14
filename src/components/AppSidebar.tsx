@@ -8,19 +8,19 @@ import { inventoryPagePermission } from '../../shared/inventory-permissions.mjs'
 import { inventoryTabs } from '../services/inventoryNavigation';
 
 export function AppSidebar({
-  active, session, canViewDashboard, canViewClients, canViewInventory, canViewUsers, canViewCompanyExpenses, canViewDailyExpenses, canViewCompanyInfo, canViewPayroll, canViewBorrowing = false, onPayroll, onBorrowing = () => {},
+  active, session, canViewDashboard, canViewClients, canViewInventory, canViewUsers, canViewCompanyExpenses, canViewDailyExpenses, canViewCompanyInfo, canViewPayroll, canViewBorrowing = false, onPayroll,
   clientsExpanded, companyExpensesExpanded, clientGroups, hasFilteredClients,
   renderClientGroup, onDashboard, onClients, onCompanyExpenses, onDailyExpenses,
-  onCompanyInfo, onUsers, onLogout, onInventory, onFinancial, financialView, canViewFunds = false, canViewInvoices = false, canViewFinancial, canViewReminders, canViewCostPayments, canViewClientProfitAnalysis, canViewCustomerRefunds, canViewSupplierAccounting = false, canViewSupplierPurchases = false, canViewSupplierReturns = false, canViewInventoryPage = () => false, inventoryView, inventoryExpanded, onInventoryView, canViewInventoryCost, companyExpenseView,
+  onCompanyInfo, onUsers, onLogout, onInventory, onFinancial, financialView, canViewFunds = false, canViewInvoices = false, canViewFinancial, canViewReminders, canViewCostPayments, canViewClientProfitAnalysis, canViewCustomerRefunds, canViewSupplierAccounting = false, canViewSupplierPurchases = false, canViewSupplierReturns = false, canViewInventoryPage = () => false, inventoryView, inventoryExpanded, onInventoryView, canViewInventoryCost, companyExpenseView, initialFinancialExpanded = false,
 }: {
   active: string; session: User; canViewDashboard: boolean; canViewClients: boolean; canViewInventory: boolean; canViewUsers: boolean;
   canViewCompanyExpenses: boolean; canViewDailyExpenses: boolean; canViewCompanyInfo: boolean;
-  canViewPayroll: boolean; canViewBorrowing?: boolean; onPayroll: () => void; onBorrowing?: () => void;
+  canViewPayroll: boolean; canViewBorrowing?: boolean; onPayroll: () => void;
   clientsExpanded: boolean; companyExpensesExpanded: boolean; clientGroups: ClientGroup[];
   hasFilteredClients: boolean; renderClientGroup: (group: ClientGroup) => ReactNode;
   onDashboard: () => void; onClients: () => void; onCompanyExpenses: () => void;
   onDailyExpenses: () => void; onCompanyInfo: () => void; onUsers: () => void; onLogout: () => void;
-  onInventory: () => void; onFinancial: (view: 'funds' | 'invoices' | 'approvals' | 'profit' | 'suppliers' | 'supplierPurchases' | 'supplierReturns' | 'customerPayments' | 'reminders' | 'customerRefunds' | 'companyExpensePayments') => void;
+  onInventory: () => void; onFinancial: (view: 'funds' | 'invoices' | 'approvals' | 'profit' | 'suppliers' | 'supplierPurchases' | 'supplierReturns' | 'customerPayments' | 'reminders' | 'customerRefunds' | 'companyExpensePayments' | 'borrowing') => void;
   canViewCustomerRefunds: boolean;
   canViewFunds?: boolean;
   canViewInvoices?: boolean;
@@ -29,10 +29,12 @@ export function AppSidebar({
   financialView: string; canViewFinancial: boolean; canViewReminders: boolean; canViewCostPayments: boolean; canViewClientProfitAnalysis: boolean;
   inventoryView: string; inventoryExpanded: boolean; onInventoryView: (view: string) => void; canViewInventoryCost: boolean;
   companyExpenseView?: string;
+  /** 测试/首屏用：财务组初始即展开，不依赖 active 变化的副作用。 */
+  initialFinancialExpanded?: boolean;
 }) {
   const overviewActive = active === 'dashboard' || active === 'financial' && ['reminders', 'profit', 'suppliers'].includes(financialView);
   const [overviewExpanded, setOverviewExpanded] = useState(false);
-  const [financialExpanded, setFinancialExpanded] = useState(false);
+  const [financialExpanded, setFinancialExpanded] = useState(initialFinancialExpanded);
   const previousPage = useRef({ active, financialView });
   useEffect(() => {
     const previous = previousPage.current;
@@ -70,6 +72,7 @@ export function AppSidebar({
           {canViewCompanyExpenses && <button className={`sub-nav-item ${active === 'financial' && financialView === 'companyExpensePayments' ? 'active' : ''}`} onClick={() => onFinancial('companyExpensePayments')}>公司费用付款管理</button>}
           {canViewInvoices && <button className={`sub-nav-item ${active === 'financial' && financialView === 'invoices' ? 'active' : ''}`} onClick={() => onFinancial('invoices')}>发票台账管理</button>}
           {canViewCustomerRefunds && <button className={`sub-nav-item ${active === 'financial' && financialView === 'customerRefunds' ? 'active' : ''}`} onClick={() => onFinancial('customerRefunds')}>客户退款管理</button>}
+          {canViewBorrowing && <button className={`sub-nav-item ${active === 'financial' && financialView === 'borrowing' ? 'active' : ''}`} onClick={() => onFinancial('borrowing')}>借款还款管理</button>}
           {canViewInventory && canViewInventoryCost && <>
             {canViewSupplierPurchases && <button className={`sub-nav-item ${active === 'financial' && financialView === 'supplierPurchases' ? 'active' : ''}`} onClick={() => onFinancial('supplierPurchases')}>供应商采购结算</button>}
             {canViewSupplierReturns && <button className={`sub-nav-item ${active === 'financial' && financialView === 'supplierReturns' ? 'active' : ''}`} onClick={() => onFinancial('supplierReturns')}>供应商退款管理</button>}
@@ -78,13 +81,12 @@ export function AppSidebar({
         </div>}
       </div>}
       {canViewInventory && <div className="nav-group"><button className={active === "inventory" ? "nav-item active" : "nav-item"} onClick={onInventory} aria-expanded={inventoryExpanded}><Package size={17} />进销存管理</button>{inventoryExpanded && <div className="sub-nav">{inventoryTabs.filter(([key]) => canViewInventoryPage(inventoryPagePermission(key)) && (key !== 'profitLoss' || canViewInventoryCost)).map(([key, label]) => <button key={key} className={`sub-nav-item ${active === 'inventory' && (inventoryView === key || key === 'stock' && inventoryView === 'devices' || key === 'returns' && ['customerReturns', 'supplierReturns'].includes(inventoryView)) ? 'active' : ''}`} onClick={() => onInventoryView(key === 'returns' ? 'customerReturns' : key)}>{label}</button>)}</div>}</div>}
-      {(canViewCompanyExpenses || canViewDailyExpenses || canViewCompanyInfo || canViewPayroll || canViewBorrowing) && <div className="nav-group">
-        <button className={active === "companyExpenses" || active === "dailyExpenses" || active === "companyInfo" || active === 'payroll' || active === "borrowing" ? "nav-item active" : "nav-item"} onClick={onCompanyExpenses} aria-expanded={companyExpensesExpanded}>
+      {(canViewCompanyExpenses || canViewDailyExpenses || canViewCompanyInfo || canViewPayroll) && <div className="nav-group">
+        <button className={active === "companyExpenses" || active === "dailyExpenses" || active === "companyInfo" || active === 'payroll' ? "nav-item active" : "nav-item"} onClick={onCompanyExpenses} aria-expanded={companyExpensesExpanded}>
           <Banknote size={17} />公司台账管理
         </button>
         {companyExpensesExpanded && <div className="sub-nav">
           {canViewPayroll && <button className={'sub-nav-item ' + (active === 'payroll' ? 'active' : '')} onClick={onPayroll}>工资管理</button>}
-          {canViewBorrowing && <button className={'sub-nav-item ' + (active === 'borrowing' ? 'active' : '')} onClick={onBorrowing}>借款还款管理</button>}
           {canViewDailyExpenses && <button className={"sub-nav-item " + (active === "dailyExpenses" ? "active" : "")} onClick={onDailyExpenses}>日常费用管理</button>}
           {canViewCompanyInfo && <button className={"sub-nav-item " + (active === "companyInfo" || active === "companyExpenses" && companyExpenseView === "companyInfo" ? "active" : "")} onClick={onCompanyInfo}>公司信息管理</button>}
         </div>}

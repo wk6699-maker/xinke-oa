@@ -11,7 +11,6 @@ export type AppPage =
   | "dailyExpenses"
   | "companyInfo"
   | "payroll"
-  | "borrowing"
   | "users";
 
 export type FinancialView =
@@ -25,7 +24,8 @@ export type FinancialView =
   | "customerPayments"
   | "reminders"
   | "customerRefunds"
-  | "companyExpensePayments";
+  | "companyExpensePayments"
+  | "borrowing";
 
 /**
  * 公司台账管理（`companyExpenses`）的二级子视图，与 `financialView` 同构。
@@ -108,7 +108,6 @@ export function canStayOnPage(
   if (page === "payroll") {
     return context.canAccess("payroll") || context.canAccess("payrollOwn");
   }
-  if (page === "borrowing") return context.canAccess("borrowingView");
   if (page === "users") return context.canViewUsers;
   if (page === "financial") {
     return canStayOnFinancialView(financialView, context);
@@ -138,6 +137,8 @@ function canStayOnFinancialView(
   if (financialView === "customerPayments") return context.canViewCostPaymentStatistics;
   // 公司费用付款管理并进财务管理分支，沿用公司台账权限键，不新开权限。
   if (financialView === "companyExpensePayments") return context.canViewCompanyExpenses;
+  // 借款还款管理已从一级页面迁入财务管理组的二级视图。
+  if (financialView === "borrowing") return context.canAccess("borrowingView");
   return (
     context.canViewInventory &&
     context.canAccess("inventoryCost") &&
@@ -181,6 +182,10 @@ export function resolvePageFallback(
       companyExpenseView: preferredCompanyExpenseView(context, companyExpenseView),
     };
   }
+  // 只有借款还款权限时，落点是财务管理的 borrowing 二级视图。
+  if (preferred === "financial" && context.canAccess("borrowingView")) {
+    return { page: "financial", financialView: "borrowing" };
+  }
   return { page: preferred, financialView };
 }
 
@@ -192,6 +197,7 @@ function preferredPage(context: PageAccessContext): AppPage {
   // 公司信息已迁入台账组容器，落点由 companyExpenseView 区分。
   if (context.canViewCompanyInfo) return "companyExpenses";
   if (context.canAccess("payroll") || context.canAccess("payrollOwn")) return "payroll";
+  if (context.canAccess("borrowingView")) return "financial";
   return "users";
 }
 

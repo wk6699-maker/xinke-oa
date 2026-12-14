@@ -199,6 +199,9 @@ vi.mock('../../src/components/pages/InvoiceLedgerView', () => ({
   InvoiceLedgerView: () => createElement('div', null, 'invoice-ledger-view'),
 }));
 vi.mock('../../src/components/modals/RootModals', () => ({ RootModals: () => null }));
+vi.mock('../../src/components/pages/BorrowingView', () => ({
+  BorrowingView: () => createElement('div', null, 'borrowing-view'),
+}));
 
 const assemblyCtx = (overrides: Record<string, unknown> = {}) => ({
   active: 'companyExpenses',
@@ -251,4 +254,36 @@ it('falls back to the default sub-view when the container has no usable 二级�
 it('keeps the standalone companyInfo page value rendering 公司信息管理', () => {
   const html = renderAssembly({ active: 'companyInfo', companyExpenseView: undefined });
   expect(html).toContain('company-info-view');
+});
+
+// 票 02：借款还款管理从一级页面迁入财务管理的二级视图。
+it('dispatches financial + borrowing to the borrowing view and retires the standalone borrowing page value', () => {
+  const html = renderAssembly({ active: 'financial', financialView: 'borrowing' });
+  expect(html).toContain('borrowing-view');
+  expect(renderAssembly({ active: 'borrowing' })).not.toContain('borrowing-view');
+});
+
+it('rewrites the retired borrowing navigation value into financial + borrowing', async () => {
+  const { readNavigationState, NAVIGATION_STORAGE_KEY } = await import('../../src/services/appBootstrap');
+  const store = new Map<string, string>();
+  const globals = globalThis as { window?: unknown };
+  const previous = globals.window;
+  globals.window = {
+    localStorage: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value); },
+    },
+  };
+  try {
+    store.set(NAVIGATION_STORAGE_KEY, JSON.stringify({ active: 'borrowing' }));
+    const restored = readNavigationState();
+    expect(restored.active).toBe('financial');
+    expect(restored.financialView).toBe('borrowing');
+    // 新持久值 active === 'financial' 不补借款二级视图。
+    store.set(NAVIGATION_STORAGE_KEY, JSON.stringify({ active: 'financial' }));
+    expect(readNavigationState().active).toBe('financial');
+    expect(readNavigationState().financialView).toBeUndefined();
+  } finally {
+    globals.window = previous;
+  }
 });

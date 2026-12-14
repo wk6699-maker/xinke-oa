@@ -47,6 +47,12 @@ describe("canStayOnPage", () => {
     expect(canStayOnPage("financial", "suppliers", supplier)).toBe(false);
   });
 
+  it("借款还款管理作为财务管理的二级视图按 borrowingView 判权", () => {
+    const borrowing = context({ canAccess: (key) => key === "borrowingView" });
+    expect(canStayOnPage("financial", "borrowing", borrowing)).toBe(true);
+    expect(canStayOnPage("financial", "borrowing", context())).toBe(false);
+  });
+
   it("客户回款沿用回款统计权限（现状语义）", () => {
     const allowed = context({ canViewCostPaymentStatistics: true });
     expect(canStayOnPage("financial", "customerPayments", allowed)).toBe(true);
@@ -134,6 +140,14 @@ describe("resolvePageFallback", () => {
     expect(resolvePageFallback("users", "funds", ctx)).toEqual({
       page: "financial",
       financialView: "customerRefunds",
+    } satisfies PageFallback);
+  });
+
+  it("只有借款还款权限时落到财务管理的借款还款二级视图", () => {
+    const ctx = context({ canAccess: (key) => key === "borrowingView" });
+    expect(resolvePageFallback("dashboard", "funds", ctx)).toEqual({
+      page: "financial",
+      financialView: "borrowing",
     } satisfies PageFallback);
   });
 

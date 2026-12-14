@@ -121,7 +121,7 @@ export function createFundsHandlers(deps: FundsHandlerDeps) {
 
   function openFundsBusiness(source: FundsSource, target: FundsSource['records'][number]) {
     const denied = () => { throw new Error('来源记录不存在或无业务页面查看权限'); };
-    if (source.type === 'borrowing') { if (!canAccess('borrowingView')) return denied(); setCompanyExpensesExpanded(true); setFundsSourceFocus({ type: source.type, id: target.id, keyword: target.sourceNumber || target.id }); setActive('borrowing'); return; }
+    if (source.type === 'borrowing') { if (!canAccess('borrowingView')) return denied(); setFundsSourceFocus({ type: source.type, id: target.id, keyword: target.sourceNumber || target.id }); setFinancialView('borrowing'); setActive('financial'); return; }
     // 票 06：两支都落到「公司费用付款管理」板块的对应页签，让用户在那儿把事办完。
     if (source.type === 'payrollPayment') {
       if (!canViewCompanyExpenses || !(canAccess('payroll') || canAccess('payrollOwn'))) return denied();

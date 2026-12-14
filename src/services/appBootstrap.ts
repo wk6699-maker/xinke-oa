@@ -574,7 +574,7 @@ export function readNavigationState() {
     selectedId: "",
     recordTab: "fee" as const,
     inventoryView: "summary",
-    financialView: undefined as "companyExpensePayments" | undefined,
+    financialView: undefined as "companyExpensePayments" | "borrowing" | undefined,
     companyExpenseView: undefined as CompanyExpenseView | undefined,
   };
   if (typeof window === "undefined") return fallback;
@@ -594,8 +594,11 @@ export function readNavigationState() {
     // 「费用统计」，那一页现在叫「公司费用付款管理」，是容器的一个子视图：读回时留在容器里
     // 并指名子视图，老用户升级后不会落回默认页。
     const legacyCompanyExpenses = value.active === "companyExpenses";
+    // 票 02：借款还款管理已从一级页面迁入财务管理组的二级视图（financial + borrowing），
+    // 历史持久值 active === "borrowing" 读回时改写成 financial + financialView='borrowing'。
+    const legacyBorrowing = value.active === "borrowing";
     return {
-      financialView: undefined,
+      financialView: legacyBorrowing ? "borrowing" as const : undefined,
       // 旧持久值只记了 active === "companyExpenses"（当时的「费用统计」），没有二级视图，
       // 这里补上默认子视图；新持久值带了二级视图就原样收敛保留，不覆盖用户当前所在子视图。
       companyExpenseView:
@@ -609,10 +612,11 @@ export function readNavigationState() {
         value.active === "companyExpenses" ||
         value.active === "dailyExpenses" ||
         value.active === "companyInfo" || value.active === 'payroll' ||
-        value.active === "borrowing" ||
         value.active === "users"
           ? value.active
-          : "dashboard",
+          : legacyBorrowing
+            ? "financial"
+            : "dashboard",
       selectedId: typeof value.selectedId === "string" ? value.selectedId : "",
       inventoryView:
         typeof value.inventoryView === "string" &&
@@ -638,12 +642,11 @@ export function readNavigationState() {
         | "companyExpenses"
         | "dailyExpenses"
         | "companyInfo" | 'payroll'
-        | "borrowing"
         | "users";
       selectedId: string;
       recordTab: "fee" | "payment" | "cost" | "info";
       inventoryView: string;
-      financialView?: "companyExpensePayments";
+      financialView?: "companyExpensePayments" | "borrowing";
       companyExpenseView?: CompanyExpenseView;
     };
   } catch {

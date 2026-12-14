@@ -47,7 +47,6 @@ export type AppSection =
   | "dailyExpenses"
   | "companyInfo"
   | "payroll"
-  | "borrowing"
   | "users";
 
 type ServerSyncPort = {
