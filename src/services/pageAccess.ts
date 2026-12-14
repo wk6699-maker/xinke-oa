@@ -27,6 +27,48 @@ export type FinancialView =
   | "customerRefunds"
   | "companyExpensePayments";
 
+/**
+ * 公司台账管理（`companyExpenses`）的二级子视图，与 `financialView` 同构。
+ * 台账组是「一个一级页面 + 二级子视图」的容器，`active` 只表达容器，
+ * 具体落在哪一页由这个值决定。
+ */
+export type CompanyExpenseView = "invoices" | "companyExpensePayments" | "companyInfo";
+
+const companyExpenseViews: CompanyExpenseView[] = [
+  "invoices",
+  "companyExpensePayments",
+  "companyInfo",
+];
+
+/** 容器分发不成立时的落点：任何非法值都收敛到这里，保证不留白屏。 */
+export const defaultCompanyExpenseView: CompanyExpenseView = "companyExpensePayments";
+
+export function isCompanyExpenseView(value: unknown): value is CompanyExpenseView {
+  return companyExpenseViews.some((view) => view === value);
+}
+
+/** 把任意来源（localStorage、旧持久值）的二级视图值收敛到白名单内。 */
+export function resolveCompanyExpenseView(value: unknown): CompanyExpenseView {
+  return isCompanyExpenseView(value) ? value : defaultCompanyExpenseView;
+}
+
+/** 进入台账组容器的落点：一级值固定在容器上，二级值沿用给定值或默认值。 */
+export function companyExpensesLanding(view?: unknown): {
+  page: AppPage;
+  companyExpenseView: CompanyExpenseView;
+} {
+  return { page: "companyExpenses", companyExpenseView: resolveCompanyExpenseView(view) };
+}
+
+/** 台账组父级按钮的点击结果：进入容器并展开子菜单，当前子视图（非法值收敛到默认）保持不变。 */
+export function companyExpensesParentClick(view?: unknown): {
+  page: AppPage;
+  companyExpenseView: CompanyExpenseView;
+  expanded: true;
+} {
+  return { ...companyExpensesLanding(view), expanded: true };
+}
+
 export interface PageAccessContext {
   canAccess: (permission: PermissionKey) => boolean;
   canViewDashboard: boolean;
@@ -43,6 +85,7 @@ export interface PageAccessContext {
 export interface PageFallback {
   page: AppPage;
   financialView: FinancialView;
+  companyExpenseView?: CompanyExpenseView;
 }
 
 /** 当前页面是否可停留（可看到该页面的内容）。 */
@@ -50,14 +93,18 @@ export function canStayOnPage(
   page: AppPage,
   financialView: FinancialView,
   context: PageAccessContext,
+  companyExpenseView?: unknown,
 ): boolean {
   if (page === "dashboard") return context.canViewDashboard;
   if (page === "inventory") return context.canViewInventory;
   if (page === "clients") return context.canViewClients;
-  // 「费用统计」已并入财务管理的「公司费用付款管理」二级板块，companyExpenses 只剩
-  // 旧持久值的兼容形态（readNavigationState 会把它改写成 financial），不再单独成页。
+  // 台账组容器：一级值只表示「在台账组里」，能否停留按当前子视图逐项判。
+  if (page === "companyExpenses") {
+    return canStayOnCompanyExpenseView(resolveCompanyExpenseView(companyExpenseView), context);
+  }
+  // companyInfo 作为独立 page 值是旧持久值的兼容形态，判定并入容器的 companyInfo 子视图。
+  if (page === "companyInfo") return canStayOnCompanyExpenseView("companyInfo", context);
   if (page === "dailyExpenses") return context.canViewDailyExpenses;
-  if (page === "companyInfo") return context.canViewCompanyInfo;
   if (page === "payroll") {
     return context.canAccess("payroll") || context.canAccess("payrollOwn");
   }
@@ -67,6 +114,15 @@ export function canStayOnPage(
     return canStayOnFinancialView(financialView, context);
   }
   return false;
+}
+
+function canStayOnCompanyExpenseView(
+  view: CompanyExpenseView,
+  context: PageAccessContext,
+): boolean {
+  if (view === "companyInfo") return context.canViewCompanyInfo;
+  if (view === "invoices") return context.canAccess("invoiceLedgerView");
+  return context.canViewCompanyExpenses;
 }
 
 function canStayOnFinancialView(
@@ -103,8 +159,9 @@ export function resolvePageFallback(
   page: AppPage,
   financialView: FinancialView,
   context: PageAccessContext,
+  companyExpenseView?: unknown,
 ): PageFallback | null {
-  if (canStayOnPage(page, financialView, context)) return null;
+  if (canStayOnPage(page, financialView, context, companyExpenseView)) return null;
   if (context.canAccess("fundsView") || context.canAccess("fundsHistoryView")) {
     return { page: "financial", financialView: "funds" };
   }
@@ -116,9 +173,13 @@ export function resolvePageFallback(
     return { page: "financial", financialView: "customerRefunds" };
   }
   const preferred = preferredPage(context);
-  // 公司台账权限的落位是「公司费用付款管理」，它现在挂在财务管理之下。
+  // 台账组自己的容器，不再改写成财务管理的二级板块。
   if (preferred === "companyExpenses") {
-    return { page: "financial", financialView: "companyExpensePayments" };
+    return {
+      page: "companyExpenses",
+      financialView,
+      companyExpenseView: preferredCompanyExpenseView(context, companyExpenseView),
+    };
   }
   return { page: preferred, financialView };
 }
@@ -128,7 +189,22 @@ function preferredPage(context: PageAccessContext): AppPage {
   if (context.canViewClients) return "clients";
   if (context.canViewCompanyExpenses) return "companyExpenses";
   if (context.canViewDailyExpenses) return "dailyExpenses";
-  if (context.canViewCompanyInfo) return "companyInfo";
+  // 公司信息已迁入台账组容器，落点由 companyExpenseView 区分。
+  if (context.canViewCompanyInfo) return "companyExpenses";
   if (context.canAccess("payroll") || context.canAccess("payrollOwn")) return "payroll";
   return "users";
+}
+
+/** 容器回退时该落在哪个子视图：当前子视图仍可停留就留在原地，否则按权限挑一个。 */
+function preferredCompanyExpenseView(
+  context: PageAccessContext,
+  current?: unknown,
+): CompanyExpenseView {
+  if (isCompanyExpenseView(current) && canStayOnCompanyExpenseView(current, context)) {
+    return current;
+  }
+  if (context.canViewCompanyExpenses) return "companyExpensePayments";
+  if (context.canViewCompanyInfo) return "companyInfo";
+  if (context.canAccess("invoiceLedgerView")) return "invoices";
+  return defaultCompanyExpenseView;
 }

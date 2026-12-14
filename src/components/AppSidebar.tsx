@@ -11,7 +11,7 @@ export function AppSidebar({
   active, session, canViewDashboard, canViewClients, canViewInventory, canViewUsers, canViewCompanyExpenses, canViewDailyExpenses, canViewCompanyInfo, canViewPayroll, canViewBorrowing = false, onPayroll, onBorrowing = () => {},
   clientsExpanded, companyExpensesExpanded, clientGroups, hasFilteredClients,
   renderClientGroup, onDashboard, onClients, onCompanyExpenses, onDailyExpenses,
-  onCompanyInfo, onUsers, onLogout, onInventory, onFinancial, financialView, canViewFunds = false, canViewInvoices = false, canViewFinancial, canViewReminders, canViewCostPayments, canViewClientProfitAnalysis, canViewCustomerRefunds, canViewSupplierAccounting = false, canViewSupplierPurchases = false, canViewSupplierReturns = false, canViewInventoryPage = () => false, inventoryView, inventoryExpanded, onInventoryView, canViewInventoryCost,
+  onCompanyInfo, onUsers, onLogout, onInventory, onFinancial, financialView, canViewFunds = false, canViewInvoices = false, canViewFinancial, canViewReminders, canViewCostPayments, canViewClientProfitAnalysis, canViewCustomerRefunds, canViewSupplierAccounting = false, canViewSupplierPurchases = false, canViewSupplierReturns = false, canViewInventoryPage = () => false, inventoryView, inventoryExpanded, onInventoryView, canViewInventoryCost, companyExpenseView,
 }: {
   active: string; session: User; canViewDashboard: boolean; canViewClients: boolean; canViewInventory: boolean; canViewUsers: boolean;
   canViewCompanyExpenses: boolean; canViewDailyExpenses: boolean; canViewCompanyInfo: boolean;
@@ -28,6 +28,7 @@ export function AppSidebar({
   canViewSupplierAccounting?: boolean; canViewSupplierPurchases?: boolean; canViewSupplierReturns?: boolean;
   financialView: string; canViewFinancial: boolean; canViewReminders: boolean; canViewCostPayments: boolean; canViewClientProfitAnalysis: boolean;
   inventoryView: string; inventoryExpanded: boolean; onInventoryView: (view: string) => void; canViewInventoryCost: boolean;
+  companyExpenseView?: string;
 }) {
   const overviewActive = active === 'dashboard' || active === 'financial' && ['reminders', 'profit', 'suppliers'].includes(financialView);
   const [overviewExpanded, setOverviewExpanded] = useState(false);
@@ -85,7 +86,7 @@ export function AppSidebar({
           {canViewPayroll && <button className={'sub-nav-item ' + (active === 'payroll' ? 'active' : '')} onClick={onPayroll}>工资管理</button>}
           {canViewBorrowing && <button className={'sub-nav-item ' + (active === 'borrowing' ? 'active' : '')} onClick={onBorrowing}>借款还款管理</button>}
           {canViewDailyExpenses && <button className={"sub-nav-item " + (active === "dailyExpenses" ? "active" : "")} onClick={onDailyExpenses}>日常费用管理</button>}
-          {canViewCompanyInfo && <button className={"sub-nav-item " + (active === "companyInfo" ? "active" : "")} onClick={onCompanyInfo}>公司信息管理</button>}
+          {canViewCompanyInfo && <button className={"sub-nav-item " + (active === "companyInfo" || active === "companyExpenses" && companyExpenseView === "companyInfo" ? "active" : "")} onClick={onCompanyInfo}>公司信息管理</button>}
         </div>}
       </div>}
       {canViewUsers && <button className={active === "users" ? "nav-item active" : "nav-item"} onClick={onUsers}>

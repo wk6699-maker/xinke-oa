@@ -12,6 +12,7 @@ import { fundsSections } from "../types/funds";
 import { supplierFinancialPermissions } from "../types/financialPermissions";
 import { inventoryPermissions } from "../types/inventory";
 import { payrollPermissions } from "../types/payroll";
+import { resolveCompanyExpenseView, type CompanyExpenseView } from "./pageAccess";
 
 export const seedClients: Client[] = [
   {
@@ -574,6 +575,7 @@ export function readNavigationState() {
     recordTab: "fee" as const,
     inventoryView: "summary",
     financialView: undefined as "companyExpensePayments" | undefined,
+    companyExpenseView: undefined as CompanyExpenseView | undefined,
   };
   if (typeof window === "undefined") return fallback;
   try {
@@ -584,17 +586,23 @@ export function readNavigationState() {
           selectedId: string;
           recordTab: string;
           inventoryView: string;
+          companyExpenseView: string;
         }>)
       : {};
-    // 旧版本把「费用统计」存在 active === "companyExpenses" 下，它已并入财务管理
-    // 的「公司费用付款管理」二级板块：读回时一并改写成 financial 并指名二级视图，
-    // 老用户升级后不会落回默认页。
+    // 「公司台账管理」已扶正为与财务管理同构的容器（`active === "companyExpenses"` 只表示
+    // 在容器里，落在哪一页由 `companyExpenseView` 决定）。旧版本把它记在这个一级值下表示
+    // 「费用统计」，那一页现在叫「公司费用付款管理」，是容器的一个子视图：读回时留在容器里
+    // 并指名子视图，老用户升级后不会落回默认页。
     const legacyCompanyExpenses = value.active === "companyExpenses";
     return {
-      financialView: legacyCompanyExpenses ? ("companyExpensePayments" as const) : undefined,
-      active: legacyCompanyExpenses
-        ? ("financial" as const)
-        :
+      financialView: undefined,
+      // 旧持久值只记了 active === "companyExpenses"（当时的「费用统计」），没有二级视图，
+      // 这里补上默认子视图；新持久值带了二级视图就原样收敛保留，不覆盖用户当前所在子视图。
+      companyExpenseView:
+        legacyCompanyExpenses || value.companyExpenseView !== undefined
+          ? resolveCompanyExpenseView(value.companyExpenseView)
+          : undefined,
+      active:
         value.active === "clients" ||
         value.active === "inventory" ||
         value.active === "financial" ||
@@ -636,6 +644,7 @@ export function readNavigationState() {
       recordTab: "fee" | "payment" | "cost" | "info";
       inventoryView: string;
       financialView?: "companyExpensePayments";
+      companyExpenseView?: CompanyExpenseView;
     };
   } catch {
     return fallback;

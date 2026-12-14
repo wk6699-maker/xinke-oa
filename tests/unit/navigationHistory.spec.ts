@@ -59,4 +59,18 @@ describe('page navigation history', () => {
     expect(navigationRoute('clients', 'id', 'cost', '', '')).not.toBe(navigationRoute('clients', 'id', 'fee', '', ''));
     expect(navigationRoute('inventory', '', '', 'purchase', '', 'a')).not.toBe(navigationRoute('inventory', '', '', 'purchase', '', 'b'));
   });
+
+  // 票 01 第 9 条：台账组容器也要按二级子视图区分历史条目，否则在容器里切子视图
+  // 会被当成同一页而合并，后退回不到上一个子视图。
+  it('distinguishes the ledger container sub-views', () => {
+    const view = (companyExpense: string) =>
+      navigationRoute('companyExpenses', '', 'fee', '', '', undefined, undefined, companyExpense);
+    expect(view('companyInfo')).not.toBe(view('companyExpensePayments'));
+    expect(view('companyInfo')).not.toBe(view('invoices'));
+    expect(view('companyInfo')).toBe(view('companyInfo'));
+    // 其他一级页面的路由串不受这个新维度影响。
+    expect(navigationRoute('dashboard', '', 'fee', '', '', undefined, undefined, 'companyInfo')).toBe(
+      navigationRoute('dashboard', '', 'fee', '', ''),
+    );
+  });
 });

@@ -13,10 +13,21 @@ const markerKey = 'yunqiaoPage';
 const scrollSelector = '.main, .records-scroll-control > :first-child';
 const emptyScroll = (): ScrollPosition => ({ x: 0, y: 0, panels: [] });
 
-export function navigationRoute(active: string, client: string, tab: string, inventory: string, financial: string, source?: string, scope?: string) {
+export function navigationRoute(
+  active: string,
+  client: string,
+  tab: string,
+  inventory: string,
+  financial: string,
+  source?: string,
+  scope?: string,
+  companyExpense?: string,
+) {
   return JSON.stringify(active === 'clients' ? [active, client, client ? tab : '', client ? scope || '' : '']
     : active === 'inventory' ? [active, inventory, source || '']
-      : active === 'financial' ? [active, financial, source || ''] : [active]);
+      : active === 'financial' ? [active, financial, source || '']
+        // 台账组是容器：二级子视图不同即不同目的地，否则容器内切换会被合并成一条历史。
+        : active === 'companyExpenses' ? [active, companyExpense || ''] : [active]);
 }
 
 // Only UI state is registered here. Business records, credentials and forms never enter history.

@@ -1,4 +1,5 @@
-import { expect, it } from 'vitest';
+import { createElement, type ReactElement } from 'react';
+import { expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import CompanyExpensePage from '../../src/components/CompanyExpensePage';
 import { filterPayrollRecords, payrollRecordsForSource } from '../../src/components/CompanyPayrollSummary';
@@ -6,6 +7,7 @@ import type { PayrollRecord } from '../../src/types/payroll';
 import { money } from '../../src/services/formatters';
 import { pageEyebrow, pageTitle } from '../../src/services/pageTitles';
 import { canStayOnPage, resolvePageFallback, type PageAccessContext } from '../../src/services/pageAccess';
+import { usePageAssembly } from '../../src/components/PageAssembly';
 
 type ApiFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 const apiFetch = (async () => new Response('{"records":[]}')) as unknown as ApiFetch;
@@ -134,13 +136,16 @@ it('hides the whole 公司费用付款管理 page without the company-ledger per
   expect(canStayOnPage('financial', 'companyExpensePayments', context({ canViewCompanyExpenses: true }))).toBe(true);
 });
 
-// 第 8 条：只有公司台账权限的账号落在财务管理的这个板块上，不会被弹走。
+// 第 8 条：只有公司台账权限的账号落在台账组容器的公司费用子视图上，不会被弹走。
 it('lands a company-ledger-only account on the new board instead of bouncing it away', () => {
   const ctx = context({ canViewCompanyExpenses: true });
   expect(resolvePageFallback('dashboard', 'funds', ctx)).toEqual({
-    page: 'financial',
-    financialView: 'companyExpensePayments',
+    page: 'companyExpenses',
+    financialView: 'funds',
+    companyExpenseView: 'companyExpensePayments',
   });
+  expect(resolvePageFallback('companyExpenses', 'funds', ctx, 'companyExpensePayments')).toBeNull();
+  // 财务管理下的这条分支本票保留不动（06 才挪），停留判定照旧成立。
   expect(resolvePageFallback('financial', 'companyExpensePayments', ctx)).toBeNull();
 });
 
@@ -166,8 +171,13 @@ it('rewrites the retired companyExpenses navigation value into the new board', a
   try {
     store.set(NAVIGATION_STORAGE_KEY, JSON.stringify({ active: 'companyExpenses', selectedId: 'c1' }));
     const restored = readNavigationState();
-    expect(restored.active).toBe('financial');
-    expect(restored.financialView).toBe('companyExpensePayments');
+    // 票 01：台账组已扶正为容器，读回时留在容器里并指名子视图，不再改写成财务管理。
+    expect(restored.active).toBe('companyExpenses');
+    expect(restored.companyExpenseView).toBe('companyExpensePayments');
+    // 新持久值带了二级视图时原样收敛保留（旧值只记 active 没有二级视图才补默认）。
+    store.set(NAVIGATION_STORAGE_KEY, JSON.stringify({ active: 'companyExpenses', companyExpenseView: 'companyInfo' }));
+    expect(readNavigationState().active).toBe('companyExpenses');
+    expect(readNavigationState().companyExpenseView).toBe('companyInfo');
     // 改写只针对旧值：存的就是新板块时原样读回，不再多绕一层。
     store.set(NAVIGATION_STORAGE_KEY, JSON.stringify({ active: 'financial' }));
     expect(readNavigationState().active).toBe('financial');
@@ -175,4 +185,70 @@ it('rewrites the retired companyExpenses navigation value into the new board', a
   } finally {
     globals.window = previous;
   }
+});
+
+// 票 01：台账组容器 companyExpenses 按二级值 companyExpenseView 分发子视图。
+// 三个子视图各一条、缺失/非法值落确定默认、旧的独立 companyInfo 一级值仍渲染公司信息视图。
+vi.mock('../../src/components/pages/CompanyInfoView', () => ({
+  CompanyInfoView: () => createElement('div', null, 'company-info-view'),
+}));
+vi.mock('../../src/components/pages/CompanyExpenseView', () => ({
+  CompanyExpenseView: () => createElement('div', null, 'company-expense-view'),
+}));
+vi.mock('../../src/components/pages/InvoiceLedgerView', () => ({
+  InvoiceLedgerView: () => createElement('div', null, 'invoice-ledger-view'),
+}));
+vi.mock('../../src/components/modals/RootModals', () => ({ RootModals: () => null }));
+
+const assemblyCtx = (overrides: Record<string, unknown> = {}) => ({
+  active: 'companyExpenses',
+  financialView: 'funds',
+  session: { id: 'admin', name: '管理员' },
+  canAccess: () => false,
+  apiFetch,
+  notify: () => {},
+  money,
+  formatClientCreatedAt: (value: string) => value,
+  ...overrides,
+});
+
+function Assembly({ ctx }: { ctx: unknown }) {
+  return usePageAssembly(ctx as Parameters<typeof usePageAssembly>[0]) as ReactElement;
+}
+
+function renderAssembly(overrides: Record<string, unknown> = {}) {
+  return renderToStaticMarkup(createElement(Assembly, { ctx: assemblyCtx(overrides) }));
+}
+
+it('dispatches the 台账组 container to 公司信息管理', () => {
+  const html = renderAssembly({ companyExpenseView: 'companyInfo' });
+  expect(html).toContain('company-info-view');
+  expect(html).not.toContain('company-expense-view');
+  expect(html).not.toContain('invoice-ledger-view');
+});
+
+it('dispatches the 台账组 container to 公司费用付款管理', () => {
+  const html = renderAssembly({ companyExpenseView: 'companyExpensePayments' });
+  expect(html).toContain('company-expense-view');
+  expect(html).not.toContain('company-info-view');
+  expect(html).not.toContain('invoice-ledger-view');
+});
+
+it('dispatches the 台账组 container to 发票台账', () => {
+  const html = renderAssembly({ companyExpenseView: 'invoices' });
+  expect(html).toContain('invoice-ledger-view');
+  expect(html).not.toContain('company-info-view');
+  expect(html).not.toContain('company-expense-view');
+});
+
+it('falls back to the default sub-view when the container has no usable 二级值', () => {
+  for (const companyExpenseView of [undefined, null, '', 'dailyExpenses']) {
+    const html = renderAssembly({ companyExpenseView });
+    expect(html).toContain('company-expense-view');
+  }
+});
+
+it('keeps the standalone companyInfo page value rendering 公司信息管理', () => {
+  const html = renderAssembly({ active: 'companyInfo', companyExpenseView: undefined });
+  expect(html).toContain('company-info-view');
 });

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   canStayOnPage,
+  companyExpensesLanding,
+  companyExpensesParentClick,
+  resolveCompanyExpenseView,
   resolvePageFallback,
   type PageAccessContext,
   type PageFallback,
@@ -52,6 +55,67 @@ describe("canStayOnPage", () => {
   });
 });
 
+describe("台账组容器 companyExpenses", () => {
+  it("子视图白名单之外的值一律落到确定的默认子视图", () => {
+    expect(resolveCompanyExpenseView("invoices")).toBe("invoices");
+    expect(resolveCompanyExpenseView("companyExpensePayments")).toBe("companyExpensePayments");
+    expect(resolveCompanyExpenseView("companyInfo")).toBe("companyInfo");
+    expect(resolveCompanyExpenseView(undefined)).toBe("companyExpensePayments");
+    expect(resolveCompanyExpenseView(null)).toBe("companyExpensePayments");
+    expect(resolveCompanyExpenseView("dailyExpenses")).toBe("companyExpensePayments");
+  });
+
+  it("进台账组的落点固定在容器上，子视图沿用当前值或默认值", () => {
+    expect(companyExpensesLanding()).toEqual({
+      page: "companyExpenses",
+      companyExpenseView: "companyExpensePayments",
+    });
+    expect(companyExpensesLanding("companyInfo")).toEqual({
+      page: "companyExpenses",
+      companyExpenseView: "companyInfo",
+    });
+  });
+
+  it("父级按钮点击后落在容器并展开子菜单，子视图非法值收敛到默认", () => {
+    expect(companyExpensesParentClick(undefined)).toEqual({
+      page: "companyExpenses",
+      companyExpenseView: "companyExpensePayments",
+      expanded: true,
+    });
+    expect(companyExpensesParentClick("companyInfo")).toEqual({
+      page: "companyExpenses",
+      companyExpenseView: "companyInfo",
+      expanded: true,
+    });
+    expect(companyExpensesParentClick("bogus")).toEqual({
+      page: "companyExpenses",
+      companyExpenseView: "companyExpensePayments",
+      expanded: true,
+    });
+  });
+
+  it("容器停留判定按子视图逐项判权限", () => {
+    const companyInfoOnly = context({ canViewCompanyInfo: true });
+    expect(canStayOnPage("companyExpenses", "funds", companyInfoOnly, "companyInfo")).toBe(true);
+    expect(canStayOnPage("companyExpenses", "funds", companyInfoOnly, "invoices")).toBe(false);
+    expect(canStayOnPage("companyExpenses", "funds", companyInfoOnly, "companyExpensePayments")).toBe(
+      false,
+    );
+    const expenseOnly = context({ canViewCompanyExpenses: true });
+    expect(canStayOnPage("companyExpenses", "funds", expenseOnly, "companyExpensePayments")).toBe(
+      true,
+    );
+    expect(canStayOnPage("companyExpenses", "funds", expenseOnly)).toBe(true);
+    const invoiceOnly = context({ canAccess: (key) => key === "invoiceLedgerView" });
+    expect(canStayOnPage("companyExpenses", "funds", invoiceOnly, "invoices")).toBe(true);
+  });
+
+  it("公司信息作为独立 page 值时走容器分支判定", () => {
+    expect(canStayOnPage("companyInfo", "funds", context({ canViewCompanyInfo: true }))).toBe(true);
+    expect(canStayOnPage("companyInfo", "funds", context())).toBe(false);
+  });
+});
+
 describe("resolvePageFallback", () => {
   it("可停留时返回 null", () => {
     expect(resolvePageFallback("clients", "funds", context({ canViewClients: true }))).toBeNull();
@@ -78,6 +142,24 @@ describe("resolvePageFallback", () => {
     expect(resolvePageFallback("dashboard", "funds", ctx)).toEqual({
       page: "dailyExpenses",
       financialView: "funds",
+    } satisfies PageFallback);
+  });
+
+  it("只有台账权限时落回台账容器，不再改写成财务管理", () => {
+    const ctx = context({ canViewCompanyExpenses: true });
+    expect(resolvePageFallback("dashboard", "funds", ctx)).toEqual({
+      page: "companyExpenses",
+      financialView: "funds",
+      companyExpenseView: "companyExpensePayments",
+    } satisfies PageFallback);
+  });
+
+  it("容器里的当前子视图没有权限时回退结果指明可用的子视图", () => {
+    const ctx = context({ canViewCompanyInfo: true });
+    expect(resolvePageFallback("companyExpenses", "funds", ctx, "companyExpensePayments")).toEqual({
+      page: "companyExpenses",
+      financialView: "funds",
+      companyExpenseView: "companyInfo",
     } satisfies PageFallback);
   });
 });

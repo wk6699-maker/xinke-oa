@@ -54,7 +54,7 @@ import { useCostSelectionState } from "./hooks/useCostSelectionState";
 import { useInventorySourceState } from "./hooks/useInventorySourceState";
 import { permissionGroupSelection, updatePermissionSelection } from "./services/permissions";
 import { usePermissionAdminDomain } from "./hooks/usePermissionAdminDomain";
-import { resolvePageFallback } from "./services/pageAccess";
+import { companyExpensesParentClick, resolveCompanyExpenseView, resolvePageFallback, type CompanyExpenseView } from "./services/pageAccess";
 import {
   allPermissions,
   clientSubPermissions,
@@ -192,6 +192,17 @@ function AppContent() {
     try { const stored = localStorage.getItem('yunqiao-financial-view'); return stored === 'approvals' ? 'funds' : stored === 'funds' || stored === 'invoices' || stored === 'customerRefunds' || stored === 'customerPayments' || stored === 'profit' || stored === 'reminders' || stored === 'supplierPurchases' || stored === 'supplierReturns' || stored === 'companyExpensePayments' ? stored : 'suppliers'; } catch { return 'suppliers'; }
   });
   useEffect(() => { try { localStorage.setItem('yunqiao-financial-view', financialView); } catch { /* Storage may be unavailable. */ } }, [financialView]);
+  // 台账组容器的二级视图：与 financialView 同构，决定容器里实际显示哪一页。
+  const [companyExpenseView, setCompanyExpenseView] = useState<CompanyExpenseView>(() => {
+    // 旧持久值里的子视图已由 readNavigationState 收敛；否则回落到专属键，任何非法值都收敛到默认子视图。
+    if (navigation.companyExpenseView) return navigation.companyExpenseView;
+    try {
+      return resolveCompanyExpenseView(localStorage.getItem('yunqiao-company-expense-view'));
+    } catch {
+      return resolveCompanyExpenseView(undefined);
+    }
+  });
+  useEffect(() => { try { localStorage.setItem('yunqiao-company-expense-view', companyExpenseView); } catch { /* Storage may be unavailable. */ } }, [companyExpenseView]);
   const {
     clientsExpanded,
     setClientsExpanded,
@@ -510,7 +521,7 @@ function AppContent() {
     recentClientsCollapsed: [recentClientsCollapsed, setRecentClientsCollapsed],
     remindersPage: [remindersPage, setRemindersPage], remindersPageSize: [remindersPageSize, setRemindersPageSize],
     remindersCollapsed: [remindersCollapsed, setRemindersCollapsed], dashboardDateRange: [dashboardDateRange, setDashboardDateRange],
-    companyExpenseCollapsed: [companyExpenseCollapsed, setCompanyExpenseCollapsed], companyExpenseTab: [companyExpenseTab, setCompanyExpenseTab], companyExpensesExpanded: [companyExpensesExpanded, setCompanyExpensesExpanded],
+    companyExpenseCollapsed: [companyExpenseCollapsed, setCompanyExpenseCollapsed], companyExpenseTab: [companyExpenseTab, setCompanyExpenseTab], companyExpensesExpanded: [companyExpensesExpanded, setCompanyExpensesExpanded], companyExpenseView: [companyExpenseView, setCompanyExpenseView],
     dailyExpenseSearch: [dailyExpenseSearch, setDailyExpenseSearch], dailyExpenseDateDescending: [dailyExpenseDateDescending, setDailyExpenseDateDescending],
     dailyExpenseFilters: [dailyExpenseFilters, setDailyExpenseFilters],
     dailyExpensePage: [dailyExpensePage, setDailyExpensePage], dailyExpensePageSize: [dailyExpensePageSize, setDailyExpensePageSize],
@@ -904,7 +915,7 @@ function AppContent() {
     }).catch(error => { if (active) setReceiptAccountError(error instanceof Error ? error.message : '无法加载资金账户'); });
     return () => { active = false; };
   }, [paymentModal, costModal, editingPaymentId, receiptAccountRevision, session?.id, setReceiptAccounts, setReceiptAccountError]);
-  const currentRoute = navigationRoute(active, selectedId, recordTab, inventoryView, financialView, inventorySourceId, profitDetailScope?.docId);
+  const currentRoute = navigationRoute(active, selectedId, recordTab, inventoryView, financialView, inventorySourceId, profitDetailScope?.docId, companyExpenseView);
   useLayoutEffect(() => {
     if (authChecking || (session && !serverHydrated)) return;
     const timer = setTimeout(() => pageHistory?.commit(session?.id || '', currentRoute), 0);
@@ -1244,9 +1255,11 @@ function AppContent() {
       canViewUsers,
       canViewClientProfitAnalysis,
       canViewCostPaymentStatistics,
-    });
+    }, companyExpenseView);
     if (fallback) {
       setFinancialView(fallback.financialView);
+      // 台账组容器逐子视图判权：落在容器里时回退目标会指名一个仍可停留的子视图。
+      if (fallback.companyExpenseView) setCompanyExpenseView(fallback.companyExpenseView);
       setActive(fallback.page);
     }
   }, [
@@ -1256,6 +1269,7 @@ function AppContent() {
     permissionGroups,
     active,
     financialView,
+    companyExpenseView,
     canViewClientProfitAnalysis,
     canViewCostPaymentStatistics,
     canViewDashboard,
@@ -1305,12 +1319,12 @@ function AppContent() {
     try {
       window.localStorage.setItem(
         NAVIGATION_STORAGE_KEY,
-        JSON.stringify({ active, selectedId, recordTab, inventoryView }),
+        JSON.stringify({ active, selectedId, recordTab, inventoryView, companyExpenseView }),
       );
     } catch {
       // Navigation restoration is optional when browser storage is unavailable.
     }
-  }, [active, selectedId, recordTab, inventoryView]);
+  }, [active, selectedId, recordTab, inventoryView, companyExpenseView]);
 
   useEffect(() => {
     if (pageSnapshot.restoring) { previousClientsExpanded.current = clientsExpanded; return; }
@@ -1421,7 +1435,7 @@ function AppContent() {
   const inventoryHandlers = createInventoryHandlers({ canAccess, canCreateClient, setInventorySourceId, setFinancialView, setInventoryView, setActive, openClient, setFormClient, inventoryClientCreated, inventoryClientClosed, setSelectedId, setProfitDetailScope });
   const paymentsHandlers = createPaymentsHandlers({ canEditCost, openCostModal, setProfitDetailScope, setFeeRecordSearch, setDetailFeePage, setDetailPaymentPage, setDetailCostPage, setPendingCostRecordSelection, setPendingCostId, setCostRecordSelection, setRecordTab, setSelectedId, setActive, apiFetch });
   const pages = usePageAssembly({
-    active, financialView, session, canAccess, apiFetch, notify, money, formatClientCreatedAt, serverSync,
+    active, financialView, companyExpenseView, invoiceHandlers, session, canAccess, apiFetch, notify, money, formatClientCreatedAt, serverSync,
     totals, dashboardFilterOpen, dashboardDateRange, setDashboardFilterOpen, setDashboardDateRange, updateDashboardStart, updateDashboardEnd,
     dashboardDailyExpenses, dashboardCosts, setDashboardSettlementJump, setDashboardUnknownCostFilter,
     canViewCost, canViewClientProfitAnalysis, canViewInventory, canViewCostPaymentStatistics,
@@ -1710,9 +1724,17 @@ function AppContent() {
           setClientsExpanded((current) => alreadyOnClients ? !current : false);
           if (!alreadyOnClients) setMobileNavOpen(false);
         }}
-        onCompanyExpenses={() => { setCompanyExpensesExpanded((current) => !current); setMobileNavOpen(false); }}
+        companyExpenseView={companyExpenseView}
+        onCompanyExpenses={() => {
+          // 父级按钮不再只 toggle：先把容器设为当前页，再展开子菜单。
+          const landing = companyExpensesParentClick(companyExpenseView);
+          setCompanyExpenseView(landing.companyExpenseView);
+          setActive(landing.page);
+          setCompanyExpensesExpanded(landing.expanded);
+          setMobileNavOpen(false);
+        }}
         onDailyExpenses={() => { setActive("dailyExpenses"); setCompanyExpensesExpanded(true); setMobileNavOpen(false); }}
-        onCompanyInfo={() => { setActive("companyInfo"); setCompanyExpensesExpanded(true); setMobileNavOpen(false); }}
+        onCompanyInfo={() => { setCompanyExpenseView('companyInfo'); setActive('companyExpenses'); setCompanyExpensesExpanded(true); setMobileNavOpen(false); }}
         onUsers={() => { setActive("users"); setMobileNavOpen(false); }} onLogout={logout}
       />
       <main className="main">
@@ -1722,7 +1744,11 @@ function AppContent() {
           onBack={() => { if (pageHistory?.canBack) pageHistory.back(); else if (!pageHistory?.blocked()) setSelectedId(''); }}
           onForward={() => pageHistory?.forward()}
           mobileNavOpen={mobileNavOpen} onToggleMobileNav={() => setMobileNavOpen((current) => !current)}
-          eyebrow={pageTitleEyebrow(active)} title={pageTitleFor(active, { selected: Boolean(selected), financialView, inventoryView, inventoryTabs })}
+          eyebrow={pageTitleEyebrow(active === 'companyExpenses' && companyExpenseView === 'companyInfo' ? 'companyInfo' : active === 'companyExpenses' ? 'financial' : active)}
+          title={pageTitleFor(
+            active === 'companyExpenses' && companyExpenseView === 'companyInfo' ? 'companyInfo' : active === 'companyExpenses' ? 'financial' : active,
+            { selected: Boolean(selected), financialView: active === 'companyExpenses' && companyExpenseView !== 'companyInfo' ? companyExpenseView : financialView, inventoryView, inventoryTabs },
+          )}
           inventoryActive={active === 'inventory'} inventoryView={inventoryView}
           session={session}
           accountMenuOpen={accountMenuOpen}
