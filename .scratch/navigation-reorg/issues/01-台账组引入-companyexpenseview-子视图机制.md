@@ -9,7 +9,7 @@
 
 **Blocked by:** 无
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `companyExpenses` 从僵尸一级值扶正为台账组容器：`AppPage` 联合里它仍在，但语义从「兼容旧持久值的死值」变成「台账组的容器一级值」
 - [ ] 新增二级状态 `companyExpenseView`，类型联合 `'invoices' | 'companyExpensePayments' | 'companyInfo'`，与 `financialView` 同构
@@ -40,5 +40,31 @@
 
 - 单测：喂不同 `companyExpenseView` 断言渲染出哪个 View；喂历史 `active='companyExpenses'` 的持久值断言迁移结果
 - 232 上 `npm run gate` 通过并记录数字
+
+## Comments
+
+### local — 2026-12-14T16:35:11.106Z
+收口记录（2026-12-15）：
+
+**提交** d70c926 feat(navigation): 台账组引入 companyExpenseView 子视图容器机制（票 01），9 个文件。
+
+**落点核对**
+- `src/App.tsx`：`companyExpenses` 语义从「兼容旧持久值的死值」变为台账组容器一级值；新增 `companyExpenseView` 状态与类型联合 `'invoices' | 'companyExpensePayments' | 'companyInfo'`，进导航快照。
+- `src/components/PageAssembly.tsx`：新增 `active === 'companyExpenses'` 分支，按 `companyExpenseView` 分发子视图；分发不成立时落默认子视图，不留白屏。
+- `src/components/AppSidebar.tsx`：台账组父级按钮从「只 toggle 展开」改为「设置容器 active + 展开子菜单」。
+- `src/services/pageAccess.ts`：`canStayOnPage` 增容器分支并按子视图逐项判权；`companyInfo` 改走容器分支；`preferredPage`/`resolvePageFallback` 同步。
+- `src/services/appBootstrap.ts`：旧 `active === 'companyExpenses'` 持久值不再改写成 `financial + companyExpensePayments`，保留容器并补默认子视图。
+- `src/hooks/useNavigationHistory.tsx`：容器状态随导航快照持久。
+
+**验证**
+- 232 `npm run gate`：217 文件 / 1552 passed + 1 skipped（共 1553 项）；check-size 352、check-boundaries 328、check-ui、check-registry 260，退出码 0。
+- 新增/改写单测：`pageAccess.spec.ts`（容器分发与判权）、`companyExpensePaymentsPage.spec.tsx`（容器渲染）、`navigationHistory.spec.ts`（容器状态持久）。
+
+**已知遗留**
+- 发票台账迁入容器由票 03 承接，公司费用容器化与删两个旧入口由票 06 承接；本票结束时侧栏只是多了一个容器入口，其余入口原样保留。
+- e2e 仍按旧入口走（`funds-accounts.spec.ts` / `mobile-layout.spec.ts`），由票 05 统一调整。
+
+### local — 2026-12-14T16:35:11.118Z
+台账组容器机制已落地（提交 d70c926）：companyExpenses 从死值扶正为容器一级值，新增 companyExpenseView 子视图状态（invoices | companyExpensePayments | companyInfo），PageAssembly 按子视图分发且分发不成立时落默认子视图；侧栏台账组父级按钮改为「设置容器 active + 展开子菜单」；公司信息管理迁入容器；canStayOnPage 增容器分支并按子视图逐项判权；旧 active='companyExpenses' 持久值不再改写成 financial+companyExpensePayments 而是保留在容器内补默认子视图。验证：232 上 `npm run gate` 退出码 0，217 文件 / 1552 passed + 1 skipped（共 1553 项），check-size 352、check-boundaries 328、check-ui 通过、check-registry 260。已知遗留：发票台账与公司费用迁移由票 03、06 承接；e2e 仍按旧入口走，由票 05 统一调整；docs/current-state.md 基线数字在票 02 收口时同批更新。
 
 ## 进度
