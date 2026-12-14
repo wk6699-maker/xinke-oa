@@ -46,6 +46,7 @@ function makeDeps(overrides: Record<string, unknown> = {}) {
     canViewCompanyExpenses: true,
     setFinancialView: fn(),
     setCompanyExpenseTab: fn(),
+    setRefundTab: fn(),
     ...overrides,
   };
 }
@@ -134,4 +135,39 @@ it('denies a daily expense source without the daily-expense permission', () => {
   const deps = makeDeps({ canViewDailyExpenses: false, dailyExpenses: [{ id: 'exp-1' }] });
   expect(() => createFundsHandlers(deps as never).openSource(source('dailyExpensePayment', [record('exp-1')]), record('exp-1')))
     .toThrow('来源记录不存在或无业务页面查看权限');
+});
+
+// 票 04：退款来源统一落到「退款管理」板块的对应页签，不再切到进销存视图。
+const refundRecord = (id: string): Record_ => {
+  const base = record(id);
+  return { ...base, inventoryDocumentId: `inv-${id}`, sourceNumber: `TJ-${id}` } as Record_;
+};
+
+it('opens the supplier tab of 退款管理 for a supplier refund source', () => {
+  const deps = makeDeps();
+  createFundsHandlers(deps as never).openSource(source('supplierRefund', [refundRecord('s-1')]), refundRecord('s-1'));
+  expect(deps.setActive).toHaveBeenCalledWith('financial');
+  expect(deps.setFinancialView).toHaveBeenCalledWith('peerRefunds');
+  expect(deps.setRefundTab).toHaveBeenCalledWith('supplier');
+  // 定位标识取来源单据编号，便于退回的那张单在板块里被展开。
+  expect(deps.setFundsSourceFocus).toHaveBeenCalledWith({ type: 'supplierRefund', id: 's-1', keyword: 'TJ-s-1' });
+  expect(deps.setInventoryView).not.toHaveBeenCalled();
+});
+
+it('opens the customer tab of 退款管理 for a customer refund source', () => {
+  const deps = makeDeps();
+  createFundsHandlers(deps as never).openSource(source('customerRefund', [refundRecord('c-1')]), refundRecord('c-1'));
+  expect(deps.setActive).toHaveBeenCalledWith('financial');
+  expect(deps.setFinancialView).toHaveBeenCalledWith('peerRefunds');
+  expect(deps.setRefundTab).toHaveBeenCalledWith('customer');
+  expect(deps.setFundsSourceFocus).toHaveBeenCalledWith({ type: 'customerRefund', id: 'c-1', keyword: 'TJ-c-1' });
+  expect(deps.setInventoryView).not.toHaveBeenCalled();
+});
+
+// 票 04：供应商退款来源要三键齐备才允许落点，缺一个都不写状态。
+it('denies a supplier refund source without the three supplier-refund keys', () => {
+  const deps = makeDeps({ canAccess: vi.fn((key: string) => key !== 'inventoryCost') });
+  expect(() => createFundsHandlers(deps as never).openSource(source('supplierRefund', [refundRecord('s-1')]), refundRecord('s-1')))
+    .toThrow('来源记录不存在或无业务页面查看权限');
+  expect(deps.setFinancialView).not.toHaveBeenCalled();
 });

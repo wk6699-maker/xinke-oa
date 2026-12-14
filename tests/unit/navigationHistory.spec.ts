@@ -102,6 +102,99 @@ describe('page navigation history', () => {
     }
   });
 
+  // 票 04：客户退款管理与供应商退款管理合并成「退款管理」板块，旧快照读回时改写成新板块并记住页签。
+  it('migrates legacy refund snapshots to the refund management block with the right tab', () => {
+    const scroll = { x: 0, y: 0, panels: [] };
+    const entries = migrateLegacyNavigationEntries([
+      { id: 'c', route: JSON.stringify(['financial', 'customerRefunds', 'refund-1']), values: { app: { active: 'financial', financialView: 'customerRefunds' } }, scroll },
+      { id: 's', route: JSON.stringify(['financial', 'supplierReturns']), values: {}, scroll },
+    ]);
+    expect(JSON.parse(entries[0].route)).toEqual(['financial', 'peerRefunds', 'refund-1']);
+    expect(entries[0].values.app).toMatchObject({ active: 'financial', financialView: 'peerRefunds' });
+    expect(entries[0].values['refund-management']).toEqual({ tab: 'customer' });
+    expect(JSON.parse(entries[1].route)).toEqual(['financial', 'peerRefunds']);
+    expect(entries[1].values['refund-management']).toEqual({ tab: 'supplier' });
+  });
+
+  // 票 04：持久导航值里的两个旧退款二级视图读回时改写成 peerRefunds 并带上页签。
+  it('migrates legacy refund views when restoring the last location', () => {
+    const previous = (globalThis as { window?: unknown }).window;
+    const store = new Map<string, string>();
+    (globalThis as { window?: unknown }).window = {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => { store.set(key, value); },
+      },
+    };
+    try {
+      store.set(NAVIGATION_STORAGE_KEY, JSON.stringify({ active: 'financial', financialView: 'customerRefunds' }));
+      const customer = readNavigationState();
+      expect(customer.active).toBe('financial');
+      expect(customer.financialView).toBe('peerRefunds');
+      expect(customer.refundTab).toBe('customer');
+      store.set(NAVIGATION_STORAGE_KEY, JSON.stringify({ active: 'financial' }));
+      store.set('yunqiao-financial-view', 'supplierReturns');
+      const supplier = readNavigationState();
+      expect(supplier.financialView).toBe('peerRefunds');
+      expect(supplier.refundTab).toBe('supplier');
+      // 旧二级键属于别的页面时不算数，不把最后位置改成退款管理。
+      store.set(NAVIGATION_STORAGE_KEY, JSON.stringify({ active: 'clients' }));
+      const clients = readNavigationState();
+      expect(clients.active).toBe('clients');
+      expect(clients.financialView).toBeUndefined();
+      expect(clients.refundTab).toBeUndefined();
+    } finally {
+      (globalThis as { window?: unknown }).window = previous;
+    }
+  });
+
+  // 票 04 修复轮（F1/F2 反向用例）：最后停在财务组「资金账户管理」时，单独存的旧退款值属于
+  // 别的页面/旧会话，不得把落点迁成退款管理，也不得改写页签 —— 快照有二级键就以快照为准。
+  it('keeps the snapshot financial view when a stale refund key remains', () => {
+    const previous = (globalThis as { window?: unknown }).window;
+    const store = new Map<string, string>();
+    (globalThis as { window?: unknown }).window = {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => { store.set(key, value); },
+      },
+    };
+    try {
+      store.set(NAVIGATION_STORAGE_KEY, JSON.stringify({ active: 'financial', financialView: 'funds' }));
+      store.set('yunqiao-financial-view', 'customerRefunds');
+      const restored = readNavigationState();
+      expect(restored.active).toBe('financial');
+      // 快照是 funds，不会被旧键迁成 peerRefunds；页面初值据此整体返回 funds。
+      expect(restored.financialView).toBe('funds');
+      expect(restored.refundTab).toBeUndefined();
+    } finally {
+      (globalThis as { window?: unknown }).window = previous;
+    }
+  });
+
+  // 票 04 修复轮（F1 反向用例）：快照与旧键矛盾时一律以快照为准，页签归属也跟着快照选。
+  it('prefers the snapshot financial view over a conflicting legacy key', () => {
+    const previous = (globalThis as { window?: unknown }).window;
+    const store = new Map<string, string>();
+    (globalThis as { window?: unknown }).window = {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => { store.set(key, value); },
+      },
+    };
+    try {
+      store.set(NAVIGATION_STORAGE_KEY, JSON.stringify({ active: 'financial', financialView: 'customerRefunds' }));
+      store.set('yunqiao-financial-view', 'supplierReturns');
+      const restored = readNavigationState();
+      expect(restored.active).toBe('financial');
+      expect(restored.financialView).toBe('peerRefunds');
+      // 快照说客户退款，页签就该落在客户侧，不被旧键改成供应商。
+      expect(restored.refundTab).toBe('customer');
+    } finally {
+      (globalThis as { window?: unknown }).window = previous;
+    }
+  });
+
   // 票 01 第 9 条：台账组容器也要按二级子视图区分历史条目，否则在容器里切子视图
   // 会被当成同一页而合并，后退回不到上一个子视图。
   it('distinguishes the ledger container sub-views', () => {

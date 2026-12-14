@@ -48,6 +48,25 @@ describe("canStayOnPage", () => {
     expect(canStayOnPage("financial", "suppliers", supplier)).toBe(false);
   });
 
+  it("退款管理板块按客户退款与供应商退款两套权限的并集判权", () => {
+    const customerOnly = context({ canAccess: (key) => key === "customerRefunds" });
+    expect(canStayOnPage("financial", "peerRefunds", customerOnly)).toBe(true);
+    const supplierOnly = context({
+      canViewInventory: true,
+      canAccess: (key) => key === "inventoryCost" || key === "supplierReturnView",
+    });
+    expect(canStayOnPage("financial", "peerRefunds", supplierOnly)).toBe(true);
+    // 缺 inventoryCost 或 supplierReturnView 都不算供应商退款可见。
+    expect(
+      canStayOnPage(
+        "financial",
+        "peerRefunds",
+        context({ canViewInventory: true, canAccess: (key) => key === "supplierReturnView" }),
+      ),
+    ).toBe(false);
+    expect(canStayOnPage("financial", "peerRefunds", context())).toBe(false);
+  });
+
   it("借款还款管理作为财务管理的二级视图按 borrowingView 判权", () => {
     const borrowing = context({ canAccess: (key) => key === "borrowingView" });
     expect(canStayOnPage("financial", "borrowing", borrowing)).toBe(true);
@@ -136,11 +155,22 @@ describe("resolvePageFallback", () => {
     } satisfies PageFallback);
   });
 
-  it("仅有客户回款权限且看不到主页与客户时落到客户回款", () => {
+  it("仅有客户退款权限且看不到主页与客户时落到退款管理板块", () => {
     const ctx = context({ canAccess: (key) => key === "customerRefunds" });
     expect(resolvePageFallback("users", "funds", ctx)).toEqual({
       page: "financial",
-      financialView: "customerRefunds",
+      financialView: "peerRefunds",
+    } satisfies PageFallback);
+  });
+
+  it("仅有供应商退款三键权限时落到同一个退款管理板块", () => {
+    const ctx = context({
+      canViewInventory: true,
+      canAccess: (key) => key === "inventoryCost" || key === "supplierReturnView",
+    });
+    expect(resolvePageFallback("users", "funds", ctx)).toEqual({
+      page: "financial",
+      financialView: "peerRefunds",
     } satisfies PageFallback);
   });
 

@@ -19,10 +19,9 @@ export type FinancialView =
   | "profit"
   | "suppliers"
   | "supplierPurchases"
-  | "supplierReturns"
   | "customerPayments"
   | "reminders"
-  | "customerRefunds"
+  | "peerRefunds"
   | "companyExpensePayments"
   | "borrowing";
 
@@ -81,6 +80,18 @@ export interface PageAccessContext {
   canViewCostPaymentStatistics: boolean;
 }
 
+/** 退款管理板块（客户退款 + 供应商退款两页签）对外可见性的并集。 */
+export function canViewRefundManagement(
+  context: Pick<PageAccessContext, "canAccess" | "canViewInventory">,
+): boolean {
+  return (
+    context.canAccess("customerRefunds") ||
+    (context.canViewInventory &&
+      context.canAccess("inventoryCost") &&
+      context.canAccess("supplierReturnView"))
+  );
+}
+
 export interface PageFallback {
   page: AppPage;
   financialView: FinancialView;
@@ -130,22 +141,19 @@ function canStayOnFinancialView(
   if (financialView === "funds") {
     return context.canAccess("fundsView") || context.canAccess("fundsHistoryView");
   }
-  if (financialView === "customerRefunds") return context.canAccess("customerRefunds");
   if (financialView === "reminders") return context.canAccess("financialCustomerReminders");
   if (financialView === "customerPayments") return context.canViewCostPaymentStatistics;
   // 公司费用付款管理并进财务管理分支，沿用公司台账权限键，不新开权限。
   if (financialView === "companyExpensePayments") return context.canViewCompanyExpenses;
   // 借款还款管理已从一级页面迁入财务管理组的二级视图。
   if (financialView === "borrowing") return context.canAccess("borrowingView");
+  // 退款管理是客户退款与供应商退款合并后的板块：两个旧板块的可见性并集。
+  if (financialView === "peerRefunds") return canViewRefundManagement(context);
   return (
     context.canViewInventory &&
     context.canAccess("inventoryCost") &&
     context.canAccess(
-      financialView === "supplierPurchases"
-        ? "supplierPurchaseView"
-        : financialView === "supplierReturns"
-          ? "supplierReturnView"
-          : "financialSupplierAccounting",
+      financialView === "supplierPurchases" ? "supplierPurchaseView" : "financialSupplierAccounting",
     )
   );
 }
@@ -164,12 +172,8 @@ export function resolvePageFallback(
   if (context.canAccess("fundsView") || context.canAccess("fundsHistoryView")) {
     return { page: "financial", financialView: "funds" };
   }
-  if (
-    context.canAccess("customerRefunds") &&
-    !context.canViewDashboard &&
-    !context.canViewClients
-  ) {
-    return { page: "financial", financialView: "customerRefunds" };
+  if (canViewRefundManagement(context) && !context.canViewDashboard && !context.canViewClients) {
+    return { page: "financial", financialView: "peerRefunds" };
   }
   const preferred = preferredPage(context);
   // 台账组自己的容器，不再改写成财务管理的二级板块。
@@ -180,9 +184,14 @@ export function resolvePageFallback(
       companyExpenseView: preferredCompanyExpenseView(context, companyExpenseView),
     };
   }
-  // 只有借款还款权限时，落点是财务管理的 borrowing 二级视图。
-  if (preferred === "financial" && context.canAccess("borrowingView")) {
-    return { page: "financial", financialView: "borrowing" };
+  // 只有退款管理权限时，落点是财务管理的退款管理板块；其次才是借款还款。
+  if (preferred === "financial") {
+    if (canViewRefundManagement(context)) {
+      return { page: "financial", financialView: "peerRefunds" };
+    }
+    if (context.canAccess("borrowingView")) {
+      return { page: "financial", financialView: "borrowing" };
+    }
   }
   return { page: preferred, financialView };
 }
@@ -197,6 +206,7 @@ function preferredPage(context: PageAccessContext): AppPage {
   // 发票台账已迁入台账组容器；只有发票权限的用户落点也应是容器，子视图由 invoices 指名。
   if (context.canAccess("invoiceLedgerView")) return "companyExpenses";
   if (context.canAccess("payroll") || context.canAccess("payrollOwn")) return "payroll";
+  if (canViewRefundManagement(context)) return "financial";
   if (context.canAccess("borrowingView")) return "financial";
   return "users";
 }

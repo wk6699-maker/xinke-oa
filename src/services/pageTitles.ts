@@ -40,9 +40,7 @@ export function pageTitle(active: string, context: PageTitleContext): string {
       ? "资金账户管理"
       : financialView === "approvals"
           ? "付款审批"
-          : financialView === "customerRefunds"
-            ? "客户退款管理"
-            : financialView === "reminders"
+          : financialView === "reminders"
               ? "客户收款提醒"
               : financialView === "profit"
                 ? "客户利润分析"
@@ -54,8 +52,8 @@ export function pageTitle(active: string, context: PageTitleContext): string {
                       ? "借款还款管理"
                     : financialView === "supplierPurchases"
                       ? "供应商采购结算"
-                      : financialView === "supplierReturns"
-                        ? "供应商退款管理"
+                      : financialView === "peerRefunds"
+                        ? "退款管理"
                         : "供应商往来统计";
   }
   if (active === "inventory") {

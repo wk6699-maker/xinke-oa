@@ -40,18 +40,28 @@ export function migrateLegacyNavigationEntries(entries: Entry[]): Entry[] {
   return entries.map((entry) => {
     let route: unknown;
     try { route = JSON.parse(entry.route); } catch { return entry; }
-    if (!Array.isArray(route) || route[0] !== 'financial' || route[1] !== 'invoices') return entry;
-    // 容器路由规约与财务组一致：[active, 二级视图, 来源定位 id, ...]，route[2] 之后原样保留。
-    const migrated = { ...entry, route: JSON.stringify(['companyExpenses', 'invoices', ...route.slice(2)]) };
+    if (!Array.isArray(route) || route[0] !== 'financial') return entry;
     const app = entry.values?.app as Values | undefined;
-    if (!app) return migrated;
-    return {
-      ...migrated,
-      values: {
-        ...entry.values,
-        app: { ...app, active: 'companyExpenses', companyExpenseView: 'invoices', financialView: 'suppliers' },
-      },
-    };
+    if (route[1] === 'invoices') {
+      // 容器路由规约与财务组一致：[active, 二级视图, 来源定位 id, ...]，route[2] 之后原样保留。
+      const migrated = { ...entry, route: JSON.stringify(['companyExpenses', 'invoices', ...route.slice(2)]) };
+      if (!app) return migrated;
+      return {
+        ...migrated,
+        values: {
+          ...entry.values,
+          app: { ...app, active: 'companyExpenses', companyExpenseView: 'invoices', financialView: 'suppliers' },
+        },
+      };
+    }
+    // 票 04：客户退款管理与供应商退款管理合并成「退款管理」板块（financial + peerRefunds）。
+    // 历史快照里的两个旧二级分页读回时改写成新板块路由，并把页签选择写进快照。
+    if (route[1] !== 'customerRefunds' && route[1] !== 'supplierReturns') return entry;
+    const tab = route[1] === 'customerRefunds' ? 'customer' : 'supplier';
+    const values: Record<string, Values> = { ...entry.values };
+    if (app) values.app = { ...app, active: 'financial', financialView: 'peerRefunds' };
+    if (!values['refund-management']) values['refund-management'] = { tab };
+    return { ...entry, route: JSON.stringify(['financial', 'peerRefunds', ...route.slice(2)]), values };
   });
 }
 

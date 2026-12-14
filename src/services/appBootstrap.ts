@@ -12,7 +12,7 @@ import { fundsSections } from "../types/funds";
 import { supplierFinancialPermissions } from "../types/financialPermissions";
 import { inventoryPermissions } from "../types/inventory";
 import { payrollPermissions } from "../types/payroll";
-import { resolveCompanyExpenseView, type CompanyExpenseView } from "./pageAccess";
+import { resolveCompanyExpenseView, type CompanyExpenseView, type FinancialView } from "./pageAccess";
 
 export const seedClients: Client[] = [
   {
@@ -568,14 +568,33 @@ export function readSession(): User | null {
   return null;
 }
 
+/** 财务管理组的合法二级视图（含票 01/02/03/04 引入的新板块），用于把持久值收紧到已知成员。 */
+const financialViewValues: readonly FinancialView[] = [
+  "funds",
+  "approvals",
+  "profit",
+  "suppliers",
+  "supplierPurchases",
+  "customerPayments",
+  "reminders",
+  "peerRefunds",
+  "companyExpensePayments",
+  "borrowing",
+];
+
+function isFinancialView(value: unknown): value is FinancialView {
+  return typeof value === "string" && (financialViewValues as readonly string[]).includes(value);
+}
+
 export function readNavigationState() {
   const fallback = {
     active: "dashboard" as const,
     selectedId: "",
     recordTab: "fee" as const,
     inventoryView: "summary",
-    financialView: undefined as "companyExpensePayments" | "borrowing" | undefined,
+    financialView: undefined as FinancialView | undefined,
     companyExpenseView: undefined as CompanyExpenseView | undefined,
+    refundTab: undefined as "customer" | "supplier" | undefined,
   };
   if (typeof window === "undefined") return fallback;
   try {
@@ -602,8 +621,44 @@ export function readNavigationState() {
     // 票 02：借款还款管理已从一级页面迁入财务管理组的二级视图（financial + borrowing），
     // 历史持久值 active === "borrowing" 读回时改写成 financial + financialView='borrowing'。
     const legacyBorrowing = value.active === "borrowing";
+    // 票 04：客户退款管理与供应商退款管理合并成「退款管理」板块（financial + peerRefunds），
+    // 两个旧二级值读回时改写成新板块并记住当时落在哪个页签。
+    //
+    // 修复轮：二级键只按导航快照定夺 —— 快照记了二级视图就以它为准（迁移与页签归属都跟着它），
+    // 单独存的 `yunqiao-financial-view` 只在快照没有二级键、且最后位置确实停在财务组时兜底。
+    // 这样别的页面残留的旧值既不会把落点迁成退款管理，也不会在它跟快照矛盾时改写页签。
+    const snapshotFinancialView =
+      typeof value.financialView === "string" ? value.financialView : undefined;
+    const storedFinancialView =
+      value.active === "financial" && snapshotFinancialView === undefined
+        ? window.localStorage.getItem("yunqiao-financial-view")
+        : null;
+    const legacyRefundView =
+      snapshotFinancialView === "supplierReturns"
+        ? ("supplierReturns" as const)
+        : snapshotFinancialView === "customerRefunds"
+          ? ("customerRefunds" as const)
+          : storedFinancialView === "supplierReturns"
+            ? ("supplierReturns" as const)
+            : storedFinancialView === "customerRefunds"
+              ? ("customerRefunds" as const)
+              : undefined;
     return {
-      financialView: legacyBorrowing ? "borrowing" as const : undefined,
+      // 快照带了二级视图就原样返回（白名单在 isFinancialView 里收紧），页面初值据此整体恢复；
+      // 只有快照没有二级键时，才由上面的旧值迁移决定落到哪一页。
+      financialView: legacyRefundView
+        ? ("peerRefunds" as const)
+        : legacyBorrowing
+          ? ("borrowing" as const)
+          : isFinancialView(snapshotFinancialView)
+            ? snapshotFinancialView
+            : undefined,
+      refundTab:
+        legacyRefundView === "customerRefunds"
+          ? ("customer" as const)
+          : legacyRefundView === "supplierReturns"
+            ? ("supplier" as const)
+            : undefined,
       // 旧持久值只记了 active === "companyExpenses"（当时的「费用统计」），没有二级视图，
       // 这里补上默认子视图；新持久值带了二级视图就原样收敛保留，不覆盖用户当前所在子视图。
       companyExpenseView:
@@ -653,8 +708,9 @@ export function readNavigationState() {
       selectedId: string;
       recordTab: "fee" | "payment" | "cost" | "info";
       inventoryView: string;
-      financialView?: "companyExpensePayments" | "borrowing";
+      financialView?: FinancialView;
       companyExpenseView?: CompanyExpenseView;
+      refundTab?: "customer" | "supplier";
     };
   } catch {
     return fallback;

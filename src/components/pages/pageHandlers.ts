@@ -51,6 +51,8 @@ interface FundsHandlerDeps {
   canViewCompanyExpenses: boolean;
   setFinancialView: AnyFn;
   setCompanyExpenseTab: AnyFn;
+  /** 票 04：退款管理板块的页签写入入口。 */
+  setRefundTab: AnyFn;
 }
 
 interface InvoiceHandlerDeps {
@@ -89,6 +91,8 @@ interface InventoryHandlerDeps {
   inventoryClientClosed: { current: AnyFn | null };
   setSelectedId: AnyFn;
   setProfitDetailScope: AnyFn;
+  /** 票 04：退款管理板块的页签写入入口。 */
+  setRefundTab: AnyFn;
 }
 
 interface PaymentsHandlerDeps {
@@ -116,7 +120,7 @@ export function createFundsHandlers(deps: FundsHandlerDeps) {
     canViewClients, canViewCost, canViewFee, canViewPayment, clients, costs, records, payments,
     setSelectedId, setProfitDetailScope, setFeeRecordSearch, setDetailFeePage, setDetailPaymentPage, setDetailCostPage,
     setPendingCostRecordSelection, setPendingCostId, setCostRecordSelection, setRecordTab,
-    canViewCompanyExpenses, setFinancialView, setCompanyExpenseTab,
+    canViewCompanyExpenses, setFinancialView, setCompanyExpenseTab, setRefundTab,
   } = deps;
 
   function openFundsBusiness(source: FundsSource, target: FundsSource['records'][number]) {
@@ -134,12 +138,22 @@ export function createFundsHandlers(deps: FundsHandlerDeps) {
       setFundsSourceFocus({ type: source.type, id: target.id }); setCompanyExpenseTab('daily');
       setFinancialView('companyExpensePayments'); setActive('financial'); return;
     }
-    if (source.type === 'supplierPayment' || source.type === 'supplierRefund' || (target.inventoryDocumentId && source.type === 'customerRefund')) {
-      if (!canViewInventory || !canAccess(source.type === 'supplierPayment' ? 'inventoryPurchaseView' : source.type === 'supplierRefund' ? 'inventorySupplierReturns' : 'inventoryCustomerReturns')) return denied();
-      setInventoryView(source.type === 'supplierPayment' ? 'purchase' : source.type === 'supplierRefund' ? 'supplierReturns' : 'customerReturns');
+    if (source.type === 'supplierPayment') {
+      if (!canViewInventory || !canAccess('inventoryPurchaseView')) return denied();
+      setInventoryView('purchase');
       setInventorySourceId(target.inventoryDocumentId || target.id);
       setInventorySourceAsList(true);
       setActive('inventory'); return;
+    }
+    // 票 04：两类退款的来源单据统一落到「退款管理」板块的对应页签，不再切到进销存视图。
+    if (source.type === 'supplierRefund' || (target.inventoryDocumentId && source.type === 'customerRefund')) {
+      if (source.type === 'supplierRefund') {
+        if (!canViewInventory || !canAccess('inventoryCost') || !canAccess('supplierReturnView')) return denied();
+      } else if (!canAccess('customerRefunds')) return denied();
+      setFundsSourceFocus({ type: source.type, id: target.id, keyword: target.sourceNumber || target.id });
+      setRefundTab(source.type === 'supplierRefund' ? 'supplier' : 'customer');
+      setFinancialView('peerRefunds');
+      setActive('financial'); return;
     }
     const clientId = target.clientId;
     const cost = source.type === 'costPayment';
@@ -214,16 +228,24 @@ export function createInventoryHandlers(deps: InventoryHandlerDeps) {
   const {
     canAccess, canCreateClient, setInventorySourceId, setFinancialView, setInventoryView, setActive,
     openClient, setFormClient, inventoryClientCreated, inventoryClientClosed,
-    setSelectedId, setProfitDetailScope,
+    setSelectedId, setProfitDetailScope, setRefundTab,
   } = deps;
 
   return {
     onCustomerRefund: canAccess('customerRefunds') ? (id: string) => {
       setInventorySourceId(id);
-      setFinancialView('customerRefunds');
+      setRefundTab('customer');
+      setFinancialView('peerRefunds');
       setActive('financial');
     } : undefined,
-    onFinancialSettlement: (kind: 'purchase' | 'supplierReturn') => setFinancialView(kind === 'purchase' ? 'supplierPurchases' : 'supplierReturns'),
+    onFinancialSettlement: (kind: 'purchase' | 'supplierReturn') => {
+      if (kind === 'purchase') {
+        setFinancialView('supplierPurchases');
+        return;
+      }
+      setRefundTab('supplier');
+      setFinancialView('peerRefunds');
+    },
     onViewChange: (view: string) => { setInventoryView(view); setActive('inventory'); },
     onAddClient: canCreateClient ? (name: string, onCreated: (client: InventoryData['clients'][number]) => void, onClose: () => void) => {
       openClient('new');

@@ -16,7 +16,7 @@ function renderSidebar(overrides: Partial<ComponentProps<typeof AppSidebar>> = {
     onCompanyExpenseView: noop,
     onFinancial: noop, financialView: 'approvals', canViewFinancial: true,
     canViewReminders: true, canViewCostPayments: false, canViewClientProfitAnalysis: true,
-    canViewCustomerRefunds: false, inventoryView: 'summary',
+    canViewRefundManagement: false, inventoryView: 'summary',
     inventoryExpanded: false, onInventoryView: noop, canViewInventoryCost: false,
     ...overrides,
   };
@@ -34,9 +34,11 @@ describe('Finance approval navigation', () => {
     expect(renderSidebar()).not.toContain('付款审批');
   });
 
-  it('places 借款还款管理 in the financial group between 客户退款管理 and 供应商采购结算', () => {
+  // 票 04：客户退款管理与供应商退款管理合并成财务组一项「退款管理」，排在资金账户管理之后。
+  it('keeps a single 退款管理 entry in the financial group after 资金账户管理 and before 供应商采购结算', () => {
     const html = renderSidebar({
-      canViewCustomerRefunds: true,
+      canViewRefundManagement: true,
+      canViewFunds: true,
       canViewBorrowing: true,
       canViewInventory: true,
       canViewInventoryCost: true,
@@ -44,7 +46,41 @@ describe('Finance approval navigation', () => {
       canViewCompanyExpenses: true,
       initialFinancialExpanded: true,
     });
-    const refunds = html.indexOf('客户退款管理');
+    const financial = html.indexOf('财务管理');
+    const ledger = html.indexOf('公司台账管理');
+    const financialHtml = html.slice(financial, ledger);
+    expect(financial).toBeGreaterThan(-1);
+    expect(financialHtml).toContain('退款管理');
+    // 两个旧入口消失。
+    expect(financialHtml).not.toContain('客户退款管理');
+    expect(financialHtml).not.toContain('供应商退款管理');
+    const funds = financialHtml.indexOf('资金账户管理');
+    const refunds = financialHtml.indexOf('退款管理');
+    const supplierPurchases = html.indexOf('供应商采购结算');
+    expect(funds).toBeGreaterThan(-1);
+    expect(refunds).toBeGreaterThan(funds);
+    expect(supplierPurchases).toBeGreaterThan(refunds);
+  });
+
+  // 票 04：退款管理板块会计二级项在板块内高亮。
+  it('highlights 退款管理 only while the financial group shows the peerRefunds board', () => {
+    const active = renderSidebar({ canViewRefundManagement: true, financialView: 'peerRefunds', initialFinancialExpanded: true });
+    expect(active).toMatch(/class="sub-nav-item active"[^>]*>退款管理</);
+    const inactive = renderSidebar({ canViewRefundManagement: true, financialView: 'suppliers', initialFinancialExpanded: true });
+    expect(inactive).toMatch(/class="sub-nav-item "[^>]*>退款管理</);
+  });
+
+  it('places 借款还款管理 in the financial group between 退款管理 and 供应商采购结算', () => {
+    const html = renderSidebar({
+      canViewRefundManagement: true,
+      canViewBorrowing: true,
+      canViewInventory: true,
+      canViewInventoryCost: true,
+      canViewSupplierPurchases: true,
+      canViewCompanyExpenses: true,
+      initialFinancialExpanded: true,
+    });
+    const refunds = html.indexOf('退款管理');
     const borrowing = html.indexOf('借款还款管理');
     const supplierPurchases = html.indexOf('供应商采购结算');
     expect(refunds).toBeGreaterThan(-1);
