@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：218 个文件；E2E：43 个文件。
+单元：219 个文件；E2E：43 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -27,7 +27,8 @@
 - `tests/unit/clientAddressRateLimit.spec.ts`
 - `tests/unit/clientTimestampOwnership.spec.tsx` —— 守「客户端不伪造服务端时间戳」：本地新建/编辑记录只带 operatorId/Name，不带 `operatorUpdatedAt`；三个真实列表行组件缺该字段时不崩、不出 `Invalid Date`。
 - `tests/unit/companyInfoEncryptionKey.spec.ts`
-- `tests/unit/companyExpensePaymentsPage.spec.tsx` —— 票 04：公司费用付款管理页两个页签与默认页签、工资页签保留六列汇总、无工资权限时页签栏消失、导航快照与标题映射、旧存储值改写到新键。
+- `tests/unit/companyExpensePaymentsPage.spec.tsx` —— 票 05：公司费用付款管理三个页签（日常费用/工资管理/工资记录）的顺序与默认页签、页签行沿用 `.funds-page-tabs`、工资管理页签渲染注入的完整面板、工资记录页签保留六列汇总、无工资权限时页签栏消失、导航快照与标题映射、旧存储值改写到新键。
+- `tests/unit/companyExpensePayrollTab.spec.tsx` —— 票 05：只有 payrollOwn 权限的账号也能进「工资管理」页签且该页签挂懒加载工资面板；接入参数与独立工资管理页同口径（canAccess 原样透传、userId=会话、查看者只读、改动走 pollNow）；无工资权限/无台账权限时整页与页签行的降级。
 - `tests/unit/companyPayrollSummaryRender.spec.tsx` —— 费用统计页两个工资口径的静态渲染：工资费用按应计全计、已发放只累加已核实明细，三态标签不再出现「待核实 / 待登记付款 / 已驳回」。
 - `tests/unit/confirmedPayment.spec.ts`
 - `tests/unit/costInvoiceSupplier.spec.ts`

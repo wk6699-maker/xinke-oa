@@ -208,4 +208,27 @@ describe('page navigation history', () => {
       navigationRoute('dashboard', '', 'fee', '', ''),
     );
   });
+
+  // 票 05：公司费用付款管理的页签扩成三值，刷新后要回到同一个页签（状态走导航快照，键值原样存取）。
+  it('restores the three-value company-expense tab after a reload', () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('MutationObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('requestAnimationFrame', (callback: () => void) => setTimeout(callback, 0));
+    vi.stubGlobal('cancelAnimationFrame', (id: ReturnType<typeof setTimeout>) => clearTimeout(id));
+    let tab = 'payrollRecords';
+    const restored = vi.fn();
+    const binding = {
+      read: () => ({ companyExpenseTab: tab }),
+      restore: (values: Record<string, unknown>) => restored(values.companyExpenseTab),
+    };
+    history.bindings.set('app', binding);
+    history.commit('user', 'companyExpenses');
+    // 刷新页面：新的 history 实例从 sessionStorage 读回同一账号的历史并恢复绑定。
+    const fresh = new NavigationHistory();
+    tab = 'daily';
+    fresh.bindings.set('app', binding);
+    fresh.commit('user', 'companyExpenses');
+    expect(restored).toHaveBeenCalledWith('payrollRecords');
+    fresh.dispose();
+  });
 });

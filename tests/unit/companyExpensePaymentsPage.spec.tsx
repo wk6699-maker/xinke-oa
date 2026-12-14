@@ -1,7 +1,7 @@
 import { createElement, type ReactElement } from 'react';
 import { expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import CompanyExpensePage from '../../src/components/CompanyExpensePage';
+import CompanyExpensePage, { expenseTabs } from '../../src/components/CompanyExpensePage';
 import { filterPayrollRecords, payrollRecordsForSource } from '../../src/components/CompanyPayrollSummary';
 import type { PayrollRecord } from '../../src/types/payroll';
 import { money } from '../../src/services/formatters';
@@ -41,16 +41,41 @@ function context(overrides: Partial<PageAccessContext> = {}): PageAccessContext 
   };
 }
 
-// 票 04 第 1、2 条：财务管理下多了一个二级板块，它有两个页签，默认停在日常费用。
-it('offers the two tabs of 公司费用付款管理 and lands on 日常费用 by default', () => {
+// 票 05：板块有三个页签，顺序固定为日常费用、工资管理、工资记录，默认停在日常费用。
+it('offers the three tabs of 公司费用付款管理 in order and lands on 日常费用 by default', () => {
   const html = render();
   expect(html).toContain('aria-label="公司费用付款管理页签"');
-  expect(html).toContain('>日常费用<');
-  expect(html).toContain('>工资记录<');
+  expect(expenseTabs.map((tab) => tab.key)).toEqual(['daily', 'payroll', 'payrollRecords']);
+  expect(expenseTabs.map((tab) => tab.label)).toEqual(['日常费用', '工资管理', '工资记录']);
+  const daily = html.indexOf('>日常费用<');
+  const payroll = html.indexOf('>工资管理<');
+  const payrollRecords = html.indexOf('>工资记录<');
+  expect(daily).toBeGreaterThan(-1);
+  expect(payroll).toBeGreaterThan(daily);
+  expect(payrollRecords).toBeGreaterThan(payroll);
   // 默认页签是日常费用：它的内容在，工资记录的面板不在。
   expect(html).toContain('data-testid="daily-panel"');
   expect(html).not.toContain('aria-label="工资记录筛选条件"');
   expect(html).toContain('aria-selected="true"');
+});
+
+// 票 05：页签行沿用资金账户管理的 .funds-page-tabs，不再自建 .company-expense-tabs。
+it('uses the 资金账户管理 tab row class instead of a board-specific one', () => {
+  const html = render();
+  expect(html).toContain('class="funds-page-tabs"');
+  expect(html).not.toContain('company-expense-tabs');
+});
+
+// 票 05：工资管理页签渲染外层注入的完整工资管理面板，并且不与另外两个页签同时出现。
+it('renders the injected 工资管理 panel only on the payroll tab', () => {
+  const html = render({
+    tab: 'payroll',
+    payrollManagementContent: <div data-testid="payroll-management-panel">工资管理面板</div>,
+  });
+  expect(html).toContain('data-testid="payroll-management-panel"');
+  expect(html).not.toContain('data-testid="daily-panel"');
+  expect(html).not.toContain('工资费用');
+  expect(html).toMatch(/aria-selected="true"[^>]*>工资管理</);
 });
 
 // 第 3 条：日常费用页签是原列表的完整搬迁，页面不再自带那套六列汇总表与两张卡。
@@ -61,9 +86,9 @@ it('renders the daily-expense list as given instead of a second, hand-built summ
   expect(html).not.toContain('费用笔数');
 });
 
-// 第 4 条：工资记录页签保留两张卡与六列，数字口径不变。
-it('keeps the payroll tab cards and six columns', () => {
-  const html = render({ canViewPayroll: true, tab: 'payroll' });
+// 第 4 条：工资记录页签保留两张卡与六列，数字口径不变。票 05 起该页签的键是 payrollRecords。
+it('keeps the payroll-records tab cards and six columns', () => {
+  const html = render({ canViewPayroll: true, tab: 'payrollRecords' });
   expect(html).toContain('工资费用');
   expect(html).toContain('已发放工资');
   for (const column of ['月份', '员工', '应发工资', '扣款合计', '实发工资', '状态']) {
@@ -99,10 +124,10 @@ it('keeps only the focused payroll record while a source id is set', () => {
 });
 
 // 第 11 条：有来源定位时筛选区给出「清除来源筛选」，没有时不给。
-it('offers 清除来源筛选 on the payroll tab only while a source id is set', () => {
-  const focused = render({ tab: 'payroll', payrollSourceId: 'rec-1', onClearPayrollSource: () => {} });
+it('offers 清除来源筛选 on the payroll-records tab only while a source id is set', () => {
+  const focused = render({ tab: 'payrollRecords', payrollSourceId: 'rec-1', onClearPayrollSource: () => {} });
   expect(focused).toContain('清除来源筛选');
-  const plain = render({ tab: 'payroll' });
+  const plain = render({ tab: 'payrollRecords' });
   expect(plain).not.toContain('清除来源筛选');
 });
 

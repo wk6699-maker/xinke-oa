@@ -66,13 +66,14 @@ const source = (type: string, records: Record_[]): FundsSource => ({
   records,
 });
 
-// 第 1 条：工资付款的来源编号落到公司费用付款管理的工资记录页签，定位到那一条记录。
+// 第 1 条：工资付款的来源编号落到公司费用付款管理的工资记录页签（票 05 起键是 payrollRecords，
+// 不是新加的「工资管理」页签 payroll），定位到那一条记录。
 it('opens the payroll tab of 公司费用付款管理 for a payroll payment source', () => {
   const deps = makeDeps();
   createFundsHandlers(deps as never).openSource(source('payrollPayment', [record('rec-1')]), record('rec-1'));
   expect(deps.setActive).toHaveBeenCalledWith('financial');
   expect(deps.setFinancialView).toHaveBeenCalledWith('companyExpensePayments');
-  expect(deps.setCompanyExpenseTab).toHaveBeenCalledWith('payroll');
+  expect(deps.setCompanyExpenseTab).toHaveBeenCalledWith('payrollRecords');
   // 定位标识是业务记录 id（不是明细 id）：与 PayrollPanel 的 sourceId 口径一致。
   expect(deps.setFundsSourceFocus).toHaveBeenCalledWith({ type: 'payrollPayment', id: 'rec-1' });
 });
@@ -111,11 +112,11 @@ it('denies both sources without the company-ledger permission', () => {
   }
 });
 
-// 第 5 条：工资记录页签的可见权限是 payroll 或 payrollOwn，两者任一即可。
+// 第 5 条：工资记录页签的可见权限是 payroll 或 payrollOwn，两者任一即可（落点仍是 payrollRecords）。
 it('accepts either payroll or payrollOwn for the payroll tab', () => {
   const own = makeDeps({ canAccess: vi.fn((key: string) => key === 'payrollOwn') });
   createFundsHandlers(own as never).openSource(source('payrollPayment', [record('rec-1')]), record('rec-1'));
-  expect(own.setCompanyExpenseTab).toHaveBeenCalledWith('payroll');
+  expect(own.setCompanyExpenseTab).toHaveBeenCalledWith('payrollRecords');
 
   const none = makeDeps({ canAccess: vi.fn(() => false) });
   expect(() => createFundsHandlers(none as never).openSource(source('payrollPayment', [record('rec-1')]), record('rec-1')))

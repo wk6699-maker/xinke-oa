@@ -127,9 +127,10 @@ export function createFundsHandlers(deps: FundsHandlerDeps) {
     const denied = () => { throw new Error('来源记录不存在或无业务页面查看权限'); };
     if (source.type === 'borrowing') { if (!canAccess('borrowingView')) return denied(); setFundsSourceFocus({ type: source.type, id: target.id, keyword: target.sourceNumber || target.id }); setFinancialView('borrowing'); setActive('financial'); return; }
     // 票 06：两支都落到「公司费用付款管理」板块的对应页签，让用户在那儿把事办完。
+    // 票 05：工资付款落的是「工资记录」页签（payrollRecords），不是新加的「工资管理」页签。
     if (source.type === 'payrollPayment') {
       if (!canViewCompanyExpenses || !(canAccess('payroll') || canAccess('payrollOwn'))) return denied();
-      setFundsSourceFocus({ type: source.type, id: target.id }); setCompanyExpenseTab('payroll');
+      setFundsSourceFocus({ type: source.type, id: target.id }); setCompanyExpenseTab('payrollRecords');
       setFinancialView('companyExpensePayments'); setActive('financial'); return;
     }
     if (source.type === 'dailyExpensePayment') {

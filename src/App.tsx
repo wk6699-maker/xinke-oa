@@ -380,7 +380,8 @@ function AppContent() {
   // 公司费用付款管理只剩工资记录页签的折叠开关：日常费用页签用的是日常费用自己的筛选状态。
   const [companyExpenseCollapsed, setCompanyExpenseCollapsed] = useState(true);
   // 页签提升到这里并进导航快照：从资金核实点来源编号能指定落在哪个页签，切走再回来也不会跳回日常费用。
-  const [companyExpenseTab, setCompanyExpenseTab] = useState<'daily' | 'payroll'>('daily');
+  // 票 05：三值——日常费用、工资管理、工资记录（旧键 payroll 拆成 payroll + payrollRecords）。
+  const [companyExpenseTab, setCompanyExpenseTab] = useState<'daily' | 'payroll' | 'payrollRecords'>('daily');
   const {
     dashboardDateRange,
     setDashboardDateRange,
