@@ -15,7 +15,6 @@ export type AppPage =
 
 export type FinancialView =
   | "funds"
-  | "invoices"
   | "approvals"
   | "profit"
   | "suppliers"
@@ -131,7 +130,6 @@ function canStayOnFinancialView(
   if (financialView === "funds") {
     return context.canAccess("fundsView") || context.canAccess("fundsHistoryView");
   }
-  if (financialView === "invoices") return context.canAccess("invoiceLedgerView");
   if (financialView === "customerRefunds") return context.canAccess("customerRefunds");
   if (financialView === "reminders") return context.canAccess("financialCustomerReminders");
   if (financialView === "customerPayments") return context.canViewCostPaymentStatistics;
@@ -196,6 +194,8 @@ function preferredPage(context: PageAccessContext): AppPage {
   if (context.canViewDailyExpenses) return "dailyExpenses";
   // 公司信息已迁入台账组容器，落点由 companyExpenseView 区分。
   if (context.canViewCompanyInfo) return "companyExpenses";
+  // 发票台账已迁入台账组容器；只有发票权限的用户落点也应是容器，子视图由 invoices 指名。
+  if (context.canAccess("invoiceLedgerView")) return "companyExpenses";
   if (context.canAccess("payroll") || context.canAccess("payrollOwn")) return "payroll";
   if (context.canAccess("borrowingView")) return "financial";
   return "users";

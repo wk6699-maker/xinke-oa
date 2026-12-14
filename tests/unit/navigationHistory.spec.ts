@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NavigationHistory, navigationRoute } from '../../src/hooks/useNavigationHistory';
+import { NavigationHistory, migrateLegacyNavigationEntries, navigationRoute } from '../../src/hooks/useNavigationHistory';
+import { readNavigationState, NAVIGATION_STORAGE_KEY } from '../../src/services/appBootstrap';
 
 describe('page navigation history', () => {
   let history: NavigationHistory;
@@ -58,6 +59,47 @@ describe('page navigation history', () => {
     expect(navigationRoute('clients', '', 'cost', '', '')).toBe(navigationRoute('clients', '', 'fee', '', ''));
     expect(navigationRoute('clients', 'id', 'cost', '', '')).not.toBe(navigationRoute('clients', 'id', 'fee', '', ''));
     expect(navigationRoute('inventory', '', '', 'purchase', '', 'a')).not.toBe(navigationRoute('inventory', '', '', 'purchase', '', 'b'));
+  });
+
+  // 票 03：历史快照把发票台账记成财务组的二级分页，读回时迁到台账组容器。
+  it('migrates legacy financial + invoices snapshots to the ledger container', () => {
+    const scroll = { x: 0, y: 0, panels: [] };
+    const entries = migrateLegacyNavigationEntries([
+      { id: 'a', route: JSON.stringify(['financial', 'invoices', 'doc-1']), values: { app: { active: 'financial', financialView: 'invoices' } }, scroll },
+      { id: 'b', route: JSON.stringify(['companyExpenses', 'companyInfo']), values: {}, scroll },
+    ]);
+    // 票 03 修复（F2）：容器路由保留来源定位 id，迁移后仍能定位到那一条。
+    expect(JSON.parse(entries[0].route)).toEqual(['companyExpenses', 'invoices', 'doc-1']);
+    expect(entries[0].values.app).toMatchObject({ active: 'companyExpenses', companyExpenseView: 'invoices', financialView: 'suppliers' });
+    // 非发票的旧路由一条都不动。
+    expect(entries[1].route).toBe(JSON.stringify(['companyExpenses', 'companyInfo']));
+  });
+
+  // 票 03 修复（F1）：旧二级键在任何页面都会留着上一次财务视图，反向断言它不能覆盖
+  // 「最后停在客户页」这种真实最后位置。
+  it('keeps the last location when the legacy invoice key belongs to another page', () => {
+    const previous = (globalThis as { window?: unknown }).window;
+    const store = new Map<string, string>();
+    (globalThis as { window?: unknown }).window = {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => { store.set(key, value); },
+      },
+    };
+    try {
+      store.set(NAVIGATION_STORAGE_KEY, JSON.stringify({ active: 'clients', financialView: 'invoices' }));
+      const restored = readNavigationState();
+      expect(restored.active).toBe('clients');
+      expect(restored.financialView).toBeUndefined();
+      expect(restored.companyExpenseView).toBeUndefined();
+      // 正向：旧最后位置确实在财务组时，才迁到台账容器的发票子视图。
+      store.set(NAVIGATION_STORAGE_KEY, JSON.stringify({ active: 'financial', financialView: 'invoices' }));
+      const migrated = readNavigationState();
+      expect(migrated.active).toBe('companyExpenses');
+      expect(migrated.companyExpenseView).toBe('invoices');
+    } finally {
+      (globalThis as { window?: unknown }).window = previous;
+    }
   });
 
   // 票 01 第 9 条：台账组容器也要按二级子视图区分历史条目，否则在容器里切子视图

@@ -587,6 +587,7 @@ export function readNavigationState() {
           recordTab: string;
           inventoryView: string;
           companyExpenseView: string;
+          financialView: string;
         }>)
       : {};
     // 「公司台账管理」已扶正为与财务管理同构的容器（`active === "companyExpenses"` 只表示
@@ -594,6 +595,10 @@ export function readNavigationState() {
     // 「费用统计」，那一页现在叫「公司费用付款管理」，是容器的一个子视图：读回时留在容器里
     // 并指名子视图，老用户升级后不会落回默认页。
     const legacyCompanyExpenses = value.active === "companyExpenses";
+    // 票 03：发票台账管理已从财务组的二级视图迁入台账组容器（active === "companyExpenses" +
+    // companyExpenseView === "invoices"）。历史持久值把发票记成 financialView === "invoices"，
+    // 读回时改写成容器的一级值 + 二级视图，老用户升级后不会落回默认页或财务组。
+    const legacyInvoices = value.active === "financial" && value.financialView === "invoices";
     // 票 02：借款还款管理已从一级页面迁入财务管理组的二级视图（financial + borrowing），
     // 历史持久值 active === "borrowing" 读回时改写成 financial + financialView='borrowing'。
     const legacyBorrowing = value.active === "borrowing";
@@ -602,11 +607,13 @@ export function readNavigationState() {
       // 旧持久值只记了 active === "companyExpenses"（当时的「费用统计」），没有二级视图，
       // 这里补上默认子视图；新持久值带了二级视图就原样收敛保留，不覆盖用户当前所在子视图。
       companyExpenseView:
-        legacyCompanyExpenses || value.companyExpenseView !== undefined
-          ? resolveCompanyExpenseView(value.companyExpenseView)
+        legacyCompanyExpenses || legacyInvoices || value.companyExpenseView !== undefined
+          ? resolveCompanyExpenseView(legacyInvoices ? "invoices" : value.companyExpenseView)
           : undefined,
       active:
-        value.active === "clients" ||
+        legacyInvoices
+          ? "companyExpenses"
+          : value.active === "clients" ||
         value.active === "inventory" ||
         value.active === "financial" ||
         value.active === "companyExpenses" ||

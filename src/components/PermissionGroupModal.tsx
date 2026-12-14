@@ -24,7 +24,7 @@ export function buildPermissionHierarchy(hierarchy: {
     { parent: "supplierPurchaseView", children: ["supplierPaymentCreate", "supplierPaymentDelete"] },
     { parent: "supplierReturnView", children: ["supplierRefundCreate", "supplierRefundDelete"] },
     { parent: "dashboard", children: ["financialCustomerReminders", "clientProfitAnalysis", "financialSupplierAccounting"] },
-    { parent: "financial", children: ["fundsView", "customerRefunds", "supplierPurchaseView", "supplierReturnView", "costPaymentStatistics", "invoiceLedgerView", "borrowingView"] },
+    { parent: "financial", children: ["fundsView", "customerRefunds", "supplierPurchaseView", "supplierReturnView", "costPaymentStatistics", "borrowingView"] },
     // 资金核实与其他三个板块一样是资金账户管理的子项：父项勾选连带授予、全选判定也算它，
     // 两处选择始终一致。服务端仍保留「只有 fundsHistoryView 也能核实」的兼容分支，
     // 供历史数据与直接授予使用，不体现在这棵树上。
@@ -40,7 +40,7 @@ export function buildPermissionHierarchy(hierarchy: {
     { parent: "payment", children: hierarchy.paymentSubPermissions },
     { parent: "cost", children: hierarchy.costSubPermissions },
     { parent: "info", children: hierarchy.infoSubPermissions },
-    { parent: "companyExpenses", children: [...hierarchy.companyExpenseSubPermissions, 'payrollAccess'] },
+    { parent: "companyExpenses", children: [...hierarchy.companyExpenseSubPermissions, 'payrollAccess', 'invoiceLedgerView'] },
     { parent: 'payrollAccess', children: payrollPermissions.filter(item => item.key !== 'payrollAccess').map(item => item.key) },
     { parent: 'borrowingView', children: ['borrowingEdit'] },
     { parent: "companyInfo", children: hierarchy.companyInfoSubPermissions },

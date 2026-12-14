@@ -10,7 +10,7 @@ const props: ComponentProps<typeof AppSidebar> = {
   canViewCompanyExpenses: false, canViewDailyExpenses: false, canViewCompanyInfo: false, canViewPayroll: false,
   clientsExpanded: false, companyExpensesExpanded: false, clientGroups: [], hasFilteredClients: false,
   renderClientGroup: () => null, onDashboard: noop, onClients: noop, onCompanyExpenses: noop, onDailyExpenses: noop,
-  onCompanyInfo: noop, onUsers: noop, onLogout: noop, onInventory: noop, onPayroll: noop, onFinancial: noop,
+  onCompanyInfo: noop, onUsers: noop, onLogout: noop, onInventory: noop, onPayroll: noop, onFinancial: noop, onCompanyExpenseView: noop,
   canViewCustomerRefunds: false, canViewFinanceApprovals: false, canViewFinancial: true, canViewReminders: true,
   canViewCostPayments: false, canViewClientProfitAnalysis: true, canViewSupplierAccounting: true,
   inventoryView: 'stock', inventoryExpanded: false, onInventoryView: noop, canViewInventoryCost: true,

@@ -98,7 +98,6 @@ import { normalizeAttachments } from './services/attachments';
 import { formatClientCreatedAt, money, toLocalDateTimeInputValue } from './services/formatters';
 import { usePageAssembly } from "./components/PageAssembly";
 import { FundsLedgerView } from './components/pages/FundsLedgerView';
-import { InvoiceLedgerView } from './components/pages/InvoiceLedgerView';
 import { RemindersView } from './components/pages/RemindersView';
 import { InventoryView } from './components/pages/InventoryView';
 import { CustomerRefundsView } from './components/pages/CustomerRefundsView';
@@ -180,24 +179,32 @@ function AppContent() {
     receiptSplits, setReceiptSplits,
   } = useReceiptAccountState();
   const attachmentUploadGeneration = useRef(0);
+  // 「发票台账管理」已移入公司台账组（active='companyExpenses' + companyExpenseView='invoices'）：
+  // 旧的独立持久键 `yunqiao-financial-view === 'invoices'` 在这里改写成台账组的落点。
+  // 这个键在任何页面都会留着上一次财务二级视图，所以还要求「上次最后位置确实在财务组」，
+  // 否则会把停在客户页的人强行送回发票台账。
+  const legacyInvoiceLocation = navigation.active === 'financial' && (() => {
+    try { return localStorage.getItem('yunqiao-financial-view') === 'invoices'; } catch { return false; }
+  })();
   const [active, setActive] = useState<
     "dashboard" | "clients" | "inventory" | "financial" | "companyExpenses" | "dailyExpenses" | "companyInfo" | "payroll" | "users"
-  >(navigation.active);
+  >(() => legacyInvoiceLocation ? "companyExpenses" : navigation.active);
   const [dashboardSettlementJump, setDashboardSettlementJump] = useState<SettlementJump | null>(null);
   const [dashboardUnknownCostFilter, setDashboardUnknownCostFilter] = useState<{ start: string; end: string; metric?: 'total' | 'paid' | 'unpaid' } | null>(null);
-  const [financialView, setFinancialView] = useState<'funds' | 'invoices' | 'approvals' | 'profit' | 'suppliers' | 'supplierPurchases' | 'supplierReturns' | 'customerPayments' | 'reminders' | 'customerRefunds' | 'companyExpensePayments' | 'borrowing'>(() => {
+  const [financialView, setFinancialView] = useState<'funds' | 'approvals' | 'profit' | 'suppliers' | 'supplierPurchases' | 'supplierReturns' | 'customerPayments' | 'reminders' | 'customerRefunds' | 'companyExpensePayments' | 'borrowing'>(() => {
     // 旧存储把「费用统计」记成 active === "companyExpenses"，readNavigationState 已把它
     // 改写成 financial + companyExpensePayments；这条优先于 localStorage 里的旧二级视图。
     if (navigation.financialView === "companyExpensePayments") return "companyExpensePayments";
     // 票 02：历史 active === "borrowing" 读回时已迁移成 financial + financialView='borrowing'。
     if (navigation.financialView === "borrowing") return "borrowing";
-    try { const stored = localStorage.getItem('yunqiao-financial-view'); return stored === 'approvals' ? 'funds' : stored === 'funds' || stored === 'invoices' || stored === 'customerRefunds' || stored === 'customerPayments' || stored === 'profit' || stored === 'reminders' || stored === 'supplierPurchases' || stored === 'supplierReturns' || stored === 'companyExpensePayments' || stored === 'borrowing' ? stored : 'suppliers'; } catch { return 'suppliers'; }
+    try { const stored = localStorage.getItem('yunqiao-financial-view'); return stored === 'approvals' ? 'funds' : stored === 'funds' || stored === 'customerRefunds' || stored === 'customerPayments' || stored === 'profit' || stored === 'reminders' || stored === 'supplierPurchases' || stored === 'supplierReturns' || stored === 'companyExpensePayments' || stored === 'borrowing' ? stored : 'suppliers'; } catch { return 'suppliers'; }
   });
   useEffect(() => { try { localStorage.setItem('yunqiao-financial-view', financialView); } catch { /* Storage may be unavailable. */ } }, [financialView]);
   // 台账组容器的二级视图：与 financialView 同构，决定容器里实际显示哪一页。
   const [companyExpenseView, setCompanyExpenseView] = useState<CompanyExpenseView>(() => {
     // 旧持久值里的子视图已由 readNavigationState 收敛；否则回落到专属键，任何非法值都收敛到默认子视图。
     if (navigation.companyExpenseView) return navigation.companyExpenseView;
+    if (legacyInvoiceLocation) return 'invoices';
     try {
       return resolveCompanyExpenseView(localStorage.getItem('yunqiao-company-expense-view'));
     } catch {
@@ -1706,7 +1713,7 @@ function AppContent() {
         clientsExpanded={clientsExpanded} companyExpensesExpanded={companyExpensesExpanded} clientGroups={clientGroups}
         hasFilteredClients={filteredClients.length > 0} renderClientGroup={renderClientGroup}
         onDashboard={() => { setActive("dashboard"); setMobileNavOpen(false); }}
-        canViewInventoryPage={key => canAccess(key as PermissionKey)} canViewSupplierAccounting={canAccess('financialSupplierAccounting')} canViewSupplierPurchases={canAccess('supplierPurchaseView')} canViewSupplierReturns={canAccess('supplierReturnView')} financialView={financialView} canViewCustomerRefunds={canAccess('customerRefunds')} canViewFunds={(canAccess('fundsView') || canAccess('fundsHistoryView'))} canViewInvoices={canAccess('invoiceLedgerView')} canViewFinancial={(canAccess('fundsView') || canAccess('fundsHistoryView')) || canAccess('invoiceLedgerView') || canAccess('customerRefunds') || canAccess('financial') || canViewCostPaymentStatistics || canAccess('supplierPurchaseView') || canAccess('supplierReturnView') || canViewCompanyExpenses || canAccess('borrowingView')} canViewReminders={canAccess('financialCustomerReminders')} canViewCostPayments={canViewCostPaymentStatistics} canViewClientProfitAnalysis={canViewClientProfitAnalysis}
+        canViewInventoryPage={key => canAccess(key as PermissionKey)} canViewSupplierAccounting={canAccess('financialSupplierAccounting')} canViewSupplierPurchases={canAccess('supplierPurchaseView')} canViewSupplierReturns={canAccess('supplierReturnView')} financialView={financialView} canViewCustomerRefunds={canAccess('customerRefunds')} canViewFunds={(canAccess('fundsView') || canAccess('fundsHistoryView'))} canViewInvoices={canAccess('invoiceLedgerView')} canViewFinancial={(canAccess('fundsView') || canAccess('fundsHistoryView')) || canAccess('customerRefunds') || canAccess('financial') || canViewCostPaymentStatistics || canAccess('supplierPurchaseView') || canAccess('supplierReturnView') || canViewCompanyExpenses || canAccess('borrowingView')} canViewReminders={canAccess('financialCustomerReminders')} canViewCostPayments={canViewCostPaymentStatistics} canViewClientProfitAnalysis={canViewClientProfitAnalysis}
         onFinancial={view => { setFinancialView(view); setInventorySourceId(undefined); setActive('financial'); setMobileNavOpen(false); }}
         inventoryView={inventoryView} inventoryExpanded={inventoryExpanded} canViewInventoryCost={session?.role === '管理员' || Boolean(sessionPermissionGroup?.permissions.includes('inventoryCost'))}
         onInventoryView={view => { setInventorySourceId(undefined); setInventoryView(view); setActive('inventory'); setMobileNavOpen(false); }}
@@ -1727,6 +1734,7 @@ function AppContent() {
           if (!alreadyOnClients) setMobileNavOpen(false);
         }}
         companyExpenseView={companyExpenseView}
+        onCompanyExpenseView={(view) => { setCompanyExpenseView(view); setActive('companyExpenses'); setCompanyExpensesExpanded(true); setMobileNavOpen(false); }}
         onCompanyExpenses={() => {
           // 父级按钮不再只 toggle：先把容器设为当前页，再展开子菜单。
           const landing = companyExpensesParentClick(companyExpenseView);
@@ -1746,11 +1754,8 @@ function AppContent() {
           onBack={() => { if (pageHistory?.canBack) pageHistory.back(); else if (!pageHistory?.blocked()) setSelectedId(''); }}
           onForward={() => pageHistory?.forward()}
           mobileNavOpen={mobileNavOpen} onToggleMobileNav={() => setMobileNavOpen((current) => !current)}
-          eyebrow={pageTitleEyebrow(active === 'companyExpenses' && companyExpenseView === 'companyInfo' ? 'companyInfo' : active === 'companyExpenses' ? 'financial' : active)}
-          title={pageTitleFor(
-            active === 'companyExpenses' && companyExpenseView === 'companyInfo' ? 'companyInfo' : active === 'companyExpenses' ? 'financial' : active,
-            { selected: Boolean(selected), financialView: active === 'companyExpenses' && companyExpenseView !== 'companyInfo' ? companyExpenseView : financialView, inventoryView, inventoryTabs },
-          )}
+          eyebrow={pageTitleEyebrow(active, companyExpenseView)}
+          title={pageTitleFor(active, { selected: Boolean(selected), financialView, inventoryView, inventoryTabs, companyExpenseView })}
           inventoryActive={active === 'inventory'} inventoryView={inventoryView}
           session={session}
           accountMenuOpen={accountMenuOpen}
@@ -1762,7 +1767,6 @@ function AppContent() {
         {pages}
 
         {active === 'financial' && financialView === 'funds' && (canAccess('fundsView') || canAccess('fundsHistoryView')) && session && <FundsLedgerView session={session} users={users} permissions={sessionPermissionGroup?.permissions || []} onOpenSource={fundsHandlers.openSource} />}
-        {active === 'financial' && financialView === 'invoices' && canAccess('invoiceLedgerView') && <InvoiceLedgerView onOpenClient={invoiceHandlers.onOpenClient} onOpenSource={invoiceHandlers.onOpenSource} onAddClient={invoiceHandlers.onAddClient} />}
         {active === "financial" && financialView === 'reminders' && canAccess('financialCustomerReminders') && <RemindersView
           collapsed={remindersCollapsed}
           onToggle={() => setRemindersCollapsed((current) => !current)}

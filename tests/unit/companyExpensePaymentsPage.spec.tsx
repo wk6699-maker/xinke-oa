@@ -244,6 +244,11 @@ it('dispatches the 台账组 container to 发票台账', () => {
   expect(html).not.toContain('company-expense-view');
 });
 
+// 票 03：发票台账管理从财务组迁入台账组容器后，财务组那条分页不再渲染。
+it('no longer dispatches financial + invoices to the ledger page', () => {
+  expect(renderAssembly({ active: 'financial', financialView: 'invoices' })).not.toContain('invoice-ledger-view');
+});
+
 it('falls back to the default sub-view when the container has no usable 二级值', () => {
   for (const companyExpenseView of [undefined, null, '', 'dailyExpenses']) {
     const html = renderAssembly({ companyExpenseView });
@@ -254,6 +259,85 @@ it('falls back to the default sub-view when the container has no usable 二级�
 it('keeps the standalone companyInfo page value rendering 公司信息管理', () => {
   const html = renderAssembly({ active: 'companyInfo', companyExpenseView: undefined });
   expect(html).toContain('company-info-view');
+});
+
+// 票 03：旧持久值把发票记成 financialView === 'invoices'，读回时迁到台账组容器。
+it('rewrites the retired financial + invoices navigation value into the ledger container', async () => {
+  const { readNavigationState, NAVIGATION_STORAGE_KEY } = await import('../../src/services/appBootstrap');
+  const store = new Map<string, string>();
+  const globals = globalThis as { window?: unknown };
+  const previous = globals.window;
+  globals.window = {
+    localStorage: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value); },
+    },
+  };
+  try {
+    store.set(NAVIGATION_STORAGE_KEY, JSON.stringify({ active: 'financial', financialView: 'invoices' }));
+    const restored = readNavigationState();
+    expect(restored.active).toBe('companyExpenses');
+    expect(restored.companyExpenseView).toBe('invoices');
+    expect(restored.financialView).toBeUndefined();
+    // 新持久值（台账组容器 + 发票子视图）原样读回。
+    store.set(NAVIGATION_STORAGE_KEY, JSON.stringify({ active: 'companyExpenses', companyExpenseView: 'invoices' }));
+    expect(readNavigationState().active).toBe('companyExpenses');
+    expect(readNavigationState().companyExpenseView).toBe('invoices');
+    // 财务组的新持久值不再被误判成发票位置。
+    store.set(NAVIGATION_STORAGE_KEY, JSON.stringify({ active: 'financial', companyExpenseView: 'companyInfo' }));
+    expect(readNavigationState().active).toBe('financial');
+    expect(readNavigationState().companyExpenseView).toBe('companyInfo');
+  } finally {
+    globals.window = previous;
+  }
+});
+
+// 票 03 修复（F3）：台账组是容器，眉标与标题跟着二级子视图走（公司信息子视图保持 COMPANY INFORMATION）。
+it('keeps the company-info eyebrow and ledger titles inside the container', () => {
+  expect(pageEyebrow('companyExpenses', 'companyInfo')).toBe('COMPANY INFORMATION');
+  expect(pageEyebrow('companyExpenses', 'invoices')).toBe('COMPANY EXPENSES');
+  expect(pageEyebrow('companyExpenses', 'companyExpensePayments')).toBe('COMPANY EXPENSES');
+  expect(pageEyebrow('companyExpenses')).toBe('COMPANY EXPENSES');
+  expect(pageEyebrow('financial')).toBe('FINANCE');
+  expect(pageEyebrow('companyInfo')).toBe('COMPANY INFORMATION');
+  const base = { selected: false, financialView: 'suppliers', inventoryView: 'stock', inventoryTabs: [] as ReadonlyArray<readonly string[]> };
+  expect(pageTitle('companyExpenses', { ...base, companyExpenseView: 'invoices' })).toBe('发票台账管理');
+  expect(pageTitle('companyExpenses', { ...base, companyExpenseView: 'companyInfo' })).toBe('公司信息管理');
+  expect(pageTitle('companyExpenses', base)).toBe('公司台账管理');
+  expect(pageTitle('financial', { ...base, financialView: 'supplierPurchases' })).toBe('供应商采购结算');
+});
+
+// 票 03 修复（F1）：旧发票键只说明「上次在财务组的二级是发票」，它不能覆盖真正的最后位置。
+it('does not hijack the last location with a stale invoice key from another page', async () => {
+  const { readNavigationState, NAVIGATION_STORAGE_KEY } = await import('../../src/services/appBootstrap');
+  const store = new Map<string, string>();
+  const globals = globalThis as { window?: unknown };
+  const previous = globals.window;
+  globals.window = {
+    localStorage: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value); },
+    },
+  };
+  try {
+    // 最后停在客户页，但单独存的财务二级值还留着 'invoices'：不得被改写成发票页。
+    store.set('yunqiao-financial-view', 'invoices');
+    store.set(NAVIGATION_STORAGE_KEY, JSON.stringify({ active: 'clients', financialView: 'invoices' }));
+    const navigation = readNavigationState();
+    expect(navigation.active).toBe('clients');
+    expect(navigation.companyExpenseView).toBeUndefined();
+    expect(navigation.financialView).toBeUndefined();
+    // App.tsx 的迁移前置：只有最后位置在财务组，旧二级键才算发票落点。
+    const legacyInvoiceLocation = navigation.active === 'financial' && store.get('yunqiao-financial-view') === 'invoices';
+    expect(legacyInvoiceLocation).toBe(false);
+    // 同一份键，最后位置在财务组时才迁移。
+    store.set(NAVIGATION_STORAGE_KEY, JSON.stringify({ active: 'financial', financialView: 'invoices' }));
+    const migrated = readNavigationState();
+    expect(migrated.active).toBe('companyExpenses');
+    expect(migrated.companyExpenseView).toBe('invoices');
+  } finally {
+    globals.window = previous;
+  }
 });
 
 // 票 02：借款还款管理从一级页面迁入财务管理的二级视图。

@@ -30,6 +30,31 @@ export function navigationRoute(
         : active === 'companyExpenses' ? [active, companyExpense || ''] : [active]);
 }
 
+/**
+ * 票 03：发票台账管理已从财务管理组的二级视图迁入公司台账组容器。
+ * 历史快照把那一页记成 route `["financial","invoices",source]`，读回时迁移成容器路由
+ * `["companyExpenses","invoices"]`，并把快照里的 active/companyExpenseView 改写成容器的落点，
+ * 否则恢复后会停在一页已不存在的财务分页上。纯函数，便于单测。
+ */
+export function migrateLegacyNavigationEntries(entries: Entry[]): Entry[] {
+  return entries.map((entry) => {
+    let route: unknown;
+    try { route = JSON.parse(entry.route); } catch { return entry; }
+    if (!Array.isArray(route) || route[0] !== 'financial' || route[1] !== 'invoices') return entry;
+    // 容器路由规约与财务组一致：[active, 二级视图, 来源定位 id, ...]，route[2] 之后原样保留。
+    const migrated = { ...entry, route: JSON.stringify(['companyExpenses', 'invoices', ...route.slice(2)]) };
+    const app = entry.values?.app as Values | undefined;
+    if (!app) return migrated;
+    return {
+      ...migrated,
+      values: {
+        ...entry.values,
+        app: { ...app, active: 'companyExpenses', companyExpenseView: 'invoices', financialView: 'suppliers' },
+      },
+    };
+  });
+}
+
 // Only UI state is registered here. Business records, credentials and forms never enter history.
 export class NavigationHistory {
   bindings = new Map<string, Binding>();
@@ -106,7 +131,7 @@ export class NavigationHistory {
       try { saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null'); } catch { /* Start a fresh history. */ }
       const marker = window.history.state?.[markerKey];
       if (saved?.owner === owner && Array.isArray(saved.entries) && saved.entries[saved.index]?.id === marker?.id && marker.owner === owner) {
-        this.entries = saved.entries; this.index = saved.index;
+        this.entries = migrateLegacyNavigationEntries(saved.entries); this.index = saved.index;
         this.apply(this.current);
         return;
       }

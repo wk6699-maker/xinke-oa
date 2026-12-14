@@ -37,8 +37,9 @@ describe("canStayOnPage", () => {
   it("财务页按具体视图的权限键判定", () => {
     const funds = context({ canAccess: (key) => key === "fundsHistoryView" });
     expect(canStayOnPage("financial", "funds", funds)).toBe(true);
+    // 票 03：发票台账已移出台账组，财务组里不再有 invoices 分页；判定走容器子视图。
     const invoices = context({ canAccess: (key) => key === "invoiceLedgerView" });
-    expect(canStayOnPage("financial", "invoices", invoices)).toBe(true);
+    expect(canStayOnPage("companyExpenses", "funds", invoices, "invoices")).toBe(true);
     const supplier = context({
       canViewInventory: true,
       canAccess: (key) => key === "inventoryCost" || key === "supplierPurchaseView",
@@ -156,6 +157,15 @@ describe("resolvePageFallback", () => {
     expect(resolvePageFallback("dashboard", "funds", ctx)).toEqual({
       page: "dailyExpenses",
       financialView: "funds",
+    } satisfies PageFallback);
+  });
+
+  it("只有发票权限时落回台账容器的发票子视图", () => {
+    const ctx = context({ canAccess: (key) => key === "invoiceLedgerView" });
+    expect(resolvePageFallback("users", "funds", ctx)).toEqual({
+      page: "companyExpenses",
+      financialView: "funds",
+      companyExpenseView: "invoices",
     } satisfies PageFallback);
   });
 

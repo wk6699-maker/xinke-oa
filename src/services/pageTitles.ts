@@ -5,9 +5,11 @@ export type PageTitleContext = {
   financialView: string;
   inventoryView: string;
   inventoryTabs: ReadonlyArray<readonly string[]>;
+  /** 台账组容器的二级视图；台账组是容器，标题按它区分具体子页。 */
+  companyExpenseView?: string;
 };
 
-export function pageEyebrow(active: string): string {
+export function pageEyebrow(active: string, companyExpenseView?: string): string {
   return active === "dashboard"
     ? "OVERVIEW"
     : active === "clients"
@@ -17,7 +19,9 @@ export function pageEyebrow(active: string): string {
         : active === "inventory"
           ? "INVENTORY"
           : active === "companyExpenses"
-            ? "COMPANY EXPENSES"
+            ? companyExpenseView === "companyInfo"
+              ? "COMPANY INFORMATION"
+              : "COMPANY EXPENSES"
             : active === "dailyExpenses"
               ? "DAILY EXPENSES"
               : active === "companyInfo"
@@ -34,9 +38,7 @@ export function pageTitle(active: string, context: PageTitleContext): string {
     const financialView = context.financialView;
     return financialView === "funds"
       ? "资金账户管理"
-      : financialView === "invoices"
-        ? "发票台账管理"
-        : financialView === "approvals"
+      : financialView === "approvals"
           ? "付款审批"
           : financialView === "customerRefunds"
             ? "客户退款管理"
@@ -73,7 +75,16 @@ export function pageTitle(active: string, context: PageTitleContext): string {
       "进销存管理"
     );
   }
-  if (active === "companyExpenses") return "公司台账管理";
+  if (active === "companyExpenses") {
+    const companyExpenseView = context.companyExpenseView;
+    return companyExpenseView === "invoices"
+      ? "发票台账管理"
+      : companyExpenseView === "companyInfo"
+        ? "公司信息管理"
+        : companyExpenseView === "companyExpensePayments"
+          ? "公司费用付款管理"
+          : "公司台账管理";
+  }
   if (active === "dailyExpenses") return "日常费用管理";
   if (active === "companyInfo") return "公司信息管理";
   if (active === "payroll") return "工资管理";

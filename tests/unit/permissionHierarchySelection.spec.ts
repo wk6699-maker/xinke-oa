@@ -90,6 +90,42 @@ describe('permission hierarchy selection', () => {
     const selected = updatePermissionSelection([], 'financial', true, hierarchy);
     expect(parentCheckboxState(financialTree!, selected).allChildrenSelected).toBe(true);
   });
+  // 票 03：发票台账权限组从财务树挪到台账树，父级联动跟着改向 companyExpenses。
+  it('links invoice ledger permissions to the companyExpenses ancestor instead of financial', () => {
+    for (const key of ['invoiceLedgerView', 'invoiceLedgerCreate', 'invoiceLedgerEdit', 'invoiceLedgerVoid', 'invoiceLedgerDelete'] as const) {
+      const selected = updatePermissionSelection([], key, true, hierarchy);
+      expect(selected).toContain('companyExpenses');
+      expect(selected).not.toContain('financial');
+      expect(selected).toEqual(expect.arrayContaining(['invoiceLedgerView']));
+    }
+    const cleared = updatePermissionSelection(['companyExpenses', 'invoiceLedgerView', 'invoiceLedgerCreate'], 'invoiceLedgerView', false, hierarchy);
+    expect(cleared).not.toContain('invoiceLedgerView');
+    expect(cleared).not.toContain('invoiceLedgerCreate');
+    expect(cleared).toContain('companyExpenses');
+  });
+  it('keeps the permission tree and the selected set consistent for the invoice ledger', () => {
+    const tree = buildPermissionHierarchy({
+      feeSubPermissions: hierarchy.feeSubPermissions, paymentSubPermissions: hierarchy.paymentSubPermissions,
+      costSubPermissions: hierarchy.costSubPermissions, infoSubPermissions: hierarchy.infoSubPermissions,
+      companyExpenseSubPermissions: hierarchy.companyExpensePermissions, companyInfoSubPermissions: hierarchy.companyInfoSubPermissions,
+      dailyExpenseSubPermissions: hierarchy.dailyExpenseSubPermissions,
+    });
+    const ledgerTree = tree.find(entry => entry.parent === 'companyExpenses');
+    expect(ledgerTree?.children).toContain('invoiceLedgerView');
+    const financialTree = tree.find(entry => entry.parent === 'financial');
+    expect(financialTree?.children).not.toContain('invoiceLedgerView');
+    const selected = updatePermissionSelection([], 'companyExpenses', true, hierarchy);
+    for (const key of ['invoiceLedgerView', 'invoiceLedgerCreate', 'invoiceLedgerEdit', 'invoiceLedgerVoid', 'invoiceLedgerDelete'] as const) {
+      expect(selected).toContain(key);
+    }
+    expect(parentCheckboxState(ledgerTree!, selected).allChildrenSelected).toBe(true);
+  });
+  it('adds the companyExpenses parent for legacy groups that only store invoice permissions', () => {
+    expect(permissionGroupSelection({ id: 'legacy', name: '旧组', permissions: ['invoiceLedgerView'] }, [], []))
+      .toEqual(['invoiceLedgerView', 'companyExpenses']);
+    expect(permissionGroupSelection({ id: 'legacy', name: '旧组', permissions: ['invoiceLedgerDelete'] }, [], []))
+      .toEqual(['invoiceLedgerDelete', 'companyExpenses']);
+  });
   it('adds the financial parent for legacy groups that only store borrowing permissions', () => {
     expect(permissionGroupSelection({ id: 'legacy', name: '旧组', permissions: ['borrowingView'] }, [], []))
       .toEqual(['borrowingView', 'financial']);
