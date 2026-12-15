@@ -1,7 +1,7 @@
 import { createElement, type ReactElement } from 'react';
 import { expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import CompanyExpensePage, { expenseTabs } from '../../src/components/CompanyExpensePage';
+import CompanyExpensePage, { expenseTabs, type ExpenseTab } from '../../src/components/CompanyExpensePage';
 import { filterPayrollRecords, payrollRecordsForSource } from '../../src/components/CompanyPayrollSummary';
 import type { PayrollRecord } from '../../src/types/payroll';
 import { money } from '../../src/services/formatters';
@@ -118,6 +118,22 @@ it('falls back to the payroll tab when the account can see payroll but not daily
   // 有工资权限时页签栏仍在，且选中的是工资管理。
   expect(html).toContain('aria-label="公司费用管理页签"');
   expect(html).toMatch(/aria-selected="true"[^>]*>工资管理</);
+});
+
+// 票 05 遗留③：快照或旧链接给来非法页签值（如 'bogus'）时回落日常费用，不能渲染空白页签。
+// 这里给足两项权限（canViewPayroll 与 canViewDaily 都为 true），把回落行为本身单独钉住。
+it('falls back to the daily panel and the 日常费用 tab for an illegal tab value', () => {
+  const html = render({
+    canViewPayroll: true,
+    canViewDaily: true,
+    tab: 'bogus' as ExpenseTab,
+    payrollManagementContent: <div data-testid="payroll-management-panel">工资管理面板</div>,
+  });
+  expect(html).toContain('data-testid="daily-panel"');
+  expect(html).not.toContain('data-testid="payroll-management-panel"');
+  expect(html).not.toContain('正在加载工资管理');
+  expect(html).toMatch(/aria-selected="true"[^>]*>日常费用</);
+  expect(html).not.toMatch(/aria-selected="true"[^>]*>工资管理</);
 });
 
 // 票 06 遗留①：没有工资权限时即使受控值停在工资两页签，也要回到日常费用，不留空白内容区。

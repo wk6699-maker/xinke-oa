@@ -8,6 +8,8 @@
 import { it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CompanyExpenseView, payrollManagementProps } from '../../src/components/pages/CompanyExpenseView';
+import { PayrollPanel } from '../../src/components/PayrollPanel';
+import { payrollView } from '../../server/payroll.mjs';
 import { payrollPermissions } from '../../src/types/payroll';
 import type { PermissionKey } from '../../src/types/domain';
 import { money } from '../../src/services/formatters';
@@ -117,4 +119,60 @@ it('marks a 查看者 session read-only inside the 工资管理 panel', () => {
     serverSync: { pollNow: () => {} },
   } as never);
   expect(props.readOnly).toBe(true);
+});
+
+// 票 05 遗留③：只有 payrollOwn 的账号，在「工资管理」页签里看到的是真实工资条数据，
+// 且只有本人那一条——服务端 payrollView 已按权限过滤，面板把过滤后的记录原样渲染出来。
+// 静态渲染没有点击可以切月份，夹具月份跟当月对齐。
+const currentMonth = new Date().toLocaleDateString('sv-SE').slice(0, 7);
+
+function payrollFixture(overrides: Record<string, unknown> = {}) {
+  const amounts = { base: 0, performance: 0, allowance: 0, bonus: 0, other: 0, absence: 0, insurance: 0, housingFund: 0, tax: 0 };
+  return {
+    id: 'rec-own', version: 1, employeeId: 'u-7', employeeName: '李四', month: currentMonth,
+    note: '', ...amounts, gross: 0, deduction: 0, net: 0, status: 'paid', operatorName: '财务',
+    paymentRecords: [], ...overrides,
+  };
+}
+
+it('renders the payroll-own account’s own salary record and amount in the real 工资管理 panel', () => {
+  const payload = {
+    employees: ['李四', '王五'],
+    users: [
+      { id: 'u-7', name: '李四', username: 'lisi', status: '正常', role: '销售', permissionGroupId: 'own' },
+      { id: 'u-9', name: '王五', username: 'wangwu', status: '正常', role: '销售', permissionGroupId: 'other' },
+    ],
+    permissionGroups: [
+      { id: 'own', permissions: ['payrollOwn'] },
+      { id: 'other', permissions: ['payroll'] },
+    ],
+    payroll: {
+      records: [
+        payrollFixture({ id: 'rec-own', employeeId: 'u-7', employeeName: '李四', base: 5000, gross: 5000, net: 5000, status: 'paid' }),
+        payrollFixture({ id: 'rec-other', employeeId: 'u-9', employeeName: '王五', base: 9000, gross: 9000, net: 9000, status: 'paid' }),
+      ],
+    },
+  };
+  // 服务端按 payrollOwn 过滤：只留本人且已发放的那一条。
+  const visible = payrollView(payload, 'u-7');
+  expect(visible.records.map((item: { id: string }) => item.id)).toEqual(['rec-own']);
+
+  const props = payrollManagementProps({
+    session: { id: 'u-7', name: '李四', role: '销售' },
+    apiFetch,
+    canAccess: (key: PermissionKey) => key === 'payrollOwn',
+    serverSync: { pollNow: () => {} },
+  } as never);
+  const html = renderToStaticMarkup(
+    <PayrollPanel {...props} initialData={{ records: visible.records, employees: visible.employees }} />,
+  );
+  // 真实面板内容在位（不是懒加载占位），并且只显示本人那一条：姓名与金额都在，别人的不在。
+  expect(html).toContain('payroll-table');
+  expect(html).toContain('李四');
+  expect(html).toContain('5,000.00');
+  expect(html).not.toContain('王五');
+  expect(html).not.toContain('9,000.00');
+  // 只有 payrollOwn：页签标题按本人视图给出「我的工资条」，没有任何编辑/付款入口。
+  expect(html).toContain('我的工资条');
+  expect(html).not.toContain('登记工资');
 });
