@@ -12,6 +12,7 @@ import { fundsSections } from "../types/funds";
 import { supplierFinancialPermissions } from "../types/financialPermissions";
 import { inventoryPermissions } from "../types/inventory";
 import { payrollPermissions } from "../types/payroll";
+import { resolveCompanyExpenseView, type CompanyExpenseView, type FinancialView } from "./pageAccess";
 
 export const seedClients: Client[] = [
   {
@@ -567,13 +568,33 @@ export function readSession(): User | null {
   return null;
 }
 
+/** 财务管理组的合法二级视图（含票 01/02/03/04 引入的新板块），用于把持久值收紧到已知成员。 */
+const financialViewValues: readonly FinancialView[] = [
+  "funds",
+  "approvals",
+  "profit",
+  "suppliers",
+  "supplierPurchases",
+  "customerPayments",
+  "reminders",
+  "peerRefunds",
+  "borrowing",
+];
+
+function isFinancialView(value: unknown): value is FinancialView {
+  return typeof value === "string" && (financialViewValues as readonly string[]).includes(value);
+}
+
 export function readNavigationState() {
   const fallback = {
     active: "dashboard" as const,
     selectedId: "",
     recordTab: "fee" as const,
     inventoryView: "summary",
-    financialView: undefined as "companyExpensePayments" | undefined,
+    financialView: undefined as FinancialView | undefined,
+    companyExpenseView: undefined as CompanyExpenseView | undefined,
+    companyExpenseTab: undefined as "daily" | "payroll" | undefined,
+    refundTab: undefined as "customer" | "supplier" | undefined,
   };
   if (typeof window === "undefined") return fallback;
   try {
@@ -584,27 +605,99 @@ export function readNavigationState() {
           selectedId: string;
           recordTab: string;
           inventoryView: string;
+          companyExpenseView: string;
+          financialView: string;
         }>)
       : {};
-    // 旧版本把「费用统计」存在 active === "companyExpenses" 下，它已并入财务管理
-    // 的「公司费用付款管理」二级板块：读回时一并改写成 financial 并指名二级视图，
-    // 老用户升级后不会落回默认页。
+    // 「公司台账管理」已扶正为与财务管理同构的容器（`active === "companyExpenses"` 只表示
+    // 在容器里，落在哪一页由 `companyExpenseView` 决定）。旧版本把它记在这个一级值下表示
+    // 「费用统计」，那一页现在叫「公司费用管理」，是容器的一个子视图：读回时留在容器里
+    // 并指名子视图，老用户升级后不会落回默认页。
     const legacyCompanyExpenses = value.active === "companyExpenses";
+    // 票 03：发票台账管理已从财务组的二级视图迁入台账组容器（active === "companyExpenses" +
+    // companyExpenseView === "invoices"）。历史持久值把发票记成 financialView === "invoices"，
+    // 读回时改写成容器的一级值 + 二级视图，老用户升级后不会落回默认页或财务组。
+    const legacyInvoices = value.active === "financial" && value.financialView === "invoices";
+    // 票 02：借款还款管理已从一级页面迁入财务管理组的二级视图（financial + borrowing），
+    // 历史持久值 active === "borrowing" 读回时改写成 financial + financialView='borrowing'。
+    const legacyBorrowing = value.active === "borrowing";
+    // 票 06：公司费用管理从财务组的二级视图挪进公司台账组容器，由「公司费用付款管理」改名；
+    // 工资管理与日常费用管理的两个一级入口被删除，收进容器的三个页签。三条旧持久值
+    // （financial + companyExpensePayments / active === payroll / active === dailyExpenses）
+    // 读回时统一改写成容器的一级值 + companyExpensePayments 子视图，老用户升级后不落回默认页。
+    const legacyFinancialCompanyExpenses =
+      value.active === "financial" && value.financialView === "companyExpensePayments";
+    const legacyPayrollPage = value.active === "payroll";
+    const legacyDailyExpensesPage = value.active === "dailyExpenses";
+    const legacyLedgerExpensePages =
+      legacyFinancialCompanyExpenses || legacyPayrollPage || legacyDailyExpensesPage;
+    // 迁移后落在哪个页签：旧工资管理独立页与旧公司费用管理板块都落「工资管理」，
+    // 旧日常费用管理独立页落「日常费用」。页签本身由 App 的 companyExpenseTab 状态持有。
+    const legacyCompanyExpenseTab: "daily" | "payroll" | undefined = legacyLedgerExpensePages
+      ? legacyDailyExpensesPage
+        ? "daily"
+        : "payroll"
+      : undefined;
+    // 票 04：客户退款管理与供应商退款管理合并成「退款管理」板块（financial + peerRefunds），
+    // 两个旧二级值读回时改写成新板块并记住当时落在哪个页签。
+    //
+    // 修复轮：二级键只按导航快照定夺 —— 快照记了二级视图就以它为准（迁移与页签归属都跟着它），
+    // 单独存的 `yunqiao-financial-view` 只在快照没有二级键、且最后位置确实停在财务组时兜底。
+    // 这样别的页面残留的旧值既不会把落点迁成退款管理，也不会在它跟快照矛盾时改写页签。
+    const snapshotFinancialView =
+      typeof value.financialView === "string" ? value.financialView : undefined;
+    const storedFinancialView =
+      value.active === "financial" && snapshotFinancialView === undefined
+        ? window.localStorage.getItem("yunqiao-financial-view")
+        : null;
+    const legacyRefundView =
+      snapshotFinancialView === "supplierReturns"
+        ? ("supplierReturns" as const)
+        : snapshotFinancialView === "customerRefunds"
+          ? ("customerRefunds" as const)
+          : storedFinancialView === "supplierReturns"
+            ? ("supplierReturns" as const)
+            : storedFinancialView === "customerRefunds"
+              ? ("customerRefunds" as const)
+              : undefined;
     return {
-      financialView: legacyCompanyExpenses ? ("companyExpensePayments" as const) : undefined,
-      active: legacyCompanyExpenses
-        ? ("financial" as const)
-        :
-        value.active === "clients" ||
+      // 快照带了二级视图就原样返回（白名单在 isFinancialView 里收紧），页面初值据此整体恢复；
+      // 只有快照没有二级键时，才由上面的旧值迁移决定落到哪一页。
+      financialView: legacyRefundView
+        ? ("peerRefunds" as const)
+        : legacyBorrowing
+          ? ("borrowing" as const)
+          : isFinancialView(snapshotFinancialView)
+            ? snapshotFinancialView
+            : undefined,
+      refundTab:
+        legacyRefundView === "customerRefunds"
+          ? ("customer" as const)
+          : legacyRefundView === "supplierReturns"
+            ? ("supplier" as const)
+            : undefined,
+      // 旧持久值只记了 active === "companyExpenses"（当时的「费用统计」），没有二级视图，
+      // 这里补上默认子视图；新持久值带了二级视图就原样收敛保留，不覆盖用户当前所在子视图。
+      companyExpenseView: legacyLedgerExpensePages
+        ? "companyExpensePayments"
+        : legacyCompanyExpenses || legacyInvoices || value.companyExpenseView !== undefined
+          ? resolveCompanyExpenseView(legacyInvoices ? "invoices" : value.companyExpenseView)
+          : undefined,
+      // 票 06 的页签迁移提示；没有命中任何旧值时交给 App 的默认页签。
+      companyExpenseTab: legacyCompanyExpenseTab,
+      active:
+        legacyLedgerExpensePages || legacyInvoices
+          ? "companyExpenses"
+          : value.active === "clients" ||
         value.active === "inventory" ||
         value.active === "financial" ||
         value.active === "companyExpenses" ||
-        value.active === "dailyExpenses" ||
-        value.active === "companyInfo" || value.active === 'payroll' ||
-        value.active === "borrowing" ||
+        value.active === "companyInfo" ||
         value.active === "users"
           ? value.active
-          : "dashboard",
+          : legacyBorrowing
+            ? "financial"
+            : "dashboard",
       selectedId: typeof value.selectedId === "string" ? value.selectedId : "",
       inventoryView:
         typeof value.inventoryView === "string" &&
@@ -628,14 +721,15 @@ export function readNavigationState() {
         | "inventory"
         | "financial"
         | "companyExpenses"
-        | "dailyExpenses"
-        | "companyInfo" | 'payroll'
-        | "borrowing"
+        | "companyInfo"
         | "users";
       selectedId: string;
       recordTab: "fee" | "payment" | "cost" | "info";
       inventoryView: string;
-      financialView?: "companyExpensePayments";
+      financialView?: FinancialView;
+      companyExpenseView?: CompanyExpenseView;
+      companyExpenseTab?: "daily" | "payroll";
+      refundTab?: "customer" | "supplier";
     };
   } catch {
     return fallback;

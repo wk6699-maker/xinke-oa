@@ -263,7 +263,8 @@ test('供应商退货自动冲抵、剩余待退款并刷新保留关联明细',
   await page.getByRole('button', { name: '进入工作台' }).click();
   const sidebar = page.locator('.app-sidebar');
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '供应商退款管理', exact: true }).click();
+  await sidebar.getByRole('button', { name: '退款管理', exact: true }).click();
+  await page.getByRole('tab', { name: '供应商退款管理', exact: true }).click();
   const returns = page.getByRole('region', { name: '供应商退款管理', exact: true });
   await expect(page.getByRole('region', { name: '供应商采购结算', exact: true })).toHaveCount(0);
   const row = returns.getByRole('row').filter({ hasText: returnDoc.id });
@@ -281,7 +282,7 @@ test('供应商退货自动冲抵、剩余待退款并刷新保留关联明细',
   await expect(returns).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 900 });
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await expect(sidebar.getByRole('button', { name: '供应商退款管理', exact: true })).toHaveClass(/active/);
+  await expect(sidebar.getByRole('button', { name: '退款管理', exact: true })).toHaveClass(/active/);
   await expect(row.getByRole('cell').nth(5)).toHaveText('50.00');
   await sidebar.getByRole('button', { name: '供应商采购结算', exact: true }).click();
   const purchase = page.getByRole('region', { name: '供应商采购结算', exact: true });
@@ -400,7 +401,8 @@ test('采购与退货结算独立显示、保留筛选并支持统计跳转', as
   await toolbar.getByRole('button', { name: '筛选', exact: true }).click();
   await expect(toolbar.getByLabel('开始日期', { exact: true })).toHaveValue('');
   await toolbar.getByRole('button', { name: '确定', exact: true }).click();
-  await sidebar.getByRole('button', { name: '供应商退款管理', exact: true }).click();
+  await sidebar.getByRole('button', { name: '退款管理', exact: true }).click();
+  await page.getByRole('tab', { name: '供应商退款管理', exact: true }).click();
   await expect(toolbar.getByLabel('搜索进销存', { exact: true })).toHaveValue('');
   await expect(purchaseRow).toHaveCount(0);
   await expect(returnRow).toBeVisible();
@@ -451,7 +453,8 @@ test('采购与退货结算独立显示、保留筛选并支持统计跳转', as
   await expect(review).toHaveCount(0);
   await expect(fundsRow).toContainText('已核实');
   expect((await api.request(`/api/funds/ledger?accountId=${refundAccountId}`)).body.entries).toHaveLength(1);
-  await sidebar.getByRole('button', { name: '供应商退款管理', exact: true }).click();
+  await sidebar.getByRole('button', { name: '退款管理', exact: true }).click();
+  await page.getByRole('tab', { name: '供应商退款管理', exact: true }).click();
   await returnRow.getByRole('button', { name: '退款明细', exact: true }).click();
   await expect(refundDialog.getByRole('link', { name: 'refund-proof.txt' })).toBeVisible();
   await refundDialog.getByRole('button', { name: '删除退款记录', exact: true }).click();
@@ -501,7 +504,7 @@ test('采购与退货结算独立显示、保留筛选并支持统计跳转', as
   await expect(returns).toHaveCount(0);
   await summary.getByRole('button', { name: `${supplier.name}的退货单，1笔`, exact: true }).click();
   await expect(returnRow).toBeVisible();
-  await expect(sidebar.getByRole('button', { name: '供应商退款管理', exact: true })).toHaveClass(/active/);
+  await expect(sidebar.getByRole('button', { name: '退款管理', exact: true })).toHaveClass(/active/);
   await expect(purchase).toHaveCount(0);
   await sidebar.getByRole('button', { name: '供应商往来统计', exact: true }).click();
   await summary.getByRole('button', { name: `${supplier.name}的采购单，2笔`, exact: true }).click();

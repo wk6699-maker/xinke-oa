@@ -13,10 +13,84 @@ const markerKey = 'yunqiaoPage';
 const scrollSelector = '.main, .records-scroll-control > :first-child';
 const emptyScroll = (): ScrollPosition => ({ x: 0, y: 0, panels: [] });
 
-export function navigationRoute(active: string, client: string, tab: string, inventory: string, financial: string, source?: string, scope?: string) {
+export function navigationRoute(
+  active: string,
+  client: string,
+  tab: string,
+  inventory: string,
+  financial: string,
+  source?: string,
+  scope?: string,
+  companyExpense?: string,
+) {
   return JSON.stringify(active === 'clients' ? [active, client, client ? tab : '', client ? scope || '' : '']
     : active === 'inventory' ? [active, inventory, source || '']
-      : active === 'financial' ? [active, financial, source || ''] : [active]);
+      : active === 'financial' ? [active, financial, source || '']
+        // 台账组是容器：二级子视图不同即不同目的地，否则容器内切换会被合并成一条历史。
+        : active === 'companyExpenses' ? [active, companyExpense || ''] : [active]);
+}
+
+/**
+ * 票 03：发票台账管理已从财务管理组的二级视图迁入公司台账组容器。
+ * 历史快照把那一页记成 route `["financial","invoices",source]`，读回时迁移成容器路由
+ * `["companyExpenses","invoices"]`，并把快照里的 active/companyExpenseView 改写成容器的落点，
+ * 否则恢复后会停在一页已不存在的财务分页上。纯函数，便于单测。
+ */
+export function migrateLegacyNavigationEntries(entries: Entry[]): Entry[] {
+  return entries.map((entry) => {
+    let route: unknown;
+    try { route = JSON.parse(entry.route); } catch { return entry; }
+    if (!Array.isArray(route)) return entry;
+    // 票 06：删掉「工资管理」「日常费用管理」两个一级入口，两条旧路由连同快照里的
+    // active/companyExpenseView/页签一起迁进台账组容器（companyExpenseView='companyExpensePayments'）。
+    // 旧工资管理独立页留在「工资管理」页签，旧日常费用管理独立页留在「日常费用」页签。
+    if (route[0] === 'payroll' || route[0] === 'dailyExpenses') {
+      const app = entry.values?.app as Values | undefined;
+      const tab = route[0] === 'payroll' ? 'payroll' : 'daily';
+      const values: Record<string, Values> = { ...entry.values };
+      values.app = { ...(app || {}), active: 'companyExpenses', companyExpenseView: 'companyExpensePayments', companyExpenseTab: tab, financialView: 'suppliers' };
+      return { ...entry, route: JSON.stringify(['companyExpenses', 'companyExpensePayments', ...route.slice(1)]), values };
+    }
+    if (route[0] === 'companyExpenses') {
+      // 新容器路由里 'payroll' 只表示「工资管理」，不需要迁移；旧板块路由的语义见下。
+      return entry;
+    }
+    if (route[0] !== 'financial') return entry;
+    // 票 06：公司费用管理从财务组的二级视图迁进台账组容器。
+    // 票 04 时代板块页签是 "daily" | "payroll"，那个 payroll 指「工资记录」；
+    // 票 05 把工资记录改名为 payrollRecords，'payroll' 改指「工资管理」——
+    // 两个年代的快照值撞名，这里按路由来源（旧的 financial + companyExpensePayments）
+    // 判定语义：来自旧板块的 'payroll' 一律迁成 'payrollRecords'，不是放任它当工资管理。
+    if (route[1] === 'companyExpensePayments') {
+      const app = entry.values?.app as Values | undefined;
+      const storedTab = app?.companyExpenseTab;
+      const tab = storedTab === 'payroll' ? 'payrollRecords' : storedTab ?? 'payroll';
+      const values: Record<string, Values> = { ...entry.values };
+      values.app = { ...(app || {}), active: 'companyExpenses', companyExpenseView: 'companyExpensePayments', companyExpenseTab: tab, financialView: 'suppliers' };
+      return { ...entry, route: JSON.stringify(['companyExpenses', 'companyExpensePayments', ...route.slice(2)]), values };
+    }
+    const app = entry.values?.app as Values | undefined;
+    if (route[1] === 'invoices') {
+      // 容器路由规约与财务组一致：[active, 二级视图, 来源定位 id, ...]，route[2] 之后原样保留。
+      const migrated = { ...entry, route: JSON.stringify(['companyExpenses', 'invoices', ...route.slice(2)]) };
+      if (!app) return migrated;
+      return {
+        ...migrated,
+        values: {
+          ...entry.values,
+          app: { ...app, active: 'companyExpenses', companyExpenseView: 'invoices', financialView: 'suppliers' },
+        },
+      };
+    }
+    // 票 04：客户退款管理与供应商退款管理合并成「退款管理」板块（financial + peerRefunds）。
+    // 历史快照里的两个旧二级分页读回时改写成新板块路由，并把页签选择写进快照。
+    if (route[1] !== 'customerRefunds' && route[1] !== 'supplierReturns') return entry;
+    const tab = route[1] === 'customerRefunds' ? 'customer' : 'supplier';
+    const values: Record<string, Values> = { ...entry.values };
+    if (app) values.app = { ...app, active: 'financial', financialView: 'peerRefunds' };
+    if (!values['refund-management']) values['refund-management'] = { tab };
+    return { ...entry, route: JSON.stringify(['financial', 'peerRefunds', ...route.slice(2)]), values };
+  });
 }
 
 // Only UI state is registered here. Business records, credentials and forms never enter history.
@@ -95,7 +169,7 @@ export class NavigationHistory {
       try { saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null'); } catch { /* Start a fresh history. */ }
       const marker = window.history.state?.[markerKey];
       if (saved?.owner === owner && Array.isArray(saved.entries) && saved.entries[saved.index]?.id === marker?.id && marker.owner === owner) {
-        this.entries = saved.entries; this.index = saved.index;
+        this.entries = migrateLegacyNavigationEntries(saved.entries); this.index = saved.index;
         this.apply(this.current);
         return;
       }

@@ -125,7 +125,9 @@ test.describe("隔离前端表单和移动端回归", () => {
     await signIn(page);
     const sidebar = page.locator(".app-sidebar");
     await sidebar.getByRole("button", { name: "公司台账管理" }).click();
-    await sidebar.getByRole("button", { name: "日常费用管理" }).click();
+    // 票 06：「日常费用管理」并入「公司费用管理」的日常费用页签。
+    await sidebar.getByRole("button", { name: "公司费用管理" }).click();
+    await page.getByRole("tab", { name: "日常费用" }).click();
     await page.getByRole("button", { name: "添加日常费用" }).click();
     const modal = page.locator(".modal").last();
     const docId = await modal.getByLabel("费用单据ID").inputValue();
@@ -269,8 +271,9 @@ test.describe("隔离前端表单和移动端回归", () => {
     await page.getByRole("button", { name: "打开菜单" }).click();
     await page.locator(".app-sidebar").getByRole("button", { name: "公司台账管理" }).click();
     await page.getByRole("button", { name: "打开菜单" }).click();
-    await page.locator(".app-sidebar").getByRole("button", { name: "日常费用管理" }).click();
-    await expect(page.locator("main h2")).toHaveText("日常费用管理");
+    await page.locator(".app-sidebar").getByRole("button", { name: "公司费用管理" }).click();
+    await expect(page.locator("main h2")).toHaveText("公司费用管理");
+    await page.getByRole("tab", { name: "日常费用" }).click();
     await page.getByRole("button", { name: "添加日常费用" }).click();
     await expect(page.locator(".modal").last()).toBeVisible();
     await page.locator(".modal").last().getByRole("button", { name: "取消" }).click();

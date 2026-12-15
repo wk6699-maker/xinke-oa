@@ -7,11 +7,11 @@ const noop = () => {};
 const props: ComponentProps<typeof AppSidebar> = {
   active: 'financial', financialView: 'profit', session: { id: 'admin', name: '管理员', role: '管理员', status: '正常', username: 'admin', email: '', phone: '' },
   canViewDashboard: true, canViewClients: false, canViewInventory: true, canViewUsers: false,
-  canViewCompanyExpenses: false, canViewDailyExpenses: false, canViewCompanyInfo: false, canViewPayroll: false,
+  canViewCompanyExpenses: false, canViewCompanyInfo: false,
   clientsExpanded: false, companyExpensesExpanded: false, clientGroups: [], hasFilteredClients: false,
-  renderClientGroup: () => null, onDashboard: noop, onClients: noop, onCompanyExpenses: noop, onDailyExpenses: noop,
-  onCompanyInfo: noop, onUsers: noop, onLogout: noop, onInventory: noop, onPayroll: noop, onFinancial: noop,
-  canViewCustomerRefunds: false, canViewFinanceApprovals: false, canViewFinancial: true, canViewReminders: true,
+  renderClientGroup: () => null, onDashboard: noop, onClients: noop, onCompanyExpenses: noop,
+  onCompanyInfo: noop, onUsers: noop, onLogout: noop, onInventory: noop, onFinancial: noop, onCompanyExpenseView: noop,
+  canViewCustomerRefunds: false, canViewFinancial: true, canViewReminders: true,
   canViewCostPayments: false, canViewClientProfitAnalysis: true, canViewSupplierAccounting: true,
   inventoryView: 'stock', inventoryExpanded: false, onInventoryView: noop, canViewInventoryCost: true,
 };

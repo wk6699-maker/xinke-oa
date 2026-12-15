@@ -87,7 +87,7 @@ export default function DailyExpensesPage({
   pageCount: number;
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
-  /** 页面标题。嵌在公司费用付款管理的页签里时由外层给一个不重复的叫法。 */
+  /** 页面标题。嵌在公司费用管理的页签里时由外层给一个不重复的叫法。 */
   heading?: string;
 }) {
   return (

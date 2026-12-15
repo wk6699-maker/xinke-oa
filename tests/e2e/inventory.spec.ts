@@ -70,7 +70,8 @@ test('供应商结算逐笔付款并保留明细', async ({ page }, testInfo) =>
   const returned = await confirm({ kind: 'supplierReturn', supplierId: supplier.id, date: '2026-10-17', lines: [{ productId: product.id, quantity: '1', unitPrice: '5000' }] });
   await page.reload();
   await openGroup('财务管理');
-  await sidebar.getByRole('button', { name: '供应商退款管理', exact: true }).click();
+  await sidebar.getByRole('button', { name: '退款管理', exact: true }).click();
+  await page.getByRole('tab', { name: '供应商退款管理', exact: true }).click();
   const returnRow = page.getByRole('row').filter({ hasText: returned.id });
   // 删掉 1200 那笔付款后已付款回滚到 800，退货 5000 因此能冲抵 4200，只剩 800 待退。
   // 财务视图退货行：供应商 | 退货单据 | 应退 | 退款已到账 | 已冲抵 | 供应商待退款 | 操作。
@@ -351,7 +352,8 @@ test('隔离浏览器完成商品、期初、出库并检查移动布局', async
   await page.getByRole('dialog').getByRole('button', { name: '确认', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
-  await page.locator('.app-sidebar').getByRole('button', { name: '客户退款管理', exact: true }).click();
+  await page.locator('.app-sidebar').getByRole('button', { name: '退款管理', exact: true }).click();
+  await page.getByRole('tab', { name: '客户退款管理', exact: true }).click();
   await page.getByRole('button', { name: '登记客户退款', exact: true }).click();
   const refund = page.getByRole('dialog', { name: '客户退款明细' });
   await expect(refund).toContainText('待退款：400.00');

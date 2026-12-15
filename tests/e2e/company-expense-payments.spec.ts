@@ -1,5 +1,5 @@
 /**
- * 票 04「公司费用付款管理」板块的浏览器端到端用例：
+ * 票 04「公司费用管理」板块的浏览器端到端用例：
  * 财务管理下多出的这个二级板块有两个页签——日常费用页签是日常费用列表的完整搬迁
  * （付款三列与登记付款弹窗都在），工资记录页签保留六列汇总并就地登记工资付款，
  * 保存后表单收起、弹窗留着。原「费用统计」入口不再出现在侧栏。
@@ -83,16 +83,17 @@ async function openSub(page: Page, parent: string, child: string) {
   await sidebar.getByRole('button', { name: child, exact: true }).click();
 }
 async function openBoard(page: Page) {
-  await openSub(page, '财务管理', '公司费用付款管理');
+  // 票 06：板块挪进公司台账组容器，侧栏路径从财务管理改成公司台账管理 → 公司费用管理。
+  await openSub(page, '公司台账管理', '公司费用管理');
 }
 
-test('新板块挂在财务管理下，两个页签默认停在日常费用且日常费用列表带付款三列', async ({ page }) => {
+test('板块挂在公司台账管理下，两个页签默认停在日常费用且日常费用列表带付款三列', async ({ page }) => {
   test.setTimeout(120000);
   await signIn(page);
   await openBoard(page);
-  await expect(page.locator('main h2')).toHaveText('公司费用付款管理');
+  await expect(page.locator('main h2')).toHaveText('公司费用管理');
 
-  const tabs = page.getByRole('tablist', { name: '公司费用付款管理页签' });
+  const tabs = page.getByRole('tablist', { name: '公司费用管理页签' });
   await expect(tabs.getByRole('tab', { name: '日常费用', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(tabs.getByRole('tab', { name: '工资记录', exact: true })).toHaveAttribute('aria-selected', 'false');
 
@@ -116,7 +117,7 @@ test('新板块挂在财务管理下，两个页签默认停在日常费用且�
   // 原来的「费用统计」入口已经不存在：公司台账管理只展开子菜单，不再有这一项。
   await page.locator('.app-sidebar').getByRole('button', { name: '公司台账管理', exact: true }).click();
   await expect(page.locator('.app-sidebar').getByRole('button', { name: '费用统计', exact: true })).toHaveCount(0);
-  await expect(page.locator('main h2')).toHaveText('公司费用付款管理');
+  await expect(page.locator('main h2')).toHaveText('公司费用管理');
 });
 
 test('工资记录页签保留六列并能登记付款，保存后表单收起、弹窗留着', async ({ page }) => {
@@ -178,16 +179,16 @@ function pendingSource(sourceType: string, sourceId: string, recordId: string, d
   };
 }
 
-test('工资付款的来源编号落到公司费用付款管理的工资记录页签并定位到那一条', async ({ page }) => {
+test('工资付款的来源编号落到公司费用管理的工资记录页签并定位到那一条', async ({ page }) => {
   test.setTimeout(120000);
   await page.route('**/api/funds/history', route => route.fulfill({ json: { version: 1, pending: [pendingSource('payrollPayment', 'test-payroll-payment', payrollRecordId, payrollRecordId)], verified: [], excluded: [] } }));
   await signIn(page);
   await openSub(page, '财务管理', '资金账户管理');
   await page.locator('.funds-history-source-link').getByText(payrollRecordId, { exact: true }).click();
 
-  // 落点是公司费用付款管理，且停在工资记录页签，不是工资管理页。
-  await expect(page.locator('main h2')).toHaveText('公司费用付款管理');
-  const tabs = page.getByRole('tablist', { name: '公司费用付款管理页签' });
+  // 落点是公司费用管理，且停在工资记录页签，不是工资管理页。
+  await expect(page.locator('main h2')).toHaveText('公司费用管理');
+  const tabs = page.getByRole('tablist', { name: '公司费用管理页签' });
   await expect(tabs.getByRole('tab', { name: '工资记录', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(tabs.getByRole('tab', { name: '日常费用', exact: true })).toHaveAttribute('aria-selected', 'false');
 
@@ -210,15 +211,15 @@ test('工资付款的来源编号落到公司费用付款管理的工资记录�
   await expect(panel.getByRole('button', { name: '清除来源筛选', exact: true })).toHaveCount(0);
 });
 
-test('日常费用付款的来源编号落到公司费用付款管理的日常费用页签并定位到那一条', async ({ page }) => {
+test('日常费用付款的来源编号落到公司费用管理的日常费用页签并定位到那一条', async ({ page }) => {
   test.setTimeout(120000);
   await page.route('**/api/funds/history', route => route.fulfill({ json: { version: 1, pending: [pendingSource('dailyExpensePayment', 'test-daily-payment', dailyExpenseId, dailyDocId)], verified: [], excluded: [] } }));
   await signIn(page);
   await openSub(page, '财务管理', '资金账户管理');
   await page.locator('.funds-history-source-link').getByText(dailyDocId, { exact: true }).click();
 
-  await expect(page.locator('main h2')).toHaveText('公司费用付款管理');
-  const tabs = page.getByRole('tablist', { name: '公司费用付款管理页签' });
+  await expect(page.locator('main h2')).toHaveText('公司费用管理');
+  const tabs = page.getByRole('tablist', { name: '公司费用管理页签' });
   await expect(tabs.getByRole('tab', { name: '日常费用', exact: true })).toHaveAttribute('aria-selected', 'true');
 
   const daily = page.locator('.daily-expenses-page');

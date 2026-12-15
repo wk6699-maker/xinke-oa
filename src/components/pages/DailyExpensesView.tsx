@@ -4,7 +4,7 @@ import { DailyExpensePayment } from "../DailyExpensePayment";
 
 /**
  * 日常费用列表本体：列表、登记付款弹窗与它们依赖的上下文都收在这里，
- * 日常费用管理页与公司费用付款管理的「日常费用」页签共用这一份。
+ * 日常费用管理页与公司费用管理的「日常费用」页签共用这一份。
  */
 export function DailyExpensesPanel({ ctx, heading }: { ctx: PageAssemblyContext; heading?: string }) {
   const session = ctx.session;

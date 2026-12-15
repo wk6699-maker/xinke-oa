@@ -39,7 +39,7 @@ test('purchase receipts include required manual costs without counting unregiste
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
-  await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
+  await page.locator('.app-sidebar').getByRole('button', { name: '公司台账管理', exact: true }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
   await expect(page.getByLabel('开票公司筛选', { exact: true })).toHaveCount(0);
   await page.getByRole('tab', { name: '采购收票', exact: true }).click();

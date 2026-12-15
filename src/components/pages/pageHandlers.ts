@@ -47,10 +47,14 @@ interface FundsHandlerDeps {
   setPendingCostId: AnyFn;
   setCostRecordSelection: AnyFn;
   setRecordTab: AnyFn;
-  /** 票 06：公司费用付款管理板块的准入键与页签、板块视图的写入入口。 */
+  /** 票 06：公司费用管理板块的准入键（台账容器）、容器二级视图与页签的写入入口。 */
   canViewCompanyExpenses: boolean;
-  setFinancialView: AnyFn;
+  setCompanyExpenseView: AnyFn;
   setCompanyExpenseTab: AnyFn;
+  /** 借款还款与退款管理仍留在财务组，仍写 financialView。 */
+  setFinancialView: AnyFn;
+  /** 票 04：退款管理板块的页签写入入口。 */
+  setRefundTab: AnyFn;
 }
 
 interface InvoiceHandlerDeps {
@@ -89,6 +93,8 @@ interface InventoryHandlerDeps {
   inventoryClientClosed: { current: AnyFn | null };
   setSelectedId: AnyFn;
   setProfitDetailScope: AnyFn;
+  /** 票 04：退款管理板块的页签写入入口。 */
+  setRefundTab: AnyFn;
 }
 
 interface PaymentsHandlerDeps {
@@ -116,30 +122,50 @@ export function createFundsHandlers(deps: FundsHandlerDeps) {
     canViewClients, canViewCost, canViewFee, canViewPayment, clients, costs, records, payments,
     setSelectedId, setProfitDetailScope, setFeeRecordSearch, setDetailFeePage, setDetailPaymentPage, setDetailCostPage,
     setPendingCostRecordSelection, setPendingCostId, setCostRecordSelection, setRecordTab,
-    canViewCompanyExpenses, setFinancialView, setCompanyExpenseTab,
+    canViewCompanyExpenses, setCompanyExpenseView, setFinancialView, setCompanyExpenseTab, setRefundTab,
   } = deps;
+
+  // 票 06：公司费用管理板块的准入与 usePermissionModule / pageAccess 同口径 ——
+  // 台账容器把工资、工资条与日常费用三个旧入口收进来，四键并集即可进板块。
+  const canViewCompanyExpenseBoard = () =>
+    canViewCompanyExpenses ||
+    canAccess('payroll') ||
+    canAccess('payrollOwn') ||
+    canViewDailyExpenses;
 
   function openFundsBusiness(source: FundsSource, target: FundsSource['records'][number]) {
     const denied = () => { throw new Error('来源记录不存在或无业务页面查看权限'); };
-    if (source.type === 'borrowing') { if (!canAccess('borrowingView')) return denied(); setCompanyExpensesExpanded(true); setFundsSourceFocus({ type: source.type, id: target.id, keyword: target.sourceNumber || target.id }); setActive('borrowing'); return; }
-    // 票 06：两支都落到「公司费用付款管理」板块的对应页签，让用户在那儿把事办完。
+    if (source.type === 'borrowing') { if (!canAccess('borrowingView')) return denied(); setFundsSourceFocus({ type: source.type, id: target.id, keyword: target.sourceNumber || target.id }); setFinancialView('borrowing'); setActive('financial'); return; }
+    // 票 06：两支都落到台账组容器里的「公司费用管理」（companyExpenseView='companyExpensePayments'）
+    // 的对应页签，让用户在那儿把事办完。
+    // 票 05：工资付款落的是「工资记录」页签（payrollRecords），不是「工资管理」页签。
     if (source.type === 'payrollPayment') {
-      if (!canViewCompanyExpenses || !(canAccess('payroll') || canAccess('payrollOwn'))) return denied();
-      setFundsSourceFocus({ type: source.type, id: target.id }); setCompanyExpenseTab('payroll');
-      setFinancialView('companyExpensePayments'); setActive('financial'); return;
+      if (!canViewCompanyExpenseBoard() || !(canAccess('payroll') || canAccess('payrollOwn'))) return denied();
+      setFundsSourceFocus({ type: source.type, id: target.id }); setCompanyExpenseTab('payrollRecords');
+      setCompanyExpenseView('companyExpensePayments'); setCompanyExpensesExpanded(true); setActive('companyExpenses'); return;
     }
     if (source.type === 'dailyExpensePayment') {
-      if (!canViewCompanyExpenses || !canViewDailyExpenses || !dailyExpenses.some((item: { id: string }) => item.id === target.id)) return denied();
+      if (!canViewCompanyExpenseBoard() || !canViewDailyExpenses || !dailyExpenses.some((item: { id: string }) => item.id === target.id)) return denied();
       setDailyExpenseSearch(''); setDailyExpenseFilters({ startDate: '', endDate: '', expenseType: '', reimburser: '' }); setDailyExpensePage(1);
-      setFundsSourceFocus({ type: source.type, id: target.id }); setCompanyExpenseTab('daily');
-      setFinancialView('companyExpensePayments'); setActive('financial'); return;
+      setFundsSourceFocus({ type: source.type, id: target.id }); setCompanyExpenseTab('daily'); setCompanyExpensesExpanded(true);
+      setCompanyExpenseView('companyExpensePayments'); setActive('companyExpenses'); return;
     }
-    if (source.type === 'supplierPayment' || source.type === 'supplierRefund' || (target.inventoryDocumentId && source.type === 'customerRefund')) {
-      if (!canViewInventory || !canAccess(source.type === 'supplierPayment' ? 'inventoryPurchaseView' : source.type === 'supplierRefund' ? 'inventorySupplierReturns' : 'inventoryCustomerReturns')) return denied();
-      setInventoryView(source.type === 'supplierPayment' ? 'purchase' : source.type === 'supplierRefund' ? 'supplierReturns' : 'customerReturns');
+    if (source.type === 'supplierPayment') {
+      if (!canViewInventory || !canAccess('inventoryPurchaseView')) return denied();
+      setInventoryView('purchase');
       setInventorySourceId(target.inventoryDocumentId || target.id);
       setInventorySourceAsList(true);
       setActive('inventory'); return;
+    }
+    // 票 04：两类退款的来源单据统一落到「退款管理」板块的对应页签，不再切到进销存视图。
+    if (source.type === 'supplierRefund' || (target.inventoryDocumentId && source.type === 'customerRefund')) {
+      if (source.type === 'supplierRefund') {
+        if (!canViewInventory || !canAccess('inventoryCost') || !canAccess('supplierReturnView')) return denied();
+      } else if (!canAccess('customerRefunds')) return denied();
+      setFundsSourceFocus({ type: source.type, id: target.id, keyword: target.sourceNumber || target.id });
+      setRefundTab(source.type === 'supplierRefund' ? 'supplier' : 'customer');
+      setFinancialView('peerRefunds');
+      setActive('financial'); return;
     }
     const clientId = target.clientId;
     const cost = source.type === 'costPayment';
@@ -214,16 +240,24 @@ export function createInventoryHandlers(deps: InventoryHandlerDeps) {
   const {
     canAccess, canCreateClient, setInventorySourceId, setFinancialView, setInventoryView, setActive,
     openClient, setFormClient, inventoryClientCreated, inventoryClientClosed,
-    setSelectedId, setProfitDetailScope,
+    setSelectedId, setProfitDetailScope, setRefundTab,
   } = deps;
 
   return {
     onCustomerRefund: canAccess('customerRefunds') ? (id: string) => {
       setInventorySourceId(id);
-      setFinancialView('customerRefunds');
+      setRefundTab('customer');
+      setFinancialView('peerRefunds');
       setActive('financial');
     } : undefined,
-    onFinancialSettlement: (kind: 'purchase' | 'supplierReturn') => setFinancialView(kind === 'purchase' ? 'supplierPurchases' : 'supplierReturns'),
+    onFinancialSettlement: (kind: 'purchase' | 'supplierReturn') => {
+      if (kind === 'purchase') {
+        setFinancialView('supplierPurchases');
+        return;
+      }
+      setRefundTab('supplier');
+      setFinancialView('peerRefunds');
+    },
     onViewChange: (view: string) => { setInventoryView(view); setActive('inventory'); },
     onAddClient: canCreateClient ? (name: string, onCreated: (client: InventoryData['clients'][number]) => void, onClose: () => void) => {
       openClient('new');

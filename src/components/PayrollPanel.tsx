@@ -1,7 +1,7 @@
 /**
  * 工资管理面板：按月份、员工与状态筛选工资记录，支持登记、导入导出与打印工资条。
  * 票 05 起这里只管工资：登记与编辑表单没有款项状态，也没有任何付款字段；
- * 登记工资付款从「公司费用付款管理」的工资记录页签走，但工资条详情仍列出付款明细。
+ * 登记工资付款从「公司费用管理」的工资记录页签走，但工资条详情仍列出付款明细。
  */
 import { useEffect, useRef, useState } from 'react';
 import { Copy, Edit3, Plus, Printer, Trash2, Upload } from 'lucide-react';
@@ -113,7 +113,7 @@ export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, on
     } catch (reason) { setError(reason instanceof Error ? reason.message : '操作失败'); }
     finally { setBusy(false); }
   }
-  // 票 05 起登记工资只有一个动作：保存工资数据。付款统归公司费用付款管理的工资记录页签，
+  // 票 05 起登记工资只有一个动作：保存工资数据。付款统归公司费用管理的工资记录页签，
   // 所以这里没有「先落草稿再登记付款」的两步提交，也没有需要重试保幂等的付款请求。
   function submitEditor(current: Form) {
     void command('save', current);

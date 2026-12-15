@@ -30,7 +30,7 @@ export function usePermissionModule(session: User | null, permissionGroups: Perm
     const inventoryAccess = canAccess;
     const costSectionAccess = sectionAccessWith(session, sessionPermissionGroup, "cost", ["costTypes", "costReimbursers", "costSuppliers", "costCreate", "costEdit", "costDelete"]);
     const infoSectionAccess = sectionAccessWith(session, sessionPermissionGroup, "info", ["infoCreate", "infoEdit", "infoDelete"]);
-    const financialSectionAccess = canAccess('fundsHistoryView') || canAccess('fundsView') || canAccess('invoiceLedgerView') || canAccess('financial') || canAccess('customerRefunds') || canAccess('costPaymentStatistics') || canAccess('supplierPurchaseView') || canAccess('supplierReturnView');
+    const financialSectionAccess = canAccess('fundsHistoryView') || canAccess('fundsView') || canAccess('financial') || canAccess('customerRefunds') || canAccess('costPaymentStatistics') || canAccess('supplierPurchaseView') || canAccess('supplierReturnView');
     return {
       sessionPermissionGroup,
       canAccess,
@@ -46,7 +46,12 @@ export function usePermissionModule(session: User | null, permissionGroups: Perm
       canManageClientDistrict: editable("clientDistrict"),
       canCreateClient: editable("clientCreate"), canEditClient: editable("clientEdit"), canDeleteClient: editable("clientDelete"),
       canViewDashboard: canAccess("dashboard"), canViewClients: canAccess("clients"), canViewClientProfitAnalysis: canAccess("clientProfitAnalysis"), canViewRecentClients: canAccess("recentClients"),
-      canViewCompanyExpenses: canAccess("companyExpenses"), canViewDailyExpenses: canAccess("dailyExpenses"), canViewCompanyInfo: canAccess("companyInfo"),
+      // 票 06：公司费用管理把「工资管理」「日常费用管理」两个旧入口收进台账组容器，
+      // 板块可见性取四个权限键的并集 —— 否则只有「查看本人工资条」的账号看不到板块，
+      // 把工资条页面藏起来。pageAccess 与 pageHandlers 用同一口径判准入。
+      canViewCompanyExpenses: canAccess("companyExpenses") || canAccess("payroll") || canAccess("payrollOwn") || canAccess("dailyExpenses"),
+      canViewDailyExpenses: canAccess("dailyExpenses"),
+      canViewCompanyInfo: canAccess("companyInfo"),
       canCreateCompanyInfo: editable("companyInfoCreate"), canEditCompanyInfo: editable("companyInfoEdit"), canDeleteCompanyInfo: editable("companyInfoDelete"), canViewCompanyInfoPassword: editable("companyInfoViewPassword"),
       canManageDailyExpenseTypes: editable("dailyExpenseTypes"), canManageDailyExpenseReimbursers: editable("dailyExpenseReimbursers"), canCreateDailyExpense: editable("dailyExpenseCreate"), canEditDailyExpense: editable("dailyExpenseEdit"), canDeleteDailyExpense: editable("dailyExpenseDelete"),
       canViewUsers: canAccess("users"), canViewFee: canAccess("fee"), canViewPayment: canAccess("payment"), canViewInfo: infoSectionAccess,

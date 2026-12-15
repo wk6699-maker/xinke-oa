@@ -52,7 +52,8 @@ test('unposted historical customer refunds persist through edit, delete and relo
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
-  await page.locator('.app-sidebar').getByRole('button', { name: '客户退款管理', exact: true }).click();
+  await page.locator('.app-sidebar').getByRole('button', { name: '退款管理', exact: true }).click();
+  await page.getByRole('tab', { name: '客户退款管理', exact: true }).click();
   const panel = page.getByRole('region', { name: '客户退款记录', exact: true });
   const header = panel.locator('.supplier-accounting-header');
   await expect(header.getByRole('heading', { name: '客户退款管理', exact: true })).toBeVisible();

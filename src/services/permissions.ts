@@ -6,6 +6,9 @@ import type { PermissionKey } from "../types/domain";
 import { inventoryPermissions } from '../types/inventory';
 import { payrollPermissions } from '../types/payroll';
 import { supplierFinancialPermissions } from '../types/financialPermissions';
+
+/** 发票台账权限组：树上挂在「公司台账管理」下，因此父项联动也归到 companyExpenses。 */
+const invoiceLedgerKeys: PermissionKey[] = ['invoiceLedgerView', 'invoiceLedgerCreate', 'invoiceLedgerEdit', 'invoiceLedgerVoid', 'invoiceLedgerDelete'];
 import { fundsPermissions } from '../types/funds';
 import { fundsSections, fundsSectionMarker, upgradeFundsPermissions } from '../../shared/funds-permissions.mjs';
 
@@ -17,8 +20,16 @@ export function permissionGroupSelection(group: { id: string; name: string; perm
   if (group.name === '管理员组' || users.some(user => user.role === '管理员' && user.permissionGroupId === group.id)) return [...all];
   const selected = upgradeFundsPermissions(group.permissions) as PermissionKey[];
   // 勾了任一资金板块就补上「财务管理 → 资金账户管理」两级父项，与树上的层级保持一致。
-  return selected.some(key => [...fundsPermissions, ...fundsSections].some(item => item.key === key))
-    ? [...new Set<PermissionKey>([...selected, 'financial', 'fundsView'])] : selected;
+  const keepsFundsView = selected.some(key => [...fundsPermissions, ...fundsSections].some(item => item.key === key));
+  // 历史组里单独存着借款还款权限时，同样补上「财务管理」父项：树上 borrowingView 挂在 financial 下。
+  const keepsBorrowing = selected.some(key => key === 'borrowingView' || key === 'borrowingEdit');
+  // 发票台账权限组已从财务管理挂到公司台账管理下：历史组里单独存着发票权限时补台账父项。
+  const keepsInvoiceLedger = selected.some(key => invoiceLedgerKeys.includes(key as PermissionKey));
+  const withExpenses = keepsInvoiceLedger ? [...new Set<PermissionKey>([...selected, 'companyExpenses'])] : selected;
+  const withFinancial = keepsBorrowing ? [...new Set<PermissionKey>([...withExpenses, 'financial'])] : withExpenses;
+  return keepsFundsView
+    ? [...new Set<PermissionKey>([...withFinancial, 'financial', 'fundsView'])]
+    : withFinancial;
 }
 
 export type PermissionHierarchy = {
@@ -147,7 +158,9 @@ export function updatePermissionSelection(
   if (overviewPermissions.includes(permission)) return enabled
     ? [...new Set<PermissionKey>([...current, 'dashboard', permission, ...(permission === 'financialSupplierAccounting' ? ['inventory', 'inventoryCost'] as PermissionKey[] : [])])]
     : current.filter(key => key !== permission);
-  const financialChildren: PermissionKey[] = [...fundsKeys, ...supplierFinancialPermissions.map(item => item.key).filter(key => !overviewPermissions.includes(key)), 'costPaymentStatistics', ...costPaymentPermissions, 'customerRefunds', ...customerRefundPermissions];
+  // 与 PermissionGroupModal 的财务树保持一致：borrowingView/borrowingEdit 挂在 financial 下，
+  // 勾父项连带授予、取消父项连带清除，避免「树显示不全选、集合里也没有」。
+  const financialChildren: PermissionKey[] = [...fundsKeys, ...supplierFinancialPermissions.map(item => item.key).filter(key => !overviewPermissions.includes(key) && !invoiceLedgerKeys.includes(key as PermissionKey)), 'costPaymentStatistics', ...costPaymentPermissions, 'customerRefunds', ...customerRefundPermissions, 'borrowingView', 'borrowingEdit'];
   if (permission === 'financial') {
     const next = setGroup('financial', financialChildren);
     return enabled ? [...new Set<PermissionKey>([...next, 'inventory', 'inventoryCost'])] : next;
@@ -163,7 +176,7 @@ export function updatePermissionSelection(
       const next = permission === 'invoiceLedgerView'
         ? setGroup('invoiceLedgerView', supplierGroup.children)
         : enabled ? [...new Set<PermissionKey>([...current, 'invoiceLedgerView', permission])] : current.filter(key => key !== permission);
-      return enabled ? [...new Set<PermissionKey>([...next, 'financial'])] : next;
+      return enabled ? [...new Set<PermissionKey>([...next, 'companyExpenses'])] : next;
     }
     const next = permission === supplierGroup.parent ? setGroup(supplierGroup.parent, supplierGroup.children) : setChild(supplierGroup.parent, supplierGroup.children);
     return enabled ? [...new Set<PermissionKey>([...next, 'financial', 'inventory', 'inventoryCost'])] : next;
@@ -192,10 +205,10 @@ export function updatePermissionSelection(
   if (permissionName === "info") return setGroup("info", infoSubPermissions);
   if (permission === 'borrowingView' || permission === 'borrowingEdit') {
     if (!enabled) return current.filter(key => key !== 'borrowingView' && key !== 'borrowingEdit');
-    return [...new Set<PermissionKey>([...current, 'companyExpenses', 'borrowingView', permission])];
+    return [...new Set<PermissionKey>([...current, 'financial', 'borrowingView', permission])];
   }
   if (permission === "companyExpenses") {
-    const all: PermissionKey[] = ['companyExpenses', ...companyExpensePermissions, ...dailyExpenseSubPermissions, ...companyInfoSubPermissions, ...payrollKeys, 'borrowingView', 'borrowingEdit'];
+    const all: PermissionKey[] = ['companyExpenses', ...companyExpensePermissions, ...dailyExpenseSubPermissions, ...companyInfoSubPermissions, ...payrollKeys, ...invoiceLedgerKeys];
     return enabled ? [...new Set<PermissionKey>([...current, ...all])] : current.filter((key) => !all.includes(key) && !payrollKeys.includes(key));
   }
   if (permission === "dailyExpenses") {

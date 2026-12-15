@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { permissionGroupSelection, updatePermissionSelection, type PermissionHierarchy } from '../../src/services/permissions';
+import { parentCheckboxState } from '../../src/components/PermissionTree';
+import { buildPermissionHierarchy } from '../../src/components/PermissionGroupModal';
 import { payrollPermissions } from '../../src/types/payroll';
 import { fundsPermissions } from '../../src/types/funds';
 
@@ -57,6 +59,78 @@ describe('permission hierarchy selection', () => {
     const selected = updatePermissionSelection([], 'companyExpenses', true, hierarchy);
     for (const item of payrollPermissions) expect(selected).toContain(item.key);
     expect(updatePermissionSelection(selected, 'companyExpenses', false, hierarchy)).toEqual([]);
+  });
+  it('links borrowing permissions to the financial ancestor instead of companyExpenses', () => {
+    for (const key of ['borrowingView', 'borrowingEdit'] as const) {
+      const selected = updatePermissionSelection([], key, true, hierarchy);
+      expect(selected).toEqual(expect.arrayContaining(['financial', 'borrowingView', key]));
+      expect(selected).not.toContain('companyExpenses');
+    }
+    const cleared = updatePermissionSelection(['financial', 'borrowingView', 'borrowingEdit'], 'borrowingView', false, hierarchy);
+    expect(cleared).not.toContain('borrowingView');
+    expect(cleared).not.toContain('borrowingEdit');
+    expect(cleared).toContain('financial');
+  });
+  it('grants borrowing permissions with the financial parent and clears them with it', () => {
+    const selected = updatePermissionSelection([], 'financial', true, hierarchy);
+    expect(selected).toEqual(expect.arrayContaining(['borrowingView', 'borrowingEdit']));
+    const cleared = updatePermissionSelection(['financial', 'borrowingView', 'borrowingEdit'], 'financial', false, hierarchy);
+    expect(cleared).not.toContain('borrowingView');
+    expect(cleared).not.toContain('borrowingEdit');
+  });
+  it('keeps the permission tree and the selected set consistent for borrowing', () => {
+    const tree = buildPermissionHierarchy({
+      feeSubPermissions: hierarchy.feeSubPermissions, paymentSubPermissions: hierarchy.paymentSubPermissions,
+      costSubPermissions: hierarchy.costSubPermissions, infoSubPermissions: hierarchy.infoSubPermissions,
+      companyExpenseSubPermissions: hierarchy.companyExpensePermissions, companyInfoSubPermissions: hierarchy.companyInfoSubPermissions,
+      dailyExpenseSubPermissions: hierarchy.dailyExpenseSubPermissions,
+    });
+    const financialTree = tree.find(entry => entry.parent === 'financial');
+    expect(financialTree?.children).toContain('borrowingView');
+    const selected = updatePermissionSelection([], 'financial', true, hierarchy);
+    expect(parentCheckboxState(financialTree!, selected).allChildrenSelected).toBe(true);
+  });
+  // 票 03：发票台账权限组从财务树挪到台账树，父级联动跟着改向 companyExpenses。
+  it('links invoice ledger permissions to the companyExpenses ancestor instead of financial', () => {
+    for (const key of ['invoiceLedgerView', 'invoiceLedgerCreate', 'invoiceLedgerEdit', 'invoiceLedgerVoid', 'invoiceLedgerDelete'] as const) {
+      const selected = updatePermissionSelection([], key, true, hierarchy);
+      expect(selected).toContain('companyExpenses');
+      expect(selected).not.toContain('financial');
+      expect(selected).toEqual(expect.arrayContaining(['invoiceLedgerView']));
+    }
+    const cleared = updatePermissionSelection(['companyExpenses', 'invoiceLedgerView', 'invoiceLedgerCreate'], 'invoiceLedgerView', false, hierarchy);
+    expect(cleared).not.toContain('invoiceLedgerView');
+    expect(cleared).not.toContain('invoiceLedgerCreate');
+    expect(cleared).toContain('companyExpenses');
+  });
+  it('keeps the permission tree and the selected set consistent for the invoice ledger', () => {
+    const tree = buildPermissionHierarchy({
+      feeSubPermissions: hierarchy.feeSubPermissions, paymentSubPermissions: hierarchy.paymentSubPermissions,
+      costSubPermissions: hierarchy.costSubPermissions, infoSubPermissions: hierarchy.infoSubPermissions,
+      companyExpenseSubPermissions: hierarchy.companyExpensePermissions, companyInfoSubPermissions: hierarchy.companyInfoSubPermissions,
+      dailyExpenseSubPermissions: hierarchy.dailyExpenseSubPermissions,
+    });
+    const ledgerTree = tree.find(entry => entry.parent === 'companyExpenses');
+    expect(ledgerTree?.children).toContain('invoiceLedgerView');
+    const financialTree = tree.find(entry => entry.parent === 'financial');
+    expect(financialTree?.children).not.toContain('invoiceLedgerView');
+    const selected = updatePermissionSelection([], 'companyExpenses', true, hierarchy);
+    for (const key of ['invoiceLedgerView', 'invoiceLedgerCreate', 'invoiceLedgerEdit', 'invoiceLedgerVoid', 'invoiceLedgerDelete'] as const) {
+      expect(selected).toContain(key);
+    }
+    expect(parentCheckboxState(ledgerTree!, selected).allChildrenSelected).toBe(true);
+  });
+  it('adds the companyExpenses parent for legacy groups that only store invoice permissions', () => {
+    expect(permissionGroupSelection({ id: 'legacy', name: '旧组', permissions: ['invoiceLedgerView'] }, [], []))
+      .toEqual(['invoiceLedgerView', 'companyExpenses']);
+    expect(permissionGroupSelection({ id: 'legacy', name: '旧组', permissions: ['invoiceLedgerDelete'] }, [], []))
+      .toEqual(['invoiceLedgerDelete', 'companyExpenses']);
+  });
+  it('adds the financial parent for legacy groups that only store borrowing permissions', () => {
+    expect(permissionGroupSelection({ id: 'legacy', name: '旧组', permissions: ['borrowingView'] }, [], []))
+      .toEqual(['borrowingView', 'financial']);
+    expect(permissionGroupSelection({ id: 'legacy', name: '旧组', permissions: ['borrowingEdit'] }, [], []))
+      .toEqual(['borrowingEdit', 'financial']);
   });
   it('adds all ancestors for nested directory and company actions', () => {
     expect(updatePermissionSelection([], 'clientCreate', true, hierarchy)).toEqual(expect.arrayContaining(['clients', 'clientGroups', 'clientCreate']));
