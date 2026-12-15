@@ -131,7 +131,8 @@ test('客户费用展开退货，跳转退货单并登记退款同步待退余�
   const returnDetail = page.getByRole('dialog', { name: '单据详情', exact: true });
   if (await returnDetail.count()) await returnDetail.locator('header button[aria-label="关闭"]').click();
   await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
-  await page.locator('.app-sidebar').getByRole('button', { name: '客户退款管理', exact: true }).click();
+  await page.locator('.app-sidebar').getByRole('button', { name: '退款管理', exact: true }).click();
+  await page.getByRole('tab', { name: '客户退款管理', exact: true }).click();
   await page.getByRole('button', { name: '登记客户退款', exact: true }).click();
   const modal = page.getByRole('dialog', { name: '客户退款明细', exact: true });
   await expect(modal).toContainText('待退款：150.00');

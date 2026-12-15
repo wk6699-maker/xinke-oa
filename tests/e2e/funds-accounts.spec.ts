@@ -113,11 +113,13 @@ test('finance payroll and inventory code loads only when its page opens and is r
   } finally { releaseModule(); }
   await expect(page.getByRole('region', { name: '资金账户管理', exact: true })).toBeVisible();
   expect(requested).toEqual(['FundsAccounts']);
+  await sidebar.getByRole('button', { name: '公司台账管理', exact: true }).click();
   await sidebar.getByRole('button', { name: '发票台账管理', exact: true }).click();
   await expect(page.locator('.invoice-ledger').getByRole('tab', { name: '商品余量', exact: true })).toBeVisible();
   expect(requested).toEqual(['FundsAccounts', 'InvoiceLedger']);
-  await sidebar.getByRole('button', { name: '公司台账管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '工资管理', exact: true }).click();
+  // 票 06：「工资管理」并入台账组的「公司费用管理」页签。
+  await sidebar.getByRole('button', { name: '公司费用管理', exact: true }).click();
+  await page.getByRole('tab', { name: '工资管理', exact: true }).click();
   await expect(page.getByLabel('工资月份筛选')).toBeVisible();
   expect(requested).toEqual(['FundsAccounts', 'InvoiceLedger', 'PayrollPanel']);
   await sidebar.getByRole('button', { name: '供应商采购结算', exact: true }).click();
@@ -144,6 +146,7 @@ test('a deferred module download failure leaves navigation available', async ({ 
   await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: '资金账户管理加载失败' })).toBeVisible();
   await expect(page.getByRole('button', { name: '刷新页面', exact: true })).toBeVisible();
+  await sidebar.getByRole('button', { name: '公司台账管理', exact: true }).click();
   await sidebar.getByRole('button', { name: '发票台账管理', exact: true }).click();
   await expect(page.locator('.invoice-ledger').getByRole('tab', { name: '商品余量', exact: true })).toBeVisible();
 });
@@ -639,6 +642,7 @@ test('history toolbar has one type filter after search and clears all conditions
   await expect(type).toHaveCount(1);
   await expect(filter).toHaveCount(1);
   await page.setViewportSize({ width: 1280, height: 844 });
+  await sidebar.getByRole('button', { name: '公司台账管理', exact: true }).click();
   await sidebar.getByRole('button', { name: '发票台账管理', exact: true }).click();
   await page.locator('.invoice-ledger').getByRole('button', { name: '筛选', exact: true }).click();
   const invoice = page.getByRole('dialog', { name: '筛选统计时间', exact: true });

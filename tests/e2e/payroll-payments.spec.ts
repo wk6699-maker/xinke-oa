@@ -49,12 +49,15 @@ async function openSub(page: Page, parent: string, child: string) {
   if ((await parentButton.getAttribute('aria-expanded')) !== 'true') await parentButton.click();
   await sidebar.getByRole('button', { name: child, exact: true }).click();
 }
+// 票 06：「工资管理」不再是侧栏一级项，改走台账组的「公司费用管理」→「工资管理」页签。
 async function openPayroll(page: Page) {
-  await openSub(page, '公司台账管理', '工资管理');
+  await openSub(page, '公司台账管理', '公司费用管理');
+  await page.getByRole('tab', { name: '工资管理', exact: true }).click();
 }
 // 票 05 起付款入口只在「公司费用付款管理」的工资记录页签：切到那个页签并展开折叠面板。
 async function openBoardPayroll(page: Page) {
-  await openSub(page, '财务管理', '公司费用付款管理');
+  // 票 06：板块的侧栏路径是公司台账管理 → 公司费用管理。
+  await openSub(page, '公司台账管理', '公司费用管理');
   await page.getByRole('tab', { name: '工资记录', exact: true }).click();
   const panel = page.locator('.company-expense-analysis-panel');
   const collapseHead = panel.locator('.panel-collapse-head');

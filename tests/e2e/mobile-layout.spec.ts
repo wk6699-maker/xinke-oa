@@ -88,7 +88,9 @@ test('手机商品、损益、库存流水工具栏不挤压标题和搜索', as
   await page.getByRole('button', { name: '打开菜单', exact: true }).click();
   const ledger = page.locator('.app-sidebar').getByRole('button', { name: '公司台账管理', exact: true });
   if (await ledger.getAttribute('aria-expanded') !== 'true') await ledger.click();
-  await page.locator('.app-sidebar').getByRole('button', { name: '工资管理', exact: true }).evaluate((el: HTMLElement) => el.click());
+  // 票 06：「工资管理」不再是侧栏一级项，改走台账组的「公司费用管理」→「工资管理」页签。
+  await page.locator('.app-sidebar').getByRole('button', { name: '公司费用管理', exact: true }).evaluate((el: HTMLElement) => el.click());
+  await page.getByRole('tab', { name: '工资管理', exact: true }).click();
   await expect(page.locator('.payroll-toolbar')).toBeVisible();
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
@@ -111,8 +113,9 @@ test('其他板块手机布局巡检', async ({ page }, testInfo) => {
   const pages: [string, string][] = [
     ['', '总览'], ['', '客户管理'], ['', '权限管理'],
     ...['客户收款提醒', '客户利润分析', '供应商往来统计'].map(label => ['总览', label] as [string, string]),
-    ...['资金账户管理', '公司费用付款管理', '发票台账管理', '客户退款管理', '供应商采购结算', '供应商退款管理', '客户零星付款管理'].map(label => ['财务管理', label] as [string, string]),
-    ...['工资管理', '借款还款管理', '日常费用管理', '公司信息管理'].map(label => ['公司台账管理', label] as [string, string]),
+    // 票 06 收口后的侧栏全集：财务组五项（退款管理是票 04 合并后的单项），台账组三项。
+    ...['资金账户管理', '退款管理', '借款还款管理', '供应商采购结算', '客户零星付款管理'].map(label => ['财务管理', label] as [string, string]),
+    ...['发票台账管理', '公司费用管理', '公司信息管理'].map(label => ['公司台账管理', label] as [string, string]),
     ...['商品管理', '供应商', '采购入库', '商品出库', '退货管理', '库存管理', '库存损益', '库存流水', '期初与盘点'].map(label => ['进销存管理', label] as [string, string]),
   ];
   for (const [groupName, label] of pages) {
@@ -194,7 +197,13 @@ test('日常费用和公司信息底部滑块可双向触摸拖动', async ({ pa
       await ledger.click();
       await page.getByRole('button', { name: '打开菜单', exact: true }).click();
     }
-    await page.locator('.app-sidebar').getByRole('button', { name: active === 'dailyExpenses' ? '日常费用管理' : '公司信息管理', exact: true }).click();
+    // 票 06：日常费用不再是独立页，改走台账组的「公司费用管理」→「日常费用」页签。
+    if (active === 'dailyExpenses') {
+      await page.locator('.app-sidebar').getByRole('button', { name: '公司费用管理', exact: true }).click();
+      await page.getByRole('tab', { name: '日常费用', exact: true }).click();
+    } else {
+      await page.locator('.app-sidebar').getByRole('button', { name: '公司信息管理', exact: true }).click();
+    }
     const table = page.locator(active === 'dailyExpenses' ? '.daily-expenses-table' : '.company-info-table');
     await expect(table).toBeVisible();
     expect(await table.evaluate(el => getComputedStyle(el).overflowX)).toMatch(/^(auto|scroll)$/);
@@ -253,11 +262,13 @@ test('其他板块底部滑块支持触摸拖动', async ({ page }, testInfo) =>
     const label = route.active === 'financial' ? route.financialView === 'customerPayments' ? '客户零星付款管理' : '供应商往来统计'
       : route.active === 'inventory' ? '商品管理'
       : route.active === 'clients' ? '客户管理'
-      : route.active === 'dailyExpenses' ? '日常费用管理'
+      : route.active === 'dailyExpenses' ? '公司费用管理'
       : route.active === 'companyInfo' ? '公司信息管理' : '权限管理';
     const destination = sidebar.getByRole('button', { name: label, exact: true });
     await destination.evaluate((el: HTMLElement) => el.click());
     await expect(destination).toHaveClass(/active/);
+    // 票 06：日常费用管理并入「公司费用管理」，进来后切到日常费用页签。
+    if (route.active === 'dailyExpenses') await page.getByRole('tab', { name: '日常费用', exact: true }).click();
     if (route.recordTab) {
       const recent = page.locator('.latest-clients-panel');
       const toggle = recent.locator('.panel-collapse-head');

@@ -42,9 +42,9 @@ function context(overrides: Partial<PageAccessContext> = {}): PageAccessContext 
 }
 
 // 票 05：板块有三个页签，顺序固定为日常费用、工资管理、工资记录，默认停在日常费用。
-it('offers the three tabs of 公司费用付款管理 in order and lands on 日常费用 by default', () => {
+it('offers the three tabs of 公司费用管理 in order and lands on 日常费用 by default', () => {
   const html = render();
-  expect(html).toContain('aria-label="公司费用付款管理页签"');
+  expect(html).toContain('aria-label="公司费用管理页签"');
   expect(expenseTabs.map((tab) => tab.key)).toEqual(['daily', 'payroll', 'payrollRecords']);
   expect(expenseTabs.map((tab) => tab.label)).toEqual(['日常费用', '工资管理', '工资记录']);
   const daily = html.indexOf('>日常费用<');
@@ -101,8 +101,30 @@ it('keeps the payroll-records tab cards and six columns', () => {
 // 第 3 条补充：工资权限缺位时页签栏整个不出现，页面只剩日常费用。
 it('drops the tab bar when the account cannot see payroll at all', () => {
   const html = render({ canViewPayroll: false, tab: 'daily' });
-  expect(html).not.toContain('aria-label="公司费用付款管理页签"');
+  expect(html).not.toContain('aria-label="公司费用管理页签"');
   expect(html).toContain('data-testid="daily-panel"');
+});
+
+// 票 06 遗留①的另一面：只有「查看本人工资条」权限的账号没有日常费用权限，
+// 受控页签停在 daily 时要回落到工资管理页，不能渲染一块自己没有权限的日常费用区。
+it('falls back to the payroll tab when the account can see payroll but not daily expenses', () => {
+  const html = render({
+    canViewDaily: false,
+    tab: 'daily',
+    payrollManagementContent: <div data-testid="payroll-management-panel">工资管理面板</div>,
+  });
+  expect(html).toContain('data-testid="payroll-management-panel"');
+  expect(html).not.toContain('data-testid="daily-panel"');
+  // 有工资权限时页签栏仍在，且选中的是工资管理。
+  expect(html).toContain('aria-label="公司费用管理页签"');
+  expect(html).toMatch(/aria-selected="true"[^>]*>工资管理</);
+});
+
+// 票 06 遗留①：没有工资权限时即使受控值停在工资两页签，也要回到日常费用，不留空白内容区。
+it('falls back to the daily tab when the account cannot see payroll at all', () => {
+  const html = render({ canViewPayroll: false, tab: 'payroll' });
+  expect(html).toContain('data-testid="daily-panel"');
+  expect(html).not.toContain('aria-label="公司费用管理页签"');
 });
 
 // 第 10 条：从资金核实点工资付款的来源编号过来时，工资记录页签只留那一条。
@@ -154,11 +176,18 @@ it('shows the focused record even when the user filters exclude it', () => {
     .toEqual(['rec-2']);
 });
 
-// 第 7 条：板块可见性沿用公司台账权限键，没有权限的账号看不到入口。
-it('hides the whole 公司费用付款管理 page without the company-ledger permission', () => {
+// 第 7 条（票 06）：板块可见性是四个权限键的并集，落在台账组容器上；
+// 一个都没有的账号看不到入口，财务组也不再认这条旧二级值。
+it('hides the whole 公司费用管理 page without any of the four ledger permissions', () => {
   const ctx = context();
-  expect(canStayOnPage('financial', 'companyExpensePayments', ctx)).toBe(false);
-  expect(canStayOnPage('financial', 'companyExpensePayments', context({ canViewCompanyExpenses: true }))).toBe(true);
+  expect(canStayOnPage('companyExpenses', 'companyExpensePayments', ctx)).toBe(false);
+  expect(canStayOnPage('companyExpenses', 'companyExpensePayments', context({ canViewCompanyExpenses: true }))).toBe(true);
+  // 只有「查看本人工资条」/员工工资/日常费用权限的账号同样留在板块里（否则工资条页面被藏起来）。
+  expect(canStayOnPage('companyExpenses', 'companyExpensePayments', context({ canAccess: (key) => key === 'payrollOwn' }))).toBe(true);
+  expect(canStayOnPage('companyExpenses', 'companyExpensePayments', context({ canAccess: (key) => key === 'payroll' }))).toBe(true);
+  expect(canStayOnPage('companyExpenses', 'companyExpensePayments', context({ canViewDailyExpenses: true }))).toBe(true);
+  // 票 06：财务组的「公司费用付款管理」二级值已删，不再是可停留组合。
+  expect(canStayOnPage('financial', 'companyExpensePayments', context({ canViewCompanyExpenses: true }))).toBe(false);
 });
 
 // 第 8 条：只有公司台账权限的账号落在台账组容器的公司费用子视图上，不会被弹走。
@@ -170,14 +199,13 @@ it('lands a company-ledger-only account on the new board instead of bouncing it 
     companyExpenseView: 'companyExpensePayments',
   });
   expect(resolvePageFallback('companyExpenses', 'funds', ctx, 'companyExpensePayments')).toBeNull();
-  // 财务管理下的这条分支本票保留不动（06 才挪），停留判定照旧成立。
-  expect(resolvePageFallback('financial', 'companyExpensePayments', ctx)).toBeNull();
 });
 
-// 第 5 条：页面标题与眉标认得这个新板块。
-it('titles the board 公司费用付款管理 under FINANCE', () => {
-  expect(pageTitle('financial', { selected: false, financialView: 'companyExpensePayments', inventoryView: 'summary', inventoryTabs: [] })).toBe('公司费用付款管理');
-  expect(pageEyebrow('financial')).toBe('FINANCE');
+// 第 5 条（票 06）：板块改名「公司费用管理」，落在台账组容器下，眉标随容器。
+it('titles the board 公司费用管理 under the ledger group', () => {
+  const base = { selected: false, financialView: 'suppliers', inventoryView: 'summary', inventoryTabs: [] as ReadonlyArray<readonly string[]> };
+  expect(pageTitle('companyExpenses', { ...base, companyExpenseView: 'companyExpensePayments' })).toBe('公司费用管理');
+  expect(pageEyebrow('companyExpenses', 'companyExpensePayments')).toBe('COMPANY EXPENSES');
 });
 
 // 第 9 条：旧存储把「费用统计」记成 active === "companyExpenses"，读回时要改写成
@@ -255,7 +283,7 @@ it('dispatches the 台账组 container to 公司信息管理', () => {
   expect(html).not.toContain('invoice-ledger-view');
 });
 
-it('dispatches the 台账组 container to 公司费用付款管理', () => {
+it('dispatches the 台账组 container to 公司费用管理', () => {
   const html = renderAssembly({ companyExpenseView: 'companyExpensePayments' });
   expect(html).toContain('company-expense-view');
   expect(html).not.toContain('company-info-view');

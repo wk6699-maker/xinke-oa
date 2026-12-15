@@ -38,15 +38,14 @@ import {
 
 export type RecordTab = "fee" | "payment" | "cost" | "info";
 
+/** 与 pageAccess 的 `AppPage` 同口径的一级页面值；票 06 删掉 payroll / dailyExpenses 两个独立页。 */
 export type AppSection =
   | "dashboard"
   | "clients"
   | "inventory"
   | "financial"
   | "companyExpenses"
-  | "dailyExpenses"
   | "companyInfo"
-  | "payroll"
   | "users";
 
 type ServerSyncPort = {

@@ -8,19 +8,20 @@ import { inventoryPagePermission } from '../../shared/inventory-permissions.mjs'
 import { inventoryTabs } from '../services/inventoryNavigation';
 
 export function AppSidebar({
-  active, session, canViewDashboard, canViewClients, canViewInventory, canViewUsers, canViewCompanyExpenses, canViewDailyExpenses, canViewCompanyInfo, canViewPayroll, canViewBorrowing = false, onPayroll,
+  active, session, canViewDashboard, canViewClients, canViewInventory, canViewUsers, canViewCompanyExpenses, canViewCompanyInfo, canViewBorrowing = false,
   clientsExpanded, companyExpensesExpanded, clientGroups, hasFilteredClients,
-  renderClientGroup, onDashboard, onClients, onCompanyExpenses, onDailyExpenses,
+  renderClientGroup, onDashboard, onClients, onCompanyExpenses,
   onCompanyInfo, onUsers, onLogout, onInventory, onFinancial, financialView, canViewFunds = false, canViewInvoices = false, canViewFinancial, canViewReminders, canViewCostPayments, canViewClientProfitAnalysis, canViewRefundManagement, canViewCustomerRefunds = false, onCompanyExpenseView, canViewSupplierAccounting = false, canViewSupplierPurchases = false, canViewInventoryPage = () => false, inventoryView, inventoryExpanded, onInventoryView, canViewInventoryCost, companyExpenseView, initialFinancialExpanded = false,
 }: {
   active: string; session: User; canViewDashboard: boolean; canViewClients: boolean; canViewInventory: boolean; canViewUsers: boolean;
-  canViewCompanyExpenses: boolean; canViewDailyExpenses: boolean; canViewCompanyInfo: boolean;
-  canViewPayroll: boolean; canViewBorrowing?: boolean; onPayroll: () => void;
+  /** 公司台账组与「公司费用管理」子项的可见性：票 06 起是 companyExpenses/payroll/payrollOwn/dailyExpenses 四键并集（由 usePermissionModule 聚合）。 */
+  canViewCompanyExpenses: boolean; canViewCompanyInfo: boolean;
+  canViewBorrowing?: boolean;
   clientsExpanded: boolean; companyExpensesExpanded: boolean; clientGroups: ClientGroup[];
   hasFilteredClients: boolean; renderClientGroup: (group: ClientGroup) => ReactNode;
   onDashboard: () => void; onClients: () => void; onCompanyExpenses: () => void;
-  onDailyExpenses: () => void; onCompanyInfo: () => void; onUsers: () => void; onLogout: () => void;
-  onInventory: () => void; onFinancial: (view: 'funds' | 'approvals' | 'profit' | 'suppliers' | 'supplierPurchases' | 'customerPayments' | 'reminders' | 'peerRefunds' | 'companyExpensePayments' | 'borrowing') => void;
+  onCompanyInfo: () => void; onUsers: () => void; onLogout: () => void;
+  onInventory: () => void; onFinancial: (view: 'funds' | 'approvals' | 'profit' | 'suppliers' | 'supplierPurchases' | 'customerPayments' | 'reminders' | 'peerRefunds' | 'borrowing') => void;
   onCompanyExpenseView: (view: 'invoices' | 'companyExpensePayments' | 'companyInfo') => void;
   /** 退款管理板块（客户退款 + 供应商退款两页签）的可见性并集。 */
   canViewRefundManagement?: boolean;
@@ -74,7 +75,6 @@ export function AppSidebar({
         <button className={active === 'financial' && !overviewActive ? 'nav-item active' : 'nav-item'} onClick={() => setFinancialExpanded(value => !value)} aria-expanded={financialExpanded}><CircleDollarSign size={17} />财务管理</button>
         {financialExpanded && <div className="sub-nav">
           {canViewFunds && <button className={`sub-nav-item ${active === 'financial' && financialView === 'funds' ? 'active' : ''}`} onClick={() => onFinancial('funds')}>资金账户管理</button>}
-          {canViewCompanyExpenses && <button className={`sub-nav-item ${active === 'financial' && financialView === 'companyExpensePayments' ? 'active' : ''}`} onClick={() => onFinancial('companyExpensePayments')}>公司费用付款管理</button>}
           {canViewRefunds && <button className={`sub-nav-item ${active === 'financial' && financialView === 'peerRefunds' ? 'active' : ''}`} onClick={() => onFinancial('peerRefunds')}>退款管理</button>}
           {canViewBorrowing && <button className={`sub-nav-item ${active === 'financial' && financialView === 'borrowing' ? 'active' : ''}`} onClick={() => onFinancial('borrowing')}>借款还款管理</button>}
           {canViewInventory && canViewInventoryCost && <>
@@ -84,14 +84,13 @@ export function AppSidebar({
         </div>}
       </div>}
       {canViewInventory && <div className="nav-group"><button className={active === "inventory" ? "nav-item active" : "nav-item"} onClick={onInventory} aria-expanded={inventoryExpanded}><Package size={17} />进销存管理</button>{inventoryExpanded && <div className="sub-nav">{inventoryTabs.filter(([key]) => canViewInventoryPage(inventoryPagePermission(key)) && (key !== 'profitLoss' || canViewInventoryCost)).map(([key, label]) => <button key={key} className={`sub-nav-item ${active === 'inventory' && (inventoryView === key || key === 'stock' && inventoryView === 'devices' || key === 'returns' && ['customerReturns', 'supplierReturns'].includes(inventoryView)) ? 'active' : ''}`} onClick={() => onInventoryView(key === 'returns' ? 'customerReturns' : key)}>{label}</button>)}</div>}</div>}
-      {(canViewCompanyExpenses || canViewDailyExpenses || canViewCompanyInfo || canViewPayroll || canViewInvoices) && <div className="nav-group">
-        <button className={active === "companyExpenses" || active === "dailyExpenses" || active === "companyInfo" || active === 'payroll' ? "nav-item active" : "nav-item"} onClick={onCompanyExpenses} aria-expanded={companyExpensesExpanded}>
+      {(canViewCompanyExpenses || canViewCompanyInfo || canViewInvoices) && <div className="nav-group">
+        <button className={active === "companyExpenses" || active === "companyInfo" ? "nav-item active" : "nav-item"} onClick={onCompanyExpenses} aria-expanded={companyExpensesExpanded}>
           <Banknote size={17} />公司台账管理
         </button>
         {companyExpensesExpanded && <div className="sub-nav">
           {canViewInvoices && <button className={'sub-nav-item ' + (active === 'companyExpenses' && companyExpenseView === 'invoices' ? 'active' : '')} onClick={() => onCompanyExpenseView('invoices')}>发票台账管理</button>}
-          {canViewPayroll && <button className={'sub-nav-item ' + (active === 'payroll' ? 'active' : '')} onClick={onPayroll}>工资管理</button>}
-          {canViewDailyExpenses && <button className={"sub-nav-item " + (active === "dailyExpenses" ? "active" : "")} onClick={onDailyExpenses}>日常费用管理</button>}
+          {canViewCompanyExpenses && <button className={'sub-nav-item ' + (active === 'companyExpenses' && companyExpenseView === 'companyExpensePayments' ? 'active' : '')} onClick={() => onCompanyExpenseView('companyExpensePayments')}>公司费用管理</button>}
           {canViewCompanyInfo && <button className={"sub-nav-item " + (active === "companyInfo" || active === "companyExpenses" && companyExpenseView === "companyInfo" ? "active" : "")} onClick={onCompanyInfo}>公司信息管理</button>}
         </div>}
       </div>}

@@ -48,7 +48,8 @@ test('saving wages keeps the record a draft and registering a payment makes it u
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
-  await openSub(page, '公司台账管理', '工资管理');
+  await openSub(page, '公司台账管理', '公司费用管理');
+  await page.getByRole('tab', { name: '工资管理', exact: true }).click();
 
   await page.getByRole('button', { name: '登记工资', exact: true }).click();
   const modal = page.locator('.payroll-editor');
@@ -79,7 +80,7 @@ test('saving wages keeps the record a draft and registering a payment makes it u
 
   // 登记一笔付款要走「公司费用付款管理」的工资记录页签，登记后记录才变「未付清」，
   // 此时资金核实列表出现一条待核实证据。弹窗是三段式：明细表 + 默认收起的表单。
-  await openSub(page, '财务管理', '公司费用付款管理');
+  await openSub(page, '公司台账管理', '公司费用管理');
   await page.getByRole('tab', { name: '工资记录', exact: true }).click();
   const boardPanel = page.locator('.company-expense-analysis-panel');
   const collapseHead = boardPanel.locator('.panel-collapse-head');
@@ -118,7 +119,8 @@ test('saving wages keeps the record a draft and registering a payment makes it u
   await expect(review).toHaveCount(0);
   await expect(evidence).toContainText('已核实');
 
-  await openSub(page, '公司台账管理', '工资管理');
+  await openSub(page, '公司台账管理', '公司费用管理');
+  await page.getByRole('tab', { name: '工资管理', exact: true }).click();
   await expect(row.locator('.payroll-status')).toHaveText('已发放');
   // 已发放也只是状态变了：发放日期与笔数依然只在工资条详情里，不在列表里。
   await expect(row.locator('.payroll-paid-date')).toHaveCount(0);

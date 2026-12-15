@@ -26,7 +26,7 @@ export function payrollManagementProps(ctx: PageAssemblyContext) {
 }
 
 /**
- * 公司费用付款管理：三个页签——日常费用复用日常费用列表本体（含付款三列与登记付款弹窗），
+ * 公司费用管理：三个页签——日常费用复用日常费用列表本体（含付款三列与登记付款弹窗），
  * 工资管理复用独立工资管理页的完整面板（懒加载，装配口径与之相同），
  * 工资记录复用工资汇总并提供登记工资付款。
  */
@@ -55,6 +55,7 @@ export function CompanyExpenseView({ ctx }: { ctx: PageAssemblyContext }) {
         onToggleCollapse={() => ctx.setCompanyExpenseCollapsed((current: boolean) => !current)}
         formatMoney={ctx.money}
         canViewPayroll={canViewPayroll}
+        canViewDaily={ctx.canAccess("dailyExpenses")}
         apiFetch={ctx.apiFetch}
         dailyContent={<DailyExpensesPanel ctx={ctx} heading="日常费用" />}
         payrollManagementContent={payrollManagementContent}

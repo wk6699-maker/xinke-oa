@@ -32,6 +32,17 @@ async function openSub(page: Page, parent: string, child: string) {
   await sidebar.getByRole('button', { name: child, exact: true }).click();
 }
 
+// 票 06：「工资管理」不再是侧栏一级项，改走台账组的「公司费用管理」→「工资管理」页签。
+async function openPayrollTab(page: Page) {
+  await openSub(page, '公司台账管理', '公司费用管理');
+  await page.getByRole('tab', { name: '工资管理', exact: true }).click();
+}
+
+// 票 06：板块的侧栏路径是公司台账管理 → 公司费用管理。
+async function openCompanyExpenseBoard(page: Page) {
+  await openSub(page, '公司台账管理', '公司费用管理');
+}
+
 // 记录级只有三态：草稿不计费用，未付清与已发放都按「应发减缺勤」计入。
 // 这条用例同时锁住票 05 的费用口径：已登记付款但未核实（未付清）不能漏计。
 test('总览公司费用把未付清工资也计入并随月份筛选', async ({ page }, testInfo) => {
@@ -93,7 +104,7 @@ test('工资登记筛选导出刷新及移动端滑动', async ({ page }, testIn
     await expect(page.locator('.app-shell')).not.toHaveClass(/mobile-nav-open/);
   }
   await page.setViewportSize({ width: 1280, height: 900 });
-  await openSub(page, '公司台账管理', '工资管理');
+  await openPayrollTab(page);
   await page.getByRole('button', { name: '登记工资', exact: true }).click();
   const modal = page.locator('.payroll-modal');
   const employee = modal.getByRole('combobox', { name: '员工', exact: true });
@@ -139,7 +150,7 @@ test('工资登记筛选导出刷新及移动端滑动', async ({ page }, testIn
   await expect(page.locator('.payroll-table tbody .payroll-paid-date')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '登记付款', exact: true })).toHaveCount(0);
   // 登记付款改走「公司费用付款管理」的工资记录页签：登记一笔后转未付清，且不经过记录级审批。
-  await openSub(page, '财务管理', '公司费用付款管理');
+  await openCompanyExpenseBoard(page);
   await page.getByRole('tab', { name: '工资记录', exact: true }).click();
   const boardPanel = page.locator('.company-expense-analysis-panel');
   const collapseHead = boardPanel.locator('.panel-collapse-head');
@@ -164,7 +175,7 @@ test('工资登记筛选导出刷新及移动端滑动', async ({ page }, testIn
   await expect(payment).toHaveCount(0);
   await expect(boardRow.locator('[data-label="状态"]')).toHaveText('未付清');
   // 回工资管理页：状态跟着同步，列表仍然不展示发放日期与付款笔数。
-  await openSub(page, '公司台账管理', '工资管理');
+  await openPayrollTab(page);
   await expect(page.locator('.payroll-table tbody .payroll-status')).toHaveText('未付清');
   await expect(page.locator('.payroll-table tbody .payroll-paid-date')).toHaveCount(0);
   await page.getByRole('button', { name: '登记工资', exact: true }).click();

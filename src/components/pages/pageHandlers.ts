@@ -47,10 +47,12 @@ interface FundsHandlerDeps {
   setPendingCostId: AnyFn;
   setCostRecordSelection: AnyFn;
   setRecordTab: AnyFn;
-  /** 票 06：公司费用付款管理板块的准入键与页签、板块视图的写入入口。 */
+  /** 票 06：公司费用管理板块的准入键（台账容器）、容器二级视图与页签的写入入口。 */
   canViewCompanyExpenses: boolean;
-  setFinancialView: AnyFn;
+  setCompanyExpenseView: AnyFn;
   setCompanyExpenseTab: AnyFn;
+  /** 借款还款与退款管理仍留在财务组，仍写 financialView。 */
+  setFinancialView: AnyFn;
   /** 票 04：退款管理板块的页签写入入口。 */
   setRefundTab: AnyFn;
 }
@@ -120,24 +122,33 @@ export function createFundsHandlers(deps: FundsHandlerDeps) {
     canViewClients, canViewCost, canViewFee, canViewPayment, clients, costs, records, payments,
     setSelectedId, setProfitDetailScope, setFeeRecordSearch, setDetailFeePage, setDetailPaymentPage, setDetailCostPage,
     setPendingCostRecordSelection, setPendingCostId, setCostRecordSelection, setRecordTab,
-    canViewCompanyExpenses, setFinancialView, setCompanyExpenseTab, setRefundTab,
+    canViewCompanyExpenses, setCompanyExpenseView, setFinancialView, setCompanyExpenseTab, setRefundTab,
   } = deps;
+
+  // 票 06：公司费用管理板块的准入与 usePermissionModule / pageAccess 同口径 ——
+  // 台账容器把工资、工资条与日常费用三个旧入口收进来，四键并集即可进板块。
+  const canViewCompanyExpenseBoard = () =>
+    canViewCompanyExpenses ||
+    canAccess('payroll') ||
+    canAccess('payrollOwn') ||
+    canViewDailyExpenses;
 
   function openFundsBusiness(source: FundsSource, target: FundsSource['records'][number]) {
     const denied = () => { throw new Error('来源记录不存在或无业务页面查看权限'); };
     if (source.type === 'borrowing') { if (!canAccess('borrowingView')) return denied(); setFundsSourceFocus({ type: source.type, id: target.id, keyword: target.sourceNumber || target.id }); setFinancialView('borrowing'); setActive('financial'); return; }
-    // 票 06：两支都落到「公司费用付款管理」板块的对应页签，让用户在那儿把事办完。
-    // 票 05：工资付款落的是「工资记录」页签（payrollRecords），不是新加的「工资管理」页签。
+    // 票 06：两支都落到台账组容器里的「公司费用管理」（companyExpenseView='companyExpensePayments'）
+    // 的对应页签，让用户在那儿把事办完。
+    // 票 05：工资付款落的是「工资记录」页签（payrollRecords），不是「工资管理」页签。
     if (source.type === 'payrollPayment') {
-      if (!canViewCompanyExpenses || !(canAccess('payroll') || canAccess('payrollOwn'))) return denied();
+      if (!canViewCompanyExpenseBoard() || !(canAccess('payroll') || canAccess('payrollOwn'))) return denied();
       setFundsSourceFocus({ type: source.type, id: target.id }); setCompanyExpenseTab('payrollRecords');
-      setFinancialView('companyExpensePayments'); setActive('financial'); return;
+      setCompanyExpenseView('companyExpensePayments'); setCompanyExpensesExpanded(true); setActive('companyExpenses'); return;
     }
     if (source.type === 'dailyExpensePayment') {
-      if (!canViewCompanyExpenses || !canViewDailyExpenses || !dailyExpenses.some((item: { id: string }) => item.id === target.id)) return denied();
+      if (!canViewCompanyExpenseBoard() || !canViewDailyExpenses || !dailyExpenses.some((item: { id: string }) => item.id === target.id)) return denied();
       setDailyExpenseSearch(''); setDailyExpenseFilters({ startDate: '', endDate: '', expenseType: '', reimburser: '' }); setDailyExpensePage(1);
-      setFundsSourceFocus({ type: source.type, id: target.id }); setCompanyExpenseTab('daily');
-      setFinancialView('companyExpensePayments'); setActive('financial'); return;
+      setFundsSourceFocus({ type: source.type, id: target.id }); setCompanyExpenseTab('daily'); setCompanyExpensesExpanded(true);
+      setCompanyExpenseView('companyExpensePayments'); setActive('companyExpenses'); return;
     }
     if (source.type === 'supplierPayment') {
       if (!canViewInventory || !canAccess('inventoryPurchaseView')) return denied();

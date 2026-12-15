@@ -34,7 +34,9 @@ test('filters by date and toolbar selectors and exports matching expenses', asyn
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '公司台账管理', exact: true }).click();
-  await page.locator('.app-sidebar').getByRole('button', { name: '日常费用管理', exact: true }).click();
+  // 票 06：「日常费用管理」并入台账组的「公司费用管理」，进来后切到日常费用页签。
+  await page.locator('.app-sidebar').getByRole('button', { name: '公司费用管理', exact: true }).click();
+  await page.getByRole('tab', { name: '日常费用', exact: true }).click();
   const panel = page.locator('.daily-expenses-page');
   const rows = panel.locator('.daily-expense-row:not(.daily-expense-row-head)');
   await expect(panel.locator('input[type="month"]')).toHaveCount(0);

@@ -8,10 +8,10 @@ function renderSidebar(overrides: Partial<ComponentProps<typeof AppSidebar>> = {
   const props: ComponentProps<typeof AppSidebar> = {
     active: 'financial', session: { name: 'Tester', role: 'admin' } as ComponentProps<typeof AppSidebar>['session'],
     canViewDashboard: false, canViewClients: false, canViewInventory: false,
-    canViewUsers: false, canViewCompanyExpenses: false, canViewDailyExpenses: false,
+    canViewUsers: false, canViewCompanyExpenses: false,
     canViewCompanyInfo: false, clientsExpanded: false, companyExpensesExpanded: false,
     clientGroups: [], hasFilteredClients: false, renderClientGroup: () => null,
-    onDashboard: noop, onClients: noop, onCompanyExpenses: noop, onDailyExpenses: noop,
+    onDashboard: noop, onClients: noop, onCompanyExpenses: noop,
     onCompanyInfo: noop, onUsers: noop, onLogout: noop, onInventory: noop,
     onCompanyExpenseView: noop,
     onFinancial: noop, financialView: 'approvals', canViewFinancial: true,
@@ -91,12 +91,13 @@ describe('Finance approval navigation', () => {
     expect(html.slice(html.indexOf('公司台账管理'))).not.toContain('借款还款管理');
   });
 
-  // 票 03：发票台账管理从财务组迁到台账组，是台账组的第一项。
+  // 票 03 / 06：发票台账管理从财务组迁到台账组，是台账组的第一项；
+  // 公司费用管理排在发票之后、公司信息管理之前，两个旧入口（工资管理/日常费用管理）已删。
   it('places 发票台账管理 first in the ledger group and out of the financial group', () => {
     const html = renderSidebar({
       canViewCompanyExpenses: true,
       canViewInvoices: true,
-      canViewPayroll: true,
+      canViewCompanyInfo: true,
       initialFinancialExpanded: true,
       companyExpensesExpanded: true,
     });
@@ -106,12 +107,18 @@ describe('Finance approval navigation', () => {
     expect(ledger).toBeGreaterThan(financial);
     // 财务组（财务管理 → 公司台账管理之间）不再有发票入口。
     expect(html.slice(financial, ledger)).not.toContain('发票台账管理');
-    // 台账组里发票是第一个子项：排在工资管理、日常费用管理、公司信息管理之前。
+    // 台账组三项的固定顺序：发票台账管理 → 公司费用管理 → 公司信息管理。
     const ledgerHtml = html.slice(ledger);
     const invoice = ledgerHtml.indexOf('发票台账管理');
-    const payroll = ledgerHtml.indexOf('工资管理');
+    const companyExpenses = ledgerHtml.indexOf('公司费用管理');
+    const companyInfo = ledgerHtml.indexOf('公司信息管理');
     expect(invoice).toBeGreaterThan(-1);
-    expect(payroll).toBeGreaterThan(invoice);
+    expect(companyExpenses).toBeGreaterThan(invoice);
+    expect(companyInfo).toBeGreaterThan(companyExpenses);
+    // 旧的两个一级入口不再出现，财务组也不再出现公司费用付款管理。
+    expect(ledgerHtml).not.toContain('工资管理');
+    expect(ledgerHtml).not.toContain('日常费用管理');
+    expect(html.slice(financial, ledger)).not.toContain('公司费用付款管理');
   });
 
   it('hides 借款还款管理 without borrowingView permission', () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canStayOnPage,
   companyExpensesLanding,
-  companyExpensesParentClick,
+  companyExpensesParentToggle,
   resolveCompanyExpenseView,
   resolvePageFallback,
   type PageAccessContext,
@@ -102,21 +102,27 @@ describe("台账组容器 companyExpenses", () => {
     });
   });
 
-  it("父级按钮点击后落在容器并展开子菜单，子视图非法值收敛到默认", () => {
-    expect(companyExpensesParentClick(undefined)).toEqual({
-      page: "companyExpenses",
-      companyExpenseView: "companyExpensePayments",
+  it("一级按钮只切换展开态：收起时展开、页与子视图不动", () => {
+    expect(companyExpensesParentToggle(false, "clients", "companyExpensePayments")).toEqual({
       expanded: true,
+      page: "clients",
+      companyExpenseView: "companyExpensePayments",
     });
-    expect(companyExpensesParentClick("companyInfo")).toEqual({
+  });
+
+  it("一级按钮在展开态下点击只收起，仍不跳页", () => {
+    expect(companyExpensesParentToggle(true, "companyExpenses", "companyInfo")).toEqual({
+      expanded: false,
       page: "companyExpenses",
       companyExpenseView: "companyInfo",
-      expanded: true,
     });
-    expect(companyExpensesParentClick("bogus")).toEqual({
-      page: "companyExpenses",
-      companyExpenseView: "companyExpensePayments",
+  });
+
+  it("一级按钮不改变非容器页，子视图也原样保留", () => {
+    expect(companyExpensesParentToggle(false, "funds", "companyExpensePayments")).toEqual({
       expanded: true,
+      page: "funds",
+      companyExpenseView: "companyExpensePayments",
     });
   });
 
@@ -182,11 +188,30 @@ describe("resolvePageFallback", () => {
     } satisfies PageFallback);
   });
 
-  it("都没有时按默认页顺序落位", () => {
+  it("只有日常费用权限时落回台账容器（旧独立页已并入公司费用管理）", () => {
     const ctx = context({ canViewDailyExpenses: true });
     expect(resolvePageFallback("dashboard", "funds", ctx)).toEqual({
-      page: "dailyExpenses",
+      page: "companyExpenses",
       financialView: "funds",
+      companyExpenseView: "companyExpensePayments",
+    } satisfies PageFallback);
+  });
+
+  it("只有「查看本人工资条」权限时也落回台账容器，不再落到旧工资管理页", () => {
+    const ctx = context({ canAccess: (key) => key === "payrollOwn" });
+    expect(resolvePageFallback("dashboard", "funds", ctx)).toEqual({
+      page: "companyExpenses",
+      financialView: "funds",
+      companyExpenseView: "companyExpensePayments",
+    } satisfies PageFallback);
+  });
+
+  it("只有员工工资权限时同样落回台账容器", () => {
+    const ctx = context({ canAccess: (key) => key === "payroll" });
+    expect(resolvePageFallback("dashboard", "funds", ctx)).toEqual({
+      page: "companyExpenses",
+      financialView: "funds",
+      companyExpenseView: "companyExpensePayments",
     } satisfies PageFallback);
   });
 

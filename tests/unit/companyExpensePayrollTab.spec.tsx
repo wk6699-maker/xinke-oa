@@ -50,7 +50,7 @@ const renderView = (ctx: unknown) =>
 it('shows the three tabs and opens the lazy 工资管理 panel for a payroll-own-only account', () => {
   const { ctx } = viewContext();
   const html = renderView(ctx);
-  expect(html).toContain('aria-label="公司费用付款管理页签"');
+  expect(html).toContain('aria-label="公司费用管理页签"');
   expect(html).toContain('>日常费用<');
   expect(html).toContain('>工资管理<');
   expect(html).toContain('>工资记录<');
@@ -67,10 +67,21 @@ it('keeps the 工资记录 tab on the payroll summary, not on the 工资管理 p
   expect(html).not.toContain('正在加载工资管理');
 });
 
+// 票 06 遗留①：没有工资权限时页签行不渲染，但受控值可能停在「工资管理」页签
+// （旧快照或来源编号带来）。此时回落到日常费用页，不能留下一个空白内容区。
+it('falls back to the daily panel instead of a blank area when a payroll tab is forced without the permission', () => {
+  const { ctx } = viewContext({ canAccess: () => false, companyExpenseTab: 'payroll' });
+  const html = renderView(ctx);
+  expect(html).not.toContain('aria-label="公司费用管理页签"');
+  // 日常费用面板在位（不是空串，也不是工资面板的加载提示）。
+  expect(html).toContain('日常费用');
+  expect(html).not.toContain('正在加载工资管理');
+});
+
 it('hides the tab row entirely for an account without any payroll permission', () => {
   const { ctx } = viewContext({ canAccess: () => false, companyExpenseTab: 'daily' });
   const html = renderView(ctx);
-  expect(html).not.toContain('aria-label="公司费用付款管理页签"');
+  expect(html).not.toContain('aria-label="公司费用管理页签"');
 });
 
 it('does not render the board without the company-ledger permission', () => {

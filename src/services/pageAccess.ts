@@ -8,9 +8,7 @@ export type AppPage =
   | "inventory"
   | "financial"
   | "companyExpenses"
-  | "dailyExpenses"
   | "companyInfo"
-  | "payroll"
   | "users";
 
 export type FinancialView =
@@ -22,7 +20,6 @@ export type FinancialView =
   | "customerPayments"
   | "reminders"
   | "peerRefunds"
-  | "companyExpensePayments"
   | "borrowing";
 
 /**
@@ -58,13 +55,16 @@ export function companyExpensesLanding(view?: unknown): {
   return { page: "companyExpenses", companyExpenseView: resolveCompanyExpenseView(view) };
 }
 
-/** 台账组父级按钮的点击结果：进入容器并展开子菜单，当前子视图（非法值收敛到默认）保持不变。 */
-export function companyExpensesParentClick(view?: unknown): {
-  page: AppPage;
-  companyExpenseView: CompanyExpenseView;
-  expanded: true;
-} {
-  return { ...companyExpensesLanding(view), expanded: true };
+/**
+ * 台账组一级按钮的点击结果：票 04 起它只切换子菜单展开态，不替用户跳页——
+ * 当前页与当前子视图原样保留（非法子视图也不在这一步收敛），收敛交给落点函数。
+ */
+export function companyExpensesParentToggle(
+  expanded: boolean,
+  active: AppPage,
+  companyExpenseView: CompanyExpenseView,
+): { expanded: boolean; page: AppPage; companyExpenseView: CompanyExpenseView } {
+  return { expanded: !expanded, page: active, companyExpenseView };
 }
 
 export interface PageAccessContext {
@@ -114,10 +114,6 @@ export function canStayOnPage(
   }
   // companyInfo 作为独立 page 值是旧持久值的兼容形态，判定并入容器的 companyInfo 子视图。
   if (page === "companyInfo") return canStayOnCompanyExpenseView("companyInfo", context);
-  if (page === "dailyExpenses") return context.canViewDailyExpenses;
-  if (page === "payroll") {
-    return context.canAccess("payroll") || context.canAccess("payrollOwn");
-  }
   if (page === "users") return context.canViewUsers;
   if (page === "financial") {
     return canStayOnFinancialView(financialView, context);
@@ -131,7 +127,14 @@ function canStayOnCompanyExpenseView(
 ): boolean {
   if (view === "companyInfo") return context.canViewCompanyInfo;
   if (view === "invoices") return context.canAccess("invoiceLedgerView");
-  return context.canViewCompanyExpenses;
+  // 票 06：公司费用管理把工资与日常费用两个旧入口收进来，准入取四键并集，
+  // 否则只有「查看本人工资条」权限的账号停在容器里会被回退掉。
+  return (
+    context.canViewCompanyExpenses ||
+    context.canAccess("payroll") ||
+    context.canAccess("payrollOwn") ||
+    context.canViewDailyExpenses
+  );
 }
 
 function canStayOnFinancialView(
@@ -143,8 +146,6 @@ function canStayOnFinancialView(
   }
   if (financialView === "reminders") return context.canAccess("financialCustomerReminders");
   if (financialView === "customerPayments") return context.canViewCostPaymentStatistics;
-  // 公司费用付款管理并进财务管理分支，沿用公司台账权限键，不新开权限。
-  if (financialView === "companyExpensePayments") return context.canViewCompanyExpenses;
   // 借款还款管理已从一级页面迁入财务管理组的二级视图。
   if (financialView === "borrowing") return context.canAccess("borrowingView");
   // 退款管理是客户退款与供应商退款合并后的板块：两个旧板块的可见性并集。
@@ -199,13 +200,18 @@ export function resolvePageFallback(
 function preferredPage(context: PageAccessContext): AppPage {
   if (context.canViewDashboard) return "dashboard";
   if (context.canViewClients) return "clients";
-  if (context.canViewCompanyExpenses) return "companyExpenses";
-  if (context.canViewDailyExpenses) return "dailyExpenses";
-  // 公司信息已迁入台账组容器，落点由 companyExpenseView 区分。
-  if (context.canViewCompanyInfo) return "companyExpenses";
-  // 发票台账已迁入台账组容器；只有发票权限的用户落点也应是容器，子视图由 invoices 指名。
-  if (context.canAccess("invoiceLedgerView")) return "companyExpenses";
-  if (context.canAccess("payroll") || context.canAccess("payrollOwn")) return "payroll";
+  // 台账组的五个旧落点（公司费用、日常费用、公司信息、发票台账、工资）票 06 起
+  // 全部合并为同一个容器落点；进容器后落到哪个子视图由 companyExpenseView 区分。
+  if (
+    context.canViewCompanyExpenses ||
+    context.canViewDailyExpenses ||
+    context.canViewCompanyInfo ||
+    context.canAccess("invoiceLedgerView") ||
+    context.canAccess("payroll") ||
+    context.canAccess("payrollOwn")
+  ) {
+    return "companyExpenses";
+  }
   if (canViewRefundManagement(context)) return "financial";
   if (context.canAccess("borrowingView")) return "financial";
   return "users";

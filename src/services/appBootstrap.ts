@@ -578,7 +578,6 @@ const financialViewValues: readonly FinancialView[] = [
   "customerPayments",
   "reminders",
   "peerRefunds",
-  "companyExpensePayments",
   "borrowing",
 ];
 
@@ -594,6 +593,7 @@ export function readNavigationState() {
     inventoryView: "summary",
     financialView: undefined as FinancialView | undefined,
     companyExpenseView: undefined as CompanyExpenseView | undefined,
+    companyExpenseTab: undefined as "daily" | "payroll" | undefined,
     refundTab: undefined as "customer" | "supplier" | undefined,
   };
   if (typeof window === "undefined") return fallback;
@@ -611,7 +611,7 @@ export function readNavigationState() {
       : {};
     // 「公司台账管理」已扶正为与财务管理同构的容器（`active === "companyExpenses"` 只表示
     // 在容器里，落在哪一页由 `companyExpenseView` 决定）。旧版本把它记在这个一级值下表示
-    // 「费用统计」，那一页现在叫「公司费用付款管理」，是容器的一个子视图：读回时留在容器里
+    // 「费用统计」，那一页现在叫「公司费用管理」，是容器的一个子视图：读回时留在容器里
     // 并指名子视图，老用户升级后不会落回默认页。
     const legacyCompanyExpenses = value.active === "companyExpenses";
     // 票 03：发票台账管理已从财务组的二级视图迁入台账组容器（active === "companyExpenses" +
@@ -621,6 +621,23 @@ export function readNavigationState() {
     // 票 02：借款还款管理已从一级页面迁入财务管理组的二级视图（financial + borrowing），
     // 历史持久值 active === "borrowing" 读回时改写成 financial + financialView='borrowing'。
     const legacyBorrowing = value.active === "borrowing";
+    // 票 06：公司费用管理从财务组的二级视图挪进公司台账组容器，由「公司费用付款管理」改名；
+    // 工资管理与日常费用管理的两个一级入口被删除，收进容器的三个页签。三条旧持久值
+    // （financial + companyExpensePayments / active === payroll / active === dailyExpenses）
+    // 读回时统一改写成容器的一级值 + companyExpensePayments 子视图，老用户升级后不落回默认页。
+    const legacyFinancialCompanyExpenses =
+      value.active === "financial" && value.financialView === "companyExpensePayments";
+    const legacyPayrollPage = value.active === "payroll";
+    const legacyDailyExpensesPage = value.active === "dailyExpenses";
+    const legacyLedgerExpensePages =
+      legacyFinancialCompanyExpenses || legacyPayrollPage || legacyDailyExpensesPage;
+    // 迁移后落在哪个页签：旧工资管理独立页与旧公司费用管理板块都落「工资管理」，
+    // 旧日常费用管理独立页落「日常费用」。页签本身由 App 的 companyExpenseTab 状态持有。
+    const legacyCompanyExpenseTab: "daily" | "payroll" | undefined = legacyLedgerExpensePages
+      ? legacyDailyExpensesPage
+        ? "daily"
+        : "payroll"
+      : undefined;
     // 票 04：客户退款管理与供应商退款管理合并成「退款管理」板块（financial + peerRefunds），
     // 两个旧二级值读回时改写成新板块并记住当时落在哪个页签。
     //
@@ -661,19 +678,21 @@ export function readNavigationState() {
             : undefined,
       // 旧持久值只记了 active === "companyExpenses"（当时的「费用统计」），没有二级视图，
       // 这里补上默认子视图；新持久值带了二级视图就原样收敛保留，不覆盖用户当前所在子视图。
-      companyExpenseView:
-        legacyCompanyExpenses || legacyInvoices || value.companyExpenseView !== undefined
+      companyExpenseView: legacyLedgerExpensePages
+        ? "companyExpensePayments"
+        : legacyCompanyExpenses || legacyInvoices || value.companyExpenseView !== undefined
           ? resolveCompanyExpenseView(legacyInvoices ? "invoices" : value.companyExpenseView)
           : undefined,
+      // 票 06 的页签迁移提示；没有命中任何旧值时交给 App 的默认页签。
+      companyExpenseTab: legacyCompanyExpenseTab,
       active:
-        legacyInvoices
+        legacyLedgerExpensePages || legacyInvoices
           ? "companyExpenses"
           : value.active === "clients" ||
         value.active === "inventory" ||
         value.active === "financial" ||
         value.active === "companyExpenses" ||
-        value.active === "dailyExpenses" ||
-        value.active === "companyInfo" || value.active === 'payroll' ||
+        value.active === "companyInfo" ||
         value.active === "users"
           ? value.active
           : legacyBorrowing
@@ -702,14 +721,14 @@ export function readNavigationState() {
         | "inventory"
         | "financial"
         | "companyExpenses"
-        | "dailyExpenses"
-        | "companyInfo" | 'payroll'
+        | "companyInfo"
         | "users";
       selectedId: string;
       recordTab: "fee" | "payment" | "cost" | "info";
       inventoryView: string;
       financialView?: FinancialView;
       companyExpenseView?: CompanyExpenseView;
+      companyExpenseTab?: "daily" | "payroll";
       refundTab?: "customer" | "supplier";
     };
   } catch {

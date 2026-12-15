@@ -3,6 +3,12 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { inventoryFixture } from '../inventory-fixture.mjs';
 import { reloadAndWaitForApp } from './support/app-ready';
 
+async function openSidebarGroup(page: Page, name: string) {
+  // 父级按钮是 toggle：已展开时再点会收起子菜单，所以按 aria-expanded 判一次再点。
+  const button = page.locator('.app-sidebar').getByRole('button', { name, exact: true });
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+}
+
 let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
 let receiptAccountId: string;
@@ -68,6 +74,7 @@ test('business invoice pagination preserves selections and amounts across search
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
+  await openSidebarGroup(page, '公司台账管理');
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
   await page.getByRole('tab', { name: '采购收票', exact: true }).click();
   await page.locator('.invoice-document-table').getByRole('row').filter({ hasText: documents[0].id }).getByRole('button', { name: '登记收票', exact: true }).click();
@@ -111,6 +118,7 @@ test('purchase invoice status reads the intake product line without a ledger edi
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
+  await openSidebarGroup(page, '公司台账管理');
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
   await page.getByRole('tab', { name: '采购收票', exact: true }).click();
   const table = page.locator('.invoice-document-table');
@@ -157,6 +165,7 @@ test('purchase invoice status reads the intake product line without a ledger edi
   const confirmedUnknown = await api.command({ type: 'document.confirm', data: { id: unknownDraft.body.result.id, version: unknownDraft.body.result.version } });
   expect(confirmedUnknown.status, JSON.stringify(confirmedUnknown.body)).toBe(200);
   await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
+  await openSidebarGroup(page, '公司台账管理');
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
   await page.getByRole('tab', { name: '采购收票', exact: true }).click();
   await expect(page.locator('.invoice-document-table').getByRole('row').filter({ hasText: draft.body.result.id })).toBeVisible();
@@ -218,6 +227,7 @@ test('dispatch invoice status is editable at source and read only in ledger', as
   const unknownDraft = await command('document.save', { kind: 'dispatch', mode: 'sale', clientId: 'client', employee: 'Fixture', date: '2026-11-23', lines: [{ productId: product.id, quantity: 1, unitPrice: 150 }] });
   await command('document.confirm', { id: unknownDraft.id, version: unknownDraft.version });
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
+  await openSidebarGroup(page, '公司台账管理');
   await sidebar.getByRole('button', { name: '发票台账管理', exact: true }).click();
   await page.getByRole('tab', { name: '客户开票', exact: true }).click();
   const ledgerRow = page.locator('.invoice-document-table').getByRole('row').filter({ hasText: dispatch.id });
@@ -242,6 +252,7 @@ test('voided invoice deletion persists and invoice history actions use icons', a
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
+  await openSidebarGroup(page, '公司台账管理');
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
   await page.getByRole('tab', { name: '采购收票记录', exact: true }).click();
   // 台账工具栏按 InvoiceLedger.tsx:264 只有「发票分类」下拉与时间筛选，没有「开票公司」列或筛选；
@@ -280,6 +291,7 @@ test('required customer fee appears in customer invoicing tab and opens selected
     await page.locator('input[autocomplete="current-password"]').fill(api.password);
     await page.getByRole('button', { name: '进入工作台' }).click();
     await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
+    await openSidebarGroup(page, '公司台账管理');
     await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
     await page.getByRole('tab', { name: '客户开票', exact: true }).click();
     const row = page.locator(`tr[data-fee-source="${record.id}"]`);
@@ -369,6 +381,7 @@ test('legacy standalone invoice correction preserves history and exact retry', a
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
+  await openSidebarGroup(page, '公司台账管理');
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
   // 更正入口是历史记录行上的「修改」图标（InvoiceLedger.tsx:272 → setLegacyEditId），
   // 台账工具栏没有「选择更正旧登记或独立发票」下拉。
@@ -493,6 +506,7 @@ test('manual fee invoice allocates amounts without product quantities', async ({
   await expect(modal).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
+  await openSidebarGroup(page, '公司台账管理');
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
   await page.getByRole('tab', { name: '客户开票记录', exact: true }).click();
   await page.getByRole('textbox', { name: '搜索发票台账管理', exact: true }).fill('MANUAL-BROWSER');
@@ -748,6 +762,7 @@ test('manual cost requires a stable supplier and registers a purchase invoice', 
   await expect.poll(async () => (await api.request('/api/state')).body.payload.costs.find(item => item.note === 'Manual invoice cost')?.invoiceSupplierId).toBe(supplier.id);
   const cost = (await api.request('/api/state')).body.payload.costs.find(item => item.note === 'Manual invoice cost');
   await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
+  await openSidebarGroup(page, '公司台账管理');
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
   await page.getByRole('button', { name: '多业务登记发票', exact: true }).click();
   await modal.getByLabel('登记类型', { exact: true }).selectOption('purchase');
@@ -815,6 +830,7 @@ test('inventory line invoice entry preselects exact quantities and returns to it
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole('dialog', { name: '单据详情', exact: true }).getByRole('button', { name: '关闭', exact: true }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
+  await openSidebarGroup(page, '公司台账管理');
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
   await page.getByRole('tab', { name: '采购收票记录', exact: true }).click();
   await page.getByRole('textbox', { name: '搜索发票台账管理', exact: true }).fill('LINE-PURCHASE-INVOICE');
@@ -826,6 +842,7 @@ test('inventory line invoice entry preselects exact quantities and returns to it
   await expect(page.getByRole('textbox', { name: '搜索进销存', exact: true })).toHaveValue(purchase.id);
   await expect(page.getByRole('row').filter({ hasText: purchase.id })).toHaveCount(1);
   // 侧栏分组是折叠开关，财务组此时本就展开，直接点二级项（再点一次「财务管理」会收起）。
+  await openSidebarGroup(page, '公司台账管理');
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
   await page.getByRole('tab', { name: '采购收票记录', exact: true }).click();
   await page.getByRole('textbox', { name: '搜索发票台账管理', exact: true }).fill('LINE-PURCHASE-INVOICE');
@@ -977,6 +994,7 @@ test('allocated invoice keeps retries exact, shares attachments and voids all al
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
+  await openSidebarGroup(page, '公司台账管理');
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
   await page.getByRole('button', { name: '多业务登记发票', exact: true }).click();
   const modal = page.locator('.modal');

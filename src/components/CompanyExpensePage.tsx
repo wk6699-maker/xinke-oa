@@ -1,5 +1,5 @@
 /**
- * 公司费用付款管理页：三个页签分别是
+ * 公司费用管理页（票 06 起归进公司台账组容器）：三个页签分别是
  * 「日常费用」（日常费用列表的完整搬迁，付款三列、登记付款弹窗都在）、
  * 「工资管理」（独立工资管理页的完整能力，由外层注入懒加载的 PayrollPanel）、
  * 「工资记录」（按月区间与状态汇总工资费用与已发放工资，并可登记工资付款）。
@@ -34,6 +34,7 @@ export default function CompanyExpensePage({
   onToggleCollapse,
   formatMoney,
   canViewPayroll,
+  canViewDaily = true,
   apiFetch,
   dailyContent,
   payrollManagementContent,
@@ -49,6 +50,8 @@ export default function CompanyExpensePage({
   onToggleCollapse: () => void;
   formatMoney: (value: number) => string;
   canViewPayroll: boolean;
+  /** 日常费用权限：没有它、但有工资权限时默认落到工资管理页签，不留空白日常费用页。 */
+  canViewDaily?: boolean;
   apiFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   /** 日常费用页签的内容：由外层传入完整的日常费用列表（含付款三列与登记付款入口）。 */
   dailyContent?: ReactNode;
@@ -68,7 +71,14 @@ export default function CompanyExpensePage({
 }) {
   const [ownTab, setOwnTab] = useState<ExpenseTab>("daily");
   // 快照/来源给来的值不可信（旧键或已删除的键）时回到日常费用，避免渲染出空白页签。
-  const tab: ExpenseTab = isExpenseTab(tabProp) ? tabProp : ownTab;
+  const requestedTab: ExpenseTab = isExpenseTab(tabProp) ? tabProp : ownTab;
+  // 票 06 遗留①：没有工资权限时页签行整体不渲染，但受控值仍可能停在工资两页签
+  // （旧快照或来源编号带来）。此时回落到日常费用页，不留一个空白内容区。
+  const tab: ExpenseTab = !canViewPayroll
+    ? "daily"
+    : !canViewDaily && requestedTab === "daily"
+      ? "payroll"
+      : requestedTab;
   const setTab = (next: ExpenseTab) => {
     if (tabProp === undefined) setOwnTab(next);
     onTabChange?.(next);
@@ -77,7 +87,7 @@ export default function CompanyExpensePage({
     <ExpensesPage>
       <section className="company-expense-payments-page">
         {canViewPayroll && (
-          <div className="funds-page-tabs" role="tablist" aria-label="公司费用付款管理页签">
+          <div className="funds-page-tabs" role="tablist" aria-label="公司费用管理页签">
             {expenseTabs.map(({ key, label }) => (
               <button
                 key={key}

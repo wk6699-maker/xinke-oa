@@ -22,13 +22,9 @@ export function pageEyebrow(active: string, companyExpenseView?: string): string
             ? companyExpenseView === "companyInfo"
               ? "COMPANY INFORMATION"
               : "COMPANY EXPENSES"
-            : active === "dailyExpenses"
-              ? "DAILY EXPENSES"
-              : active === "companyInfo"
-                ? "COMPANY INFORMATION"
-                : active === "payroll"
-                  ? "PAYROLL"
-                  : "ACCESS CONTROL";
+            : active === "companyInfo"
+              ? "COMPANY INFORMATION"
+              : "ACCESS CONTROL";
 }
 
 export function pageTitle(active: string, context: PageTitleContext): string {
@@ -46,9 +42,7 @@ export function pageTitle(active: string, context: PageTitleContext): string {
                 ? "客户利润分析"
                 : financialView === "customerPayments"
                   ? "客户零星付款管理"
-                  : financialView === "companyExpensePayments"
-                    ? "公司费用付款管理"
-                    : financialView === "borrowing"
+                  : financialView === "borrowing"
                       ? "借款还款管理"
                     : financialView === "supplierPurchases"
                       ? "供应商采购结算"
@@ -80,11 +74,9 @@ export function pageTitle(active: string, context: PageTitleContext): string {
       : companyExpenseView === "companyInfo"
         ? "公司信息管理"
         : companyExpenseView === "companyExpensePayments"
-          ? "公司费用付款管理"
+          ? "公司费用管理"
           : "公司台账管理";
   }
-  if (active === "dailyExpenses") return "日常费用管理";
   if (active === "companyInfo") return "公司信息管理";
-  if (active === "payroll") return "工资管理";
   return "权限管理";
 }

@@ -30,7 +30,8 @@ test('customer refund records the refund and mirrored receipt without a funds co
   await page.getByRole('button', { name: '进入工作台' }).click();
   const sidebar = page.locator('.app-sidebar');
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '客户退款管理', exact: true }).click();
+  await sidebar.getByRole('button', { name: '退款管理', exact: true }).click();
+  await page.getByRole('tab', { name: '客户退款管理', exact: true }).click();
   await page.getByRole('button', { name: '登记客户退款', exact: true }).click();
   const form = page.getByRole('dialog', { name: '客户退款明细', exact: true });
   await form.getByLabel('退款金额', { exact: true }).fill('40');
@@ -90,7 +91,9 @@ test('daily expense payment registers once without a debit and survives a retry'
   await page.getByRole('button', { name: '进入工作台' }).click();
   const sidebar = page.locator('.app-sidebar');
   await sidebar.getByRole('button', { name: '公司台账管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '日常费用管理', exact: true }).click();
+  // 票 06：「日常费用管理」并入台账组的「公司费用管理」，进来后切到日常费用页签。
+  await sidebar.getByRole('button', { name: '公司费用管理', exact: true }).click();
+  await page.getByRole('tab', { name: '日常费用', exact: true }).click();
   await page.getByRole('button', { name: '登记付款DAY-BROWSER', exact: true }).click();
   const form = page.getByRole('dialog', { name: '日常费用付款明细', exact: true });
   await form.getByRole('button', { name: '登记付款', exact: true }).click();
@@ -174,7 +177,8 @@ test('supplier refund records the receipt against the chosen account exactly onc
   await page.getByRole('button', { name: '进入工作台' }).click();
   const sidebar = page.locator('.app-sidebar');
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '供应商退款管理', exact: true }).click();
+  await sidebar.getByRole('button', { name: '退款管理', exact: true }).click();
+  await page.getByRole('tab', { name: '供应商退款管理', exact: true }).click();
   const row = page.locator('tr').filter({ hasText: returned.id });
   await row.getByRole('button', { name: '登记供应商退款到账', exact: true }).click();
   const form = page.getByRole('dialog', { name: '登记供应商退款到账', exact: true });

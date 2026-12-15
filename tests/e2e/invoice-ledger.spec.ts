@@ -44,7 +44,7 @@ test('invoice registration, attachment persistence and mobile scrolling', async 
     const group = page.locator('.app-sidebar').getByRole('button', { name, exact: true });
     if (await group.getAttribute('aria-expanded') !== 'true') await group.click();
   };
-  await openGroup('财务管理');
+  await openGroup('公司台账管理');
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
   const categories = page.getByLabel('发票分类', { exact: true });
   await expect(categories.locator('option')).toHaveText(['全部发票分类', '客户开票', '采购收票', '1%普票', '1%专票', '3%普票', '3%专票', '6%专票', '9%专票', '13%专票']);
