@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：217 个文件；E2E：43 个文件。
+单元：219 个文件；E2E：44 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -27,7 +27,8 @@
 - `tests/unit/clientAddressRateLimit.spec.ts`
 - `tests/unit/clientTimestampOwnership.spec.tsx` —— 守「客户端不伪造服务端时间戳」：本地新建/编辑记录只带 operatorId/Name，不带 `operatorUpdatedAt`；三个真实列表行组件缺该字段时不崩、不出 `Invalid Date`。
 - `tests/unit/companyInfoEncryptionKey.spec.ts`
-- `tests/unit/companyExpensePaymentsPage.spec.tsx` —— 票 04：公司费用付款管理页两个页签与默认页签、工资页签保留六列汇总、无工资权限时页签栏消失、导航快照与标题映射、旧存储值改写到新键。
+- `tests/unit/companyExpensePaymentsPage.spec.tsx` —— 票 05：公司费用付款管理三个页签（日常费用/工资管理/工资记录）的顺序与默认页签、页签行沿用 `.funds-page-tabs`、工资管理页签渲染注入的完整面板、工资记录页签保留六列汇总、无工资权限时页签栏消失、导航快照与标题映射、旧存储值改写到新键。
+- `tests/unit/companyExpensePayrollTab.spec.tsx` —— 票 05：只有 payrollOwn 权限的账号也能进「工资管理」页签且该页签挂懒加载工资面板；接入参数与独立工资管理页同口径（canAccess 原样透传、userId=会话、查看者只读、改动走 pollNow）；无工资权限/无台账权限时整页与页签行的降级。
 - `tests/unit/companyPayrollSummaryRender.spec.tsx` —— 费用统计页两个工资口径的静态渲染：工资费用按应计全计、已发放只累加已核实明细，三态标签不再出现「待核实 / 待登记付款 / 已驳回」。
 - `tests/unit/confirmedPayment.spec.ts`
 - `tests/unit/costInvoiceSupplier.spec.ts`
@@ -158,6 +159,7 @@
 - `tests/unit/paymentRecovery.spec.ts`
 - `tests/unit/paymentStatus.spec.ts` —— 付款状态一律由明细派生（票 01）：工资记录级三态与日常费用三态的金额边界、被驳回明细不计入已付、空明细回落到未付款/草稿。
 - `tests/unit/paymentRejectedStyles.spec.tsx`
+- `tests/unit/refundManagement.spec.tsx`
 - `tests/unit/payroll.spec.ts`
 - `tests/unit/payrollApi.spec.ts`
 - `tests/unit/payrollExpenseSummary.spec.ts`
@@ -257,6 +259,7 @@
 - `tests/e2e/invoice-supplier-costs.spec.ts`
 - `tests/e2e/isolated-full.spec.ts`
 - `tests/e2e/mobile-layout.spec.ts`
+- `tests/e2e/navigation-reorg.spec.ts` —— 票 06 收口后的五条导航路径：发票台账管理仍在台账组、借款还款管理仍在财务组、退款管理是财务组单一入口（客户+供应商两页签）、公司费用管理是台账组三项之一（三页签且工资录入能力在位）、只有「查看本人工资条」权限的普通员工仍能看到公司费用管理并落到工资管理页签看到自己的工资条。
 - `tests/e2e/navigation.spec.ts`
 - `tests/e2e/openingImport.spec.ts`
 - `tests/e2e/payroll-payments.spec.ts` —— 票 07/05：登记付款弹窗拉上下文、拒绝超限金额、网络失败后复用同一 operationId、指纹变化提示刷新；两笔登记—核实第一笔只减一笔余额—撤销回滚—全部核实变已发放的完整链路。付款入口从公司费用付款管理的工资记录页签打开，工资管理页只显示状态、不显示发放日期与笔数。
