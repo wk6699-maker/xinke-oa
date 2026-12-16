@@ -1,6 +1,6 @@
 <!-- DSH-FORMAT: md-v1 -->
 <!-- DSH-TITLE: 公司费用付款管理：财务管理下的付款板块与录入/付款分工 -->
-<!-- DSH-STATUS: ready-for-agent -->
+<!-- DSH-STATUS: closed -->
 <!-- DSH-LABELS: ready-for-agent -->
 <!-- DSH-IDEMPOTENCY-KEY: deck-d4bb9e44-5991221 -->
 <!-- DSH-CREATED: 2026-12-15T20:27:57.788Z -->
@@ -163,3 +163,14 @@
 - 「日常费用登记付款」「工资登记付款」：新板块的两个页签。
 
 ## 进度
+
+## Comments
+
+### local — 2026-12-17T01:40:00.000Z
+收口核对（3 张实施票已全部关闭，逐张核对其交付是否落在本规格的 Solution 上，2026-12-17 01:40）：
+
+- **01 财务组新增「公司费用付款管理」板块与侧栏顺序**（`558f36b`）：财务组二级顺序改为 退款管理 → 资金账户管理 → 借款还款管理 → 供应商采购结算 → 客户零星付款管理 → 公司费用付款管理；入口只对 `dailyExpensePay || payrollPay` 可见，不新增权限键；新板块 `financial + financialView='expensePayments'`，两页签「日常费用登记付款」「工资登记付款」按权限过滤并默认停在有权限的第一个；`expensePaymentTab` 进导航快照并白名单读回，旧 `companyExpenseTab='payrollRecords'` 迁到新板块工资页签；标题「公司费用付款管理」。满足 User Stories 1–6。
+- **02 日常费用登记付款页签、弹窗去付款状态/附件、列表去附件列、保存权限解耦**（`a1ce21a`）：新板块日常费用页签 `DailyExpensesPanel paymentOnly` 显示全部日常费用与现有筛选，保留付款三列，只有「登记付款」操作，已付清行不显示该按钮；台账组日常费用不再有登记付款按钮，新建/编辑/删除/费用类型/报销人保持原样；`DailyExpenseModal` 去掉付款状态/付款账户/附件上传，新建 `payment:null`、`attachments:[]`，编辑保住原付款状态、账户与历史附件；列表全局去掉附件列；服务端 `saveDailyExpenseForReview` 去掉 `dailyExpensePay`（只留 `dailyExpenses + dailyExpenseCreate/Edit`），登记付款仍要 `dailyExpenses + dailyExpensePay`。满足 User Stories 7–10、14–20。
+- **03 工资登记付款搬迁、来源跳转改落点、台账组去掉工资记录页签**（`66d735a`）：台账组「公司费用管理」只剩「日常费用」「工资管理」两页签；新板块「工资登记付款」页签由 `ExpensePaymentPayrollView` 承载原 `CompanyPayrollSummary` 全部内容（两张卡、六列表格、月份区间与状态筛选、来源筛选与清除、登记付款弹窗口径不变）；来源跳转 `payrollPayment` → 新板块工资页签（要 `payroll+payrollPay`）、`dailyExpensePayment` → 新板块日常费用页签（要 `dailyExpenses+dailyExpensePay` 且目标费用存在），两支保留清除来源入口、无权限拒绝并提示；旧 `financial + companyExpensePayments` 存储值与历史条目迁到新板块对应页签。另补：付款页签没有编辑/删除权限时 `DailyExpenseTable` 不渲染这两个按钮。满足 User Stories 11–13、21–23。
+
+规格层面的收口判据：3 条 Solution（新板块形态与侧栏顺序、日常费用录入/付款/附件解耦、工资记录页签搬迁与来源跳转改落点）全部有对应实现与验收证据；232 `~/t03` `npm run gate` 退出码 0：220 文件 / 1628 通过 + 1 跳过（共 1629 项），check-size 355、check-boundaries 331、check-ui 通过、check-registry 264（unit 220 / e2e 44）；相关 e2e 通过（`company-expense-payments` + `mobile-layout` + `daily-expense-toolbar` 11 passed，五支付款/导航用例改口径后 13 passed / 1 failed → 修按钮渲染后相关单测与复跑通过）。规格标记完成。
