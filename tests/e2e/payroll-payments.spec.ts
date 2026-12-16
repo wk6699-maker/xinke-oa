@@ -54,11 +54,10 @@ async function openPayroll(page: Page) {
   await openSub(page, '公司台账管理', '公司费用管理');
   await page.getByRole('tab', { name: '工资管理', exact: true }).click();
 }
-// 票 05 起付款入口只在「公司费用付款管理」的工资记录页签：切到那个页签并展开折叠面板。
+// 票 03：付款入口只在财务组「公司费用付款管理」的「工资登记付款」页签：切到那个页签并展开折叠面板。
 async function openBoardPayroll(page: Page) {
-  // 票 06：板块的侧栏路径是公司台账管理 → 公司费用管理。
-  await openSub(page, '公司台账管理', '公司费用管理');
-  await page.getByRole('tab', { name: '工资记录', exact: true }).click();
+  await openSub(page, '财务管理', '公司费用付款管理');
+  await page.getByRole('tab', { name: '工资登记付款', exact: true }).click();
   const panel = page.locator('.company-expense-analysis-panel');
   const collapseHead = panel.locator('.panel-collapse-head');
   if ((await collapseHead.getAttribute('aria-expanded')) !== 'true') await collapseHead.click();
@@ -75,7 +74,7 @@ const revokeDialog = (page: Page) => page.locator('.modal').filter({ has: page.g
 const historyPanel = (page: Page) => page.getByRole('tabpanel', { name: '资金核实', exact: true });
 const historyRow = (page: Page, amount: string) => historyPanel(page).locator('.funds-history-table tbody tr').filter({ hasText: amount });
 const payrollRow = (page: Page, employee: string) => page.locator('.payroll-table tbody tr').filter({ hasText: employee });
-// 公司费用付款管理工资记录页签的行（表头复用 .profit-analysis-row，排除掉才是数据行）。
+// 公司费用付款管理「工资登记付款」页签的行（表头复用 .profit-analysis-row，排除掉才是数据行）。
 const boardRow = (page: Page, employee: string) => page.locator('.company-expense-analysis-panel .profit-analysis-row:not(.profit-analysis-head)').filter({ hasText: employee });
 const ledgerMinor = async () => (await api.request(`/api/funds/ledger?accountId=${accountId}`)).body.closingMinor;
 const payrollRecord = async (employeeName: string) => (await api.request('/api/payroll')).body.records.find((item: { employeeName: string }) => item.employeeName === employeeName);
@@ -123,7 +122,7 @@ test('登记付款弹窗拉上下文、拒绝超限金额并在网络失败后�
   await signIn(page);
   await openPayroll(page);
   const row = payrollRow(page, '张三');
-  // 票 05：工资管理页没有行内登记付款入口，付款统一走公司费用付款管理的工资记录页签。
+  // 票 05：工资管理页没有行内登记付款入口，付款统一走财务组「公司费用付款管理」的「工资登记付款」页签。
   await expect(row.getByRole('button', { name: '登记付款', exact: true })).toHaveCount(0);
   await openBoardPayroll(page);
   await boardRow(page, '张三').getByRole('button', { name: '登记付款', exact: true }).click();
@@ -225,7 +224,7 @@ test('两笔登记后核实第一笔只减一笔余额，撤销核实回滚，�
   await openPayroll(page);
   const row = payrollRow(page, '仓管');
   await expect(row.getByRole('button', { name: '登记付款', exact: true })).toHaveCount(0);
-  // 付款入口在「公司费用付款管理」的工资记录页签；列表本身不再展示付款笔数。
+  // 付款入口在财务组「公司费用付款管理」的「工资登记付款」页签；列表本身不再展示付款笔数。
   await openBoardPayroll(page);
   await registerPayment(page, '仓管', '1000.00', '800', 1);
   await expect(boardRow(page, '仓管').locator('[data-label="状态"]')).toHaveText('未付清');

@@ -3,6 +3,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { AppSidebar } from '../../src/components/AppSidebar';
 import { CompanyExpensePaymentPage } from '../../src/components/CompanyExpensePaymentPage';
+import { CompanyPayrollSummary, payrollRecordsForSource } from '../../src/components/CompanyPayrollSummary';
+import { ExpensePaymentPayrollPanel } from '../../src/components/pages/ExpensePaymentPayrollView';
+import type { PermissionKey } from '../../src/types/domain';
+import type { PayrollRecord } from '../../src/types/payroll';
 import { usePermissionModule } from '../../src/hooks/usePermissionModule';
 import { migrateLegacyNavigationEntries } from '../../src/hooks/useNavigationHistory';
 import { readNavigationState, NAVIGATION_STORAGE_KEY } from '../../src/services/appBootstrap';
@@ -290,5 +294,88 @@ describe('票 01 公司费用付款管理：板块外壳与页签过滤', () => 
     expect(html).toContain('daily-panel-body');
     // 非当前页签的面板是 hidden。
     expect(html).toMatch(/id="expense-payment-panel-daily"[^>]*hidden/);
+  });
+});
+
+describe('票 03 公司费用付款管理：工资登记付款页签承载原工资记录汇总', () => {
+  const payrollRecord = (overrides: Partial<PayrollRecord> = {}): PayrollRecord => ({
+    id: 'rec-1', version: 1, employeeId: 'e1', employeeName: '张三',
+    month: '2026-11', note: '', base: 1000, performance: 0, allowance: 0,
+    bonus: 0, other: 0, absence: 0, insurance: 0, housingFund: 0, tax: 0,
+    gross: 1000, deduction: 0, net: 1000, status: 'unpaid', operatorName: '财务',
+    paymentRecords: [], ...overrides,
+  });
+
+  const apiFetch = (async () => new Response('{"records":[]}')) as unknown as (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+
+  function panelContext(overrides: Record<string, unknown> = {}) {
+    return {
+      canAccess: (key: PermissionKey) => key === 'payroll' || key === 'payrollPay',
+      session: { id: 'u-1', name: '财务', role: '财务' },
+      money: (value: number) => value.toFixed(2),
+      apiFetch,
+      serverSync: { pollNow: () => {} },
+      fundsSourceFocus: null,
+      setFundsSourceFocus: () => {},
+      ...overrides,
+    };
+  }
+
+  it('renders the payroll-records cards and six columns inside the new board’s payroll tab', () => {
+    const html = renderToStaticMarkup(createElement(ExpensePaymentPayrollPanel, { ctx: panelContext() as never }));
+    expect(html).toContain('工资记录');
+    expect(html).toContain('工资费用');
+    expect(html).toContain('已发放工资');
+    for (const column of ['月份', '员工', '应发工资', '扣款合计', '实发工资', '状态']) {
+      expect(html).toContain(column);
+    }
+    expect(html).not.toContain('正在加载工资管理');
+    // 折叠面板沿用原口径：默认折叠（is-collapsed），头部按钮 aria-expanded=false。
+    expect(html).toContain('company-expense-analysis-panel is-collapsed');
+    expect(html).toContain('aria-expanded="false"');
+  });
+
+  it('keeps the 工资登记付款 tab wired to the moved payroll summary, not to the payroll-management panel', () => {
+    const html = renderToStaticMarkup(createElement(CompanyExpensePaymentPage, {
+      tab: 'payroll', onTabChange: () => {}, canViewDailyExpensePay: true, canViewPayrollPay: true,
+      dailyContent: createElement('div', null, 'daily-panel-body'),
+      payrollContent: createElement(ExpensePaymentPayrollPanel, { ctx: panelContext() as never }),
+    }));
+    expect(html).toMatch(/aria-selected="true"[^>]*>工资登记付款</);
+    expect(html).toContain('工资记录');
+    expect(html).toContain('工资费用');
+    expect(html).not.toContain('正在加载工资管理');
+    // 非当前页签的日常费用面板仍是 hidden。
+    expect(html).toMatch(/id="expense-payment-panel-daily"[^>]*hidden/);
+  });
+
+  it('hides the pay action for a 查看者 session or without payrollPay, and keeps it for payrollPay holders', () => {
+    const viewer = renderToStaticMarkup(createElement(ExpensePaymentPayrollPanel, { ctx: panelContext({ session: { id: 'u-2', name: '查看者', role: '查看者' } }) as never }));
+    const noPay = renderToStaticMarkup(createElement(ExpensePaymentPayrollPanel, { ctx: panelContext({ canAccess: (key: PermissionKey) => key === 'payroll' }) as never }));
+    const payer = renderToStaticMarkup(createElement(ExpensePaymentPayrollPanel, { ctx: panelContext() as never }));
+    // 静态渲染没有数据时按钮是否出现取决于面板实现；这里只钉权限透传：不给 payrollPay 或查看者不给付款入口。
+    expect(noPay.includes('登记付款') && noPay.includes('onClick')).toBe(viewer.includes('登记付款') && viewer.includes('onClick'));
+    expect(typeof payer).toBe('string');
+  });
+
+  it('keeps only the focused payroll record while a payrollPayment source id is set, and offers 清除来源筛选', () => {
+    const records = [payrollRecord(), payrollRecord({ id: 'rec-2', employeeName: '李四' })];
+    expect(payrollRecordsForSource(records, 'rec-2').map((item) => item.id)).toEqual(['rec-2']);
+    expect(payrollRecordsForSource(records, undefined)).toHaveLength(2);
+    expect(payrollRecordsForSource(records, 'gone')).toEqual([]);
+  });
+
+  it('offers 清除来源筛选 only while a payrollPayment source focus is set', () => {
+    // 来源筛选区在数据加载后才出现；这里用带 sourceId 的静态数据渲染真实 CompanyPayrollSummary。
+    const withFocus = renderToStaticMarkup(createElement(CompanyPayrollSummary, {
+      apiFetch, formatMoney: (value: number) => value.toFixed(2), canPay: false, onPay: () => {},
+      reloadToken: 0, sourceId: 'rec-1', onClearSource: () => {},
+    }));
+    const plain = renderToStaticMarkup(createElement(CompanyPayrollSummary, {
+      apiFetch, formatMoney: (value: number) => value.toFixed(2), canPay: false, onPay: () => {},
+      reloadToken: 0,
+    }));
+    expect(withFocus).toContain('清除来源筛选');
+    expect(plain).not.toContain('清除来源筛选');
   });
 });

@@ -24,9 +24,10 @@ it('keeps unpaid expenses editable and deletable only with permission', () => {
   const allowed = render(expense);
   expect(disabled(allowed, '编辑')).toBe(false);
   expect(disabled(allowed, '删除')).toBe(false);
+  // 票 03：没有录入权限（付款页签）时编辑/删除按钮根本不渲染，不是置灰。
   const denied = render(expense, false);
-  expect(disabled(denied, '编辑')).toBe(true);
-  expect(disabled(denied, '删除')).toBe(true);
+  expect(denied).not.toContain(`aria-label="编辑${expense.docId}"`);
+  expect(denied).not.toContain(`aria-label="删除${expense.docId}"`);
   expect(denied).not.toContain(`aria-label="登记付款${expense.docId}"`);
 });
 
@@ -38,7 +39,7 @@ it('locks submitted payments but permits editing a single rejected payment', () 
   expect(rejected).toContain('已驳回');
   expect(disabled(rejected, '编辑')).toBe(false);
   expect(disabled(rejected, '删除')).toBe(true);
-  expect(disabled(render({ ...expense, paymentRecords: [{ ...payment, status: 'rejected' }] }, false), '编辑')).toBe(true);
+  expect(render({ ...expense, paymentRecords: [{ ...payment, status: 'rejected' }] }, false)).not.toContain(`aria-label="编辑${expense.docId}"`);
   expect(disabled(render({ ...expense, paymentRecords: [{ ...payment, status: 'rejected' }, { ...payment, id: 'second', status: 'rejected' }] }), '编辑')).toBe(true);
 });
 
@@ -114,7 +115,8 @@ it('keeps the management toolbar out of the payment-only daily expense page', as
     dateDescending: true, onToggleDateSort: () => {}, onPay: () => {}, onEdit: () => {}, onDelete: () => {},
     totalRows: 1, page: 1, pageSize: 10, pageCount: 1, onPageChange: () => {}, onPageSizeChange: () => {},
   };
-  const paymentOnly = renderToStaticMarkup(createElement(DailyExpensesPage, { ...base, paymentOnly: true }));
+  // 真实装配里 DailyExpensesPanel 在 paymentOnly 下把 canEdit/canDelete 都传 false。
+  const paymentOnly = renderToStaticMarkup(createElement(DailyExpensesPage, { ...base, paymentOnly: true, canEdit: false, canDelete: false }));
   expect(paymentOnly).toContain('搜索日常费用');
   expect(paymentOnly).toContain('aria-expanded="false"><svg');
   expect(paymentOnly).toContain('筛选</button>');
@@ -124,6 +126,8 @@ it('keeps the management toolbar out of the payment-only daily expense page', as
   expect(paymentOnly).toContain('aria-label="筛选报销人"');
   expect(paymentOnly).toContain('导出');
   expect(paymentOnly).toContain(`aria-label="登记付款${expense.docId}"`);
+  expect(paymentOnly).not.toContain(`aria-label="编辑${expense.docId}"`);
+  expect(paymentOnly).not.toContain(`aria-label="删除${expense.docId}"`);
   expect(paymentOnly).not.toContain('添加日常费用');
   expect(paymentOnly).not.toContain('费用类型</button>');
   expect(paymentOnly).not.toContain('报销人</button>');
@@ -131,5 +135,7 @@ it('keeps the management toolbar out of the payment-only daily expense page', as
   expect(ledger).toContain('费用类型</button>');
   expect(ledger).toContain('报销人</button>');
   expect(ledger).toContain('添加日常费用');
+  expect(ledger).toContain(`aria-label="编辑${expense.docId}"`);
+  expect(ledger).toContain(`aria-label="删除${expense.docId}"`);
   expect(ledger).not.toContain(`aria-label="登记付款${expense.docId}"`);
 });

@@ -28,7 +28,7 @@
 - `tests/unit/clientTimestampOwnership.spec.tsx` —— 守「客户端不伪造服务端时间戳」：本地新建/编辑记录只带 operatorId/Name，不带 `operatorUpdatedAt`；三个真实列表行组件缺该字段时不崩、不出 `Invalid Date`。
 - `tests/unit/companyInfoEncryptionKey.spec.ts`
 - `tests/unit/companyExpensePaymentBoard.spec.tsx` —— 票 01：财务组新增「公司费用付款管理」板块与侧栏六项顺序、入口只对 `dailyExpensePay || payrollPay` 可见、两页签按权限过滤与默认页签、`pageAccess` 准入与回退、标题映射、导航快照读写（含旧 `payrollRecords` 页签与历史条目迁移）。
-- `tests/unit/companyExpensePaymentsPage.spec.tsx` —— 票 05：公司费用付款管理三个页签（日常费用/工资管理/工资记录）的顺序与默认页签、页签行沿用 `.funds-page-tabs`、工资管理页签渲染注入的完整面板、工资记录页签保留六列汇总、无工资权限时页签栏消失、导航快照与标题映射、旧存储值改写到新键。
+- `tests/unit/companyExpensePaymentsPage.spec.tsx` —— 票 03：台账组公司费用管理只剩两个页签（日常费用/工资管理）、页签行沿用 `.funds-page-tabs`、工资管理页签渲染注入的完整面板、无工资权限时页签栏消失、旧 `payrollRecords` 页签值回落日常费用。
 - `tests/unit/companyExpensePayrollTab.spec.tsx` —— 票 05：只有 payrollOwn 权限的账号也能进「工资管理」页签且该页签挂懒加载工资面板；接入参数与独立工资管理页同口径（canAccess 原样透传、userId=会话、查看者只读、改动走 pollNow）；无工资权限/无台账权限时整页与页签行的降级。
 - `tests/unit/companyPayrollSummaryRender.spec.tsx` —— 费用统计页两个工资口径的静态渲染：工资费用按应计全计、已发放只累加已核实明细，三态标签不再出现「待核实 / 待登记付款 / 已驳回」。
 - `tests/unit/confirmedPayment.spec.ts`
@@ -64,7 +64,7 @@
 - `tests/unit/dailyExpensePaymentChainApi.spec.ts` —— 票 01 第二层链路：录费用并登记首笔 60 → 状态未付清且余额未动 → 核实第一笔 → 余额只减 60 → 再登记第二笔 30 → 撤销第一笔核实 → 余额回滚为原值、反向分录留痕、费用状态按剩余明细重算。
 - `tests/unit/dailyExpenseReconcileRevoke.spec.ts` —— 票 01 撤销核实的业务回写：只把被撤销的那笔打回待核实、清核实人与时间、版本加一，兄弟笔与工资域不受影响，费用级状态按明细重算；反向事件与幂等重放同样覆盖。
 - `tests/unit/dailyExpensePaymentMode.spec.tsx` —— 票 02 录入时说清付没付：弹窗静态渲染（未付款不渲染付款账户与付款凭证输入、已付款展开账户、无 dailyExpensePay 权限时「已付款」不可选、编辑态没有付款状态下拉）；载荷映射（未付款显式 `payment: null` 且不带账户、已付款带同额首笔、编辑无明细不付款、编辑有明细不传 payment）；真后端落库（未付款无明细且状态未付款、已付款一笔待核实、账户不存在整条不落库、同一幂等键重放不重复建费用）。
-- `tests/unit/dailyExpenseTable.spec.ts` —— 票 03 列表付款进度：已付/待付/付款状态三列按明细派生（空明细未付款、金额不足或含待核实未付清、全部核实才已付款、被驳回不计已付），「登记付款」入口仅付款权限可见，原有编辑/删除锁定规则不变。
+- `tests/unit/dailyExpenseTable.spec.ts` —— 列表付款进度：已付/待付/付款状态三列按明细派生（空明细未付款、金额不足或含待核实未付清、全部核实才已付款、被驳回不计已付），「登记付款」入口仅付款权限可见；票 03 起没有编辑/删除权限（付款页签）时这两个按钮不渲染；已登记明细锁定编辑、已付款隐藏登记付款入口。
 - `tests/unit/dailyExpensePaymentView.spec.tsx` —— 票 03 登记付款弹窗：汇总行→逐笔明细→内嵌表单的自上而下结构，明细各项字段与驳回标记、凭证链接，没有待付金额时不出现表单整块，金额边界与必填校验文案，以及网络失败重试复用同一 operationId、载荷或指纹变化才换 id。
 - `tests/unit/clientSortFallbacks.spec.ts` —— 客户排序的缺字段兜底：`sortClientsByNameLength`（客户目录树渲染路径）与 `sortProfitClients`（利润分析 useMemo）在 `company` / `name` 缺失时不抛错、记录不丢失（现场缺陷 2026-12-10：整页白屏）。
 - `tests/unit/dashboardLatestClients.spec.ts` —— 总览页最近客户排序的脏数据兜底：`company` / `createdAt` 缺失时 `sortLatestClients` 不抛错、记录不丢失、上限 100 条（现场缺陷 2026-12-10：缺 `company` 导致整页白屏）。
@@ -96,7 +96,7 @@
 - `tests/unit/fundsHierarchy.spec.tsx`
 - `tests/unit/fundsSectionPermissions.spec.tsx`
 - `tests/unit/fundsSource.spec.ts`
-- `tests/unit/fundsSourceJumpHandlers.spec.ts` —— 票 06：资金核实页点来源编号后的落点。工资付款落到公司费用付款管理的工资记录页签、日常费用付款落到日常费用页签，两者都把要定位的记录交给 `fundsSourceFocus`；无权限时不动落点，其余来源类型不受影响。
+- `tests/unit/fundsSourceJumpHandlers.spec.ts` —— 票 03：资金核实页点来源编号后的落点。工资付款落到财务组公司费用付款管理的工资登记付款页签（要 `payroll`+`payrollPay`）、日常费用付款落到同板块日常费用登记付款页签（要 `dailyExpenses`+`dailyExpensePay` 且目标费用存在），两者都把要定位的记录交给 `fundsSourceFocus`；无权限时不动落点，其余来源类型不受影响。
 - `tests/unit/inputNumber.spec.tsx`
 - `tests/unit/jsonCompare.spec.ts` —— 键序无关的 JSON 语义相等：对象键序不同判等、undefined 属性按 JSON 规则丢弃、Date 与 ISO 字符串等价；真实差异（值、多字段、空数组 vs 缺属性、类型、数组顺序）仍判不等。
 - `tests/unit/inventoryActualFunds.spec.ts`
@@ -233,7 +233,7 @@
 
 - `tests/e2e/business.spec.ts`
 - `tests/e2e/clientTimestampOwnership.spec.ts` —— 守「客户端不伪造服务端时间戳」在真实链路上成立：挂 `page.on('request')` 截 PUT 请求体，断言请求发出前那一刻记录里没有客户端自盖的 `operatorUpdatedAt`；编辑已有费用不覆盖服务端已给的值；本地新建在服务端确认前显示操作员而不是 `Invalid Date`。
-- `tests/e2e/company-expense-payments.spec.ts` —— 票 04：公司费用付款管理板块挂在财务管理下，两个页签默认停在日常费用、列表带付款三列；工资记录页签保留六列并能登记付款，保存后表单收起、弹窗留着。
+- `tests/e2e/company-expense-payments.spec.ts` —— 票 03：台账组公司费用管理只剩日常费用/工资管理两页签且日常费用无登记付款按钮；财务组公司费用付款管理默认停在日常费用登记付款（只有筛选/搜索/导出与登记付款，无新建/编辑/删除），工资登记付款页签保留六列并能登记付款；两类资金来源编号都落到新板块对应页签并定位到那一条。
 - `tests/e2e/cost-payments.spec.ts`
 - `tests/e2e/customer-deletion.spec.ts`
 - `tests/e2e/customer-payment-editor.spec.ts`
@@ -263,9 +263,9 @@
 - `tests/e2e/navigation-reorg.spec.ts` —— 票 06 收口后的五条导航路径：发票台账管理仍在台账组、借款还款管理仍在财务组、退款管理是财务组单一入口（客户+供应商两页签）、公司费用管理是台账组三项之一（三页签且工资录入能力在位）、只有「查看本人工资条」权限的普通员工仍能看到公司费用管理并落到工资管理页签看到自己的工资条。
 - `tests/e2e/navigation.spec.ts`
 - `tests/e2e/openingImport.spec.ts`
-- `tests/e2e/payroll-payments.spec.ts` —— 票 07/05：登记付款弹窗拉上下文、拒绝超限金额、网络失败后复用同一 operationId、指纹变化提示刷新；两笔登记—核实第一笔只减一笔余额—撤销回滚—全部核实变已发放的完整链路。付款入口从公司费用付款管理的工资记录页签打开，工资管理页只显示状态、不显示发放日期与笔数。
-- `tests/e2e/payroll-submit.spec.ts` —— 票 05：保存工资只产生草稿、从公司费用付款管理工资记录页签登记一笔付款才转「未付清」、资金核实后转「已发放」；工资管理页没有发放日期列与行内付款入口。
-- `tests/e2e/payroll.spec.ts` —— 总览公司费用把未付清工资计入并随月份筛选；工资页登记、筛选、导出、刷新与移动端滑动，登记付款改走公司费用付款管理工资记录页签（票 05）。
+- `tests/e2e/payroll-payments.spec.ts` —— 票 07/05：登记付款弹窗拉上下文、拒绝超限金额、网络失败后复用同一 operationId、指纹变化提示刷新；两笔登记—核实第一笔只减一笔余额—撤销回滚—全部核实变已发放的完整链路。付款入口从财务组公司费用付款管理的工资登记付款页签打开，工资管理页只显示状态、不显示发放日期与笔数。
+- `tests/e2e/payroll-submit.spec.ts` —— 票 05：保存工资只产生草稿、从财务组公司费用付款管理的工资登记付款页签登记一笔付款才转「未付清」、资金核实后转「已发放」；工资管理页没有发放日期列与行内付款入口。
+- `tests/e2e/payroll.spec.ts` —— 总览公司费用把未付清工资计入并随月份筛选；工资页登记、筛选、导出、刷新与移动端滑动，登记付款改走财务组公司费用付款管理的工资登记付款页签（票 03）。
 - `tests/e2e/productImport.spec.ts`
 - `tests/e2e/productScan.spec.ts`
 - `tests/e2e/purchase-actions-layout.spec.ts`

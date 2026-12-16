@@ -1,8 +1,9 @@
 /**
- * 票 04「公司费用管理」板块的浏览器端到端用例：
- * 财务管理下多出的这个二级板块有两个页签——日常费用页签是日常费用列表的完整搬迁
- * （付款三列与登记付款弹窗都在），工资记录页签保留六列汇总并就地登记工资付款，
- * 保存后表单收起、弹窗留着。原「费用统计」入口不再出现在侧栏。
+ * 公司费用付款管理板块（financial + expensePayments）的浏览器端到端用例（票 03 起）：
+ * 财务组下的二级板块有两个页签——日常费用登记付款只留筛选/搜索/导出与行内登记付款，
+ * 工资登记付款是原台账组「工资记录」页签的整体搬迁（两张卡 + 六列汇总，就地登记工资付款，
+ * 保存后表单收起、弹窗留着）。台账组「公司费用管理」只剩日常费用与工资管理两个页签，
+ * 不再有登记付款入口；资金核实点的两类来源编号都落到新板块的对应页签并定位到那一条。
  */
 import { test, expect, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -34,7 +35,7 @@ test.beforeAll(async () => {
   const saved = await api.request('/api/payroll/commands', { type: 'save', data: { employeeId: employee.id, month: MONTH, ...salary, note: '板块用例' } });
   expect(saved.status, JSON.stringify(saved.body)).toBe(200);
   payrollRecordId = saved.body.result.id;
-  // 对照记录：定位到上面那一条时，它不该出现在工资记录页签里。
+  // 对照记录：定位到上面那一条时，它不该出现在工资登记付款页签里。
   await api.request('/api/payroll/commands', { type: 'employeeCreate', name: '李四' });
   const otherEmployee = (await api.request('/api/payroll')).body.employees.find((item: { name: string }) => item.name === '李四');
   const otherSaved = await api.request('/api/payroll/commands', { type: 'save', data: { employeeId: otherEmployee.id, month: MONTH, ...salary, note: '板块对照' } });
@@ -46,7 +47,7 @@ test.beforeAll(async () => {
   expect([200, 201], JSON.stringify(proof.body)).toContain(proof.status);
   const expense = await api.request('/api/inventory/commands', { type: 'dailyExpense.save', operationId: 'board-daily', data: { amount: '100', recordDate: '2026-11-20', expenseType: '办公费', reimburser: '日常报销', note: '板块日常费用', attachments: [proof.body.attachment], accountId, method: '银行转账' } });
   expect(expense.status, JSON.stringify(expense.body)).toBe(200);
-  // 对照记录：定位到上面那一条时，它不该出现在日常费用页签里。
+  // 对照记录：定位到上面那一条时，它不该出现在日常费用登记付款页签里。
   const otherExpense = await api.request('/api/inventory/commands', { type: 'dailyExpense.save', operationId: 'board-daily-other', data: { amount: '200', recordDate: '2026-11-21', expenseType: '差旅费', reimburser: '日常报销', note: '板块日常费用对照', attachments: [proof.body.attachment], accountId, method: '银行转账' } });
   expect(otherExpense.status, JSON.stringify(otherExpense.body)).toBe(200);
   // 按备注取回这一条，不假定它是列表里的第一条。业务记录 id 与 docId 是两回事。
@@ -82,29 +83,56 @@ async function openSub(page: Page, parent: string, child: string) {
   if ((await parentButton.getAttribute('aria-expanded')) !== 'true') await parentButton.click();
   await sidebar.getByRole('button', { name: child, exact: true }).click();
 }
+// 票 03：新板块挂在财务组下。
 async function openBoard(page: Page) {
-  // 票 06：板块挪进公司台账组容器，侧栏路径从财务管理改成公司台账管理 → 公司费用管理。
-  await openSub(page, '公司台账管理', '公司费用管理');
+  await openSub(page, '财务管理', '公司费用付款管理');
 }
 
-test('板块挂在公司台账管理下，两个页签默认停在日常费用且日常费用列表带付款三列', async ({ page }) => {
+test('新板块挂在财务组下默认停在日常费用登记付款，台账组只剩两页签且不再有登记付款入口', async ({ page }) => {
   test.setTimeout(120000);
   await signIn(page);
-  await openBoard(page);
+
+  // 台账组「公司费用管理」只剩日常费用与工资管理两个页签，日常费用列表保留付款三列但行内没有登记付款按钮。
+  await openSub(page, '公司台账管理', '公司费用管理');
   await expect(page.locator('main h2')).toHaveText('公司费用管理');
+  const ledgerTabs = page.getByRole('tablist', { name: '公司费用管理页签' });
+  for (const label of ['日常费用', '工资管理']) {
+    await expect(ledgerTabs.getByRole('tab', { name: label, exact: true })).toBeVisible();
+  }
+  await expect(ledgerTabs.getByRole('tab', { name: '工资记录', exact: true })).toHaveCount(0);
+  const ledgerDaily = page.locator('.daily-expenses-page');
+  const ledgerHead = ledgerDaily.locator('.daily-expense-row-head');
+  await expect(ledgerHead).toContainText('已付金额（元）');
+  await expect(ledgerHead).toContainText('待付金额（元）');
+  await expect(ledgerHead).toContainText('付款状态');
+  await expect(ledgerDaily.locator('.daily-expense-row').filter({ hasText: dailyDocId })).toContainText('办公费');
+  await expect(ledgerDaily.getByRole('button', { name: `登记付款${dailyDocId}`, exact: true })).toHaveCount(0);
 
-  const tabs = page.getByRole('tablist', { name: '公司费用管理页签' });
-  await expect(tabs.getByRole('tab', { name: '日常费用', exact: true })).toHaveAttribute('aria-selected', 'true');
-  await expect(tabs.getByRole('tab', { name: '工资记录', exact: true })).toHaveAttribute('aria-selected', 'false');
+  // 新板块挂在财务组下，默认停在日常费用登记付款页签。
+  await openBoard(page);
+  await expect(page.locator('main h2')).toHaveText('公司费用付款管理');
+  const tabs = page.getByRole('tablist', { name: '公司费用付款管理页面' });
+  await expect(tabs.getByRole('tab', { name: '日常费用登记付款', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(tabs.getByRole('tab', { name: '工资登记付款', exact: true })).toHaveAttribute('aria-selected', 'false');
 
-  // 日常费用页签是原列表的完整搬迁：付款三列在，六列汇总表与两张卡不在。
-  const daily = page.locator('.daily-expenses-page');
+  // 日常费用登记付款页签：只有登记付款，没有新建/编辑/删除。
+  const daily = page.locator('#expense-payment-panel-daily .daily-expenses-page');
   const head = daily.locator('.daily-expense-row-head');
   await expect(head).toContainText('已付金额（元）');
   await expect(head).toContainText('待付金额（元）');
   await expect(head).toContainText('付款状态');
   await expect(daily).not.toContainText('统计费用');
   await expect(daily.locator('.daily-expense-row').filter({ hasText: dailyDocId })).toContainText('办公费');
+  // paymentOnly：没有「添加日常费用」、费用类型、报销人入口，行内也没有编辑/删除按钮。
+  await expect(daily.getByRole('button', { name: '添加日常费用', exact: true })).toHaveCount(0);
+  await expect(daily.getByRole('button', { name: '费用类型', exact: true })).toHaveCount(0);
+  await expect(daily.getByRole('button', { name: '报销人', exact: true })).toHaveCount(0);
+  await expect(daily.getByRole('button', { name: `编辑${dailyDocId}`, exact: true })).toHaveCount(0);
+  await expect(daily.getByRole('button', { name: `删除${dailyDocId}`, exact: true })).toHaveCount(0);
+  // 筛选/搜索/导出仍在。
+  await expect(daily.getByRole('button', { name: '筛选', exact: true })).toBeVisible();
+  await expect(daily.locator('.daily-expense-search input')).toBeVisible();
+  await expect(daily.getByRole('button', { name: '导出', exact: true })).toBeVisible();
 
   // 登记付款弹窗照旧从行内入口打开。
   await page.getByRole('button', { name: `登记付款${dailyDocId}`, exact: true }).click();
@@ -114,17 +142,15 @@ test('板块挂在公司台账管理下，两个页签默认停在日常费用�
   await dialog.getByRole('button', { name: '关闭日常费用付款', exact: true }).click();
   await expect(dialog).toHaveCount(0);
 
-  // 原来的「费用统计」入口已经不存在：公司台账管理只展开子菜单，不再有这一项。
-  await page.locator('.app-sidebar').getByRole('button', { name: '公司台账管理', exact: true }).click();
+  // 原来的「费用统计」入口已经不存在。
   await expect(page.locator('.app-sidebar').getByRole('button', { name: '费用统计', exact: true })).toHaveCount(0);
-  await expect(page.locator('main h2')).toHaveText('公司费用管理');
 });
 
-test('工资记录页签保留六列并能登记付款，保存后表单收起、弹窗留着', async ({ page }) => {
+test('工资登记付款页签保留六列并能登记付款，保存后表单收起、弹窗留着', async ({ page }) => {
   test.setTimeout(120000);
   await signIn(page);
   await openBoard(page);
-  await page.getByRole('tab', { name: '工资记录', exact: true }).click();
+  await page.getByRole('tab', { name: '工资登记付款', exact: true }).click();
 
   const panel = page.locator('.company-expense-analysis-panel');
   // 面板沿用费用统计页的折叠开关，默认收起（只剩标题条），先展开才看得到表格。
@@ -179,18 +205,18 @@ function pendingSource(sourceType: string, sourceId: string, recordId: string, d
   };
 }
 
-test('工资付款的来源编号落到公司费用管理的工资记录页签并定位到那一条', async ({ page }) => {
+test('工资付款的来源编号落到公司费用付款管理的工资登记付款页签并定位到那一条', async ({ page }) => {
   test.setTimeout(120000);
   await page.route('**/api/funds/history', route => route.fulfill({ json: { version: 1, pending: [pendingSource('payrollPayment', 'test-payroll-payment', payrollRecordId, payrollRecordId)], verified: [], excluded: [] } }));
   await signIn(page);
   await openSub(page, '财务管理', '资金账户管理');
   await page.locator('.funds-history-source-link').getByText(payrollRecordId, { exact: true }).click();
 
-  // 落点是公司费用管理，且停在工资记录页签，不是工资管理页。
-  await expect(page.locator('main h2')).toHaveText('公司费用管理');
-  const tabs = page.getByRole('tablist', { name: '公司费用管理页签' });
-  await expect(tabs.getByRole('tab', { name: '工资记录', exact: true })).toHaveAttribute('aria-selected', 'true');
-  await expect(tabs.getByRole('tab', { name: '日常费用', exact: true })).toHaveAttribute('aria-selected', 'false');
+  // 落点是公司费用付款管理，且停在工资登记付款页签，不是工资管理页。
+  await expect(page.locator('main h2')).toHaveText('公司费用付款管理');
+  const tabs = page.getByRole('tablist', { name: '公司费用付款管理页面' });
+  await expect(tabs.getByRole('tab', { name: '工资登记付款', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(tabs.getByRole('tab', { name: '日常费用登记付款', exact: true })).toHaveAttribute('aria-selected', 'false');
 
   const panel = page.locator('.company-expense-analysis-panel');
   const collapseHead = panel.locator('.panel-collapse-head');
@@ -211,18 +237,19 @@ test('工资付款的来源编号落到公司费用管理的工资记录页签�
   await expect(panel.getByRole('button', { name: '清除来源筛选', exact: true })).toHaveCount(0);
 });
 
-test('日常费用付款的来源编号落到公司费用管理的日常费用页签并定位到那一条', async ({ page }) => {
+test('日常费用付款的来源编号落到公司费用付款管理的日常费用登记付款页签并定位到那一条', async ({ page }) => {
   test.setTimeout(120000);
   await page.route('**/api/funds/history', route => route.fulfill({ json: { version: 1, pending: [pendingSource('dailyExpensePayment', 'test-daily-payment', dailyExpenseId, dailyDocId)], verified: [], excluded: [] } }));
   await signIn(page);
   await openSub(page, '财务管理', '资金账户管理');
   await page.locator('.funds-history-source-link').getByText(dailyDocId, { exact: true }).click();
 
-  await expect(page.locator('main h2')).toHaveText('公司费用管理');
-  const tabs = page.getByRole('tablist', { name: '公司费用管理页签' });
-  await expect(tabs.getByRole('tab', { name: '日常费用', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('main h2')).toHaveText('公司费用付款管理');
+  const tabs = page.getByRole('tablist', { name: '公司费用付款管理页面' });
+  await expect(tabs.getByRole('tab', { name: '日常费用登记付款', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(tabs.getByRole('tab', { name: '工资登记付款', exact: true })).toHaveAttribute('aria-selected', 'false');
 
-  const daily = page.locator('.daily-expenses-page');
+  const daily = page.locator('#expense-payment-panel-daily .daily-expenses-page');
   // 表头行复用同一个类名，排除掉才是数据行。
   const rows = daily.locator('.daily-expense-row:not(.daily-expense-row-head)');
   // 日常费用侧沿用既有过滤：定位到那一条，对照记录不出现。

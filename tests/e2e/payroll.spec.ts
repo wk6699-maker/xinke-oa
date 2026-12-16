@@ -38,9 +38,9 @@ async function openPayrollTab(page: Page) {
   await page.getByRole('tab', { name: '工资管理', exact: true }).click();
 }
 
-// 票 06：板块的侧栏路径是公司台账管理 → 公司费用管理。
+// 票 03：工资登记付款搬到财务组「公司费用付款管理」的「工资登记付款」页签。
 async function openCompanyExpenseBoard(page: Page) {
-  await openSub(page, '公司台账管理', '公司费用管理');
+  await openSub(page, '财务管理', '公司费用付款管理');
 }
 
 // 记录级只有三态：草稿不计费用，未付清与已发放都按「应发减缺勤」计入。
@@ -149,9 +149,9 @@ test('工资登记筛选导出刷新及移动端滑动', async ({ page }, testIn
   await expect(page.locator('.payroll-table thead')).not.toContainText('发放日期');
   await expect(page.locator('.payroll-table tbody .payroll-paid-date')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '登记付款', exact: true })).toHaveCount(0);
-  // 登记付款改走「公司费用付款管理」的工资记录页签：登记一笔后转未付清，且不经过记录级审批。
+  // 登记付款改走财务组「公司费用付款管理」的「工资登记付款」页签：登记一笔后转未付清，且不经过记录级审批。
   await openCompanyExpenseBoard(page);
-  await page.getByRole('tab', { name: '工资记录', exact: true }).click();
+  await page.getByRole('tab', { name: '工资登记付款', exact: true }).click();
   const boardPanel = page.locator('.company-expense-analysis-panel');
   const collapseHead = boardPanel.locator('.panel-collapse-head');
   if ((await collapseHead.getAttribute('aria-expanded')) !== 'true') await collapseHead.click();

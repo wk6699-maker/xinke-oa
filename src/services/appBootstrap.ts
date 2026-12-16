@@ -625,18 +625,19 @@ export function readNavigationState() {
     // 票 02：借款还款管理已从一级页面迁入财务管理组的二级视图（financial + borrowing），
     // 历史持久值 active === "borrowing" 读回时改写成 financial + financialView='borrowing'。
     const legacyBorrowing = value.active === "borrowing";
-    // 票 06：公司费用管理从财务组的二级视图挪进公司台账组容器，由「公司费用付款管理」改名；
-    // 工资管理与日常费用管理的两个一级入口被删除，收进容器的三个页签。三条旧持久值
-    // （financial + companyExpensePayments / active === payroll / active === dailyExpenses）
-    // 读回时统一改写成容器的一级值 + companyExpensePayments 子视图，老用户升级后不落回默认页。
+    // 票 06 删掉的两个一级入口（active === payroll / active === dailyExpenses）读回时迁进
+    // 公司台账组容器的公司费用管理子视图，老用户升级后不落回默认页。
+    // 票 03：旧财务组的二级值 companyExpensePayments（票 04/05 年代的「公司费用付款管理」）
+    // 读回时落到新的公司费用付款管理板块（financial + expensePayments）：那个年代的页签
+    // 'payroll'（票 04）与 'payrollRecords'（票 05）都指工资付款登记，落新板块的工资登记付款页签；
+    // 'daily' 或缺省落日常费用登记付款页签。台账组不再接收这个旧值。
     const legacyFinancialCompanyExpenses =
       value.active === "financial" && value.financialView === "companyExpensePayments";
     const legacyPayrollPage = value.active === "payroll";
     const legacyDailyExpensesPage = value.active === "dailyExpenses";
-    const legacyLedgerExpensePages =
-      legacyFinancialCompanyExpenses || legacyPayrollPage || legacyDailyExpensesPage;
-    // 迁移后落在哪个页签：旧工资管理独立页与旧公司费用管理板块都落「工资管理」，
-    // 旧日常费用管理独立页落「日常费用」。页签本身由 App 的 companyExpenseTab 状态持有。
+    const legacyLedgerExpensePages = legacyPayrollPage || legacyDailyExpensesPage;
+    // 迁移后落在哪个页签：旧工资管理独立页落「工资管理」，旧日常费用管理独立页落「日常费用」。
+    // 页签本身由 App 的 companyExpenseTab 状态持有。
     const legacyCompanyExpenseTab: "daily" | "payroll" | undefined = legacyLedgerExpensePages
       ? legacyDailyExpensesPage
         ? "daily"
@@ -683,7 +684,7 @@ export function readNavigationState() {
         ? ("peerRefunds" as const)
         : legacyBorrowing
           ? ("borrowing" as const)
-          : legacyPayrollRecordsBoard
+          : legacyPayrollRecordsBoard || legacyFinancialCompanyExpenses
             ? ("expensePayments" as const)
             : isFinancialView(snapshotFinancialView)
               ? snapshotFinancialView
@@ -707,9 +708,13 @@ export function readNavigationState() {
       // 票 01：公司费用付款管理的页签；旧「工资记录」快照迁到新板块的工资页签。
       expensePaymentTab: legacyPayrollRecordsBoard
         ? ("payroll" as const)
-        : storedExpensePaymentTab,
+        : legacyFinancialCompanyExpenses
+          ? value.companyExpenseTab === "payroll" || value.companyExpenseTab === "payrollRecords"
+            ? ("payroll" as const)
+            : ("daily" as const)
+          : storedExpensePaymentTab,
       active:
-        legacyPayrollRecordsBoard
+        legacyPayrollRecordsBoard || legacyFinancialCompanyExpenses
           ? "financial"
           : legacyLedgerExpensePages || legacyInvoices
           ? "companyExpenses"

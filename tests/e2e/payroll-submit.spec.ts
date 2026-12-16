@@ -78,10 +78,10 @@ test('saving wages keeps the record a draft and registering a payment makes it u
   expect(historyBefore.status, JSON.stringify(historyBefore.body)).toBe(200);
   expect(historyBefore.body.pending.filter((item: { sourceType: string }) => item.sourceType === 'payrollPayment')).toEqual([]);
 
-  // 登记一笔付款要走「公司费用付款管理」的工资记录页签，登记后记录才变「未付清」，
+  // 登记一笔付款要走财务组「公司费用付款管理」的「工资登记付款」页签，登记后记录才变「未付清」，
   // 此时资金核实列表出现一条待核实证据。弹窗是三段式：明细表 + 默认收起的表单。
-  await openSub(page, '公司台账管理', '公司费用管理');
-  await page.getByRole('tab', { name: '工资记录', exact: true }).click();
+  await openSub(page, '财务管理', '公司费用付款管理');
+  await page.getByRole('tab', { name: '工资登记付款', exact: true }).click();
   const boardPanel = page.locator('.company-expense-analysis-panel');
   const collapseHead = boardPanel.locator('.panel-collapse-head');
   if ((await collapseHead.getAttribute('aria-expanded')) !== 'true') await collapseHead.click();

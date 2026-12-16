@@ -45,8 +45,9 @@ export function DailyExpenseTable({ expenses, permissions, dateDescending, onTog
             <span>{expense.operatorName || expense.operatorId || '未记录'}</span>
             <div className="record-actions">
               {permissions.pay && totals.status !== 'paid' && <button className="icon-btn" title="登记付款" aria-label={`登记付款${expense.docId}`} onClick={() => onPay(expense)}><Banknote size={15} /></button>}
-              <button className="icon-btn" onClick={() => onEdit(expense)} disabled={!canEdit} aria-label={`编辑${expense.docId}`} title="编辑日常费用"><Edit3 size={15} /></button>
-              <button className="icon-btn danger" onClick={() => onDelete(expense.id)} disabled={!permissions.delete || !!payments.length} aria-label={`删除${expense.docId}`} title="删除日常费用"><Trash2 size={15} /></button>
+              {/* 票 02：没有录入权限的付款页签里不渲染编辑/删除按钮（票 03 e2e 按「没有入口」断言）。 */}
+              {permissions.edit && <button className="icon-btn" onClick={() => onEdit(expense)} disabled={!canEdit} aria-label={`编辑${expense.docId}`} title="编辑日常费用"><Edit3 size={15} /></button>}
+              {permissions.delete && <button className="icon-btn danger" onClick={() => onDelete(expense.id)} disabled={!!payments.length} aria-label={`删除${expense.docId}`} title="删除日常费用"><Trash2 size={15} /></button>}
             </div>
           </div>
         );

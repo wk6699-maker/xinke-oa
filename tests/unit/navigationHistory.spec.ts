@@ -116,38 +116,42 @@ describe('page navigation history', () => {
     expect(entries[1].values['refund-management']).toEqual({ tab: 'supplier' });
   });
 
-  // 票 06：公司费用付款管理挪进台账组容器，工资管理与日常费用管理两个一级入口被删。
-  // 三条旧路由连同页签一起迁到容器 + companyExpensePayments 子视图。
-  it('migrates the three retired company-expense routes into the ledger container', () => {
+  // 票 03：旧的财务组二级路由 financial + companyExpensePayments（票 04/05 年代的「公司费用付款管理」）
+  // 读回时落到新板块 financial + expensePayments 的对应页签；
+  // 票 06 删掉的两个一级入口（payroll / dailyExpenses）仍迁进台账组容器的公司费用管理页签。
+  it('migrates the retired company-expense routes: old payment board to the new board, old standalone pages into the ledger container', () => {
     const scroll = { x: 0, y: 0, panels: [] };
     const entries = migrateLegacyNavigationEntries([
       { id: 'board', route: JSON.stringify(['financial', 'companyExpensePayments']), values: { app: { active: 'financial', financialView: 'companyExpensePayments' } }, scroll },
       { id: 'payroll', route: JSON.stringify(['payroll']), values: { app: { active: 'payroll' } }, scroll },
       { id: 'daily', route: JSON.stringify(['dailyExpenses']), values: { app: { active: 'dailyExpenses' } }, scroll },
     ]);
-    // 旧板块保留在「工资管理」页签（票面第 7 条口径）。
-    expect(JSON.parse(entries[0].route)).toEqual(['companyExpenses', 'companyExpensePayments']);
-    expect(entries[0].values.app).toMatchObject({ active: 'companyExpenses', companyExpenseView: 'companyExpensePayments', companyExpenseTab: 'payroll', financialView: 'suppliers' });
-    // 旧「工资管理」独立页 → 工资管理页签；旧「日常费用管理」独立页 → 日常费用页签。
+    // 旧付款板块（缺省页签）→ 新板块的日常费用登记付款页签。
+    expect(JSON.parse(entries[0].route)).toEqual(['financial', 'expensePayments']);
+    expect(entries[0].values.app).toMatchObject({ active: 'financial', financialView: 'expensePayments', expensePaymentTab: 'daily' });
+    // 旧「工资管理」独立页 → 台账组的工资管理页签；旧「日常费用管理」独立页 → 日常费用页签。
     expect(JSON.parse(entries[1].route)).toEqual(['companyExpenses', 'companyExpensePayments']);
     expect(entries[1].values.app).toMatchObject({ active: 'companyExpenses', companyExpenseView: 'companyExpensePayments', companyExpenseTab: 'payroll' });
     expect(JSON.parse(entries[2].route)).toEqual(['companyExpenses', 'companyExpensePayments']);
     expect(entries[2].values.app).toMatchObject({ active: 'companyExpenses', companyExpenseView: 'companyExpensePayments', companyExpenseTab: 'daily' });
   });
 
-  // 票 06 遗留②：票 04 时代的板块页签是 'daily' | 'payroll'，那个 payroll 指「工资记录」；
-  // 票 05 把工资记录改名 payrollRecords，'payroll' 改指「工资管理」——两个年代的快照撞名。
-  // 旧板块路由里的 'payroll' 必须按旧语义迁成 payrollRecords，不能放任它当工资管理。
-  it('reads the legacy board tab payroll as the old payroll-records meaning, not as 工资管理', () => {
+  // 票 03：票 04/05 年代的旧板块路由（financial + companyExpensePayments）里的页签语义：
+  // 旧 'payroll' 与 'payrollRecords' 都指工资付款登记（原工资记录），现在落到新板块
+  // 「公司费用付款管理」的工资登记付款页签；'daily' 与缺省落到同一板块的日常费用登记付款页签。
+  // 新容器（companyExpenses）里的 'payroll' 是「工资管理」，原样保留。
+  it('maps the legacy company-expense board routes onto the new payment board tabs', () => {
     const scroll = { x: 0, y: 0, panels: [] };
     const entries = migrateLegacyNavigationEntries([
       { id: 'a', route: JSON.stringify(['financial', 'companyExpensePayments']), values: { app: { active: 'financial', companyExpenseTab: 'payroll' } }, scroll },
       { id: 'b', route: JSON.stringify(['financial', 'companyExpensePayments']), values: { app: { active: 'financial', companyExpenseTab: 'daily' } }, scroll },
-      // 新容器里的 'payroll' 是「工资管理」：已经在新容器里的路由一条都不动。
       { id: 'c', route: JSON.stringify(['companyExpenses', 'companyExpensePayments']), values: { app: { active: 'companyExpenses', companyExpenseTab: 'payroll' } }, scroll },
     ]);
-    expect(entries[0].values.app).toMatchObject({ companyExpenseTab: 'payrollRecords' });
-    expect(entries[1].values.app).toMatchObject({ companyExpenseTab: 'daily' });
+    expect(JSON.parse(entries[0].route)).toEqual(['financial', 'expensePayments']);
+    expect(entries[0].values.app).toMatchObject({ active: 'financial', financialView: 'expensePayments', expensePaymentTab: 'payroll' });
+    expect(JSON.parse(entries[1].route)).toEqual(['financial', 'expensePayments']);
+    expect(entries[1].values.app).toMatchObject({ active: 'financial', financialView: 'expensePayments', expensePaymentTab: 'daily' });
+    // 已在新容器里的路由一条都不动：那里的 payroll 是工资管理。
     expect(entries[2].route).toBe(JSON.stringify(['companyExpenses', 'companyExpensePayments']));
     expect(entries[2].values.app).toMatchObject({ companyExpenseTab: 'payroll' });
   });
@@ -231,9 +235,9 @@ describe('page navigation history', () => {
     }
   });
 
-  // 票 06：三条旧持久导航值（financial+companyExpensePayments / payroll / dailyExpenses）
-  // 读回时都迁到台账组容器 + companyExpensePayments，并按来源落在对应页签。
-  it('restores the three retired company-expense navigation values into the container', () => {
+  // 票 03：旧财务组的公司费用付款管理（financial + companyExpensePayments）读回时落到新板块
+  // financial + expensePayments 的对应页签；票 06 删掉的两个一级入口仍迁进台账组容器。
+  it('restores the retired company-expense navigation values: old payment board to the new board, standalone pages into the container', () => {
     const previous = (globalThis as { window?: unknown }).window;
     const store = new Map<string, string>();
     (globalThis as { window?: unknown }).window = {
@@ -247,13 +251,19 @@ describe('page navigation history', () => {
       return readNavigationState();
     };
     try {
-      // 旧财务组的公司费用付款管理 → 工资管理页签。
+      // 旧财务组的公司费用付款管理（缺省页签）→ 新板块的日常费用登记付款页签。
       const board = read({ active: 'financial', financialView: 'companyExpensePayments' });
-      expect(board.active).toBe('companyExpenses');
-      expect(board.companyExpenseView).toBe('companyExpensePayments');
-      expect(board.companyExpenseTab).toBe('payroll');
-      expect(board.financialView).toBeUndefined();
-      // 旧工资管理独立页 → 同样是工资管理页签。
+      expect(board.active).toBe('financial');
+      expect(board.financialView).toBe('expensePayments');
+      expect(board.expensePaymentTab).toBe('daily');
+      expect(board.companyExpenseView).toBeUndefined();
+      // 旧板块的 'payroll' 页签（原「工资记录」）→ 新板块的工资登记付款页签。
+      const boardPayroll = read({ active: 'financial', financialView: 'companyExpensePayments', companyExpenseTab: 'payroll' });
+      expect(boardPayroll.active).toBe('financial');
+      expect(boardPayroll.financialView).toBe('expensePayments');
+      expect(boardPayroll.expensePaymentTab).toBe('payroll');
+      expect(boardPayroll.companyExpenseTab).toBeUndefined();
+      // 旧工资管理独立页 → 台账组的工资管理页签。
       const payroll = read({ active: 'payroll' });
       expect(payroll.active).toBe('companyExpenses');
       expect(payroll.companyExpenseView).toBe('companyExpensePayments');
@@ -287,13 +297,13 @@ describe('page navigation history', () => {
     );
   });
 
-  // 票 05：公司费用付款管理的页签扩成三值，刷新后要回到同一个页签（状态走导航快照，键值原样存取）。
-  it('restores the three-value company-expense tab after a reload', () => {
+  // 票 03：台账组公司费用管理的页签只剩 daily | payroll 两值，刷新后要回到同一个页签（状态走导航快照）。
+  it('restores the company-expense tab after a reload', () => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.stubGlobal('MutationObserver', class { observe() {} disconnect() {} });
     vi.stubGlobal('requestAnimationFrame', (callback: () => void) => setTimeout(callback, 0));
     vi.stubGlobal('cancelAnimationFrame', (id: ReturnType<typeof setTimeout>) => clearTimeout(id));
-    let tab = 'payrollRecords';
+    let tab = 'payroll';
     const restored = vi.fn();
     const binding = {
       read: () => ({ companyExpenseTab: tab }),
@@ -306,7 +316,7 @@ describe('page navigation history', () => {
     tab = 'daily';
     fresh.bindings.set('app', binding);
     fresh.commit('user', 'companyExpenses');
-    expect(restored).toHaveBeenCalledWith('payrollRecords');
+    expect(restored).toHaveBeenCalledWith('payroll');
     fresh.dispose();
   });
 });

@@ -1,9 +1,10 @@
 /**
- * 票 05：公司费用付款管理补齐第三个页签「工资管理」。
+ * 公司台账组「公司费用管理」的「工资管理」页签。
  * 这里渲染真实的 CompanyExpenseView，钉住两件事：
  * 1）只有 payrollOwn 权限的账号也能在板块里进「工资管理」页签，且该页签挂的是懒加载的工资面板；
  * 2）工资管理页签的接入参数与独立「工资管理」页（src/components/pages/PayrollView.tsx）完全一致——
  *    权限函数、当前用户、只读与改动通知都原样透传。
+ * 票 03：台账组只剩「日常费用」「工资管理」两个页签，原「工资记录」已迁到财务组「公司费用付款管理」。
  */
 import { it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -25,8 +26,6 @@ function viewContext(overrides: Record<string, unknown> = {}) {
     canAccess: (key: PermissionKey) => key === 'payrollOwn',
     session: { id: 'u-7', name: '李四', role: '销售' },
     payrollPermissions,
-    companyExpenseCollapsed: false,
-    setCompanyExpenseCollapsed: () => {},
     money,
     apiFetch,
     // 无工资权限的用例会落到「日常费用」页签，这里给日常费用列表一份最小可渲染的上下文。
@@ -49,23 +48,25 @@ function viewContext(overrides: Record<string, unknown> = {}) {
 const renderView = (ctx: unknown) =>
   renderToStaticMarkup(<CompanyExpenseView ctx={ctx as never} />);
 
-it('shows the three tabs and opens the lazy 工资管理 panel for a payroll-own-only account', () => {
+it('shows only the two tabs 日常费用 and 工资管理 and opens the lazy 工资管理 panel for a payroll-own-only account', () => {
   const { ctx } = viewContext();
   const html = renderView(ctx);
   expect(html).toContain('aria-label="公司费用管理页签"');
   expect(html).toContain('>日常费用<');
   expect(html).toContain('>工资管理<');
-  expect(html).toContain('>工资记录<');
+  // 票 03：原「工资记录」页签已迁到财务组「公司费用付款管理」，台账组不再有它。
+  expect(html).not.toContain('>工资记录<');
+  expect(html.match(/role="tab"/g)).toHaveLength(2);
   // 工资管理页签挂的是懒加载面板：静态渲染落在 DeferredModule 的加载提示上。
   expect(html).toContain('正在加载工资管理');
   expect(html).toMatch(/aria-selected="true"[^>]*>工资管理</);
 });
 
-it('keeps the 工资记录 tab on the payroll summary, not on the 工资管理 panel', () => {
+it('never renders the retired payroll-records summary in the ledger board, even if a stale tab value says payrollRecords', () => {
   const { ctx } = viewContext({ companyExpenseTab: 'payrollRecords' });
   const html = renderView(ctx);
-  expect(html).toContain('工资费用');
-  expect(html).toContain('已发放工资');
+  expect(html).not.toContain('company-expense-analysis-panel');
+  expect(html).not.toContain('已发放工资');
   expect(html).not.toContain('正在加载工资管理');
 });
 

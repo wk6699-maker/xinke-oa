@@ -71,18 +71,18 @@ export function migrateLegacyNavigationEntries(entries: Entry[]): Entry[] {
       return entry;
     }
     if (route[0] !== 'financial') return entry;
-    // 票 06：公司费用管理从财务组的二级视图迁进台账组容器。
-    // 票 04 时代板块页签是 "daily" | "payroll"，那个 payroll 指「工资记录」；
-    // 票 05 把工资记录改名为 payrollRecords，'payroll' 改指「工资管理」——
-    // 两个年代的快照值撞名，这里按路由来源（旧的 financial + companyExpensePayments）
-    // 判定语义：来自旧板块的 'payroll' 一律迁成 'payrollRecords'，不是放任它当工资管理。
+    // 票 03：财务组旧二级值 companyExpensePayments（票 04/05 年代的「公司费用付款管理」）
+    // 现在指向新的公司费用付款管理板块（financial + expensePayments）。那个年代页签语义：
+    // 'payroll'（票 04）与 'payrollRecords'（票 05）都指工资付款登记，落到新板块的工资登记付款页签；
+    // 'daily' 或缺省落到日常费用登记付款页签。公司台账组容器里的同名片并不迁（见上面分支）。
     if (route[1] === 'companyExpensePayments') {
       const app = entry.values?.app as Values | undefined;
       const storedTab = app?.companyExpenseTab;
-      const tab = storedTab === 'payroll' ? 'payrollRecords' : storedTab ?? 'payroll';
+      const tab = storedTab === 'payroll' || storedTab === 'payrollRecords' ? 'payroll' : 'daily';
       const values: Record<string, Values> = { ...entry.values };
-      values.app = { ...(app || {}), active: 'companyExpenses', companyExpenseView: 'companyExpensePayments', companyExpenseTab: tab, financialView: 'suppliers' };
-      return { ...entry, route: JSON.stringify(['companyExpenses', 'companyExpensePayments', ...route.slice(2)]), values };
+      const { companyExpenseTab: _droppedTab, ...rest } = app || {};
+      values.app = { ...rest, active: 'financial', financialView: 'expensePayments', expensePaymentTab: tab };
+      return { ...entry, route: JSON.stringify(['financial', 'expensePayments', ...route.slice(2)]), values };
     }
     const app = entry.values?.app as Values | undefined;
     if (route[1] === 'invoices') {

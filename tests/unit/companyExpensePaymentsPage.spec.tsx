@@ -2,8 +2,6 @@ import { createElement, type ReactElement } from 'react';
 import { expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import CompanyExpensePage, { expenseTabs, type ExpenseTab } from '../../src/components/CompanyExpensePage';
-import { filterPayrollRecords, payrollRecordsForSource } from '../../src/components/CompanyPayrollSummary';
-import type { PayrollRecord } from '../../src/types/payroll';
 import { money } from '../../src/services/formatters';
 import { pageEyebrow, pageTitle } from '../../src/services/pageTitles';
 import { canStayOnPage, resolvePageFallback, type PageAccessContext } from '../../src/services/pageAccess';
@@ -15,11 +13,7 @@ const apiFetch = (async () => new Response('{"records":[]}')) as unknown as ApiF
 const render = (extra: Partial<Parameters<typeof CompanyExpensePage>[0]> = {}) =>
   renderToStaticMarkup(
     <CompanyExpensePage
-      collapsed={false}
-      onToggleCollapse={() => {}}
-      formatMoney={money}
       canViewPayroll
-      apiFetch={apiFetch}
       dailyContent={<div data-testid="daily-panel">日常费用列表</div>}
       {...extra}
     />,
@@ -41,19 +35,20 @@ function context(overrides: Partial<PageAccessContext> = {}): PageAccessContext 
   };
 }
 
-// 票 05：板块有三个页签，顺序固定为日常费用、工资管理、工资记录，默认停在日常费用。
-it('offers the three tabs of 公司费用管理 in order and lands on 日常费用 by default', () => {
+// 票 03：台账组「公司费用管理」只剩两个页签，顺序固定为日常费用、工资管理，默认停在日常费用。
+// 原「工资记录」页签（工资登记付款）已迁到财务组「公司费用付款管理」板块。
+it('offers only the two tabs of 公司费用管理 in order and lands on 日常费用 by default', () => {
   const html = render();
   expect(html).toContain('aria-label="公司费用管理页签"');
-  expect(expenseTabs.map((tab) => tab.key)).toEqual(['daily', 'payroll', 'payrollRecords']);
-  expect(expenseTabs.map((tab) => tab.label)).toEqual(['日常费用', '工资管理', '工资记录']);
+  expect(expenseTabs.map((tab) => tab.key)).toEqual(['daily', 'payroll']);
+  expect(expenseTabs.map((tab) => tab.label)).toEqual(['日常费用', '工资管理']);
   const daily = html.indexOf('>日常费用<');
   const payroll = html.indexOf('>工资管理<');
-  const payrollRecords = html.indexOf('>工资记录<');
   expect(daily).toBeGreaterThan(-1);
   expect(payroll).toBeGreaterThan(daily);
-  expect(payrollRecords).toBeGreaterThan(payroll);
-  // 默认页签是日常费用：它的内容在，工资记录的面板不在。
+  expect(html).not.toContain('>工资记录<');
+  expect(html.match(/role="tab"/g)).toHaveLength(2);
+  // 默认页签是日常费用：它的内容在，工资面板不在。
   expect(html).toContain('data-testid="daily-panel"');
   expect(html).not.toContain('aria-label="工资记录筛选条件"');
   expect(html).toContain('aria-selected="true"');
@@ -86,16 +81,15 @@ it('renders the daily-expense list as given instead of a second, hand-built summ
   expect(html).not.toContain('费用笔数');
 });
 
-// 第 4 条：工资记录页签保留两张卡与六列，数字口径不变。票 05 起该页签的键是 payrollRecords。
-it('keeps the payroll-records tab cards and six columns', () => {
-  const html = render({ canViewPayroll: true, tab: 'payrollRecords' });
-  expect(html).toContain('工资费用');
-  expect(html).toContain('已发放工资');
-  for (const column of ['月份', '员工', '应发工资', '扣款合计', '实发工资', '状态']) {
-    expect(html).toContain(column);
+// 第 4 条（票 03）：原「工资记录」页签的汇总表（两张卡、六列）已随页签迁出，
+// 台账组里任何页签都不再渲染它，即便受控值残留旧键 payrollRecords。
+it('no longer renders the payroll-records summary cards or six columns inside the ledger board', () => {
+  for (const tab of ['daily', 'payroll', 'payrollRecords'] as Array<ExpenseTab>) {
+    const html = render({ canViewPayroll: true, tab, payrollManagementContent: <div data-testid="payroll-management-panel">工资管理面板</div> });
+    expect(html).not.toContain('工资费用');
+    expect(html).not.toContain('已发放工资');
+    expect(html).not.toContain('company-expense-analysis-panel');
   }
-  // 工资页签下不渲染日常费用列表。
-  expect(html).not.toContain('data-testid="daily-panel"');
 });
 
 // 第 3 条补充：工资权限缺位时页签栏整个不出现，页面只剩日常费用。
@@ -141,55 +135,6 @@ it('falls back to the daily tab when the account cannot see payroll at all', () 
   const html = render({ canViewPayroll: false, tab: 'payroll' });
   expect(html).toContain('data-testid="daily-panel"');
   expect(html).not.toContain('aria-label="公司费用管理页签"');
-});
-
-// 第 10 条：从资金核实点工资付款的来源编号过来时，工资记录页签只留那一条。
-// 定位标识是业务记录 id（与日常费用侧同一口径），清除后回到该页签的完整列表。
-it('keeps only the focused payroll record while a source id is set', () => {
-  const payrollRecord = (overrides: Partial<PayrollRecord> = {}): PayrollRecord => ({
-    id: 'rec-1', version: 1, employeeId: 'e1', employeeName: '张三',
-    month: '2026-11', note: '', base: 1000, performance: 0, allowance: 0,
-    bonus: 0, other: 0, absence: 0, insurance: 0, housingFund: 0, tax: 0,
-    gross: 1000, deduction: 0, net: 1000, status: 'unpaid', operatorName: '财务',
-    paymentRecords: [], ...overrides,
-  });
-  const records = [payrollRecord(), payrollRecord({ id: 'rec-2', employeeName: '李四' })];
-  expect(payrollRecordsForSource(records, 'rec-2').map((item) => item.id)).toEqual(['rec-2']);
-  // 没有来源定位时原样返回；清除来源筛选就是把它置空。
-  expect(payrollRecordsForSource(records, undefined)).toHaveLength(2);
-  // 来源记录已经不在列表里时不给整张列表，宁可空着也不误导成「就是这些」。
-  expect(payrollRecordsForSource(records, 'gone')).toEqual([]);
-});
-
-// 第 11 条：有来源定位时筛选区给出「清除来源筛选」，没有时不给。
-it('offers 清除来源筛选 on the payroll-records tab only while a source id is set', () => {
-  const focused = render({ tab: 'payrollRecords', payrollSourceId: 'rec-1', onClearPayrollSource: () => {} });
-  expect(focused).toContain('清除来源筛选');
-  const plain = render({ tab: 'payrollRecords' });
-  expect(plain).not.toContain('清除来源筛选');
-});
-
-// 第 12 条：来源定位优先于用户自己的筛选。
-// 用户此前在工资记录页签设过的月份区间会把目标记录排除在外，但定位到了就得看见它；
-// 清除来源筛选后，用户自己的筛选原样恢复（不会把定位当成一次隐式重置筛选）。
-it('shows the focused record even when the user filters exclude it', () => {
-  const record = (id: string, month: string): PayrollRecord => ({
-    id, version: 1, employeeId: `e-${id}`, employeeName: id, month, note: '',
-    base: 1000, performance: 0, allowance: 0, bonus: 0, other: 0, absence: 0,
-    insurance: 0, housingFund: 0, tax: 0, gross: 1000, deduction: 0, net: 1000,
-    status: 'unpaid', operatorName: '财务', paymentRecords: [],
-  });
-  const records = [record('rec-1', '2026-11'), record('rec-2', '2026-09')];
-  const filters = { startMonth: '2026-11', endMonth: '2026-11', status: '' };
-  // 用户的月份区间把 2026-09 那条挡住了：没有定位时它不出现。
-  expect(filterPayrollRecords(records, { filters, search: '', monthDescending: true }).map((item) => item.id))
-    .toEqual(['rec-1']);
-  // 定位到被挡的那一条时仍然显示它。
-  expect(filterPayrollRecords(records, { sourceId: 'rec-2', filters, search: '', monthDescending: true }).map((item) => item.id))
-    .toEqual(['rec-2']);
-  // 员工关键字同样不参与：清除来源筛选后用户筛选照旧生效。
-  expect(filterPayrollRecords(records, { sourceId: 'rec-2', filters, search: 'rec-1', monthDescending: true }).map((item) => item.id))
-    .toEqual(['rec-2']);
 });
 
 // 第 7 条（票 06）：板块可见性是四个权限键的并集，落在台账组容器上；

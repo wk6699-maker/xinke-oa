@@ -89,7 +89,7 @@ test('退款管理是财务组的单一入口，内含客户与供应商两个�
   await expect(tabs.getByRole('tab', { name: '供应商退款管理', exact: true })).toBeVisible();
 });
 
-test('公司费用管理是台账组里的三项之一，三个页签在位且工资录入能力可见', async ({ page }) => {
+test('公司费用管理是台账组里的三项之一，两个页签在位且工资录入能力可见', async ({ page }) => {
   test.setTimeout(90000);
   await signIn(page);
   const sidebar = await openGroup(page, '公司台账管理');
@@ -99,9 +99,11 @@ test('公司费用管理是台账组里的三项之一，三个页签在位且�
   await sidebar.getByRole('button', { name: '公司费用管理', exact: true }).click();
   await expect(page.locator('main h2').first()).toHaveText('公司费用管理');
   const tabs = page.getByRole('tablist', { name: '公司费用管理页签', exact: true });
-  for (const label of ['日常费用', '工资记录', '工资管理']) {
+  // 票 03：工资记录页签已迁到财务组「公司费用付款管理」，台账组只剩两个页签。
+  for (const label of ['日常费用', '工资管理']) {
     await expect(tabs.getByRole('tab', { name: label, exact: true })).toBeVisible();
   }
+  await expect(tabs.getByRole('tab', { name: '工资记录', exact: true })).toHaveCount(0);
   await tabs.getByRole('tab', { name: '工资管理', exact: true }).click();
   await expect(page.getByRole('button', { name: '登记工资', exact: true })).toBeVisible();
 });

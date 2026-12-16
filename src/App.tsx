@@ -103,6 +103,7 @@ import { InventoryView } from './components/pages/InventoryView';
 import { RefundManagement } from './components/RefundManagement';
 import { CompanyExpensePaymentPage } from './components/CompanyExpensePaymentPage';
 import { DailyExpensesPanel } from './components/pages/DailyExpensesView';
+import { ExpensePaymentPayrollPanel } from './components/pages/ExpensePaymentPayrollView';
 import { CustomerPaymentsView } from './components/pages/CustomerPaymentsView';
 import { createFundsHandlers, createInvoiceHandlers, createInventoryHandlers, createPaymentsHandlers } from './components/pages/pageHandlers';
 
@@ -391,11 +392,9 @@ function AppContent() {
     fundsSourceFocus,
     callbacks: dailyExpenseDomainCallbacks,
   });
-  // 公司费用管理只剩工资记录页签的折叠开关：日常费用页签用的是日常费用自己的筛选状态。
-  const [companyExpenseCollapsed, setCompanyExpenseCollapsed] = useState(true);
-  // 页签提升到这里并进导航快照：从资金核实点来源编号能指定落在哪个页签，切走再回来也不会跳回日常费用。
-  // 票 05：三值——日常费用、工资管理、工资记录（旧键 payroll 拆成 payroll + payrollRecords）。
-  const [companyExpenseTab, setCompanyExpenseTab] = useState<'daily' | 'payroll' | 'payrollRecords'>(() => navigation.companyExpenseTab ?? 'daily');
+  // 台账组公司费用管理的页签进导航快照：切走再回来不会跳回日常费用。
+  // 票 03：工资记录页签迁到财务组「公司费用付款管理」，这里只剩日常费用、工资管理两值。
+  const [companyExpenseTab, setCompanyExpenseTab] = useState<'daily' | 'payroll'>(() => navigation.companyExpenseTab ?? 'daily');
   const {
     dashboardDateRange,
     setDashboardDateRange,
@@ -563,7 +562,7 @@ function AppContent() {
     recentClientsCollapsed: [recentClientsCollapsed, setRecentClientsCollapsed],
     remindersPage: [remindersPage, setRemindersPage], remindersPageSize: [remindersPageSize, setRemindersPageSize],
     remindersCollapsed: [remindersCollapsed, setRemindersCollapsed], dashboardDateRange: [dashboardDateRange, setDashboardDateRange],
-    companyExpenseCollapsed: [companyExpenseCollapsed, setCompanyExpenseCollapsed], companyExpenseTab: [companyExpenseTab, setCompanyExpenseTab], companyExpensesExpanded: [companyExpensesExpanded, setCompanyExpensesExpanded], companyExpenseView: [companyExpenseView, setCompanyExpenseView], expensePaymentTab: [expensePaymentTab, setExpensePaymentTab],
+    companyExpenseTab: [companyExpenseTab, setCompanyExpenseTab], companyExpensesExpanded: [companyExpensesExpanded, setCompanyExpensesExpanded], companyExpenseView: [companyExpenseView, setCompanyExpenseView], expensePaymentTab: [expensePaymentTab, setExpensePaymentTab],
     dailyExpenseSearch: [dailyExpenseSearch, setDailyExpenseSearch], dailyExpenseDateDescending: [dailyExpenseDateDescending, setDailyExpenseDateDescending],
     dailyExpenseFilters: [dailyExpenseFilters, setDailyExpenseFilters],
     dailyExpensePage: [dailyExpensePage, setDailyExpensePage], dailyExpensePageSize: [dailyExpensePageSize, setDailyExpensePageSize],
@@ -1481,7 +1480,7 @@ function AppContent() {
     />
   );
   const sortedUsers = sortUsersByAdminFirst(users);
-  const fundsHandlers = createFundsHandlers({ canAccess, setCompanyExpensesExpanded, setFundsSourceFocus, setActive, canViewDailyExpenses, dailyExpenses, setDailyExpenseSearch, setDailyExpenseFilters, setDailyExpensePage, canViewInventory, setInventoryView, setInventorySourceId, setInventorySourceAsList, canViewClients, canViewCost, canViewFee, canViewPayment, clients, costs, records, payments, setSelectedId, setProfitDetailScope, setFeeRecordSearch, setDetailFeePage, setDetailPaymentPage, setDetailCostPage, setPendingCostRecordSelection, setPendingCostId, setCostRecordSelection, setRecordTab, canViewCompanyExpenses, setCompanyExpenseView, setFinancialView, setCompanyExpenseTab, setRefundTab });
+  const fundsHandlers = createFundsHandlers({ canAccess, setFundsSourceFocus, setActive, canViewDailyExpenses, dailyExpenses, setDailyExpenseSearch, setDailyExpenseFilters, setDailyExpensePage, canViewInventory, setInventoryView, setInventorySourceId, setInventorySourceAsList, canViewClients, canViewCost, canViewFee, canViewPayment, clients, costs, records, payments, setSelectedId, setProfitDetailScope, setFeeRecordSearch, setDetailFeePage, setDetailPaymentPage, setDetailCostPage, setPendingCostRecordSelection, setPendingCostId, setCostRecordSelection, setRecordTab, setFinancialView, setExpensePaymentTab, setRefundTab });
   const invoiceHandlers = createInvoiceHandlers({ canAccess, canCreateClient, clients, openClient, setFormClient, inventoryClientCreated, inventoryClientClosed, setSelectedId, setProfitDetailScope, setFeeRecordSearch, setDetailFeePage, setPendingCostRecordSelection, setPendingCostId, setCostRecordSelection, setRecordTab, setActive, setInventoryView, setInventorySourceId, setInventorySourceAsList, setDetailCostPage });
   const inventoryHandlers = createInventoryHandlers({ canAccess, canCreateClient, setInventorySourceId, setFinancialView, setInventoryView, setActive, openClient, setFormClient, inventoryClientCreated, inventoryClientClosed, setSelectedId, setProfitDetailScope, setRefundTab });
   const paymentsHandlers = createPaymentsHandlers({ canEditCost, openCostModal, setProfitDetailScope, setFeeRecordSearch, setDetailFeePage, setDetailPaymentPage, setDetailCostPage, setPendingCostRecordSelection, setPendingCostId, setCostRecordSelection, setRecordTab, setSelectedId, setActive, apiFetch });
@@ -1494,8 +1493,7 @@ function AppContent() {
     setRecentClientsCollapsed, setSelectedId, setRecentClientsPage, setRecentClientsPageSize,
     setActive, setFinancialView, setInventoryView,
     fundsSourceFocus, setFundsSourceFocus,
-    canViewCompanyExpenses, companyExpenseCollapsed, setCompanyExpenseCollapsed,
-    companyExpenseTab, setCompanyExpenseTab,
+    canViewCompanyExpenses, companyExpenseTab, setCompanyExpenseTab,
     payrollPermissions,
     // profit
     profitAnalysisCollapsed, setProfitAnalysisCollapsed, profitSearch, setProfitSearch, profitArrearsOnly, setProfitArrearsOnly,
@@ -1821,7 +1819,7 @@ function AppContent() {
           onPageSizeChange={setRemindersPageSize}
         />}
         {(active === "inventory" || active === "financial" && ['suppliers', 'supplierPurchases'].includes(financialView) && canAccess('inventoryCost') && canAccess(financialView === 'supplierPurchases' ? 'supplierPurchaseView' : 'financialSupplierAccounting')) && canViewInventory && <InventoryView incomingSettlementJump={dashboardSettlementJump} onSettlementJumpConsumed={() => setDashboardSettlementJump(null)} onCustomerRefund={inventoryHandlers.onCustomerRefund} employees={employees} view={active === 'financial' ? financialView === 'supplierPurchases' ? 'financialPurchase' : 'financial' : inventoryView} onFinancialSettlement={inventoryHandlers.onFinancialSettlement} onViewChange={inventoryHandlers.onViewChange} sourceId={inventorySourceId} sourceAsList={inventorySourceAsList} onChanged={() => { void serverSync.pollNow(); }} onAddClient={inventoryHandlers.onAddClient} onClient={inventoryHandlers.onClient} />}
-        {active === 'financial' && financialView === 'expensePayments' && expensePaymentsVisible && <CompanyExpensePaymentPage tab={expensePaymentTab} onTabChange={setExpensePaymentTab} canViewDailyExpensePay={canAccess('dailyExpensePay')} canViewPayrollPay={canAccess('payrollPay')} dailyContent={<DailyExpensesPanel ctx={pageContext} heading="日常费用登记付款" paymentOnly />} />}
+        {active === 'financial' && financialView === 'expensePayments' && expensePaymentsVisible && <CompanyExpensePaymentPage tab={expensePaymentTab} onTabChange={setExpensePaymentTab} canViewDailyExpensePay={canAccess('dailyExpensePay')} canViewPayrollPay={canAccess('payrollPay')} dailyContent={<DailyExpensesPanel ctx={pageContext} heading="日常费用登记付款" paymentOnly />} payrollContent={<ExpensePaymentPayrollPanel ctx={pageContext} />} />}
         {active === 'financial' && financialView === 'peerRefunds' && refundManagementVisible && <RefundManagement tab={refundTab} onTabChange={setRefundTab} canViewCustomerRefunds={canAccess('customerRefunds')} canViewSupplierRefunds={canViewInventory && canAccess('inventoryCost') && canAccess('supplierReturnView')} sourceId={inventorySourceId} onChanged={() => { void serverSync.pollNow(); }} incomingSettlementJump={dashboardSettlementJump} onSettlementJumpConsumed={() => setDashboardSettlementJump(null)} onCustomerRefund={inventoryHandlers.onCustomerRefund} employees={employees} onFinancialSettlement={inventoryHandlers.onFinancialSettlement} onViewChange={inventoryHandlers.onViewChange} sourceAsList={inventorySourceAsList} onAddClient={inventoryHandlers.onAddClient} onClient={inventoryHandlers.onClient} />}
             {active === "financial" && financialView === 'customerPayments' && canViewCostPaymentStatistics && <CustomerPaymentsView
               userId={session.id}
@@ -1849,4 +1847,3 @@ function AppContent() {
     </div>
   );
 }
-
