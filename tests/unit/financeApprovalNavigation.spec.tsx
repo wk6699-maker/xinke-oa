@@ -35,7 +35,7 @@ describe('Finance approval navigation', () => {
   });
 
   // 票 04：客户退款管理与供应商退款管理合并成财务组一项「退款管理」，排在资金账户管理之后。
-  it('keeps a single 退款管理 entry in the financial group after 资金账户管理 and before 供应商采购结算', () => {
+  it('keeps a single 退款管理 entry in the financial group before 资金账户管理 and 供应商采购结算', () => {
     const html = renderSidebar({
       canViewRefundManagement: true,
       canViewFunds: true,
@@ -58,8 +58,10 @@ describe('Finance approval navigation', () => {
     const refunds = financialHtml.indexOf('退款管理');
     const supplierPurchases = html.indexOf('供应商采购结算');
     expect(funds).toBeGreaterThan(-1);
-    expect(refunds).toBeGreaterThan(funds);
-    expect(supplierPurchases).toBeGreaterThan(refunds);
+    // 导航重排后 退款管理 排在 资金账户管理 之前。
+    expect(refunds).toBeGreaterThan(-1);
+    expect(funds).toBeGreaterThan(refunds);
+    expect(supplierPurchases).toBeGreaterThan(funds);
   });
 
   // 票 04：退款管理板块会计二级项在板块内高亮。

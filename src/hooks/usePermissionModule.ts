@@ -30,7 +30,7 @@ export function usePermissionModule(session: User | null, permissionGroups: Perm
     const inventoryAccess = canAccess;
     const costSectionAccess = sectionAccessWith(session, sessionPermissionGroup, "cost", ["costTypes", "costReimbursers", "costSuppliers", "costCreate", "costEdit", "costDelete"]);
     const infoSectionAccess = sectionAccessWith(session, sessionPermissionGroup, "info", ["infoCreate", "infoEdit", "infoDelete"]);
-    const financialSectionAccess = canAccess('fundsHistoryView') || canAccess('fundsView') || canAccess('financial') || canAccess('customerRefunds') || canAccess('costPaymentStatistics') || canAccess('supplierPurchaseView') || canAccess('supplierReturnView');
+    const financialSectionAccess = canAccess('fundsHistoryView') || canAccess('fundsView') || canAccess('financial') || canAccess('customerRefunds') || canAccess('costPaymentStatistics') || canAccess('supplierPurchaseView') || canAccess('supplierReturnView') || canAccess('dailyExpensePay') || canAccess('payrollPay');
     return {
       sessionPermissionGroup,
       canAccess,

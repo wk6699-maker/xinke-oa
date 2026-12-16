@@ -54,7 +54,7 @@ import { useCostSelectionState } from "./hooks/useCostSelectionState";
 import { useInventorySourceState } from "./hooks/useInventorySourceState";
 import { permissionGroupSelection, updatePermissionSelection } from "./services/permissions";
 import { usePermissionAdminDomain } from "./hooks/usePermissionAdminDomain";
-import { canViewRefundManagement, companyExpensesParentToggle, resolveCompanyExpenseView, resolvePageFallback, type CompanyExpenseView } from "./services/pageAccess";
+import { canViewExpensePayments, canViewRefundManagement, companyExpensesParentToggle, resolveCompanyExpenseView, resolveExpensePaymentTab, resolvePageFallback, type CompanyExpenseView } from "./services/pageAccess";
 import {
   allPermissions,
   clientSubPermissions,
@@ -101,6 +101,7 @@ import { FundsLedgerView } from './components/pages/FundsLedgerView';
 import { RemindersView } from './components/pages/RemindersView';
 import { InventoryView } from './components/pages/InventoryView';
 import { RefundManagement } from './components/RefundManagement';
+import { CompanyExpensePaymentPage } from './components/CompanyExpensePaymentPage';
 import { CustomerPaymentsView } from './components/pages/CustomerPaymentsView';
 import { createFundsHandlers, createInvoiceHandlers, createInventoryHandlers, createPaymentsHandlers } from './components/pages/pageHandlers';
 
@@ -196,7 +197,7 @@ function AppContent() {
   >(() => legacyInvoiceLocation || legacyCompanyExpenseBoardLocation ? "companyExpenses" : navigation.active);
   const [dashboardSettlementJump, setDashboardSettlementJump] = useState<SettlementJump | null>(null);
   const [dashboardUnknownCostFilter, setDashboardUnknownCostFilter] = useState<{ start: string; end: string; metric?: 'total' | 'paid' | 'unpaid' } | null>(null);
-  const [financialView, setFinancialView] = useState<'funds' | 'approvals' | 'profit' | 'suppliers' | 'supplierPurchases' | 'customerPayments' | 'reminders' | 'peerRefunds' | 'borrowing'>(() => {
+  const [financialView, setFinancialView] = useState<'funds' | 'approvals' | 'profit' | 'suppliers' | 'supplierPurchases' | 'customerPayments' | 'reminders' | 'peerRefunds' | 'borrowing' | 'expensePayments'>(() => {
     // 修复轮：导航快照是最后位置的唯一真源。快照记了二级视图就整体按它恢复 ——
     // 'companyExpensePayments' / 'borrowing' 直通，旧退款值与其它合法值已由 readNavigationState
     // 收敛，这里只保留既有的 approvals→funds 收敛；此时不读 localStorage，残留旧值不得越权改写。
@@ -210,7 +211,7 @@ function AppContent() {
       const view = stored === 'customerRefunds' || stored === 'supplierReturns' ? 'peerRefunds' : stored;
       // 票 06：旧的 companyExpensePayments 已迁进台账组容器（见 legacyCompanyExpenseBoardLocation），
       // 财务组只剩五个二级板块，任何旧值都收敛到白名单内。
-      return view === 'approvals' ? 'funds' : view === 'funds' || view === 'peerRefunds' || view === 'customerPayments' || view === 'profit' || view === 'reminders' || view === 'supplierPurchases' || view === 'borrowing' ? view : 'suppliers';
+      return view === 'approvals' ? 'funds' : view === 'funds' || view === 'peerRefunds' || view === 'customerPayments' || view === 'profit' || view === 'reminders' || view === 'supplierPurchases' || view === 'borrowing' || view === 'expensePayments' ? view : 'suppliers';
     } catch { return 'suppliers'; }
   });
   // 票 04：退款管理板块的页签（客户/供应商）；旧持久值决定首次落在哪个页签。
@@ -221,6 +222,11 @@ function AppContent() {
     } catch { return 'customer'; }
   });
   useEffect(() => { try { localStorage.setItem('yunqiao-financial-view', financialView); } catch { /* Storage may be unavailable. */ } }, [financialView]);
+  // 票 01：公司费用付款管理板块的两个页签（日常费用登记付款 / 工资登记付款），提升到 App 并进导航快照。
+  // 默认 daily；权限收敛（只剩 payrollPay 时落到 payroll）由下面的回退 effect 完成。
+  const [expensePaymentTab, setExpensePaymentTab] = useState<'daily' | 'payroll'>(
+    () => navigation.expensePaymentTab ?? 'daily',
+  );
   // 台账组容器的二级视图：与 financialView 同构，决定容器里实际显示哪一页。
   const [companyExpenseView, setCompanyExpenseView] = useState<CompanyExpenseView>(() => {
     // 旧持久值里的子视图已由 readNavigationState 收敛；否则回落到专属键，任何非法值都收敛到默认子视图。
@@ -482,6 +488,8 @@ function AppContent() {
   const canViewInventory = canAccess('inventory');
   // 票 04：退款管理板块的可见性是「客户退款」与「供应商退款」两套权限的并集。
   const refundManagementVisible = canViewRefundManagement({ canAccess, canViewInventory });
+  // 票 01：公司费用付款管理板块的可见性 = dailyExpensePay || payrollPay（不新增权限键）。
+  const expensePaymentsVisible = canViewExpensePayments({ canAccess });
   const [inventoryView, setInventoryView] = useState(navigation.inventoryView);
   const [inventoryExpanded, setInventoryExpanded] = useState(navigation.active === 'inventory');
   const clientDomainCallbacks = useRef<ClientDomainCallbacks>({
@@ -555,7 +563,7 @@ function AppContent() {
     recentClientsCollapsed: [recentClientsCollapsed, setRecentClientsCollapsed],
     remindersPage: [remindersPage, setRemindersPage], remindersPageSize: [remindersPageSize, setRemindersPageSize],
     remindersCollapsed: [remindersCollapsed, setRemindersCollapsed], dashboardDateRange: [dashboardDateRange, setDashboardDateRange],
-    companyExpenseCollapsed: [companyExpenseCollapsed, setCompanyExpenseCollapsed], companyExpenseTab: [companyExpenseTab, setCompanyExpenseTab], companyExpensesExpanded: [companyExpensesExpanded, setCompanyExpensesExpanded], companyExpenseView: [companyExpenseView, setCompanyExpenseView],
+    companyExpenseCollapsed: [companyExpenseCollapsed, setCompanyExpenseCollapsed], companyExpenseTab: [companyExpenseTab, setCompanyExpenseTab], companyExpensesExpanded: [companyExpensesExpanded, setCompanyExpensesExpanded], companyExpenseView: [companyExpenseView, setCompanyExpenseView], expensePaymentTab: [expensePaymentTab, setExpensePaymentTab],
     dailyExpenseSearch: [dailyExpenseSearch, setDailyExpenseSearch], dailyExpenseDateDescending: [dailyExpenseDateDescending, setDailyExpenseDateDescending],
     dailyExpenseFilters: [dailyExpenseFilters, setDailyExpenseFilters],
     dailyExpensePage: [dailyExpensePage, setDailyExpensePage], dailyExpensePageSize: [dailyExpensePageSize, setDailyExpensePageSize],
@@ -1278,6 +1286,11 @@ function AppContent() {
       setFinancialView('funds');
       return;
     }
+    // 票 01：停在付款管理板块但当前页签没权限（权限变化 / 旧快照）时，收敛到有权限的第一个页签。
+    if (active === 'financial' && financialView === 'expensePayments') {
+      const resolvedTab = resolveExpensePaymentTab({ canAccess }, expensePaymentTab);
+      if (resolvedTab !== expensePaymentTab) { setExpensePaymentTab(resolvedTab); return; }
+    }
     const fallback = resolvePageFallback(active, financialView, {
       canAccess,
       canViewDashboard,
@@ -1289,11 +1302,13 @@ function AppContent() {
       canViewUsers,
       canViewClientProfitAnalysis,
       canViewCostPaymentStatistics,
-    }, companyExpenseView);
+    }, companyExpenseView, expensePaymentTab);
     if (fallback) {
       setFinancialView(fallback.financialView);
       // 台账组容器逐子视图判权：落在容器里时回退目标会指名一个仍可停留的子视图。
       if (fallback.companyExpenseView) setCompanyExpenseView(fallback.companyExpenseView);
+      // 票 01：付款管理板块按 dailyExpensePay / payrollPay 收敛页签。
+      if (fallback.expensePaymentTab) setExpensePaymentTab(fallback.expensePaymentTab);
       setActive(fallback.page);
     }
   }, [
@@ -1304,6 +1319,7 @@ function AppContent() {
     active,
     financialView,
     companyExpenseView,
+    expensePaymentTab,
     canViewClientProfitAnalysis,
     canViewCostPaymentStatistics,
     canViewDashboard,
@@ -1355,12 +1371,12 @@ function AppContent() {
         NAVIGATION_STORAGE_KEY,
         // 修复轮：二级视图一并在快照里记下，读回时它就是最后位置的唯一真源；
         // 单独存的 `yunqiao-financial-view` 只在旧格式快照（没有二级键）时兜底。
-        JSON.stringify({ active, selectedId, recordTab, inventoryView, companyExpenseView, financialView }),
+        JSON.stringify({ active, selectedId, recordTab, inventoryView, companyExpenseView, financialView, expensePaymentTab }),
       );
     } catch {
       // Navigation restoration is optional when browser storage is unavailable.
     }
-  }, [active, selectedId, recordTab, inventoryView, companyExpenseView, financialView]);
+  }, [active, selectedId, recordTab, inventoryView, companyExpenseView, financialView, expensePaymentTab]);
 
   useEffect(() => {
     if (pageSnapshot.restoring) { previousClientsExpanded.current = clientsExpanded; return; }
@@ -1739,7 +1755,7 @@ function AppContent() {
         clientsExpanded={clientsExpanded} companyExpensesExpanded={companyExpensesExpanded} clientGroups={clientGroups}
         hasFilteredClients={filteredClients.length > 0} renderClientGroup={renderClientGroup}
         onDashboard={() => { setActive("dashboard"); setMobileNavOpen(false); }}
-        canViewInventoryPage={key => canAccess(key as PermissionKey)} canViewSupplierAccounting={canAccess('financialSupplierAccounting')} canViewSupplierPurchases={canAccess('supplierPurchaseView')} financialView={financialView} canViewRefundManagement={refundManagementVisible} canViewFunds={(canAccess('fundsView') || canAccess('fundsHistoryView'))} canViewInvoices={canAccess('invoiceLedgerView')} canViewFinancial={(canAccess('fundsView') || canAccess('fundsHistoryView')) || refundManagementVisible || canAccess('financial') || canViewCostPaymentStatistics || canAccess('supplierPurchaseView') || canAccess('borrowingView')} canViewReminders={canAccess('financialCustomerReminders')} canViewCostPayments={canViewCostPaymentStatistics} canViewClientProfitAnalysis={canViewClientProfitAnalysis}
+        canViewInventoryPage={key => canAccess(key as PermissionKey)} canViewSupplierAccounting={canAccess('financialSupplierAccounting')} canViewSupplierPurchases={canAccess('supplierPurchaseView')} financialView={financialView} canViewRefundManagement={refundManagementVisible} canViewFunds={(canAccess('fundsView') || canAccess('fundsHistoryView'))} canViewInvoices={canAccess('invoiceLedgerView')} canViewFinancial={(canAccess('fundsView') || canAccess('fundsHistoryView')) || refundManagementVisible || canAccess('financial') || canViewCostPaymentStatistics || canAccess('supplierPurchaseView') || canAccess('borrowingView') || expensePaymentsVisible} canViewExpensePayments={expensePaymentsVisible} canViewReminders={canAccess('financialCustomerReminders')} canViewCostPayments={canViewCostPaymentStatistics} canViewClientProfitAnalysis={canViewClientProfitAnalysis}
         onFinancial={view => { setFinancialView(view); setInventorySourceId(undefined); setActive('financial'); setMobileNavOpen(false); }}
         inventoryView={inventoryView} inventoryExpanded={inventoryExpanded} canViewInventoryCost={session?.role === '管理员' || Boolean(sessionPermissionGroup?.permissions.includes('inventoryCost'))}
         onInventoryView={view => { setInventorySourceId(undefined); setInventoryView(view); setActive('inventory'); setMobileNavOpen(false); }}
@@ -1805,6 +1821,7 @@ function AppContent() {
           onPageSizeChange={setRemindersPageSize}
         />}
         {(active === "inventory" || active === "financial" && ['suppliers', 'supplierPurchases'].includes(financialView) && canAccess('inventoryCost') && canAccess(financialView === 'supplierPurchases' ? 'supplierPurchaseView' : 'financialSupplierAccounting')) && canViewInventory && <InventoryView incomingSettlementJump={dashboardSettlementJump} onSettlementJumpConsumed={() => setDashboardSettlementJump(null)} onCustomerRefund={inventoryHandlers.onCustomerRefund} employees={employees} view={active === 'financial' ? financialView === 'supplierPurchases' ? 'financialPurchase' : 'financial' : inventoryView} onFinancialSettlement={inventoryHandlers.onFinancialSettlement} onViewChange={inventoryHandlers.onViewChange} sourceId={inventorySourceId} sourceAsList={inventorySourceAsList} onChanged={() => { void serverSync.pollNow(); }} onAddClient={inventoryHandlers.onAddClient} onClient={inventoryHandlers.onClient} />}
+        {active === 'financial' && financialView === 'expensePayments' && expensePaymentsVisible && <CompanyExpensePaymentPage tab={expensePaymentTab} onTabChange={setExpensePaymentTab} canViewDailyExpensePay={canAccess('dailyExpensePay')} canViewPayrollPay={canAccess('payrollPay')} />}
         {active === 'financial' && financialView === 'peerRefunds' && refundManagementVisible && <RefundManagement tab={refundTab} onTabChange={setRefundTab} canViewCustomerRefunds={canAccess('customerRefunds')} canViewSupplierRefunds={canViewInventory && canAccess('inventoryCost') && canAccess('supplierReturnView')} sourceId={inventorySourceId} onChanged={() => { void serverSync.pollNow(); }} incomingSettlementJump={dashboardSettlementJump} onSettlementJumpConsumed={() => setDashboardSettlementJump(null)} onCustomerRefund={inventoryHandlers.onCustomerRefund} employees={employees} onFinancialSettlement={inventoryHandlers.onFinancialSettlement} onViewChange={inventoryHandlers.onViewChange} sourceAsList={inventorySourceAsList} onAddClient={inventoryHandlers.onAddClient} onClient={inventoryHandlers.onClient} />}
             {active === "financial" && financialView === 'customerPayments' && canViewCostPaymentStatistics && <CustomerPaymentsView
               userId={session.id}

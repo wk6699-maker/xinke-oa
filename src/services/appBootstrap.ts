@@ -12,7 +12,7 @@ import { fundsSections } from "../types/funds";
 import { supplierFinancialPermissions } from "../types/financialPermissions";
 import { inventoryPermissions } from "../types/inventory";
 import { payrollPermissions } from "../types/payroll";
-import { resolveCompanyExpenseView, type CompanyExpenseView, type FinancialView } from "./pageAccess";
+import { isExpensePaymentTab, resolveCompanyExpenseView, type CompanyExpenseView, type ExpensePaymentTab, type FinancialView } from "./pageAccess";
 
 export const seedClients: Client[] = [
   {
@@ -579,6 +579,7 @@ const financialViewValues: readonly FinancialView[] = [
   "reminders",
   "peerRefunds",
   "borrowing",
+  "expensePayments",
 ];
 
 function isFinancialView(value: unknown): value is FinancialView {
@@ -595,6 +596,7 @@ export function readNavigationState() {
     companyExpenseView: undefined as CompanyExpenseView | undefined,
     companyExpenseTab: undefined as "daily" | "payroll" | undefined,
     refundTab: undefined as "customer" | "supplier" | undefined,
+    expensePaymentTab: undefined as ExpensePaymentTab | undefined,
   };
   if (typeof window === "undefined") return fallback;
   try {
@@ -607,6 +609,8 @@ export function readNavigationState() {
           inventoryView: string;
           companyExpenseView: string;
           financialView: string;
+          companyExpenseTab: string;
+          expensePaymentTab: string;
         }>)
       : {};
     // 「公司台账管理」已扶正为与财务管理同构的容器（`active === "companyExpenses"` 只表示
@@ -638,6 +642,18 @@ export function readNavigationState() {
         ? "daily"
         : "payroll"
       : undefined;
+    // 票 01（公司费用付款管理）：旧快照把「工资记录」记在 companyExpenseTab === 'payrollRecords'
+    // （台账组公司费用管理的第三页签）。该页签迁到新板块「公司费用付款管理」的工资页签，
+    // 读回时改写成 financial + expensePayments + expensePaymentTab='payroll'；无权限时走正常回退。
+    // 只认「最后确实停在公司费用管理」的快照：别的页面残留的 payrollRecords 不得把落点拽走。
+    const legacyPayrollRecordsBoard =
+      value.active === "companyExpenses" &&
+      value.companyExpenseView === "companyExpensePayments" &&
+      value.companyExpenseTab === "payrollRecords";
+    // 新板块页签读回：只认白名单（daily | payroll），非法值丢弃，交给 App 按权限默认。
+    const storedExpensePaymentTab = isExpensePaymentTab(value.expensePaymentTab)
+      ? value.expensePaymentTab
+      : undefined;
     // 票 04：客户退款管理与供应商退款管理合并成「退款管理」板块（financial + peerRefunds），
     // 两个旧二级值读回时改写成新板块并记住当时落在哪个页签。
     //
@@ -667,9 +683,11 @@ export function readNavigationState() {
         ? ("peerRefunds" as const)
         : legacyBorrowing
           ? ("borrowing" as const)
-          : isFinancialView(snapshotFinancialView)
-            ? snapshotFinancialView
-            : undefined,
+          : legacyPayrollRecordsBoard
+            ? ("expensePayments" as const)
+            : isFinancialView(snapshotFinancialView)
+              ? snapshotFinancialView
+              : undefined,
       refundTab:
         legacyRefundView === "customerRefunds"
           ? ("customer" as const)
@@ -684,9 +702,16 @@ export function readNavigationState() {
           ? resolveCompanyExpenseView(legacyInvoices ? "invoices" : value.companyExpenseView)
           : undefined,
       // 票 06 的页签迁移提示；没有命中任何旧值时交给 App 的默认页签。
-      companyExpenseTab: legacyCompanyExpenseTab,
+      // 票 01：命中旧「工资记录」页签的快照已迁到新板块，这里不再把台账组页签带过去。
+      companyExpenseTab: legacyPayrollRecordsBoard ? undefined : legacyCompanyExpenseTab,
+      // 票 01：公司费用付款管理的页签；旧「工资记录」快照迁到新板块的工资页签。
+      expensePaymentTab: legacyPayrollRecordsBoard
+        ? ("payroll" as const)
+        : storedExpensePaymentTab,
       active:
-        legacyLedgerExpensePages || legacyInvoices
+        legacyPayrollRecordsBoard
+          ? "financial"
+          : legacyLedgerExpensePages || legacyInvoices
           ? "companyExpenses"
           : value.active === "clients" ||
         value.active === "inventory" ||
@@ -730,6 +755,7 @@ export function readNavigationState() {
       companyExpenseView?: CompanyExpenseView;
       companyExpenseTab?: "daily" | "payroll";
       refundTab?: "customer" | "supplier";
+      expensePaymentTab?: ExpensePaymentTab;
     };
   } catch {
     return fallback;

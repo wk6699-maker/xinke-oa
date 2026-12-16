@@ -20,7 +20,38 @@ export type FinancialView =
   | "customerPayments"
   | "reminders"
   | "peerRefunds"
-  | "borrowing";
+  | "borrowing"
+  | "expensePayments";
+
+/** 公司费用付款管理（financial + expensePayments）的两个页签。 */
+export type ExpensePaymentTab = "daily" | "payroll";
+
+const expensePaymentTabs: readonly ExpensePaymentTab[] = ["daily", "payroll"];
+
+export function isExpensePaymentTab(value: unknown): value is ExpensePaymentTab {
+  return typeof value === "string" && (expensePaymentTabs as readonly string[]).includes(value);
+}
+
+/** 公司费用付款管理板块对外可见性：两个付款权限键的并集（不新增权限键）。 */
+export function canViewExpensePayments(
+  context: Pick<PageAccessContext, "canAccess">,
+): boolean {
+  return context.canAccess("dailyExpensePay") || context.canAccess("payrollPay");
+}
+
+/**
+ * 新板块页签的落点：当前页签仍有权限就留在原地，否则停在有权限的第一个
+ * （日常费用登记付款优先，其次工资登记付款）。
+ */
+export function resolveExpensePaymentTab(
+  context: Pick<PageAccessContext, "canAccess">,
+  current?: unknown,
+): ExpensePaymentTab {
+  const visible = (tab: ExpensePaymentTab) =>
+    tab === "daily" ? context.canAccess("dailyExpensePay") : context.canAccess("payrollPay");
+  if (isExpensePaymentTab(current) && visible(current)) return current;
+  return context.canAccess("dailyExpensePay") ? "daily" : "payroll";
+}
 
 /**
  * 公司台账管理（`companyExpenses`）的二级子视图，与 `financialView` 同构。
@@ -96,6 +127,8 @@ export interface PageFallback {
   page: AppPage;
   financialView: FinancialView;
   companyExpenseView?: CompanyExpenseView;
+  /** 回退到公司费用付款管理时该落到的页签。 */
+  expensePaymentTab?: ExpensePaymentTab;
 }
 
 /** 当前页面是否可停留（可看到该页面的内容）。 */
@@ -150,6 +183,8 @@ function canStayOnFinancialView(
   if (financialView === "borrowing") return context.canAccess("borrowingView");
   // 退款管理是客户退款与供应商退款合并后的板块：两个旧板块的可见性并集。
   if (financialView === "peerRefunds") return canViewRefundManagement(context);
+  // 公司费用付款管理：两个付款权限键的并集，只看付款键。
+  if (financialView === "expensePayments") return canViewExpensePayments(context);
   return (
     context.canViewInventory &&
     context.canAccess("inventoryCost") &&
@@ -168,6 +203,7 @@ export function resolvePageFallback(
   financialView: FinancialView,
   context: PageAccessContext,
   companyExpenseView?: unknown,
+  expensePaymentTab?: unknown,
 ): PageFallback | null {
   if (canStayOnPage(page, financialView, context, companyExpenseView)) return null;
   if (context.canAccess("fundsView") || context.canAccess("fundsHistoryView")) {
@@ -193,6 +229,13 @@ export function resolvePageFallback(
     if (context.canAccess("borrowingView")) {
       return { page: "financial", financialView: "borrowing" };
     }
+    if (canViewExpensePayments(context)) {
+      return {
+        page: "financial",
+        financialView: "expensePayments",
+        expensePaymentTab: resolveExpensePaymentTab(context, expensePaymentTab),
+      };
+    }
   }
   return { page: preferred, financialView };
 }
@@ -214,6 +257,7 @@ function preferredPage(context: PageAccessContext): AppPage {
   }
   if (canViewRefundManagement(context)) return "financial";
   if (context.canAccess("borrowingView")) return "financial";
+  if (canViewExpensePayments(context)) return "financial";
   return "users";
 }
 

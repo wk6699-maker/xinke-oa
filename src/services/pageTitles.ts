@@ -44,6 +44,8 @@ export function pageTitle(active: string, context: PageTitleContext): string {
                   ? "客户零星付款管理"
                   : financialView === "borrowing"
                       ? "借款还款管理"
+                    : financialView === "expensePayments"
+                      ? "公司费用付款管理"
                     : financialView === "supplierPurchases"
                       ? "供应商采购结算"
                       : financialView === "peerRefunds"

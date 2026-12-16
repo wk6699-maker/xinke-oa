@@ -52,6 +52,21 @@ export function migrateLegacyNavigationEntries(entries: Entry[]): Entry[] {
       return { ...entry, route: JSON.stringify(['companyExpenses', 'companyExpensePayments', ...route.slice(1)]), values };
     }
     if (route[0] === 'companyExpenses') {
+      // 票 01（公司费用付款管理）：台账组公司费用管理的旧「工资记录」页签（companyExpenseTab
+      // === 'payrollRecords'）已迁到财务组新板块的「工资登记付款」页签。旧历史条目读回时
+      // 改写成 financial + expensePayments + expensePaymentTab='payroll'；无权限时走正常回退。
+      const app = entry.values?.app as Values | undefined;
+      if (route[1] === 'companyExpensePayments' && app?.companyExpenseTab === 'payrollRecords') {
+        const values: Record<string, Values> = { ...entry.values };
+        const { companyExpenseTab: _dropped, companyExpenseView: _droppedView, ...rest } = app;
+        values.app = {
+          ...rest,
+          active: 'financial',
+          financialView: 'expensePayments',
+          expensePaymentTab: 'payroll',
+        };
+        return { ...entry, route: JSON.stringify(['financial', 'expensePayments', ...route.slice(2)]), values };
+      }
       // 新容器路由里 'payroll' 只表示「工资管理」，不需要迁移；旧板块路由的语义见下。
       return entry;
     }
