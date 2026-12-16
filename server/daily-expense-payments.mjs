@@ -40,7 +40,8 @@ function firstPayment(data, amountMinor, expenseAttachments, { requireFundsAccou
 
 export function saveDailyExpenseForReview(payload, userId, command, { permits, paymentAttachments, requireFundsAccount }) {
   const data = command.data || {};
-  for (const key of ['dailyExpenses', data.id ? 'dailyExpenseEdit' : 'dailyExpenseCreate', 'dailyExpensePay']) {
+  // 录入与付款分工：保存日常费用只认录入权限，登记付款（payDailyExpense）才要 dailyExpensePay。
+  for (const key of ['dailyExpenses', data.id ? 'dailyExpenseEdit' : 'dailyExpenseCreate']) {
     if (!permits(payload, userId, key)) throw new Error('FORBIDDEN');
   }
   if (typeof command.operationId !== 'string' || !command.operationId.trim() || command.operationId.length > 180) throw new Error('操作ID不正确');
@@ -67,7 +68,13 @@ export function saveDailyExpenseForReview(payload, userId, command, { permits, p
   const operator = payload.users.find(item => item.id === userId);
   const at = new Date().toISOString();
   const metadata = { operatorId: userId, operatorName: operator.name || operator.username || userId, createdAt: at };
-  const expenseAttachments = paymentAttachments(data.attachments, '费用凭证');
+  // 费用凭证界面已下掉：新建不再带附件，编辑保持历史附件原样（空数组或缺省都沿用原值）；
+  // 老调用方仍可传非空附件，照旧校验。
+  const expenseAttachments = Array.isArray(data.attachments) && data.attachments.length
+    ? paymentAttachments(data.attachments, '费用凭证')
+    : existing
+      ? (Array.isArray(existing.attachments) ? existing.attachments : [])
+      : [];
   const first = firstPayment(data, amountMinor, expenseAttachments, { requireFundsAccount, paymentAttachments, payload, userId });
   const next = structuredClone(payload);
   next.dailyExpenses ||= [];

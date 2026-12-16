@@ -102,6 +102,7 @@ import { RemindersView } from './components/pages/RemindersView';
 import { InventoryView } from './components/pages/InventoryView';
 import { RefundManagement } from './components/RefundManagement';
 import { CompanyExpensePaymentPage } from './components/CompanyExpensePaymentPage';
+import { DailyExpensesPanel } from './components/pages/DailyExpensesView';
 import { CustomerPaymentsView } from './components/pages/CustomerPaymentsView';
 import { createFundsHandlers, createInvoiceHandlers, createInventoryHandlers, createPaymentsHandlers } from './components/pages/pageHandlers';
 
@@ -373,21 +374,20 @@ function AppContent() {
     getCanDeleteDailyExpense: () => false,
     getDailyExpenseOperations: () => ({ addExpense: () => {}, updateExpense: () => {}, removeExpense: () => {} }),
     getServerSync: () => ({ pollNow: async () => {} }),
-    getAttachmentHelpers: () => ({ collectPendingAttachments: () => [], uploadSelectedAttachments: () => {} }),
     getCanViewDailyExpenses: () => false,
     isPageRestoring: () => false,
   });
   const {
-    dailyExpenseAttachmentInput, dailyExpenseModal, formDailyExpense, setFormDailyExpense,
-    pendingDailyExpenseAttachments, savedDailyExpenseAttachments, dailyExpenseSaving, dailyExpensePayment,
-    setDailyExpensePayment, openDailyExpenseModal, closeDailyExpenseModal, handleDailyExpenseAttachments,
+    dailyExpenseModal, formDailyExpense, setFormDailyExpense,
+    dailyExpenseSaving, dailyExpensePayment,
+    setDailyExpensePayment, openDailyExpenseModal, closeDailyExpenseModal,
     dailyExpensePageSize, setDailyExpensePageSize, dailyExpensePage, setDailyExpensePage,
     dailyExpenseSearch, setDailyExpenseSearch, dailyExpenseFilters, setDailyExpenseFilters,
     dailyExpenseFilterOpen, setDailyExpenseFilterOpen, dailyExpenseDateDescending, setDailyExpenseDateDescending,
     dailyExpenseRows, exportDailyExpenses, dailyExpensePageCount, dailyExpensePageEntries, toggleDailyExpenseDateSort,
-    removePendingDailyExpenseAttachment, removeSavedDailyExpenseAttachment, saveDailyExpense, removeDailyExpense,
+    saveDailyExpense, removeDailyExpense,
   } = useDailyExpenseDomain({
-    dailyExpenses, dailyExpenseTypes, reimbursers, attachmentUploadGeneration,
+    dailyExpenses, dailyExpenseTypes, reimbursers,
     fundsSourceFocus,
     callbacks: dailyExpenseDomainCallbacks,
   });
@@ -910,7 +910,6 @@ function AppContent() {
       getCanDeleteDailyExpense: () => canDeleteDailyExpense,
       getDailyExpenseOperations: () => dailyExpenseOperations,
       getServerSync: () => serverSync,
-      getAttachmentHelpers: () => ({ collectPendingAttachments, uploadSelectedAttachments }),
       getCanViewDailyExpenses: () => canViewDailyExpenses,
       isPageRestoring: () => pageSnapshot.restoring,
     };
@@ -1486,7 +1485,7 @@ function AppContent() {
   const invoiceHandlers = createInvoiceHandlers({ canAccess, canCreateClient, clients, openClient, setFormClient, inventoryClientCreated, inventoryClientClosed, setSelectedId, setProfitDetailScope, setFeeRecordSearch, setDetailFeePage, setPendingCostRecordSelection, setPendingCostId, setCostRecordSelection, setRecordTab, setActive, setInventoryView, setInventorySourceId, setInventorySourceAsList, setDetailCostPage });
   const inventoryHandlers = createInventoryHandlers({ canAccess, canCreateClient, setInventorySourceId, setFinancialView, setInventoryView, setActive, openClient, setFormClient, inventoryClientCreated, inventoryClientClosed, setSelectedId, setProfitDetailScope, setRefundTab });
   const paymentsHandlers = createPaymentsHandlers({ canEditCost, openCostModal, setProfitDetailScope, setFeeRecordSearch, setDetailFeePage, setDetailPaymentPage, setDetailCostPage, setPendingCostRecordSelection, setPendingCostId, setCostRecordSelection, setRecordTab, setSelectedId, setActive, apiFetch });
-  const pages = usePageAssembly({
+  const pageContext = {
     active, financialView, companyExpenseView, invoiceHandlers, session, canAccess, apiFetch, notify, money, formatClientCreatedAt, serverSync,
     totals, dashboardFilterOpen, dashboardDateRange, setDashboardFilterOpen, setDashboardDateRange, updateDashboardStart, updateDashboardEnd,
     dashboardDailyExpenses, dashboardCosts, setDashboardSettlementJump, setDashboardUnknownCostFilter,
@@ -1554,7 +1553,7 @@ function AppContent() {
     recordModal, recordDraftSeed: formRecord, recordDateInput, recordPaymentDateInput, recordAttachmentInput, savedAttachments, pendingAttachments, handleRecordAttachments, removeSavedAttachment, removePendingAttachment, recordSaving, closeRecordModal, commitRecordDraft, saveRecord,
     dailyExpenseTypeManagerOpen, editingDailyExpenseType, dailyExpenseTypeName, setEditingDailyExpenseType, setDailyExpenseTypeName, removeDailyExpenseListValue, saveDailyExpenseListValue, closeDailyExpenseTypeManager,
     reimburserManagerOpen, canManageActiveReimbursers, editingReimburser, reimburserName, closeReimburserManager,
-    dailyExpenseModal, formDailyExpense, setFormDailyExpense, dailyExpenseAttachmentInput, savedDailyExpenseAttachments, pendingDailyExpenseAttachments, handleDailyExpenseAttachments, removeSavedDailyExpenseAttachment, removePendingDailyExpenseAttachment, dailyExpenseSaving, closeDailyExpenseModal, saveDailyExpense,
+    dailyExpenseModal, formDailyExpense, setFormDailyExpense, dailyExpenseSaving, closeDailyExpenseModal, saveDailyExpense,
     paymentModal, legacyPaymentPending, editingPaymentId, formPayment, setFormPayment, payments, receiptAccounts, receiptSplits, setReceiptSplits, receiptAccountError, paymentError, paymentSaving, receiptRecoveryPending, paymentAttachmentInput, savedPaymentAttachments, pendingPaymentAttachments, handlePaymentAttachments, removeSavedPaymentAttachment, removePendingPaymentAttachment, keepServerSavedPayment, closePaymentModal, savePayment,
     businessInvoiceSource, paymentInvoiceSources, directCostPaymentId, costs, canCreateCostPayment, canEditCostPayment, canDeleteCostPayment,
     costModal, formCost, setFormCost, costAccountId, setCostAccountId, costAttachmentInput, savedCostAttachments, pendingCostAttachments, handleCostAttachments, removeSavedCostAttachment, removePendingCostAttachment, setDirectCostPaymentId, closeCostModal, costSaving, costSaveRequest, saveCost, rejectedCostPayment, canEditCost,
@@ -1563,7 +1562,8 @@ function AppContent() {
     permissionSaveConfirmOpen, setPermissionSaveConfirmOpen, confirmPermissionGroupSave,
     userModal, formUser, permissionGroups, mustChangeOnFirstLogin, setMustChangeOnFirstLogin, saveUser,
     passwordModal, newPassword, setNewPassword, confirmPassword, setConfirmPassword, saveOwnPassword,
-  });
+  };
+  const pages = usePageAssembly(pageContext);
 
   if (authChecking) return null;
 
@@ -1821,7 +1821,7 @@ function AppContent() {
           onPageSizeChange={setRemindersPageSize}
         />}
         {(active === "inventory" || active === "financial" && ['suppliers', 'supplierPurchases'].includes(financialView) && canAccess('inventoryCost') && canAccess(financialView === 'supplierPurchases' ? 'supplierPurchaseView' : 'financialSupplierAccounting')) && canViewInventory && <InventoryView incomingSettlementJump={dashboardSettlementJump} onSettlementJumpConsumed={() => setDashboardSettlementJump(null)} onCustomerRefund={inventoryHandlers.onCustomerRefund} employees={employees} view={active === 'financial' ? financialView === 'supplierPurchases' ? 'financialPurchase' : 'financial' : inventoryView} onFinancialSettlement={inventoryHandlers.onFinancialSettlement} onViewChange={inventoryHandlers.onViewChange} sourceId={inventorySourceId} sourceAsList={inventorySourceAsList} onChanged={() => { void serverSync.pollNow(); }} onAddClient={inventoryHandlers.onAddClient} onClient={inventoryHandlers.onClient} />}
-        {active === 'financial' && financialView === 'expensePayments' && expensePaymentsVisible && <CompanyExpensePaymentPage tab={expensePaymentTab} onTabChange={setExpensePaymentTab} canViewDailyExpensePay={canAccess('dailyExpensePay')} canViewPayrollPay={canAccess('payrollPay')} />}
+        {active === 'financial' && financialView === 'expensePayments' && expensePaymentsVisible && <CompanyExpensePaymentPage tab={expensePaymentTab} onTabChange={setExpensePaymentTab} canViewDailyExpensePay={canAccess('dailyExpensePay')} canViewPayrollPay={canAccess('payrollPay')} dailyContent={<DailyExpensesPanel ctx={pageContext} heading="日常费用登记付款" paymentOnly />} />}
         {active === 'financial' && financialView === 'peerRefunds' && refundManagementVisible && <RefundManagement tab={refundTab} onTabChange={setRefundTab} canViewCustomerRefunds={canAccess('customerRefunds')} canViewSupplierRefunds={canViewInventory && canAccess('inventoryCost') && canAccess('supplierReturnView')} sourceId={inventorySourceId} onChanged={() => { void serverSync.pollNow(); }} incomingSettlementJump={dashboardSettlementJump} onSettlementJumpConsumed={() => setDashboardSettlementJump(null)} onCustomerRefund={inventoryHandlers.onCustomerRefund} employees={employees} onFinancialSettlement={inventoryHandlers.onFinancialSettlement} onViewChange={inventoryHandlers.onViewChange} sourceAsList={inventorySourceAsList} onAddClient={inventoryHandlers.onAddClient} onClient={inventoryHandlers.onClient} />}
             {active === "financial" && financialView === 'customerPayments' && canViewCostPaymentStatistics && <CustomerPaymentsView
               userId={session.id}

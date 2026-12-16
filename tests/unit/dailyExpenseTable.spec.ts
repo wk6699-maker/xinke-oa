@@ -72,3 +72,64 @@ it('offers the payment registration entry only to permitted accounts', () => {
   expect(disabled(allowed, '登记付款')).toBe(false);
   expect(render(expense, false)).not.toContain(`aria-label="登记付款${expense.docId}"`);
 });
+
+it('has no attachment column at all, even for records carrying historical attachments', () => {
+  const withProof = render({ ...expense, attachments: [{ id: 'upload-a', name: 'proof.png', url: '/uploads/upload-a' }] } as DailyExpense);
+  for (const html of [render(expense), withProof]) {
+    expect(html).not.toContain('<span>附件</span>');
+    expect(html).not.toContain('daily-expense-attachments');
+    expect(html).not.toContain('proof.png');
+    expect(html).not.toContain('无附件');
+  }
+  // 其余列不受影响：付款三列、备注、操作员、操作都在。
+  for (const label of ['已付金额（元）', '待付金额（元）', '付款状态', '备注', '操作员', '操作']) expect(withProof).toContain(label);
+});
+
+it('hides the payment registration entry once the expense is fully paid', () => {
+  const verified = render({ ...expense, paymentRecords: [{ ...payment, status: 'verified' }] });
+  expect(verified).toContain('<span class="funds-paid-status">已付款</span>');
+  expect(verified).not.toContain(`aria-label="登记付款${expense.docId}"`);
+  expect(verified).not.toContain('title="登记付款"');
+  // 未付清（含已登记但待核实、部分已核实、被驳回）仍可继续登记付款。
+  for (const records of [
+    undefined,
+    [{ ...payment, status: 'pending' }],
+    [{ ...payment, amount: 20, status: 'verified' }],
+    [{ ...payment, status: 'rejected' }],
+  ]) {
+    const html = render(records ? { ...expense, paymentRecords: records } as DailyExpense : expense);
+    expect(html).toContain(`aria-label="登记付款${expense.docId}"`);
+    expect(disabled(html, '登记付款')).toBe(false);
+  }
+});
+
+it('keeps the management toolbar out of the payment-only daily expense page', async () => {
+  const { default: DailyExpensesPage } = await import('../../src/components/DailyExpensesPage');
+  const base = {
+    filterOpen: false, onFilterOpenChange: () => {}, filters: { startDate: '', endDate: '', expenseType: '', reimburser: '' }, onFiltersChange: () => {},
+    search: '', onSearchChange: () => {}, expenseTypes: ['Office'], allExpenses: [expense], reimbursers: ['Alice'],
+    exportEnabled: true, onExport: () => {}, fundsSourceFiltered: false, onClearFundsSource: () => {},
+    canManageExpenseTypes: true, onOpenExpenseTypeManager: () => {}, canManageReimbursers: true, onOpenReimburserManager: () => {},
+    canCreate: true, onCreate: () => {}, pageEntries: [expense], canPay: true, canEdit: true, canDelete: true,
+    dateDescending: true, onToggleDateSort: () => {}, onPay: () => {}, onEdit: () => {}, onDelete: () => {},
+    totalRows: 1, page: 1, pageSize: 10, pageCount: 1, onPageChange: () => {}, onPageSizeChange: () => {},
+  };
+  const paymentOnly = renderToStaticMarkup(createElement(DailyExpensesPage, { ...base, paymentOnly: true }));
+  expect(paymentOnly).toContain('搜索日常费用');
+  expect(paymentOnly).toContain('aria-expanded="false"><svg');
+  expect(paymentOnly).toContain('筛选</button>');
+  expect(paymentOnly).toContain('全部费用类型');
+  expect(paymentOnly).toContain('全部报销人');
+  expect(paymentOnly).toContain('aria-label="筛选费用类型"');
+  expect(paymentOnly).toContain('aria-label="筛选报销人"');
+  expect(paymentOnly).toContain('导出');
+  expect(paymentOnly).toContain(`aria-label="登记付款${expense.docId}"`);
+  expect(paymentOnly).not.toContain('添加日常费用');
+  expect(paymentOnly).not.toContain('费用类型</button>');
+  expect(paymentOnly).not.toContain('报销人</button>');
+  const ledger = renderToStaticMarkup(createElement(DailyExpensesPage, { ...base, paymentOnly: false, canPay: false }));
+  expect(ledger).toContain('费用类型</button>');
+  expect(ledger).toContain('报销人</button>');
+  expect(ledger).toContain('添加日常费用');
+  expect(ledger).not.toContain(`aria-label="登记付款${expense.docId}"`);
+});

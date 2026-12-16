@@ -1,11 +1,12 @@
 /**
- * 日常支出域：支出弹窗与表单、付款登记、附件上传、导出与删除，以及列表的筛选与日期排序。
+ * 日常支出域：支出弹窗与表单、付款登记、导出与删除，以及列表的筛选与日期排序。
+ * 票 02：录入弹窗不再管付款状态、付款账户与附件（附件界面已下掉），保存只认录入权限。
  */
 import { useEffect, useRef, useState } from "react";
 import { randomUUID } from '../services/uuid';
-import type { ChangeEvent, Dispatch, MutableRefObject, SetStateAction, RefObject } from "react";
+import type { RefObject } from "react";
 import { dailyExpenseSaveData, type DailyExpenseFormDraft } from "../services/dailyExpensePaymentDraft";
-import type { Attachment, AuditAction, DailyExpense, PendingAttachment } from "../types/domain";
+import type { AuditAction, DailyExpense } from "../types/domain";
 import { apiFetch } from "../services/apiClient";
 import { makeDailyExpenseDocId, toLocalDateTimeInputValue } from "../services/formatters";
 import { dailyExpenseCsv } from "../services/dailyExpenseExport";
@@ -22,19 +23,6 @@ type DailyExpenseOperationsPort = {
   removeExpense: (id: string) => void;
 };
 
-type AttachmentHelpersPort = {
-  collectPendingAttachments: (
-    event: ChangeEvent<HTMLInputElement>,
-    existingAttachments: Array<Attachment | PendingAttachment>,
-  ) => PendingAttachment[];
-  uploadSelectedAttachments: (
-    attachments: PendingAttachment[],
-    setPending: Dispatch<SetStateAction<PendingAttachment[]>>,
-    setSaved: Dispatch<SetStateAction<Attachment[]>>,
-    newUploadIds: MutableRefObject<Set<string>>,
-  ) => void;
-};
-
 export type DailyExpenseDomainCallbacks = {
   notify: (message: string) => void;
   recordAudit: (action: AuditAction, entity: string, summary: string, entityId?: string) => void;
@@ -43,7 +31,6 @@ export type DailyExpenseDomainCallbacks = {
   getCanDeleteDailyExpense: () => boolean;
   getDailyExpenseOperations: () => DailyExpenseOperationsPort;
   getServerSync: () => DailyExpenseSyncPort;
-  getAttachmentHelpers: () => AttachmentHelpersPort;
   getCanViewDailyExpenses: () => boolean;
   isPageRestoring: () => boolean;
 };
@@ -52,7 +39,6 @@ export type DailyExpenseDomainDeps = {
   dailyExpenses: DailyExpense[];
   dailyExpenseTypes: string[];
   reimbursers: string[];
-  attachmentUploadGeneration: MutableRefObject<number>;
   /**
    * 资金来源定位（票 06）。直接传值而不是走 callbacks：callbacks 由父层的 effect 更新，
    * 渲染期读到的还是上一轮闭包，定位被清掉后列表要等一次无关重渲染才恢复。
@@ -65,13 +51,9 @@ export function useDailyExpenseDomain({
   dailyExpenses,
   dailyExpenseTypes,
   reimbursers,
-  attachmentUploadGeneration,
   fundsSourceFocus,
   callbacks,
 }: DailyExpenseDomainDeps) {
-  const dailyExpenseAttachmentInput = useRef<HTMLInputElement | null>(null);
-  const dailyExpenseNewUploadIds = useRef<Set<string>>(new Set());
-
   const [dailyExpenseModal, setDailyExpenseModal] = useState<
     DailyExpense | "new" | null
   >(null);
@@ -82,17 +64,8 @@ export function useDailyExpenseDomain({
     reimburser: "",
     amount: "",
     note: "",
-    accountId: "",
-    method: "",
-    payMode: "unpaid",
   });
   const dailyExpenseRequest = useRef<{ signature: string; operationId: string } | null>(null);
-  const [pendingDailyExpenseAttachments, setPendingDailyExpenseAttachments] =
-    useState<PendingAttachment[]>([]);
-  const [savedDailyExpenseAttachments, setSavedDailyExpenseAttachments] =
-    useState<Attachment[]>([]);
-  const [dailyExpenseAttachmentsToDelete, setDailyExpenseAttachmentsToDelete] =
-    useState<Attachment[]>([]);
   const [dailyExpenseSaving, setDailyExpenseSaving] = useState(false);
   const [dailyExpensePayment, setDailyExpensePayment] = useState<DailyExpense | null>(null);
   const [dailyExpensePageSize, setDailyExpensePageSize] = useState(10);
@@ -115,21 +88,8 @@ export function useDailyExpenseDomain({
   const getDailyExpenseOperations = () => callbacks.current.getDailyExpenseOperations();
   const getServerSync = () => callbacks.current.getServerSync();
   const getCanViewDailyExpenses = () => callbacks.current.getCanViewDailyExpenses();
-  const collectPendingAttachments = (
-    event: ChangeEvent<HTMLInputElement>,
-    existingAttachments: Array<Attachment | PendingAttachment>,
-  ) => callbacks.current.getAttachmentHelpers().collectPendingAttachments(event, existingAttachments);
-  const uploadSelectedAttachments = (
-    attachments: PendingAttachment[],
-    setPending: Dispatch<SetStateAction<PendingAttachment[]>>,
-    setSaved: Dispatch<SetStateAction<Attachment[]>>,
-    newUploadIds: MutableRefObject<Set<string>>,
-  ) => callbacks.current.getAttachmentHelpers().uploadSelectedAttachments(attachments, setPending, setSaved, newUploadIds);
-
   function openDailyExpenseModal(expense: DailyExpense | "new") {
     dailyExpenseRequest.current = null;
-    attachmentUploadGeneration.current += 1;
-    dailyExpenseNewUploadIds.current.clear();
     if (expense === "new" ? !getCanCreateDailyExpense() : !getCanEditDailyExpense()) {
       notify(
         expense === "new"
@@ -146,12 +106,7 @@ export function useDailyExpenseDomain({
         reimburser: reimbursers[0] || "",
         amount: "",
         note: "",
-        accountId: "",
-        method: "",
-        // 默认未付款：进弹窗先记费用本身的账，要付款再选已付款展开账户。
-        payMode: "unpaid",
       });
-      setSavedDailyExpenseAttachments([]);
     } else {
       setFormDailyExpense({
         docId: expense.docId,
@@ -160,78 +115,12 @@ export function useDailyExpenseDomain({
         reimburser: expense.reimburser,
         amount: String(expense.amount),
         note: expense.note,
-        accountId: expense.accountId || "",
-        method: expense.method || "",
-        // 编辑不改付款状态，弹窗里也不给这个下拉；占位值只为让表单草稿结构一致。
-        payMode: "unpaid",
       });
-      setSavedDailyExpenseAttachments(
-        Array.isArray(expense.attachments) ? expense.attachments : [],
-      );
     }
-    setPendingDailyExpenseAttachments([]);
-    setDailyExpenseAttachmentsToDelete([]);
     setDailyExpenseModal(expense);
   }
   function closeDailyExpenseModal() {
-    attachmentUploadGeneration.current += 1;
-    pendingDailyExpenseAttachments.forEach((attachment) =>
-      URL.revokeObjectURL(attachment.previewUrl),
-    );
-    void Promise.all(
-      [...dailyExpenseNewUploadIds.current].map((id) =>
-        apiFetch(`/api/uploads/${encodeURIComponent(id)}`, {
-          method: "DELETE",
-        }).catch(() => null),
-      ),
-    );
-    dailyExpenseNewUploadIds.current.clear();
-    setPendingDailyExpenseAttachments([]);
-    setSavedDailyExpenseAttachments([]);
-    setDailyExpenseAttachmentsToDelete([]);
     setDailyExpenseModal(null);
-  }
-  function handleDailyExpenseAttachments(
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) {
-    const attachments = collectPendingAttachments(event, [
-      ...savedDailyExpenseAttachments,
-      ...pendingDailyExpenseAttachments,
-    ]);
-    if (attachments.length) {
-      setPendingDailyExpenseAttachments((current) => [
-        ...current,
-        ...attachments,
-      ]);
-      uploadSelectedAttachments(
-        attachments,
-        setPendingDailyExpenseAttachments,
-        setSavedDailyExpenseAttachments,
-        dailyExpenseNewUploadIds,
-      );
-    }
-  }
-  function removePendingDailyExpenseAttachment(id: string) {
-    setPendingDailyExpenseAttachments((current) => {
-      const removed = current.find((item) => item.id === id);
-      if (removed) URL.revokeObjectURL(removed.previewUrl);
-      if (removed?.uploadedId)
-        void apiFetch(
-          `/api/uploads/${encodeURIComponent(removed.uploadedId)}`,
-          { method: "DELETE" },
-        ).catch(() => null);
-      return current.filter((item) => item.id !== id);
-    });
-  }
-  function removeSavedDailyExpenseAttachment(attachment: Attachment) {
-    setSavedDailyExpenseAttachments((current) =>
-      current.filter((item) => item.id !== attachment.id),
-    );
-    setDailyExpenseAttachmentsToDelete((current) =>
-      current.some((item) => item.id === attachment.id)
-        ? current
-        : [...current, attachment],
-    );
   }
   async function saveDailyExpense() {
     if (
@@ -263,51 +152,19 @@ export function useDailyExpenseDomain({
       notify("请输入大于 0 的费用金额");
       return;
     }
-    // 付款账户只在「这次保存会带付款」时必填：新建选已付款，或编辑一条被驳回待重提的费用。
-    // 选未付款时账户控件整块不渲染，这里再拦就是把人卡死在看不见的字段上。
-    const paymentsOnSave =
-      dailyExpenseModal === "new"
-        ? formDailyExpense.payMode === "paid"
-        : Boolean(dailyExpenseModal?.paymentRecords?.length);
-    if (paymentsOnSave && !formDailyExpense.accountId) {
-      notify("请选择付款账户");
-      return;
-    }
-    if (pendingDailyExpenseAttachments.length) {
-      notify("请等待附件上传完成");
-      return;
-    }
-    if (!savedDailyExpenseAttachments.length) {
-      notify("请先添加至少一个附件作为费用凭证");
-      return;
-    }
     setDailyExpenseSaving(true);
     try {
-      const attachments = [...savedDailyExpenseAttachments];
       const data = dailyExpenseSaveData({
         form: formDailyExpense,
-        attachments,
         existing: dailyExpenseModal === "new" ? null : dailyExpenseModal,
       });
       const signature = JSON.stringify(data);
       if (dailyExpenseRequest.current?.signature !== signature) dailyExpenseRequest.current = { signature, operationId: randomUUID() };
       const response = await apiFetch('/api/inventory/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'dailyExpense.save', operationId: dailyExpenseRequest.current.operationId, data }) });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error === 'FORBIDDEN' ? '没有日常费用登记或付款权限' : result.error || '保存日常费用失败');
+      if (!response.ok) throw new Error(result.error === 'FORBIDDEN' ? '没有日常费用登记权限' : result.error || '保存日常费用失败');
       await getServerSync().pollNow();
-      notify(
-        dailyExpenseModal === "new" && formDailyExpense.payMode === "unpaid"
-          ? "日常费用已保存，这笔尚未付款"
-          : "日常费用已保存，已提交资金核实待核实",
-      );
-      await Promise.all(
-        dailyExpenseAttachmentsToDelete.map((attachment) =>
-          apiFetch(`/api/uploads/${encodeURIComponent(attachment.id)}`, {
-            method: "DELETE",
-          }).catch(() => null),
-        ),
-      );
-      dailyExpenseNewUploadIds.current.clear();
+      notify("日常费用已保存");
       closeDailyExpenseModal();
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : "保存日常费用失败");
@@ -366,27 +223,16 @@ export function useDailyExpenseDomain({
   }, [dailyExpenseSearch, dailyExpenseDateDescending, dailyExpenseFilters, callbacks]);
 
   return {
-    dailyExpenseAttachmentInput,
-    dailyExpenseNewUploadIds,
     dailyExpenseModal,
     setDailyExpenseModal,
     formDailyExpense,
     setFormDailyExpense,
     dailyExpenseRequest,
-    pendingDailyExpenseAttachments,
-    setPendingDailyExpenseAttachments,
-    savedDailyExpenseAttachments,
-    setSavedDailyExpenseAttachments,
-    dailyExpenseAttachmentsToDelete,
-    setDailyExpenseAttachmentsToDelete,
     dailyExpenseSaving,
     dailyExpensePayment,
     setDailyExpensePayment,
     openDailyExpenseModal,
     closeDailyExpenseModal,
-    handleDailyExpenseAttachments,
-    removePendingDailyExpenseAttachment,
-    removeSavedDailyExpenseAttachment,
     saveDailyExpense,
     removeDailyExpense,
     dailyExpensePageSize,

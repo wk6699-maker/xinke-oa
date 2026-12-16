@@ -5,10 +5,14 @@ import { DailyExpensePayment } from "../DailyExpensePayment";
 /**
  * 日常费用列表本体：列表、登记付款弹窗与它们依赖的上下文都收在这里，
  * 日常费用管理页与公司费用管理的「日常费用」页签共用这一份。
+ *
+ * 录入与付款分工（票 02）：只有 `paymentOnly`（财务组「公司费用付款管理」的
+ * 「日常费用登记付款」页签）才给「登记付款」；台账组与独立日常费用管理页只做录入管理，
+ * 不再出现「登记付款」按钮。`paymentOnly` 下也不给新建、编辑、删除、费用类型、报销人入口。
  */
-export function DailyExpensesPanel({ ctx, heading }: { ctx: PageAssemblyContext; heading?: string }) {
+export function DailyExpensesPanel({ ctx, heading, paymentOnly = false }: { ctx: PageAssemblyContext; heading?: string; paymentOnly?: boolean }) {
   const session = ctx.session;
-  const canPay = ctx.canAccess("dailyExpensePay");
+  const canPay = paymentOnly && ctx.canAccess("dailyExpensePay");
   // 弹窗持有的是打开那一刻的对象快照；轮询刷新后列表里的同 id 对象才是最新的
   // 汇总与明细来源，所以每次渲染都按 id 取最新的那一份，取不到再退回快照。
   const paymentExpense = ctx.dailyExpensePayment
@@ -31,16 +35,16 @@ export function DailyExpensesPanel({ ctx, heading }: { ctx: PageAssemblyContext;
         onExport={ctx.exportDailyExpenses}
         fundsSourceFiltered={ctx.fundsSourceFocus?.type === "dailyExpensePayment"}
         onClearFundsSource={() => ctx.setFundsSourceFocus(null)}
-        canManageExpenseTypes={ctx.canManageDailyExpenseTypes}
+        canManageExpenseTypes={!paymentOnly && ctx.canManageDailyExpenseTypes}
         onOpenExpenseTypeManager={ctx.openDailyExpenseTypeManager}
-        canManageReimbursers={ctx.canManageDailyExpenseReimbursers}
+        canManageReimbursers={!paymentOnly && ctx.canManageDailyExpenseReimbursers}
         onOpenReimburserManager={ctx.openDailyExpenseReimburserManager}
-        canCreate={ctx.canCreateDailyExpense}
+        canCreate={!paymentOnly && ctx.canCreateDailyExpense}
         onCreate={() => ctx.openDailyExpenseModal("new")}
         pageEntries={ctx.dailyExpensePageEntries}
         canPay={canPay && session.role !== "查看者"}
-        canEdit={ctx.canEditDailyExpense}
-        canDelete={ctx.canDeleteDailyExpense}
+        canEdit={!paymentOnly && ctx.canEditDailyExpense}
+        canDelete={!paymentOnly && ctx.canDeleteDailyExpense}
         dateDescending={ctx.dailyExpenseDateDescending}
         onToggleDateSort={ctx.toggleDailyExpenseDateSort}
         onPay={ctx.setDailyExpensePayment}
@@ -52,6 +56,7 @@ export function DailyExpensesPanel({ ctx, heading }: { ctx: PageAssemblyContext;
         pageCount={ctx.dailyExpensePageCount}
         onPageChange={ctx.setDailyExpensePage}
         onPageSizeChange={ctx.setDailyExpensePageSize}
+        paymentOnly={paymentOnly}
       />
       {canPay && (
         <DailyExpensePayment

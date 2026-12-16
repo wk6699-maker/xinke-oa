@@ -1,14 +1,12 @@
 /**
- * 日常费用保存载荷：把弹窗里的付款状态与付款账户翻成后端 `dailyExpense.save` 要的 `payment` 字段。
+ * 日常费用保存载荷：把录入弹窗的字段翻成后端 `dailyExpense.save` 要的数据。
  *
- * 后端 `firstPayment` 认三种情况——`payment: null` 明确不付款、`payment` 对象登记首笔、不传则按账户
- * 全额登记首笔（老调用方的行为）。前端只走前两种：新建时按付款状态二选一，编辑时一言不发地保住
- * 已有状态，绝不让「改个备注」顺手生出一笔付款明细。
+ * 录入与付款分工（票 02）：弹窗不再选付款状态、付款账户与附件。新建一律 `payment: null`，
+ * 不产生任何付款明细；编辑一言不发地保住已有状态，绝不让「改个备注」顺手生出一笔付款明细。
+ * 附件界面已下掉：新建不带附件，编辑把原附件原样带回去（历史数据不迁移不删除）。
  */
 import { dailyExpenseRevision } from '../../shared/daily-expense-model.mjs';
-import type { Attachment, DailyExpense } from '../types/domain';
-
-export type DailyExpensePaymentMode = 'unpaid' | 'paid';
+import type { DailyExpense } from '../types/domain';
 
 export type DailyExpenseFormDraft = {
   docId: string;
@@ -17,14 +15,10 @@ export type DailyExpenseFormDraft = {
   reimburser: string;
   amount: string;
   note: string;
-  accountId: string;
-  method: string;
-  payMode: DailyExpensePaymentMode;
 };
 
-export function dailyExpenseSaveData({ form, attachments, existing }: {
+export function dailyExpenseSaveData({ form, existing }: {
   form: DailyExpenseFormDraft;
-  attachments: Attachment[];
   /** 编辑态的原始费用；新建时为 null。 */
   existing: DailyExpense | null;
 }) {
@@ -34,7 +28,6 @@ export function dailyExpenseSaveData({ form, attachments, existing }: {
     reimburser: form.reimburser,
     amount: form.amount,
     note: form.note.trim(),
-    attachments,
   };
   if (existing) {
     // 编辑不改付款状态：明细只能由「登记付款」产生。无明细的费用显式声明不付款，
@@ -42,6 +35,7 @@ export function dailyExpenseSaveData({ form, attachments, existing }: {
     // 有明细的费用照原样带上账户与方式，剩下的交给后端守卫（单笔驳回可重提，其余直接拒绝）。
     return {
       ...base,
+      attachments: existing.attachments ?? [],
       ...(existing.paymentRecords?.length
         ? { accountId: existing.accountId, method: existing.method }
         : { payment: null }),
@@ -49,9 +43,6 @@ export function dailyExpenseSaveData({ form, attachments, existing }: {
       revision: dailyExpenseRevision(existing),
     };
   }
-  // 新建：已付款当场登记首笔（按费用全额，付款方式由所选账户类型带出），未付款不留任何付款痕迹。
-  // 付款凭证不单独上传——`payment.attachments` 缺省时后端回落到费用凭证。
-  return form.payMode === 'paid'
-    ? { ...base, accountId: form.accountId, method: form.method, payment: { amount: form.amount, date: form.recordDate, method: form.method, accountId: form.accountId } }
-    : { ...base, payment: null };
+  // 新建一律不付款：付款只能从「登记付款」入口登记。
+  return { ...base, attachments: [], payment: null };
 }

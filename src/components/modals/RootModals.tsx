@@ -208,14 +208,7 @@ export function RootModals({ ctx }: { ctx: PageAssemblyContext }) {
         setFormDailyExpense={ctx.setFormDailyExpense}
         dailyExpenseTypes={ctx.dailyExpenseTypes}
         reimbursers={ctx.reimbursers}
-        dailyExpenseAttachmentInput={ctx.dailyExpenseAttachmentInput}
-        savedDailyExpenseAttachments={ctx.savedDailyExpenseAttachments}
-        pendingDailyExpenseAttachments={ctx.pendingDailyExpenseAttachments}
-        onAttachmentsChange={ctx.handleDailyExpenseAttachments}
-        onRemoveSavedAttachment={ctx.removeSavedDailyExpenseAttachment}
-        onRemovePendingAttachment={ctx.removePendingDailyExpenseAttachment}
         dailyExpenseSaving={ctx.dailyExpenseSaving}
-        canPay={ctx.canAccess("dailyExpensePay") && session.role !== "查看者"}
         onClose={ctx.closeDailyExpenseModal}
         onSave={ctx.saveDailyExpense}
       />

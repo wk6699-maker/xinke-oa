@@ -1,5 +1,6 @@
 /**
  * 日常费用管理页：按日期范围、费用类型和报销人筛选并搜索日常费用记录，支持导出与新增费用。
+ * `paymentOnly` 变体给公司费用付款管理用：只有登记付款，没有录入与管理入口。
  */
 import { Plus, Search, Settings } from "lucide-react";
 import { ToolbarClear, ToolbarExport } from "./ui";
@@ -51,6 +52,7 @@ export default function DailyExpensesPage({
   pageCount,
   onPageChange,
   onPageSizeChange,
+  paymentOnly = false,
   heading = "日常费用管理",
 }: {
   filterOpen: boolean;
@@ -89,6 +91,8 @@ export default function DailyExpensesPage({
   onPageSizeChange: (size: number) => void;
   /** 页面标题。嵌在公司费用管理的页签里时由外层给一个不重复的叫法。 */
   heading?: string;
+  /** 公司费用付款管理（财务组）的日常费用登记付款页签：只有「登记付款」，不给录入与管理入口。 */
+  paymentOnly?: boolean;
 }) {
   return (
     <section className="daily-expenses-page">
@@ -116,30 +120,34 @@ export default function DailyExpensesPage({
         </div>
         <div className="toolbar-actions">
           {fundsSourceFiltered && <button type="button" className="text-btn" onClick={onClearFundsSource}>清除来源筛选</button>}
-          <button
-            className="secondary-btn small"
-            onClick={onOpenExpenseTypeManager}
-            disabled={!canManageExpenseTypes}
-          >
-            <Settings size={15} />
-            费用类型
-          </button>
-          <button
-            className="secondary-btn small"
-            onClick={onOpenReimburserManager}
-            disabled={!canManageReimbursers}
-          >
-            <Settings size={15} />
-            报销人
-          </button>
-          <button
-            className="primary-btn small"
-            onClick={onCreate}
-            disabled={!canCreate}
-          >
-            <Plus size={16} />
-            添加日常费用
-          </button>
+          {!paymentOnly && (
+            <>
+              <button
+                className="secondary-btn small"
+                onClick={onOpenExpenseTypeManager}
+                disabled={!canManageExpenseTypes}
+              >
+                <Settings size={15} />
+                费用类型
+              </button>
+              <button
+                className="secondary-btn small"
+                onClick={onOpenReimburserManager}
+                disabled={!canManageReimbursers}
+              >
+                <Settings size={15} />
+                报销人
+              </button>
+              <button
+                className="primary-btn small"
+                onClick={onCreate}
+                disabled={!canCreate}
+              >
+                <Plus size={16} />
+                添加日常费用
+              </button>
+            </>
+          )}
         </div>
       </div>
       <DailyExpenseTable

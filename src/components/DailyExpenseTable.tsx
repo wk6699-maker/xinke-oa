@@ -1,5 +1,6 @@
 /**
  * 日常费用明细表：按日期排序列出费用单据、金额、已付/待付金额与付款状态，提供登记付款、编辑与删除操作。
+ * 附件列已下掉（台账组与付款页签都不显示）；已付清的行不再给「登记付款」按钮。
  */
 import { Banknote, Edit3, Trash2 } from 'lucide-react';
 import type { DailyExpense } from '../types/domain';
@@ -26,7 +27,7 @@ export function DailyExpenseTable({ expenses, permissions, dateDescending, onTog
         <button className="table-sort-button" type="button" onClick={onToggleDateSort} title={dateDescending ? '切换为正序' : '切换为倒序'}>时间 {dateDescending ? '↓' : '↑'}</button>
         <span>费用类型</span><span>报销人</span><span>成本费用（元）</span>
         <span>已付金额（元）</span><span>待付金额（元）</span><span>付款状态</span>
-        <span>附件</span><span>备注</span><span>操作员</span><span>操作</span>
+        <span>备注</span><span>操作员</span><span>操作</span>
       </div>
       {expenses.map(expense => {
         const payments = expense.paymentRecords || [];
@@ -40,15 +41,10 @@ export function DailyExpenseTable({ expenses, permissions, dateDescending, onTog
             <span>{money(totals.paidMinor / 100)}</span>
             <span>{money(totals.remainingMinor / 100)}</span>
             <span className={totals.status === 'paid' ? 'funds-paid-status' : 'funds-unpaid-status'}>{dailyExpenseStatusLabels[totals.status]}</span>
-            <div className="daily-expense-attachments">
-              {expense.attachments?.length ? expense.attachments.map(attachment => (
-                <a key={attachment.id} href={attachment.url} target="_blank" rel="noreferrer" title={`打开附件 ${attachment.name}`}>{attachment.name}</a>
-              )) : <span>无附件</span>}
-            </div>
             <span className="daily-expense-note">{expense.note}{payments.some(payment => payment.status === 'rejected') && <small className="funds-rejected-status">已驳回</small>}</span>
             <span>{expense.operatorName || expense.operatorId || '未记录'}</span>
             <div className="record-actions">
-              {permissions.pay && <button className="icon-btn" title="登记付款" aria-label={`登记付款${expense.docId}`} onClick={() => onPay(expense)}><Banknote size={15} /></button>}
+              {permissions.pay && totals.status !== 'paid' && <button className="icon-btn" title="登记付款" aria-label={`登记付款${expense.docId}`} onClick={() => onPay(expense)}><Banknote size={15} /></button>}
               <button className="icon-btn" onClick={() => onEdit(expense)} disabled={!canEdit} aria-label={`编辑${expense.docId}`} title="编辑日常费用"><Edit3 size={15} /></button>
               <button className="icon-btn danger" onClick={() => onDelete(expense.id)} disabled={!permissions.delete || !!payments.length} aria-label={`删除${expense.docId}`} title="删除日常费用"><Trash2 size={15} /></button>
             </div>
