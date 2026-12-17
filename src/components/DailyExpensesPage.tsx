@@ -3,6 +3,7 @@
  * `paymentOnly` 变体给公司费用付款管理用：只有登记付款，没有录入与管理入口。
  */
 import { Plus, Search, Settings } from "lucide-react";
+import { createPortal } from "react-dom";
 import { ToolbarClear, ToolbarExport } from "./ui";
 import RecordFilter from "./RecordFilter";
 import { DailyExpenseTable } from "./DailyExpenseTable";
@@ -54,6 +55,8 @@ export default function DailyExpensesPage({
   onPageSizeChange,
   paymentOnly = false,
   heading = "日常费用管理",
+  toolbarSlot = null,
+  toolbarEmbedded = false,
 }: {
   filterOpen: boolean;
   onFilterOpenChange: (open: boolean) => void;
@@ -93,35 +96,49 @@ export default function DailyExpensesPage({
   heading?: string;
   /** 公司费用付款管理（财务组）的日常费用登记付款页签：只有「登记付款」，不给录入与管理入口。 */
   paymentOnly?: boolean;
+  /** 板块标题行右侧的工具条槽位：给了就把筛选 / 搜索 / 全部类型 / 导出搬上去，面板里不再重复小标题。 */
+  toolbarSlot?: HTMLDivElement | null;
+  /** 内容渲染在板块外壳内（工具条只走槽位；槽位还没挂载时先不渲染，避免隐藏面板里多出一份按钮）。 */
+  toolbarEmbedded?: boolean;
 }) {
+  const controls = (
+    <>
+      <RecordFilter title="日常费用筛选" open={filterOpen} centered active={Boolean(filters.startDate || filters.endDate)} onOpenChange={onFilterOpenChange}>
+        <label>开始日期<input type="date" value={filters.startDate} max={filters.endDate || undefined} onChange={event => onFiltersChange({ ...filters, startDate: event.target.value })} /></label>
+        <label>结束日期<input type="date" value={filters.endDate} min={filters.startDate || undefined} onChange={event => onFiltersChange({ ...filters, endDate: event.target.value })} /></label>
+      </RecordFilter>
+      <div className="daily-expenses-search-group">
+        <label className="daily-expense-search" aria-label="搜索日常费用">
+          <Search size={15} />
+          <input
+            value={search}
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder="搜索单据、类型、报销人"
+          />
+        </label>
+      </div>
+      <select className="daily-expense-filter-select" aria-label="筛选费用类型" value={filters.expenseType} onChange={event => onFiltersChange({ ...filters, expenseType: event.target.value })}><option value="">全部费用类型</option>{sortTextValues([...new Set([...expenseTypes, ...allExpenses.map(item => item.expenseType)].filter(Boolean))]).map(value => <option key={value} value={value}>{value}</option>)}</select>
+      <select className="daily-expense-filter-select" aria-label="筛选报销人" value={filters.reimburser} onChange={event => onFiltersChange({ ...filters, reimburser: event.target.value })}><option value="">全部报销人</option>{sortTextValues([...new Set([...reimbursers, ...allExpenses.map(item => item.reimburser)].filter(Boolean))]).map(value => <option key={value} value={value}>{value}</option>)}</select>
+      <ToolbarClear filtered={!!(search || Object.values(filters).some(Boolean))} onClear={() => { onSearchChange(''); onFiltersChange({ startDate: '', endDate: '', expenseType: '', reimburser: '' }); }} />
+      <ToolbarExport onExport={onExport} disabled={!exportEnabled} />
+      {fundsSourceFiltered && <button type="button" className="text-btn" onClick={onClearFundsSource}>清除来源筛选</button>}
+    </>
+  );
+  // 槽位里只塞控件本身：外壳的 .daily-expenses-toolbar 负责排布，避免再套一层同名 div。
+  const toolbarControls = <>{controls}</>;
+  const showEmbeddedToolbar = paymentOnly && toolbarEmbedded;
   return (
     <section className="daily-expenses-page">
-      <div className="panel-head daily-expenses-head">
-        <div className="daily-expenses-title">
-          <h3>{heading}</h3>
-          <RecordFilter title="日常费用筛选" open={filterOpen} centered active={Boolean(filters.startDate || filters.endDate)} onOpenChange={onFilterOpenChange}>
-            <label>开始日期<input type="date" value={filters.startDate} max={filters.endDate || undefined} onChange={event => onFiltersChange({ ...filters, startDate: event.target.value })} /></label>
-            <label>结束日期<input type="date" value={filters.endDate} min={filters.startDate || undefined} onChange={event => onFiltersChange({ ...filters, endDate: event.target.value })} /></label>
-          </RecordFilter>
-          <div className="daily-expenses-search-group">
-            <label className="daily-expense-search" aria-label="搜索日常费用">
-              <Search size={15} />
-              <input
-                value={search}
-                onChange={(event) => onSearchChange(event.target.value)}
-                placeholder="搜索单据、类型、报销人"
-              />
-            </label>
+      {showEmbeddedToolbar ? (
+        toolbarSlot ? createPortal(toolbarControls, toolbarSlot) : null
+      ) : (
+        <div className="panel-head daily-expenses-head">
+          <div className="daily-expenses-title">
+            <h3>{heading}</h3>
+            {controls}
           </div>
-          <select className="daily-expense-filter-select" aria-label="筛选费用类型" value={filters.expenseType} onChange={event => onFiltersChange({ ...filters, expenseType: event.target.value })}><option value="">全部费用类型</option>{sortTextValues([...new Set([...expenseTypes, ...allExpenses.map(item => item.expenseType)].filter(Boolean))]).map(value => <option key={value} value={value}>{value}</option>)}</select>
-          <select className="daily-expense-filter-select" aria-label="筛选报销人" value={filters.reimburser} onChange={event => onFiltersChange({ ...filters, reimburser: event.target.value })}><option value="">全部报销人</option>{sortTextValues([...new Set([...reimbursers, ...allExpenses.map(item => item.reimburser)].filter(Boolean))]).map(value => <option key={value} value={value}>{value}</option>)}</select>
-          <ToolbarClear filtered={!!(search || Object.values(filters).some(Boolean))} onClear={() => { onSearchChange(''); onFiltersChange({ startDate: '', endDate: '', expenseType: '', reimburser: '' }); }} />
-          <ToolbarExport onExport={onExport} disabled={!exportEnabled} />
-        </div>
-        <div className="toolbar-actions">
-          {fundsSourceFiltered && <button type="button" className="text-btn" onClick={onClearFundsSource}>清除来源筛选</button>}
           {!paymentOnly && (
-            <>
+            <div className="toolbar-actions">
               <button
                 className="secondary-btn small"
                 onClick={onOpenExpenseTypeManager}
@@ -146,10 +163,10 @@ export default function DailyExpensesPage({
                 <Plus size={16} />
                 添加日常费用
               </button>
-            </>
+            </div>
           )}
         </div>
-      </div>
+      )}
       <DailyExpenseTable
         expenses={pageEntries}
         permissions={{ pay: canPay, edit: canEdit, delete: canDelete }}

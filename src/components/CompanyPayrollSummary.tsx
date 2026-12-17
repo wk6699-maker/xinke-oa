@@ -1,13 +1,19 @@
 /**
  * 费用统计页的工资记录页签：按月区间、状态与员工筛选工资记录，汇总工资费用与已发放工资。
  * 两个口径都落在明细上：工资费用是应计口径（草稿以外全计），已发放工资是已核实明细之和。
+ * 界面与「日常费用登记付款」统一：筛选 / 搜索 / 全部状态 / 导出贴在板块标题行（`toolbarSlot`），
+ * 下面直接是汇总卡与表格，不再套折叠面板。
  */
 import { useEffect, useMemo, useState } from "react";
-import { ToolbarClear } from "./ui";
-import { DashboardPagination } from "./Common";
+import { createPortal } from "react-dom";
+import { Banknote, Search } from "lucide-react";
+import { ToolbarClear, ToolbarExport } from "./ui";
+import { DashboardPagination, ScrollableRecords } from "./Common";
+import RecordFilter from "./RecordFilter";
 import { usePagination } from "../hooks/usePagination";
 import { payrollExpenseSummary, payrollPaidSummary } from "../services/payrollExpenseSummary";
 import { payrollStatusLabels } from "../services/payrollPayments";
+import { downloadCsv } from "../services/csvExport";
 import type { PayrollRecord } from "../types/payroll";
 
 const statusLabels = payrollStatusLabels;
@@ -66,6 +72,8 @@ export function CompanyPayrollSummary({
   reloadToken = 0,
   sourceId,
   onClearSource,
+  toolbarSlot = null,
+  toolbarEmbedded = false,
 }: {
   apiFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   formatMoney: (value: number) => string;
@@ -78,6 +86,10 @@ export function CompanyPayrollSummary({
   sourceId?: string;
   /** 清除来源筛选，回到该页签的常规列表。 */
   onClearSource?: () => void;
+  /** 板块标题行的工具条槽位（照资金账户管理）：给了就把筛选行搬上去。 */
+  toolbarSlot?: HTMLDivElement | null;
+  /** 内容渲染在板块外壳内：工具条只走槽位，槽位未挂载时先不渲染。 */
+  toolbarEmbedded?: boolean;
 }) {
   const [records, setRecords] = useState<PayrollRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -89,6 +101,7 @@ export function CompanyPayrollSummary({
   });
   const [search, setSearch] = useState("");
   const [monthDescending, setMonthDescending] = useState(true);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -144,11 +157,32 @@ export function CompanyPayrollSummary({
     search
   );
 
-  return (
+  const exportRecords = () => {
+    downloadCsv(
+      [
+        ["月份", "员工", "应发工资", "扣款合计", "实发工资", "状态"],
+        ...filtered.map((record) => [
+          record.month,
+          record.employeeName,
+          record.gross.toFixed(2),
+          record.deduction.toFixed(2),
+          record.net.toFixed(2),
+          statusLabels[record.status] || record.status,
+        ]),
+      ],
+      "工资记录.csv",
+    );
+  };
+
+  const toolbarControls = (
     <>
-      <div
-        className="profit-filter-bar company-expense-filter-bar"
-        aria-label="工资记录筛选条件"
+      <RecordFilter
+        title="工资记录筛选"
+        open={filterOpen}
+        centered
+        active={Boolean(filters.startMonth || filters.endMonth)}
+        onOpenChange={setFilterOpen}
+        onClear={() => setFilters({ ...filters, startMonth: "", endMonth: "" })}
       >
         <label>
           开始月份
@@ -171,46 +205,61 @@ export function CompanyPayrollSummary({
             }
           />
         </label>
-        <label>
-          工资状态
-          <select
-            value={filters.status}
-            onChange={(event) =>
-              setFilters({ ...filters, status: event.target.value })
-            }
-          >
-            <option value="">全部状态</option>
-            {Object.entries(statusLabels).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          员工
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="搜索员工姓名"
-          />
-        </label>
-        <ToolbarClear
-          filtered={filterActive}
-          onClear={() => {
-            setFilters({ startMonth: "", endMonth: "", status: "" });
-            setSearch("");
-          }}
+      </RecordFilter>
+      <label className="daily-expense-search" aria-label="搜索工资记录">
+        <Search size={15} />
+        <input
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="搜索员工姓名"
         />
-        {/* 来源定位与常规筛选是两回事：清除它回到该页签的完整列表，不动用户自己的筛选条件。 */}
-        {sourceId && (
-          <ToolbarClear
-            filtered
-            label="清除来源筛选"
-            onClear={() => onClearSource?.()}
-          />
-        )}
-      </div>
+      </label>
+      <select
+        className="daily-expense-filter-select"
+        aria-label="筛选工资状态"
+        value={filters.status}
+        onChange={(event) =>
+          setFilters({ ...filters, status: event.target.value })
+        }
+      >
+        <option value="">全部状态</option>
+        {Object.entries(statusLabels).map(([key, label]) => (
+          <option key={key} value={key}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <ToolbarClear
+        filtered={filterActive}
+        onClear={() => {
+          setFilters({ startMonth: "", endMonth: "", status: "" });
+          setSearch("");
+        }}
+      />
+      {/* 来源定位与常规筛选是两回事：清除它回到该页签的完整列表，不动用户自己的筛选条件。 */}
+      {sourceId && (
+        <ToolbarClear
+          filtered
+          label="清除来源筛选"
+          onClear={() => onClearSource?.()}
+        />
+      )}
+      <ToolbarExport onExport={exportRecords} disabled={!filtered.length} />
+    </>
+  );
+
+  const toolbar = (
+    <div
+      className="funds-page-toolbar daily-expenses-toolbar payroll-toolbar"
+      aria-label="工资记录工具栏"
+    >
+      {toolbarControls}
+    </div>
+  );
+
+  return (
+    <>
+      {toolbarEmbedded ? (toolbarSlot ? createPortal(toolbarControls, toolbarSlot) : null) : toolbar}
       {error && (
         <p className="company-expense-error" role="alert">
           {error}
@@ -236,8 +285,8 @@ export function CompanyPayrollSummary({
           </small>
         </div>
       </div>
-      <div className="profit-analysis-table company-expense-analysis-table">
-        <div className="profit-analysis-row profit-analysis-head">
+      <ScrollableRecords className="daily-expenses-table payroll-expenses-table">
+        <div className="daily-expense-row daily-expense-row-head payroll-expense-row">
           <button
             className="table-sort-button"
             type="button"
@@ -254,26 +303,25 @@ export function CompanyPayrollSummary({
           {canPay && <span>操作</span>}
         </div>
         {entries.map((record) => (
-          <div
-            className="profit-analysis-row company-expense-analysis-row"
-            key={record.id}
-          >
+          <div className="daily-expense-row payroll-expense-row" key={record.id}>
             <span data-label="月份">{record.month}</span>
             <span data-label="员工">{record.employeeName}</span>
-            <span data-label="应发工资">{formatMoney(record.gross)}</span>
+            <strong data-label="应发工资">{formatMoney(record.gross)}</strong>
             <span data-label="扣款合计">{formatMoney(record.deduction)}</span>
             <strong data-label="实发工资">{formatMoney(record.net)}</strong>
             <span data-label="状态">{statusLabels[record.status]}</span>
             {canPay && (
-              <span data-label="操作">
+              <div className="record-actions">
                 <button
                   type="button"
-                  className="text-btn payroll-record-pay"
+                  className="icon-btn payroll-record-pay"
+                  title="登记工资付款"
+                  aria-label="登记付款"
                   onClick={() => onPay?.(record)}
                 >
-                  登记付款
+                  <Banknote size={15} />
                 </button>
-              </span>
+              </div>
             )}
           </div>
         ))}
@@ -282,16 +330,18 @@ export function CompanyPayrollSummary({
             {loading ? "工资数据加载中…" : "暂无符合筛选条件的工资记录"}
           </div>
         )}
-      </div>
+      </ScrollableRecords>
       {filtered.length > 0 && (
-        <DashboardPagination
-          total={filtered.length}
-          page={page}
-          pageSize={pageSize}
-          pageCount={pageCount}
-          onPageChange={setPage}
-          onPageSizeChange={setPageSize}
-        />
+        <div className="daily-expense-pagination">
+          <DashboardPagination
+            total={filtered.length}
+            page={page}
+            pageSize={pageSize}
+            pageCount={pageCount}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+          />
+        </div>
       )}
     </>
   );

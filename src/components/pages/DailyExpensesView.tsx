@@ -1,6 +1,8 @@
+import { useContext } from "react";
 import type { PageAssemblyContext } from "./PageViewContext";
 import DailyExpensesPage from "../DailyExpensesPage";
 import { DailyExpensePayment } from "../DailyExpensePayment";
+import { expensePaymentToolbarContext } from "../expensePaymentToolbar";
 
 /**
  * 日常费用列表本体：列表、登记付款弹窗与它们依赖的上下文都收在这里，
@@ -12,6 +14,8 @@ import { DailyExpensePayment } from "../DailyExpensePayment";
  */
 export function DailyExpensesPanel({ ctx, heading, paymentOnly = false }: { ctx: PageAssemblyContext; heading?: string; paymentOnly?: boolean }) {
   const session = ctx.session;
+  // 板块外壳给的工具条槽位：日常费用登记付款页签把筛选 / 搜索 / 全部类型 / 导出搬去标题行。
+  const toolbar = useContext(expensePaymentToolbarContext);
   const canPay = paymentOnly && ctx.canAccess("dailyExpensePay");
   // 弹窗持有的是打开那一刻的对象快照；轮询刷新后列表里的同 id 对象才是最新的
   // 汇总与明细来源，所以每次渲染都按 id 取最新的那一份，取不到再退回快照。
@@ -57,6 +61,8 @@ export function DailyExpensesPanel({ ctx, heading, paymentOnly = false }: { ctx:
         onPageChange={ctx.setDailyExpensePage}
         onPageSizeChange={ctx.setDailyExpensePageSize}
         paymentOnly={paymentOnly}
+        toolbarSlot={toolbar.slot}
+        toolbarEmbedded={toolbar.embedded}
       />
       {canPay && (
         <DailyExpensePayment

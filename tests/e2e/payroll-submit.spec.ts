@@ -82,10 +82,8 @@ test('saving wages keeps the record a draft and registering a payment makes it u
   // 此时资金核实列表出现一条待核实证据。弹窗是三段式：明细表 + 默认收起的表单。
   await openSub(page, '财务管理', '公司费用付款管理');
   await page.getByRole('tab', { name: '工资登记付款', exact: true }).click();
-  const boardPanel = page.locator('.company-expense-analysis-panel');
-  const collapseHead = boardPanel.locator('.panel-collapse-head');
-  if ((await collapseHead.getAttribute('aria-expanded')) !== 'true') await collapseHead.click();
-  const boardRow = boardPanel.locator('.profit-analysis-row').filter({ hasText: '仓管' });
+  const boardPanel = page.locator('#expense-payment-panel-payroll');
+  const boardRow = boardPanel.locator('.daily-expense-row:not(.daily-expense-row-head)').filter({ hasText: '仓管' });
   await boardRow.getByRole('button', { name: '登记付款', exact: true }).click();
   const payment = paymentDialog(page);
   await payment.locator('.payroll-payment-add').click();

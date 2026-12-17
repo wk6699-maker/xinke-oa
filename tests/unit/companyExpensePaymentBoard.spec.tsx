@@ -292,6 +292,8 @@ describe('票 01 公司费用付款管理：板块外壳与页签过滤', () => 
     expect(html).toContain('id="expense-payment-panel-payroll"');
     expect(html).toContain('payroll-panel-body');
     expect(html).toContain('daily-panel-body');
+    // 标题行留了工具栏槽位：当前页签把筛选 / 搜索 / 全部类型 / 导出搬上来。
+    expect(html).toContain('aria-label="公司费用付款管理工具栏"');
     // 非当前页签的面板是 hidden。
     expect(html).toMatch(/id="expense-payment-panel-daily"[^>]*hidden/);
   });
@@ -321,18 +323,20 @@ describe('票 03 公司费用付款管理：工资登记付款页签承载原工
     };
   }
 
-  it('renders the payroll-records cards and six columns inside the new board’s payroll tab', () => {
+  it('renders the payroll-records cards and columns flat inside the new board’s payroll tab', () => {
     const html = renderToStaticMarkup(createElement(ExpensePaymentPayrollPanel, { ctx: panelContext() as never }));
-    expect(html).toContain('工资记录');
+    expect(html).toContain('daily-expenses-page payroll-payment-page');
+    expect(html).toContain('工资记录工具栏');
     expect(html).toContain('工资费用');
     expect(html).toContain('已发放工资');
     for (const column of ['月份', '员工', '应发工资', '扣款合计', '实发工资', '状态']) {
       expect(html).toContain(column);
     }
     expect(html).not.toContain('正在加载工资管理');
-    // 折叠面板沿用原口径：默认折叠（is-collapsed），头部按钮 aria-expanded=false。
-    expect(html).toContain('company-expense-analysis-panel is-collapsed');
-    expect(html).toContain('aria-expanded="false"');
+    // 界面与日常费用登记付款统一：不再套折叠面板，打开页签就是工具条 + 汇总卡 + 表格。
+    expect(html).not.toContain('company-expense-analysis-panel');
+    expect(html).not.toContain('panel-collapse-head');
+    expect(html).not.toContain('is-collapsed');
   });
 
   it('keeps the 工资登记付款 tab wired to the moved payroll summary, not to the payroll-management panel', () => {
@@ -342,8 +346,10 @@ describe('票 03 公司费用付款管理：工资登记付款页签承载原工
       payrollContent: createElement(ExpensePaymentPayrollPanel, { ctx: panelContext() as never }),
     }));
     expect(html).toMatch(/aria-selected="true"[^>]*>工资登记付款</);
-    expect(html).toContain('工资记录');
+    // 页签内容在壳内只走标题行槽位；静态渲染槽位未挂载，主体仍是汇总卡 + 表格。
+    expect(html).toContain('daily-expenses-page payroll-payment-page');
     expect(html).toContain('工资费用');
+    expect(html).not.toContain('工资记录工具栏');
     expect(html).not.toContain('正在加载工资管理');
     // 非当前页签的日常费用面板仍是 hidden。
     expect(html).toMatch(/id="expense-payment-panel-daily"[^>]*hidden/);

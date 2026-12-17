@@ -54,14 +54,11 @@ async function openPayroll(page: Page) {
   await openSub(page, '公司台账管理', '公司费用管理');
   await page.getByRole('tab', { name: '工资管理', exact: true }).click();
 }
-// 票 03：付款入口只在财务组「公司费用付款管理」的「工资登记付款」页签：切到那个页签并展开折叠面板。
+// 票 03：付款入口只在财务组「公司费用付款管理」的「工资登记付款」页签；UI 统一后不再套折叠面板。
 async function openBoardPayroll(page: Page) {
   await openSub(page, '财务管理', '公司费用付款管理');
   await page.getByRole('tab', { name: '工资登记付款', exact: true }).click();
-  const panel = page.locator('.company-expense-analysis-panel');
-  const collapseHead = panel.locator('.panel-collapse-head');
-  if ((await collapseHead.getAttribute('aria-expanded')) !== 'true') await collapseHead.click();
-  return panel;
+  return page.locator('#expense-payment-panel-payroll');
 }
 async function openHistory(page: Page) {
   await openSub(page, '财务管理', '资金账户管理');
@@ -74,8 +71,8 @@ const revokeDialog = (page: Page) => page.locator('.modal').filter({ has: page.g
 const historyPanel = (page: Page) => page.getByRole('tabpanel', { name: '资金核实', exact: true });
 const historyRow = (page: Page, amount: string) => historyPanel(page).locator('.funds-history-table tbody tr').filter({ hasText: amount });
 const payrollRow = (page: Page, employee: string) => page.locator('.payroll-table tbody tr').filter({ hasText: employee });
-// 公司费用付款管理「工资登记付款」页签的行（表头复用 .profit-analysis-row，排除掉才是数据行）。
-const boardRow = (page: Page, employee: string) => page.locator('.company-expense-analysis-panel .profit-analysis-row:not(.profit-analysis-head)').filter({ hasText: employee });
+// 公司费用付款管理「工资登记付款」页签的行（表头复用 .daily-expense-row，排除掉才是数据行）。
+const boardRow = (page: Page, employee: string) => page.locator('#expense-payment-panel-payroll .daily-expense-row:not(.daily-expense-row-head)').filter({ hasText: employee });
 const ledgerMinor = async () => (await api.request(`/api/funds/ledger?accountId=${accountId}`)).body.closingMinor;
 const payrollRecord = async (employeeName: string) => (await api.request('/api/payroll')).body.records.find((item: { employeeName: string }) => item.employeeName === employeeName);
 async function saveSalary(employee: string, note: string) {

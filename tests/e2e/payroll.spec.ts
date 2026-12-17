@@ -152,10 +152,9 @@ test('工资登记筛选导出刷新及移动端滑动', async ({ page }, testIn
   // 登记付款改走财务组「公司费用付款管理」的「工资登记付款」页签：登记一笔后转未付清，且不经过记录级审批。
   await openCompanyExpenseBoard(page);
   await page.getByRole('tab', { name: '工资登记付款', exact: true }).click();
-  const boardPanel = page.locator('.company-expense-analysis-panel');
-  const collapseHead = boardPanel.locator('.panel-collapse-head');
-  if ((await collapseHead.getAttribute('aria-expanded')) !== 'true') await collapseHead.click();
-  const boardRow = boardPanel.locator('.profit-analysis-row').filter({ hasText: '仓管' });
+  // 票 03 UI 统一后工资页签不再套折叠面板：打开就是工具条 + 汇总卡 + 表格。
+  const boardPanel = page.locator('#expense-payment-panel-payroll');
+  const boardRow = boardPanel.locator('.daily-expense-row:not(.daily-expense-row-head)').filter({ hasText: '仓管' });
   await expect(boardRow).toContainText('7,100.00');
   await boardRow.getByRole('button', { name: '登记付款', exact: true }).click();
   // Modal 组件没有 role="dialog"，只能按标题过滤 .modal。

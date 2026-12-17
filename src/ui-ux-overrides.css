@@ -1447,3 +1447,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .app-shell .company-expense-analysis-table .table-sort-button {
   justify-self: center;
 }
+
+/* 公司费用付款管理：工具条贴板块标题行（照资金账户管理），工资页签沿用日常费用的表格口径。 */
+.daily-expenses-toolbar { flex: 1 1 auto; justify-content: flex-end; min-width: 0; }
+.daily-expenses-toolbar .daily-expense-search { flex: 0 1 240px; min-width: 180px; }
+.daily-expenses-toolbar .daily-expense-search input { width: 100%; min-width: 0; }
+.daily-expenses-toolbar .daily-expense-filter-select { width: 132px; }
+.financial-record-panel .supplier-accounting-header .daily-expenses-toolbar { flex-wrap: wrap; }
+.payroll-payment-page .company-expense-summary-grid { margin: 12px; }
+.payroll-expense-row { min-width: 760px; grid-template-columns: .9fr 1.1fr 1fr 1fr 1fr .9fr 88px; }
+.payroll-expense-row .table-sort-button { justify-self: start; }

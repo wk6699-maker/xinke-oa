@@ -117,6 +117,8 @@ test('新板块挂在财务组下默认停在日常费用登记付款，台账�
 
   // 日常费用登记付款页签：只有登记付款，没有新建/编辑/删除。
   const daily = page.locator('#expense-payment-panel-daily .daily-expenses-page');
+  // 票 03 UI 统一：筛选 / 搜索 / 全部类型 / 导出贴在板块标题行，照资金账户管理。
+  const boardToolbar = page.locator('[aria-label="公司费用付款管理工具栏"]');
   const head = daily.locator('.daily-expense-row-head');
   await expect(head).toContainText('已付金额（元）');
   await expect(head).toContainText('待付金额（元）');
@@ -129,10 +131,11 @@ test('新板块挂在财务组下默认停在日常费用登记付款，台账�
   await expect(daily.getByRole('button', { name: '报销人', exact: true })).toHaveCount(0);
   await expect(daily.getByRole('button', { name: `编辑${dailyDocId}`, exact: true })).toHaveCount(0);
   await expect(daily.getByRole('button', { name: `删除${dailyDocId}`, exact: true })).toHaveCount(0);
-  // 筛选/搜索/导出仍在。
-  await expect(daily.getByRole('button', { name: '筛选', exact: true })).toBeVisible();
-  await expect(daily.locator('.daily-expense-search input')).toBeVisible();
-  await expect(daily.getByRole('button', { name: '导出', exact: true })).toBeVisible();
+  // 筛选/搜索/导出仍在，位置搬到板块标题行；面板里不再重复一行小标题。
+  await expect(boardToolbar.getByRole('button', { name: '筛选', exact: true })).toBeVisible();
+  await expect(boardToolbar.locator('.daily-expense-search input')).toBeVisible();
+  await expect(boardToolbar.getByRole('button', { name: '导出', exact: true })).toBeVisible();
+  await expect(daily.locator('.daily-expenses-head')).toHaveCount(0);
 
   // 登记付款弹窗照旧从行内入口打开。
   await page.getByRole('button', { name: `登记付款${dailyDocId}`, exact: true }).click();
@@ -152,13 +155,16 @@ test('工资登记付款页签保留六列并能登记付款，保存后表单�
   await openBoard(page);
   await page.getByRole('tab', { name: '工资登记付款', exact: true }).click();
 
-  const panel = page.locator('.company-expense-analysis-panel');
-  // 面板沿用费用统计页的折叠开关，默认收起（只剩标题条），先展开才看得到表格。
-  const collapseHead = panel.locator('.panel-collapse-head');
-  if ((await collapseHead.getAttribute('aria-expanded')) !== 'true') await collapseHead.click();
+  // 工资页签与日常费用统一：不再套折叠面板，工具条在标题行，下面直接是汇总卡与表格。
+  const panel = page.locator('#expense-payment-panel-payroll');
+  const boardToolbar = page.locator('[aria-label="公司费用付款管理工具栏"]');
+  await expect(boardToolbar.getByRole('button', { name: '筛选', exact: true })).toBeVisible();
+  await expect(boardToolbar.locator('.daily-expense-search input')).toBeVisible();
+  await expect(boardToolbar.getByLabel('筛选工资状态', { exact: true })).toBeVisible();
+  await expect(boardToolbar.getByRole('button', { name: '导出', exact: true })).toBeVisible();
   for (const label of ['工资费用', '记录笔数', '已发放工资']) await expect(panel).toContainText(label);
-  for (const column of ['员工', '应发工资', '扣款合计', '实发工资', '状态']) await expect(panel.locator('.profit-analysis-head')).toContainText(column);
-  const row = panel.locator('.profit-analysis-row').filter({ hasText: '张三' });
+  for (const column of ['员工', '应发工资', '扣款合计', '实发工资', '状态']) await expect(panel.locator('.daily-expense-row-head')).toContainText(column);
+  const row = panel.locator('.daily-expense-row:not(.daily-expense-row-head)').filter({ hasText: '张三' });
   await expect(row).toContainText(MONTH);
 
   await row.getByRole('button', { name: '登记付款', exact: true }).click();
@@ -218,11 +224,10 @@ test('工资付款的来源编号落到公司费用付款管理的工资登记�
   await expect(tabs.getByRole('tab', { name: '工资登记付款', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(tabs.getByRole('tab', { name: '日常费用登记付款', exact: true })).toHaveAttribute('aria-selected', 'false');
 
-  const panel = page.locator('.company-expense-analysis-panel');
-  const collapseHead = panel.locator('.panel-collapse-head');
-  if ((await collapseHead.getAttribute('aria-expanded')) !== 'true') await collapseHead.click();
+  const panel = page.locator('#expense-payment-panel-payroll');
+  const boardToolbar = page.locator('[aria-label="公司费用付款管理工具栏"]');
   // 表头行复用同一个类名，排除掉才是数据行。
-  const rows = panel.locator('.profit-analysis-row:not(.profit-analysis-head)');
+  const rows = panel.locator('.daily-expense-row:not(.daily-expense-row-head)');
   // 定位到记录级：只剩那一条，对照记录被挡在外面。
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('张三');
@@ -231,10 +236,10 @@ test('工资付款的来源编号落到公司费用付款管理的工资登记�
   await expect(rows.first().getByRole('button', { name: '登记付款', exact: true })).toBeVisible();
 
   // 清除来源筛选回到该页签的常规列表。
-  await panel.getByRole('button', { name: '清除来源筛选', exact: true }).click();
+  await boardToolbar.getByRole('button', { name: '清除来源筛选', exact: true }).click();
   await expect(rows).toHaveCount(2);
   await expect(panel).toContainText('李四');
-  await expect(panel.getByRole('button', { name: '清除来源筛选', exact: true })).toHaveCount(0);
+  await expect(boardToolbar.getByRole('button', { name: '清除来源筛选', exact: true })).toHaveCount(0);
 });
 
 test('日常费用付款的来源编号落到公司费用付款管理的日常费用登记付款页签并定位到那一条', async ({ page }) => {
@@ -250,6 +255,7 @@ test('日常费用付款的来源编号落到公司费用付款管理的日常�
   await expect(tabs.getByRole('tab', { name: '工资登记付款', exact: true })).toHaveAttribute('aria-selected', 'false');
 
   const daily = page.locator('#expense-payment-panel-daily .daily-expenses-page');
+  const boardToolbar = page.locator('[aria-label="公司费用付款管理工具栏"]');
   // 表头行复用同一个类名，排除掉才是数据行。
   const rows = daily.locator('.daily-expense-row:not(.daily-expense-row-head)');
   // 日常费用侧沿用既有过滤：定位到那一条，对照记录不出现。
@@ -258,8 +264,8 @@ test('日常费用付款的来源编号落到公司费用付款管理的日常�
   await expect(daily).not.toContainText('板块日常费用对照');
   await expect(rows.first().getByRole('button', { name: `登记付款${dailyDocId}`, exact: true })).toBeVisible();
 
-  await daily.getByRole('button', { name: '清除来源筛选', exact: true }).click();
+  await boardToolbar.getByRole('button', { name: '清除来源筛选', exact: true }).click();
   await expect(rows).toHaveCount(2);
   await expect(daily).toContainText('板块日常费用对照');
-  await expect(daily.getByRole('button', { name: '清除来源筛选', exact: true })).toHaveCount(0);
+  await expect(boardToolbar.getByRole('button', { name: '清除来源筛选', exact: true })).toHaveCount(0);
 });
