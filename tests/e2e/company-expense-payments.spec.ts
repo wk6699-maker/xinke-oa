@@ -269,3 +269,45 @@ test('日常费用付款的来源编号落到公司费用付款管理的日常�
   await expect(daily).toContainText('板块日常费用对照');
   await expect(boardToolbar.getByRole('button', { name: '清除来源筛选', exact: true })).toHaveCount(0);
 });
+
+test('板块工具条紧邻标题左侧，390 宽手机两个页签都不超过两行', async ({ page }) => {
+  test.setTimeout(120000);
+  await signIn(page);
+  await openBoard(page);
+
+  const toolbar = page.locator('[aria-label="公司费用付款管理工具栏"]');
+  const header = page.locator('.financial-record-panel .supplier-accounting-header');
+
+  // 宽屏：工具条从标题右侧紧接着排起，不再被推到卡片最右边。
+  const wideGap = await page.evaluate(() => {
+    const h3 = document.querySelector('.financial-record-panel .supplier-accounting-header h3')!;
+    const tb = document.querySelector('[aria-label="公司费用付款管理工具栏"]')!;
+    return tb.getBoundingClientRect().left - h3.getBoundingClientRect().right;
+  });
+  expect(wideGap).toBeGreaterThanOrEqual(0);
+  expect(wideGap).toBeLessThanOrEqual(16);
+
+  // 390 宽：两个页签的槽位控件都只排两行，且所有控件都留在卡片内。
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const tab of ['日常费用登记付款', '工资登记付款']) {
+    await page.getByRole('tab', { name: tab, exact: true }).click();
+    await expect(toolbar).toBeVisible();
+    await page.waitForTimeout(200);
+    const rows = await toolbar.evaluate(el => {
+      const tops = [...el.children].map(child => {
+        const box = child.getBoundingClientRect();
+        return { top: Math.round(box.top), right: Math.round(box.right) };
+      });
+      // 同一行控件的高度不同（下拉 34px、导出按钮 40px），顶边会差几个像素，按 8px 容差归并成一行。
+      const lineTops: number[] = [];
+      for (const top of tops.map(item => item.top).sort((a, b) => a - b)) {
+        if (lineTops.length === 0 || top - lineTops[lineTops.length - 1] > 8) lineTops.push(top);
+      }
+      return { lines: lineTops.length, lineTops, overflow: tops.some(item => item.right > Math.round(el.getBoundingClientRect().right) + 1) };
+    });
+    expect(rows.lines, `${tab} 工具条行数 ${JSON.stringify(rows.lineTops)}`).toBeLessThanOrEqual(2);
+    expect(rows.overflow, `${tab} 工具条横向溢出`).toBe(false);
+  }
+  expect(await header.evaluate(el => el.getBoundingClientRect().height)).toBeLessThan(260);
+  await page.setViewportSize({ width: 1262, height: 900 });
+});

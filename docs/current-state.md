@@ -6,7 +6,7 @@
 
 ## 基线数字
 
-**采集日期：2026-12-18（公司费用付款管理界面统一：工具条提到板块标题行，日常费用与工资登记付款两页签共用同一套工具栏与表格风格）。** 下表数字来自 232 上当日 `npm run gate` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/home/wangke/t03`**（本机 `rsync -a --delete --exclude node_modules --exclude .git --exclude .scratch --exclude test-results --exclude playwright-report` 同步工作树 `.agents/worktrees/t03-expense-payment-payroll`），Node v22.13.0（`export PATH=/home/wangke/.local/node-v22.13.0-linux-x64/bin:$PATH`），`TMPDIR=$HOME/tmp-e2e`。
+**采集日期：2026-12-18（公司费用付款管理界面统一：工具条提到板块标题行，日常费用与工资登记付款两页签共用同一套工具栏与表格风格；同日微调工具条紧邻标题左侧、1020 单行、390 两行）。** 下表数字来自 232 上当日 `npm run gate` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/home/wangke/t03`**（本机 `rsync -a --delete --exclude node_modules --exclude .git --exclude .scratch --exclude test-results --exclude playwright-report` 同步工作树 `.agents/worktrees/t03-expense-payment-payroll`），Node v22.13.0（`export PATH=/home/wangke/.local/node-v22.13.0-linux-x64/bin:$PATH`），`TMPDIR=$HOME/tmp-e2e`。
 
 **本批改动（公司费用付款管理界面统一，2026-12-18）**：板块的筛选/搜索/类型下拉/导出从页签内部提到板块标题行右侧（`.supplier-accounting-header` 的 `.daily-expenses-toolbar` 槽位），与资金账户管理的工具条同款；日常费用登记付款与工资登记付款两页签改为共用这一套工具栏与表格风格。新增 `src/components/expensePaymentToolbar.ts`（`ExpensePaymentToolbarSlot = { slot, embedded }` 与 `expensePaymentToolbarContext`），`CompanyExpensePaymentPage.tsx` 在外壳 header 里渲染槽位 div 并把 `{ slot, embedded: true }` 经 context 传给各 tabpanel；`DailyExpensesPage.tsx`（`paymentOnly` 变体）与 `CompanyPayrollSummary.tsx` 用 `createPortal` 把**控件本身**塞进槽位（槽位只塞控件、不再套第二层同名 div，避免两层 flex 把控件挤成多行）。工资页签删掉折叠面板，`ExpensePaymentPayrollView` 直接以 `.daily-expenses-page.payroll-payment-page` 渲染 `CompanyPayrollSummary`；工资表改用 `.daily-expense-row` 六列（月份/员工/应发/扣款/实发/状态 + 操作列），工具栏沿用 `RecordFilter`（月份区间）、`搜索员工姓名`、`全部状态`、`ToolbarClear`、`ToolbarExport`（导出 CSV `工资记录.csv`）。测试：`companyExpensePaymentBoard.spec.tsx` 钉住 `公司费用付款管理工具栏` 槽位与「页签内不再有内联工具条」，`companyExpensePayrollTab.spec.tsx` 改断言 `.daily-expenses-page.payroll-payment-page` 且无折叠面板；e2e 工具条定位改 `[aria-label="公司费用付款管理工具栏"]`，工资面板改 `#expense-payment-panel-payroll` + `.daily-expense-row`。232 `npm run gate`：**220 文件 / 1628 通过 + 1 跳过（共 1629 项）**，check-size **356**、check-boundaries **332**、check-ui 通过、check-registry **264**（unit 220 / e2e 44）；数字与上一批相同，本批只在既有文件里重构，没有增减用例。232 相关 e2e（`BASE_URL=http://127.0.0.1:8788`、`TEST_EXTERNAL_SERVER=true`、`TMPDIR=$HOME/tmp-e2e`）：`company-expense-payments` + `payroll` + `payroll-submit` + `payroll-payments` 共 **9 passed（33.2s）**。`npm run build`：主 chunk **507685 字节 / 507.70KB / gzip 143406 字节（`dist/assets/index-BNmtfOcq.js`）**，主 CSS **187682 字节 / 187.68KB / gzip 31031 字节（`dist/assets/index-CKICjoYZ.css`）**；已部署到 232 常驻服务 `~/xinke-oa`（`dist` 备份 `dist-backup-20261217-190154`），`systemctl --user restart xinke-oa-232-test` 后 `http://127.0.0.1:8788` 返回 200。
 
@@ -96,12 +96,12 @@
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
 | 单元测试 | 220 文件 / 1628 项通过 + 1 跳过（共 1629 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
-| 规模检查 | 扫描 355 个文件，豁免 0 个 | `npm run check:size` |
-| import 边界 | 扫描 331 个文件，src 根仅 App/main | `npm run check:boundaries` |
+| 规模检查 | 扫描 356 个文件，豁免 0 个 | `npm run check:size` |
+| import 边界 | 扫描 332 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
 | 用例登记 | 264 个用例（单元 220 / E2E 44）全部已登记，计数行与实测一致 | `npm run check:registry` |
-| 构建 | 主 chunk 506.77KB / gzip 143.84KB（`dist/assets/index-9UVtZLTc.js`，506765 字节；票 03 把工资记录面板拆出为 `ExpensePaymentPayrollView.tsx`，主 chunk 略降） | `npm run build` |
-| 主 CSS | 187.08KB / gzip 30.85KB（`dist/assets/index-Dz7gxINo.css`，187084 字节） | `npm run build` |
+| 构建 | 主 chunk 507.69KB / gzip 144.23KB（`dist/assets/index-tNKpZk5w.js`，507685 字节；本批新增 `expensePaymentToolbar.ts` 槽位上下文后重新采集） | `npm run build` |
+| 主 CSS | 188.53KB / gzip 31.08KB（`dist/assets/index-DsZFpjhr.css`，188534 字节） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |
 
 `npm run audit:hi` 的六项指标不在这张表里——它们的口径与 `gate` 各项完全不同，单列在下一节「审计指标口径」，具体数值见每次的运行报告。

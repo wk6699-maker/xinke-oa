@@ -1448,12 +1448,33 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   justify-self: center;
 }
 
-/* 公司费用付款管理：工具条贴板块标题行（照资金账户管理），工资页签沿用日常费用的表格口径。 */
-.daily-expenses-toolbar { flex: 1 1 auto; justify-content: flex-end; min-width: 0; }
-.daily-expenses-toolbar .daily-expense-search { flex: 0 1 240px; min-width: 180px; }
+/* 公司费用付款管理：工具条紧邻板块标题左侧（照资金账户管理），工资页签沿用日常费用的表格口径。 */
+/* flex-basis 0：宽屏让工具条与标题同行（否则 basis 取内容宽会先把标题行顶断）；窄屏再退回内容宽换行。 */
+.daily-expenses-toolbar { flex: 1 1 0; justify-content: flex-start; min-width: 0; }
+.daily-expenses-toolbar .daily-expense-search { flex: 0 1 240px; min-width: 110px; }
 .daily-expenses-toolbar .daily-expense-search input { width: 100%; min-width: 0; }
+/* 日常费用的搜索框外面还包了一层 .daily-expenses-search-group：让这层也能收缩，1020 下才排得进标题行。 */
+.daily-expenses-toolbar .daily-expenses-search-group { display: flex; flex: 0 1 232px; min-width: 110px; }
+.daily-expenses-toolbar .daily-expenses-search-group .daily-expense-search { flex: 1 1 auto; min-width: 0; }
 .daily-expenses-toolbar .daily-expense-filter-select { width: 132px; }
-.financial-record-panel .supplier-accounting-header .daily-expenses-toolbar { flex-wrap: wrap; }
+/* 1020 视口下也要单行：宽屏不换行，靠收缩搜索框排下；≤960 侧栏占宽，才放开换行。 */
+.financial-record-panel .supplier-accounting-header .daily-expenses-toolbar { flex-wrap: nowrap; }
+@media (max-width: 1024px) and (min-width: 761px) {
+  .daily-expenses-toolbar .daily-expense-filter-select { width: 112px; }
+  .daily-expenses-toolbar .daily-expense-search,
+  .daily-expenses-toolbar .daily-expenses-search-group { min-width: 140px; }
+}
+@media (max-width: 960px) {
+  .daily-expenses-toolbar { flex: 1 1 auto; }
+  .financial-record-panel .supplier-accounting-header .daily-expenses-toolbar { flex-wrap: wrap; }
+}
+/* 手机宽度（390 等）：筛选 + 搜索一行、下拉 + 导出一行，默认无筛选时不超过两行。 */
+@media (max-width: 760px) {
+  .daily-expenses-toolbar .daily-expense-search { flex: 1 1 140px; min-width: 0; }
+  .daily-expenses-toolbar .daily-expenses-search-group { flex: 1 1 140px; min-width: 0; }
+  /* 两个下拉挤在半行里，收窄内边距并降一号字，保证「全部费用类型 / 全部报销人」不被截断。 */
+  .daily-expenses-toolbar .daily-expense-filter-select { flex: 1 1 96px; width: auto; min-width: 0; padding: 7px 2px; font-size: 11px; }
+}
 .payroll-payment-page .company-expense-summary-grid { margin: 12px; }
 .payroll-expense-row { min-width: 760px; grid-template-columns: .9fr 1.1fr 1fr 1fr 1fr .9fr 88px; }
 .payroll-expense-row .table-sort-button { justify-self: start; }
