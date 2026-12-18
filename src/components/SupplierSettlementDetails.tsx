@@ -1,11 +1,12 @@
 /**
  * 供应商结算明细：展示采购应付或退货应退的结算行，支持筛选、搜索、分页、导出与金额统计。
  */
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
 import { ChevronDown, ChevronRight, Filter, Search } from 'lucide-react';
 import { DashboardPagination, ScrollableRecords } from './Common';
 import { FinancialToolbar } from './FinancialToolbar';
+import { tabRowToolbarContext } from './tabRowToolbar';
 import { ToolbarClear, ToolbarExport } from './ui';
 import './UnpaidCostsPanel.css';
 
@@ -73,26 +74,36 @@ export function SupplierSettlementDetails({ kind, rows, suppliers, jump, canExpo
     const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = `inventory-${kind}-${new Date().toLocaleDateString('sv-SE')}.csv`; anchor.click(); URL.revokeObjectURL(url);
   }
+  // 退款管理页签行的工具条槽位：嵌入时工具条紧挨页签，不再保留一行只有标题的空 header。
+  const tabRowToolbar = useContext(tabRowToolbarContext);
+  const toolbarControls = (
+    <>
+      <div className="dashboard-filter-wrap" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFilterOpen(false); }}>
+        <button type="button" className="secondary-btn small dashboard-filter-btn" aria-expanded={filterOpen} onClick={() => setFilterOpen(open => !open)}><Filter size={14} />筛选</button>
+        {filterOpen && <div className="dashboard-filter-dropdown">
+        <strong>筛选结算记录</strong><div className="form-grid">
+      <input aria-label="开始日期" type="date" value={start} onChange={event => setStart(event.target.value)} /><input aria-label="结束日期" type="date" value={end} onChange={event => setEnd(event.target.value)} />
+        </div><div className="modal-actions"><button type="button" className="primary-btn" onClick={() => setFilterOpen(false)}>确定</button></div>
+        </div>}
+      </div>
+      <div className="search-wrap"><Search size={16} /><input type="search" aria-label="搜索进销存" placeholder="搜索供应商或单据" value={search} onChange={event => setSearch(event.target.value)} /></div>
+      <select aria-label="状态筛选" value={status} onChange={event => setStatus(event.target.value)}><option value="">全部状态</option>{[...new Set(rows.map(row => row.status).filter(Boolean))].map(value => <option key={value}>{value}</option>)}</select>
+      <ToolbarClear filtered={Boolean(search.trim() || status || start || end || supplierId || unknown || offsetOnly || amountFilter)} onClear={() => { setSearch(''); setStatus(''); setStart(''); setEnd(''); setSupplierId(''); setUnknown(false); setOffsetOnly(false); setAmountFilter(''); setFilterOpen(false); }} />
+      <ToolbarExport onExport={exportRows} canExport={canExport} />
+    </>
+  );
+  const toolbar = (slot: HTMLElement | null) => <FinancialToolbar standalone={false} slot={slot}>{toolbarControls}</FinancialToolbar>;
   return <section className="financial-record-panel" aria-label={title}>
     {!standalone && <div className="supplier-accounting-header"><h3>{title}</h3><button type="button" className="icon-btn" title={`${expanded ? '收起' : '展开'}${title}`} aria-label={`${expanded ? '收起' : '展开'}${title}`} aria-expanded={expanded} aria-controls={contentId} onClick={() => setExpanded(!expanded)}>{expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</button></div>}
     {(standalone || expanded) && <div id={contentId}>
-      <div className="supplier-accounting-header">
-      {standalone && <h3>{title}</h3>}
-      <FinancialToolbar standalone={false}>
-        <div className="dashboard-filter-wrap" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFilterOpen(false); }}>
-          <button type="button" className="secondary-btn small dashboard-filter-btn" aria-expanded={filterOpen} onClick={() => setFilterOpen(open => !open)}><Filter size={14} />筛选</button>
-          {filterOpen && <div className="dashboard-filter-dropdown">
-          <strong>筛选结算记录</strong><div className="form-grid">
-        <input aria-label="开始日期" type="date" value={start} onChange={event => setStart(event.target.value)} /><input aria-label="结束日期" type="date" value={end} onChange={event => setEnd(event.target.value)} />
-          </div><div className="modal-actions"><button type="button" className="primary-btn" onClick={() => setFilterOpen(false)}>确定</button></div>
-          </div>}
+      {tabRowToolbar.embedded ? (
+        tabRowToolbar.slot ? toolbar(tabRowToolbar.slot) : null
+      ) : (
+        <div className="supplier-accounting-header">
+          {standalone && <h3>{title}</h3>}
+          {toolbar(null)}
         </div>
-        <div className="search-wrap"><Search size={16} /><input type="search" aria-label="搜索进销存" placeholder="搜索供应商或单据" value={search} onChange={event => setSearch(event.target.value)} /></div>
-        <select aria-label="状态筛选" value={status} onChange={event => setStatus(event.target.value)}><option value="">全部状态</option>{[...new Set(rows.map(row => row.status).filter(Boolean))].map(value => <option key={value}>{value}</option>)}</select>
-        <ToolbarClear filtered={Boolean(search.trim() || status || start || end || supplierId || unknown || offsetOnly || amountFilter)} onClear={() => { setSearch(''); setStatus(''); setStart(''); setEnd(''); setSupplierId(''); setUnknown(false); setOffsetOnly(false); setAmountFilter(''); setFilterOpen(false); }} />
-        <ToolbarExport onExport={exportRows} canExport={canExport} />
-      </FinancialToolbar>
-      </div>
+      )}
       <div className="unpaid-cost-totals" aria-label={`${title}金额统计`}>
         {[totals.total, totals.paid, totals.offset, totals.remaining].map((value, index) => <span key={summaryLabels[index]}>{summaryLabels[index]}<strong style={index === 1 ? { color: 'var(--ui-success, #188568)' } : index === 3 ? { color: 'var(--ui-danger, #c63939)' } : undefined}>¥{(value / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>)}
       </div>

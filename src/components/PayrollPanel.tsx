@@ -3,7 +3,9 @@
  * 票 05 起这里只管工资：登记与编辑表单没有款项状态，也没有任何付款字段；
  * 登记工资付款从「公司费用管理」的工资记录页签走，但工资条详情仍列出付款明细。
  */
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { tabRowToolbarContext } from './tabRowToolbar';
 import { Copy, Edit3, Plus, Printer, Trash2, Upload } from 'lucide-react';
 import { ToolbarClear, ToolbarExport } from "./ui";
 import { downloadPayrollTemplate, payrollExportCsv, readPayrollWorkbook, type PayrollImportRow } from '../services/payrollWorkbook';
@@ -136,8 +138,10 @@ export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, on
   const validEmployee = form && employeeOptions.some(item => item.id === form.employeeId);
   const previousMonth = form?.month.match(/^\d{4}-\d{2}$/) ? (() => { const [year, month] = form.month.split('-').map(Number); return `${month === 1 ? year - 1 : year}-${String(month === 1 ? 12 : month - 1).padStart(2, '0')}`; })() : '';
   const previousRecord = form && data.records.find(item => item.employeeId === form.employeeId && item.month === previousMonth);
-  return <section className="payroll-page">
-    <div className="panel-head payroll-toolbar"><h3>{canAccess('payroll') ? '工资管理' : '我的工资条'}</h3>
+  // 公司费用管理「工资管理」页签：工具条紧挨页签行排，标题由板块页签承担，不再重复 h3。
+  const tabRowToolbar = useContext(tabRowToolbarContext);
+  const toolbarControls = (
+    <>
       {sourceId && <button className="text-btn" onClick={onClearSource}>清除来源筛选</button>}
       <label>月份<input aria-label="工资月份筛选" type="month" value={month} onChange={e => setMonth(e.target.value)} /></label>
       <div className="payroll-search-group">
@@ -156,7 +160,14 @@ export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, on
         }} /><button className="small-btn" disabled={busy || loading} onClick={() => importInput.current?.click()}><Upload size={15} />导入</button><button className="small-btn" disabled={busy} onClick={() => { void downloadPayrollTemplate().catch(() => setError('模板下载失败')); }}>下载模板</button></>}
         {allowed('payrollEdit') && <button className="primary small-btn" disabled={loading} onClick={() => { setError(''); setForm({ ...zero, employeeId: '', month: month || localDate().slice(0, 7), note: '' }); }}><Plus size={15} />登记工资</button>}
       </div>
-    </div>
+    </>
+  );
+  return <section className="payroll-page">
+    {tabRowToolbar.embedded ? (
+      tabRowToolbar.slot ? createPortal(toolbarControls, tabRowToolbar.slot) : null
+    ) : (
+      <div className="panel-head payroll-toolbar"><h3>{canAccess('payroll') ? '工资管理' : '我的工资条'}</h3>{toolbarControls}</div>
+    )}
     {error && <p className="payroll-error" role="alert">{error}</p>}
     <div className="payroll-summary"><span>应发合计<strong>¥{money(totals.gross / 100)}</strong></span><span>实发合计<strong>¥{money(totals.net / 100)}</strong></span><span>已发放<strong>¥{money(totals.paid / 100)}</strong></span><span>待发放<strong>¥{money((totals.net - totals.paid) / 100)}</strong></span></div>
     <ScrollableRecords><table className="payroll-table"><thead><tr>{['月份', '员工', '应发工资', '扣款合计', '实发工资', '状态', '备注', '操作员', '操作'].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>

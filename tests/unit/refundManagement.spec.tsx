@@ -33,11 +33,13 @@ function renderRefunds(overrides: Partial<Parameters<typeof RefundManagement>[0]
 }
 
 describe('退款管理板块外壳', () => {
-  it('renders the shared shell with the 退款管理 title and both tabs in supplier-first order', () => {
+  it('renders one tab row with both tabs in supplier-first order and no duplicate title', () => {
     const html = renderRefunds();
-    expect(html).toContain('supplier-accounting-header');
-    expect(html).toContain('<h3>退款管理</h3>');
-    expect(html).toContain('funds-tabs-row');
+    // 页签行就是板块标题：不再额外渲染 h3，工具条槽位紧挨在页签后面。
+    expect(html).not.toContain('supplier-accounting-header');
+    expect(html).not.toContain('<h3>退款管理</h3>');
+    expect(html).toContain('funds-tabs-row tab-row-with-toolbar');
+    expect(html).toContain('class="tab-row-toolbar" aria-label="退款管理工具栏"');
     expect(html).toContain('role="tablist"');
     expect(html).toContain('供应商退款管理');
     expect(html).toContain('客户退款管理');

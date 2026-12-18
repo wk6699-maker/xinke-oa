@@ -96,7 +96,7 @@ export default function DailyExpensesPage({
   heading?: string;
   /** 公司费用付款管理（财务组）的日常费用登记付款页签：只有「登记付款」，不给录入与管理入口。 */
   paymentOnly?: boolean;
-  /** 板块标题行右侧的工具条槽位：给了就把筛选 / 搜索 / 全部类型 / 导出搬上去，面板里不再重复小标题。 */
+  /** 页签行里紧挨页签的工具条槽位：给了就把筛选 / 搜索 / 全部类型 / 导出（以及管理入口三按钮）搬上去，面板里不再重复小标题。 */
   toolbarSlot?: HTMLDivElement | null;
   /** 内容渲染在板块外壳内（工具条只走槽位；槽位还没挂载时先不渲染，避免隐藏面板里多出一份按钮）。 */
   toolbarEmbedded?: boolean;
@@ -124,12 +124,46 @@ export default function DailyExpensesPage({
       {fundsSourceFiltered && <button type="button" className="text-btn" onClick={onClearFundsSource}>清除来源筛选</button>}
     </>
   );
-  // 槽位里只塞控件本身：外壳的 .daily-expenses-toolbar 负责排布，避免再套一层同名 div。
-  const toolbarControls = <>{controls}</>;
-  const showEmbeddedToolbar = paymentOnly && toolbarEmbedded;
+  // 管理入口三按钮：台账组（公司费用管理页签）给「费用类型 / 报销人 / 添加日常费用」，
+  // 财务组付款页签（paymentOnly）没有它们。
+  const managementActions = !paymentOnly ? (
+    <div className="toolbar-actions">
+      <button
+        className="secondary-btn small"
+        onClick={onOpenExpenseTypeManager}
+        disabled={!canManageExpenseTypes}
+      >
+        <Settings size={15} />
+        费用类型
+      </button>
+      <button
+        className="secondary-btn small"
+        onClick={onOpenReimburserManager}
+        disabled={!canManageReimbursers}
+      >
+        <Settings size={15} />
+        报销人
+      </button>
+      <button
+        className="primary-btn small"
+        onClick={onCreate}
+        disabled={!canCreate}
+      >
+        <Plus size={16} />
+        添加日常费用
+      </button>
+    </div>
+  ) : null;
+  // 槽位里塞控件本身：外壳的 .daily-expenses-toolbar 负责排布；台账组的管理入口三按钮也一起投到页签行。
+  const toolbarControls = (
+    <>
+      {controls}
+      {managementActions}
+    </>
+  );
   return (
     <section className="daily-expenses-page">
-      {showEmbeddedToolbar ? (
+      {toolbarEmbedded ? (
         toolbarSlot ? createPortal(toolbarControls, toolbarSlot) : null
       ) : (
         <div className="panel-head daily-expenses-head">
@@ -137,34 +171,7 @@ export default function DailyExpensesPage({
             <h3>{heading}</h3>
             {controls}
           </div>
-          {!paymentOnly && (
-            <div className="toolbar-actions">
-              <button
-                className="secondary-btn small"
-                onClick={onOpenExpenseTypeManager}
-                disabled={!canManageExpenseTypes}
-              >
-                <Settings size={15} />
-                费用类型
-              </button>
-              <button
-                className="secondary-btn small"
-                onClick={onOpenReimburserManager}
-                disabled={!canManageReimbursers}
-              >
-                <Settings size={15} />
-                报销人
-              </button>
-              <button
-                className="primary-btn small"
-                onClick={onCreate}
-                disabled={!canCreate}
-              >
-                <Plus size={16} />
-                添加日常费用
-              </button>
-            </div>
-          )}
+          {managementActions}
         </div>
       )}
       <DailyExpenseTable

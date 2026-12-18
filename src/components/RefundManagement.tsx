@@ -3,8 +3,9 @@
  * 外壳照资金账户管理那套（`.inventory-page` → `.financial-record-panel` → `.supplier-accounting-header`
  * → `.funds-tabs-row`），两个页签各自承载原页面主体；页签按权限显隐，页签选择交给导航快照。
  */
-import type { ComponentProps } from 'react';
+import { useMemo, useState, type ComponentProps } from 'react';
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
+import { tabRowToolbarContext } from './tabRowToolbar';
 import { CustomerRefundsView } from './pages/CustomerRefundsView';
 import { InventoryView } from './pages/InventoryView';
 import './FundsAccounts.css';
@@ -46,14 +47,21 @@ export function RefundManagement({
   const visibleTabs = tabs.filter((entry) => entry.visible);
   // 当前页签没有权限时收敛到第一个可见页签，不把页面留在空白面板上。
   const activeTab = visibleTabs.some((entry) => entry.key === tab) ? tab : visibleTabs[0]?.key;
+  // 页签行里紧跟页签的工具条槽位：只有活跃页签拿得到，隐藏页签的工具条不渲染。
+  const [toolbarSlot, setToolbarSlot] = useState<HTMLDivElement | null>(null);
+  const customerToolbar = useMemo(
+    () => ({ slot: activeTab === 'customer' ? toolbarSlot : null, embedded: true }),
+    [activeTab, toolbarSlot],
+  );
+  const supplierToolbar = useMemo(
+    () => ({ slot: activeTab === 'supplier' ? toolbarSlot : null, embedded: true }),
+    [activeTab, toolbarSlot],
+  );
   if (!activeTab) return null;
   return (
     <section className="inventory-page" aria-label="退款管理">
       <section className="financial-record-panel">
-        <div className="supplier-accounting-header">
-          <h3>退款管理</h3>
-        </div>
-        <div className="funds-tabs-row">
+        <div className="funds-tabs-row tab-row-with-toolbar">
           <div role="tablist" aria-label="退款管理页面" className="funds-page-tabs">
             {visibleTabs.map((entry) => (
               <button
@@ -69,26 +77,31 @@ export function RefundManagement({
               </button>
             ))}
           </div>
+          <div className="tab-row-toolbar" ref={setToolbarSlot} aria-label="退款管理工具栏" />
         </div>
         {canViewCustomerRefunds && (
-          <div
-            role="tabpanel"
-            id="refund-panel-customer"
-            aria-labelledby="refund-tab-customer"
-            hidden={activeTab !== 'customer'}
-          >
-            <CustomerRefundsView sourceId={sourceId} onChanged={onChanged} />
-          </div>
+          <tabRowToolbarContext.Provider value={customerToolbar}>
+            <div
+              role="tabpanel"
+              id="refund-panel-customer"
+              aria-labelledby="refund-tab-customer"
+              hidden={activeTab !== 'customer'}
+            >
+              <CustomerRefundsView sourceId={sourceId} onChanged={onChanged} />
+            </div>
+          </tabRowToolbarContext.Provider>
         )}
         {canViewSupplierRefunds && (
-          <div
-            role="tabpanel"
-            id="refund-panel-supplier"
-            aria-labelledby="refund-tab-supplier"
-            hidden={activeTab !== 'supplier'}
-          >
-            <InventoryView {...inventoryProps} view="financialReturns" sourceId={sourceId} onChanged={onChanged} />
-          </div>
+          <tabRowToolbarContext.Provider value={supplierToolbar}>
+            <div
+              role="tabpanel"
+              id="refund-panel-supplier"
+              aria-labelledby="refund-tab-supplier"
+              hidden={activeTab !== 'supplier'}
+            >
+              <InventoryView {...inventoryProps} view="financialReturns" sourceId={sourceId} onChanged={onChanged} />
+            </div>
+          </tabRowToolbarContext.Provider>
         )}
       </section>
     </section>

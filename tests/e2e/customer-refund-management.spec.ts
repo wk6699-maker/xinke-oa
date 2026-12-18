@@ -55,9 +55,10 @@ test('unposted historical customer refunds persist through edit, delete and relo
   await page.locator('.app-sidebar').getByRole('button', { name: '退款管理', exact: true }).click();
   await page.getByRole('tab', { name: '客户退款管理', exact: true }).click();
   const panel = page.getByRole('region', { name: '客户退款记录', exact: true });
-  const header = panel.locator('.supplier-accounting-header');
-  await expect(header.getByRole('heading', { name: '客户退款管理', exact: true })).toBeVisible();
-  await expect(header.getByRole('toolbar', { name: '客户退款筛选' })).toBeVisible();
+  // 工具条紧挨页签排列，板块标题由页签承担：面板里不再渲染重复的 header 与 h3。
+  const tabRow = page.locator('.funds-tabs-row.tab-row-with-toolbar');
+  await expect(tabRow.getByRole('toolbar', { name: '客户退款筛选' })).toBeVisible();
+  await expect(panel.locator('.supplier-accounting-header')).toHaveCount(0);
   await expect(panel.locator('.inventory-statistics')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/customer-refunds-layout-desktop.png', fullPage: true });
   await page.getByRole('button', { name: '退款明细', exact: true }).click();

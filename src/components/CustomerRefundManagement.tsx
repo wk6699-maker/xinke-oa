@@ -1,7 +1,7 @@
 /**
  * 客户退款管理：按客户、退款状态和日期筛选退货单的应退金额，登记退款明细并上传附件。
  */
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { randomUUID } from '../services/uuid';
 import { ToolbarClear } from "./ui";
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
@@ -12,6 +12,7 @@ import type { InventoryAttachment, InventoryData } from '../types/inventory';
 import type { CustomerRefundPermission } from '../types/domain';
 import './InventoryPanel.css';
 import { PaymentAccountSelect } from './PaymentAccountSelect';
+import { tabRowToolbarContext } from './tabRowToolbar';
 
 type RefundRecord = InventoryData['refunds'][number] & { accountId?: string; version?: number; updatedBy?: string; fundsPosted?: boolean };
 type ReturnBalance = { id: string; date: string; clientId: string; feeDocId: string; note?: string; refundAmount: number; refunded: number; refundable: number; refundStatus: string };
@@ -122,21 +123,31 @@ export function CustomerRefundManagement({ sourceId, onChanged }: { sourceId?: s
   const open = (item: ReturnBalance, create = false) => { setPaymentAccountId(''); setSelected(item.id); setForm(create ? blankForm(item.refundable) : null); setDeleting(null); setError(''); };
   const attachments = (files?: InventoryAttachment[]) => <div className="record-attachments">{files?.length ? files.map(file => <a key={file.id} href={file.url} target="_blank" rel="noreferrer" title={file.name}><Paperclip size={13} />{file.name}</a>) : <span>-</span>}</div>;
 
+  const tabRowToolbar = useContext(tabRowToolbarContext);
+  const toolbarControls = (
+    <>
+      <div className="dashboard-filter-wrap" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFilterOpen(false); }}>
+        <button type="button" className="secondary-btn small dashboard-filter-btn" aria-expanded={filterOpen} onClick={() => setFilterOpen(!filterOpen)}><Filter size={14} />筛选</button>
+        {filterOpen && <div className="dashboard-filter-dropdown"><strong>退货日期</strong><div className="form-grid"><label>开始日期<input type="date" aria-label="开始日期" value={start} max={end || undefined} onChange={event => setStart(event.target.value)} /></label><label>结束日期<input type="date" aria-label="结束日期" value={end} min={start || undefined} onChange={event => setEnd(event.target.value)} /></label></div><div className="modal-actions"><button type="button" className="primary-btn" onClick={() => setFilterOpen(false)}>确定</button></div></div>}
+      </div>
+      <div className="search-wrap"><Search size={16} /><input type="search" aria-label="搜索客户退款" placeholder="搜索客户或单据" value={search} onChange={event => setSearch(event.target.value)} /></div>
+      <select aria-label="退款状态筛选" value={status} onChange={event => setStatus(event.target.value)}><option value="">全部状态</option>{Object.entries(statusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
+      <ToolbarClear filtered={!!(search || status || start || end || sourceFilter)} onClear={() => { setSearch(''); setStatus(''); setStart(''); setEnd(''); setSourceFilter(''); setFilterOpen(false); }} />
+    </>
+  );
   return <section className="inventory-page customer-refund-page" aria-label="客户退款管理">
     {error && <p role="alert" className="inventory-error">{error}</p>}
     {!data ? <p role="status">{error ? '客户退款数据读取失败' : '正在读取客户退款…'}</p> : <section className="financial-record-panel" aria-label="客户退款记录">
-      <div className="supplier-accounting-header">
-      <h3>客户退款管理</h3>
-      <FinancialToolbar standalone={false} label="客户退款筛选">
-        <div className="dashboard-filter-wrap" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFilterOpen(false); }}>
-          <button type="button" className="secondary-btn small dashboard-filter-btn" aria-expanded={filterOpen} onClick={() => setFilterOpen(!filterOpen)}><Filter size={14} />筛选</button>
-          {filterOpen && <div className="dashboard-filter-dropdown"><strong>退货日期</strong><div className="form-grid"><label>开始日期<input type="date" aria-label="开始日期" value={start} max={end || undefined} onChange={event => setStart(event.target.value)} /></label><label>结束日期<input type="date" aria-label="结束日期" value={end} min={start || undefined} onChange={event => setEnd(event.target.value)} /></label></div><div className="modal-actions"><button type="button" className="primary-btn" onClick={() => setFilterOpen(false)}>确定</button></div></div>}
+      {tabRowToolbar.embedded ? (
+        tabRowToolbar.slot ? (
+          <FinancialToolbar standalone={false} label="客户退款筛选" slot={tabRowToolbar.slot}>{toolbarControls}</FinancialToolbar>
+        ) : null
+      ) : (
+        <div className="supplier-accounting-header">
+          <h3>客户退款管理</h3>
+          <FinancialToolbar standalone={false} label="客户退款筛选">{toolbarControls}</FinancialToolbar>
         </div>
-        <div className="search-wrap"><Search size={16} /><input type="search" aria-label="搜索客户退款" placeholder="搜索客户或单据" value={search} onChange={event => setSearch(event.target.value)} /></div>
-        <select aria-label="退款状态筛选" value={status} onChange={event => setStatus(event.target.value)}><option value="">全部状态</option>{Object.entries(statusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
-        <ToolbarClear filtered={!!(search || status || start || end || sourceFilter)} onClear={() => { setSearch(''); setStatus(''); setStart(''); setEnd(''); setSourceFilter(''); setFilterOpen(false); }} />
-      </FinancialToolbar>
-      </div>
+      )}
       <ScrollableRecords className="inventory-table-wrap"><table><thead><tr>{['退货日期', '客户', '退货单据', '费用单据', '应退金额', '已退款', '待退款', '退款状态', '操作'].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>
         {filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize).map(item => <tr key={item.id}><td>{item.date}</td><td>{client(item.clientId)}</td><td>{item.id}</td><td>{item.feeDocId || '-'}</td><td>{money(item.refundAmount)}</td><td>{money(item.refunded)}</td><td className={item.refundable > 0 ? 'inventory-error' : ''}>{money(item.refundable)}</td><td>{statusLabels[item.refundStatus] || '无需退款'}</td><td><div className="inventory-actions"><button type="button" title="退款明细" aria-label="退款明细" onClick={() => open(item)}><Eye size={16} /></button>{can('customerRefundCreate') && item.refundable > 0 && <button type="button" title="登记客户退款" aria-label="登记客户退款" onClick={() => open(item, true)}><Plus size={16} /></button>}</div></td></tr>)}
         {!filtered.length && <tr><td colSpan={9} className="inventory-empty">暂无客户退款记录</td></tr>}

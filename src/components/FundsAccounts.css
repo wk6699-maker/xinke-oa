@@ -136,5 +136,174 @@
 @media (max-width: 540px) {
   .funds-page-toolbar { position: relative; }
 }
+
+/* ── 页签行里的工具条（公司费用管理 / 退款管理）─────────────────────────
+   页签后面紧接着排「筛选 / 搜索 / 类型下拉 / 导出」，不再另起一行、也不再被
+   `.funds-tabs-row` 的 space-between 推到行右端。页签定宽，工具条接在其后，
+   宽度不足时在工具条内部换行（仍贴左，不隔开）。 */
+.funds-tabs-row.tab-row-with-toolbar {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: var(--ui-space-3);
+}
+.funds-tabs-row.tab-row-with-toolbar > .funds-page-tabs {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  padding-block: 12px;
+  border-bottom: 0;
+  margin-bottom: 0;
+}
+.funds-tabs-row.tab-row-with-toolbar > .tab-row-toolbar {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--ui-space-2);
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 12px 0 0;
+  border: 0;
+  background: transparent;
+}
+/* 工资页签的槽位沿用了 .panel-head.payroll-toolbar，但它是页签行的一格，不是
+   面板标题：标题的 min-height / 左右内边距 / 下边框都不能带进来。 */
+.funds-tabs-row.tab-row-with-toolbar > .tab-row-toolbar.payroll-toolbar {
+  justify-content: flex-start;
+}
+/* 槽位里的控件与页签按钮同高（34px），筛选、搜索、下拉、导出连成一条线。 */
+.funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar button,
+.funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .search-wrap,
+.funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .daily-expense-search,
+.funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .payroll-search-group,
+.funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar select,
+.funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar input[type="month"] {
+  box-sizing: border-box;
+  height: 34px;
+  min-height: 34px;
+}
+.funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .search-wrap input,
+.funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .daily-expense-search input,
+.funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .payroll-search-group input {
+  height: 100%;
+  min-height: 0;
+  padding-block: 0;
+}
+/* 搜索框与类型下拉收窄到参考图的尺寸：1020 宽时第一行仍能放下筛选与导出。 */
+.funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .daily-expenses-search-group {
+  display: flex;
+  flex: 0 1 200px;
+  min-width: 110px;
+}
+.funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .daily-expense-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+.funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .daily-expense-search input {
+  width: 100%;
+}
+.funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .daily-expense-filter-select {
+  width: 124px;
+}
+.funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .payroll-search-group {
+  flex: 0 1 170px;
+  min-width: 110px;
+}
+.funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar input[type="month"] {
+  width: 140px;
+  max-width: 100%;
+}
+.funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .payroll-search-group input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar select {
+  width: auto;
+  max-width: 180px;
+}
+.funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .toolbar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+  margin-left: 0;
+}
+/* 嵌入的财务工具条（退款管理两个页签）：整块接在页签后面，控件同样贴左。 */
+.funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar > .financial-toolbar {
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  min-width: 0;
+  margin: 0;
+}
+.funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .financial-toolbar .search-wrap {
+  flex: 0 1 200px;
+  min-width: 110px;
+  max-width: 200px;
+}
+@media (max-width: 760px) {
+  .funds-tabs-row.tab-row-with-toolbar { flex-wrap: wrap; padding-bottom: var(--ui-space-3); }
+  .funds-tabs-row.tab-row-with-toolbar > .funds-page-tabs { flex: 1 1 100%; }
+  .funds-tabs-row.tab-row-with-toolbar > .tab-row-toolbar {
+    flex: 1 1 100%;
+    padding-top: var(--ui-space-2);
+  }
+  .funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar > .financial-toolbar {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .financial-toolbar .search-wrap {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .financial-toolbar select {
+    max-width: 100%;
+  }
+  .funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .daily-expenses-search-group,
+  .funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .payroll-search-group {
+    flex: 1 1 140px;
+    min-width: 0;
+    max-width: none;
+  }
+  /* mobile-overrides 把 .toolbar-actions 铺成两列网格并让按钮占满整格；在页签行的
+     槽位里按钮是普通工具条按钮，按内容宽度横排、放不下再换行。 */
+  .funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .toolbar-actions {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    width: 100%;
+    margin-left: 0;
+    gap: var(--ui-space-2);
+  }
+  .funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .toolbar-actions > * {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 0;
+  }
+  .funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .daily-expense-filter-select {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 0;
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+  .funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar input[type="month"] {
+    width: 150px;
+    max-width: 100%;
+  }
+  .funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .toolbar-actions button {
+    flex: 0 0 auto;
+    padding-inline: 8px;
+    white-space: nowrap;
+  }
+  .funds-tabs-row.tab-row-with-toolbar .tab-row-toolbar .toolbar-actions {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+}
 /* Match the shell's 80% content column so the page does not hug the sidebar. */
 .funds-accounts { min-width: 0; width: 80%; max-width: 1480px; }

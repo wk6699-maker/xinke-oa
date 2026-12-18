@@ -117,7 +117,8 @@ test('只有查看本人工资条权限的普通员工也能进公司费用管�
   await expect(page.locator('main h2').first()).toHaveText('公司费用管理');
   // 没有日常费用权限，默认直接落到工资管理页签，不渲染一块自己没有权限的日常费用区。
   await expect(page.getByRole('tab', { name: '工资管理', exact: true })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('heading', { name: '我的工资条', exact: true })).toBeVisible();
+  // 工具条搬进页签行后不再渲染独立 h3；页签行承担标题，员工看到的是本人工资条表格。
+  await expect(page.locator('.payroll-page .payroll-table')).toBeVisible();
   // 月份筛选默认停在当月，清掉才能看到这条 2026-11 的记录。
   await page.getByRole('button', { name: '清除筛选', exact: true }).click();
   await expect(page.locator('.payroll-table tbody tr')).toHaveCount(1);
