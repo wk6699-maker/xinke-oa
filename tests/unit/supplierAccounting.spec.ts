@@ -16,7 +16,7 @@ it('separates payments and refunds, ignores unconfirmed and customer documents, 
     document({ status: 'draft' }), document({ status: 'cancelled' }), document({ status: 'reversed' }),
     document({ kind: 'dispatch' }), document({ kind: 'customerReturn', receivable: 999 }),
   ];
-  expect(supplierAccounting(documents)).toEqual({ purchases: 2, returns: 2, payable: 200.2, paid: 120.15, unpaid: 80.05, refundable: 30.35, received: 10.15, unreceived: 20.2, unknownPayments: 0, purchaseOffsets: 0, returnOffsets: 0 });
+  expect(supplierAccounting(documents)).toEqual({ purchases: 2, returns: 2, expenses: 0, payable: 200.2, paid: 120.15, unpaid: 80.05, refundable: 30.35, received: 10.15, unreceived: 20.2, unknownPayments: 0, purchaseOffsets: 0, returnOffsets: 0 });
 });
 
 it('marks legacy unknown payment states instead of assuming unpaid', () => {

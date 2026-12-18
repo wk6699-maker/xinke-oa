@@ -6,9 +6,10 @@ import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
 import { ChevronDown, ChevronRight, Filter, Search } from 'lucide-react';
 import { DashboardPagination, ScrollableRecords } from './Common';
 import { supplierAccounting } from '../services/supplierAccounting';
+import { matchSupplierExpense, unmatchedSupplierLabel } from '../services/supplierExpenseSettlement';
 import { FinancialToolbar } from './FinancialToolbar';
 import { ToolbarClear } from './ui';
-import type { InventoryData } from '../types/inventory';
+import type { InventoryData, SupplierExpense } from '../types/inventory';
 
 const money = (amount: number) => amount.toFixed(2);
 
@@ -27,12 +28,20 @@ export function SupplierAccountingSummary({ data, onDocuments, standalone = fals
   useEffect(() => { if (!navigation.restoring) setPage(1); }, [search, start, end, pageSize, navigation.restoring]);
   const suppliers = data.suppliers.filter(item => item.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
   const supplierIds = new Set(suppliers.map(item => item.id));
-  const documents = data.documents.filter(item => (!search.trim() || (item.supplierId && supplierIds.has(item.supplierId))) && (!start || item.date >= start) && (!end || item.date <= end));
-  const totals = supplierAccounting(documents);
+  const inRange = (date: string) => (!start || date >= start) && (!end || date <= end);
+  const documents = data.documents.filter(item => (!search.trim() || (item.supplierId && supplierIds.has(item.supplierId))) && inRange(item.date));
+  // 手工成本（供应商费用单据）并入供应商往来统计：按文本匹配档案归到对应供应商，匹配不上的单列「未匹配供应商」行。
+  const keyword = search.trim().toLocaleLowerCase();
+  const matchedExpenses = (data.supplierExpenses || []).filter(expense => inRange(expense.createdAt.slice(0, 10))).map(expense => ({ expense, match: matchSupplierExpense(expense, data.suppliers) }))
+    .filter(item => !keyword || item.match.label.toLocaleLowerCase().includes(keyword));
+  const expenseTotal = (items: typeof matchedExpenses) => supplierAccounting([], items.map(item => item.expense));
+  const totals = supplierAccounting(documents, matchedExpenses.map(item => item.expense));
   const rows = suppliers.map(supplier => ({
     ...supplier,
-    totals: supplierAccounting(documents.filter(item => item.supplierId === supplier.id)),
-  })).filter(item => item.totals.purchases || item.totals.returns);
+    totals: supplierAccounting(documents.filter(item => item.supplierId === supplier.id), matchedExpenses.filter(item => item.match.supplierId === supplier.id).map(item => item.expense)),
+  })).filter(item => item.totals.purchases || item.totals.returns || item.totals.expenses);
+  const unmatchedExpenses = matchedExpenses.filter(item => !item.match.supplierId).map(item => item.expense);
+  if (unmatchedExpenses.length) rows.push({ id: 'unmatched-suppliers', name: unmatchedSupplierLabel, contact: '', phone: '', totals: expenseTotal(matchedExpenses.filter(item => !item.match.supplierId)) });
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   useEffect(() => { if (!navigation.restoring) setPage(current => Math.min(current, pageCount)); }, [pageCount, navigation.restoring]);

@@ -38,7 +38,8 @@ export function DashboardFinanceSummary({ costs, start, end, canViewSupplier, ca
     window.addEventListener('focus', refresh);
     return () => { controller.abort(); window.removeEventListener('focus', refresh); };
   }, [canViewSupplier, canViewStock]);
-  const suppliers = supplierAccounting((inventory?.documents || []).filter(doc => (!start || doc.date >= start) && (!end || doc.date <= end)));
+  const expenses = (inventory?.supplierExpenses || []).filter(expense => (!start || expense.createdAt.slice(0, 10) >= start) && (!end || expense.createdAt.slice(0, 10) <= end));
+  const suppliers = supplierAccounting((inventory?.documents || []).filter(doc => (!start || doc.date >= start) && (!end || doc.date <= end)), expenses);
   const supplierNetPayable = (Math.round(suppliers.payable * 100) - Math.round(suppliers.purchaseOffsets * 100)) / 100;
   const payments = costPaymentSummary(costs);
   const stockValue = (inventory?.balances || []).reduce((sum, balance) => sum + Math.round((balance.value || 0) * 100), 0) / 100;

@@ -195,7 +195,17 @@ export function inventoryView(payload, userId) {
     for (const balance of balances) Object.assign(inventory.documents.find(item => item.id === balance.id), balance);
     return customerSettlement(payload, fee.clientId, fee.docId);
   });
-  return redactInventory({ ...inventory, suppliers: suppliers.filter(item => !item.archived), clients, fees, settlements, permissions: [...inventoryPermissions, ...supplierFinancialPermissions.map(key => [key]), ...customerRefundPermissions.map(key => [key]), ['costSuppliers'], ['clients'], ['paymentEdit']].filter(([key]) => permits(payload, userId, key)).map(([key]) => key) }, payload, userId);
+  // 手工成本（客户零星付款管理中单独添加的成本，没有来源单据）以「供应商费用单据」并入供应商采购结算。
+  // 进销存自动生成的成本行（带 sourceId）不进这里。
+  const canSeeCost = permits(payload, userId, 'inventoryCost');
+  const supplierExpenses = permits(payload, userId, 'supplierPurchaseView')
+    ? (payload.costs || []).filter(cost => cost?.id && !cost.sourceId).map(cost => ({
+      kind: 'supplierExpense', id: cost.id, clientId: cost.clientId, supplier: cost.supplier || '', costType: cost.costType || '',
+      amount: cost.amount, paymentStatus: cost.paymentStatus, paymentRecords: canSeeCost ? cost.paymentRecords : undefined,
+      recordNumber: cost.recordNumber, reimburser: cost.reimburser, note: cost.note, createdAt: cost.createdAt, attachments: cost.attachments,
+    }))
+    : [];
+  return redactInventory({ ...inventory, suppliers: suppliers.filter(item => !item.archived), clients, fees, settlements, supplierExpenses, permissions: [...inventoryPermissions, ...supplierFinancialPermissions.map(key => [key]), ...customerRefundPermissions.map(key => [key]), ['costSuppliers'], ['clients'], ['paymentEdit']].filter(([key]) => permits(payload, userId, key)).map(([key]) => key) }, payload, userId);
 }
 
 export function redactInventory(value, payload, userId) {

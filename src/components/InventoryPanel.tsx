@@ -15,10 +15,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
 import { Check, Eye, Filter, ListTree, Paperclip, Pencil, Plus, Printer, RefreshCw, Search, Trash2, Undo2, Upload, X } from 'lucide-react';
 import { DashboardPagination, ScrollableRecords } from './Common';
-import type { InventoryAttachment, InventoryData, InventoryDocument, InventoryLine, Product, ProductCategory } from '../types/inventory';
+import type { InventoryAttachment, InventoryData, InventoryDocument, InventoryLine, Product, ProductCategory, SupplierExpense } from '../types/inventory';
 import './InventoryPanel.css';
 import { PaymentAccountSelect } from './PaymentAccountSelect';
 import { purchaseSettlement, supplierOffsetAmount, supplierReturnRemaining } from '../services/purchaseSettlement';
+import { matchSupplierExpense, purchaseSettlementCells, supplierExpenseAmounts, supplierExpenseSettlementCells } from '../services/supplierExpenseSettlement';
 import { SupplierOffsetRecords } from './SupplierOffsetRecords';
 import { SupplierAccountingSummary } from './SupplierAccountingSummary';
 import { SupplierSettlementDetails, type SettlementJump, type SettlementRow } from './SupplierSettlementDetails';
@@ -144,6 +145,7 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
   const [fundsPurchase, setFundsPurchase] = useState<InventoryDocument | null>(null);
   const [refundAccountId, setRefundAccountId] = useState('');
   const [detail, setDetail] = useState<InventoryDocument | null>(null);
+  const [expenseDetail, setExpenseDetail] = useState<SupplierExpense | null>(null);
   const [salePayment, setSalePayment] = useState<{ document: InventoryDocument; line: InventoryLine; accountId: string; method: string } | null>(null);
   const [purchasePayment, setPurchasePayment] = useState<{ document: InventoryDocument; line: InventoryLine; accountId: string; method: string } | null>(null);
   useEffect(() => { setPurchasePayment(null); }, [view, sourceId]);
@@ -448,7 +450,7 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
       const amounts = purchase
         ? { total: purchase.payable, paid: purchase.paid, offset: supplierOffsetAmount(doc), remaining: purchase.debt }
         : { total: doc.receivable || 0, paid: doc.received || 0, offset: supplierOffsetAmount(doc), remaining: supplierReturnRemaining(doc) };
-      if (purchase) rows.push({ id: doc.id, party: 'supplier', date: doc.date, cells: [doc.supplierName || '', recordNumber(doc), money(purchase.payable), money(purchase.paid), money(supplierOffsetAmount(doc)), money(purchase.debt)], action: <div className="inventory-actions">{icon('采购单详情', () => setDetail(doc), <Eye size={16} />)}{icon('付款明细', () => { setError(''); setSupplierPayment({ id: doc.id, version: doc.version, payable: purchase.payable, amount: '', date: today(), method: '', note: '', attachments: [] }); }, <Plus size={16} />)}</div> });
+      if (purchase) rows.push({ id: doc.id, party: 'supplier', date: doc.date, cells: purchaseSettlementCells(doc.supplierName || '', recordNumber(doc), amounts), action: <div className="inventory-actions">{icon('采购单详情', () => setDetail(doc), <Eye size={16} />)}{icon('付款明细', () => { setError(''); setSupplierPayment({ id: doc.id, version: doc.version, payable: purchase.payable, amount: '', date: today(), method: '', note: '', attachments: [] }); }, <Plus size={16} />)}</div> });
       if (doc.kind === 'supplierReturn' && doc.status === 'confirmed') {
         const remaining = supplierReturnRemaining(doc);
         const openRefund = () => { setError(''); setRefundAccountId(''); setRefund({ id: doc.id, amount: remaining ? String(remaining) : '', date: today(), method: '', note: '', attachments: [] }); };
@@ -456,6 +458,17 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
       }
       const settlementRow = rows.find(row => row.id === doc.id);
       if (settlementRow) settlementRow.settlementAmounts = amounts;
+    }
+    // 手工成本（供应商费用单据）与采购单同列显示；没有采购退货，退货冲抵恒为 0。
+    if (can('inventoryCost')) for (const expense of data.supplierExpenses || []) {
+      const supplier = matchSupplierExpense(expense, data.suppliers);
+      const amounts = supplierExpenseAmounts(expense);
+      rows.push({
+        id: expense.id, party: 'supplier', settlementSource: 'supplierExpense', date: expense.createdAt.slice(0, 10),
+        cells: supplierExpenseSettlementCells(supplier.label, expense.costType, recordNumber(expense), amounts),
+        cellLinks: { 2: () => { setError(''); setExpenseDetail(expense); } },
+        settlementAmounts: amounts,
+      });
     }
   } else if (view === 'dispatch') {
     columns = ['单号', '日期', '客户', '出库模式', '商品数量', ...(can('inventoryCost') ? ['成本'] : []), ...(can('inventorySalePrice') ? ['销售金额'] : []), '客户发票状态', '状态', '操作员'];
@@ -517,7 +530,8 @@ return { id: item.id, date: item.date, status: item.kind === 'purchase' ? paymen
     });
   }
   if (isFinancial) for (const row of rows) {
-    const doc = data.documents.find(item => item.id === row.id)!;
+    const doc = data.documents.find(item => item.id === row.id);
+    if (!doc) continue;
     if (doc.kind === 'purchase') {
       const purchase = purchaseSettlement(doc)!;
       row.status = purchase.paid === undefined ? '待核实' : !purchase.debt ? (supplierOffsetAmount(doc) ? '已结清' : '已付款') : supplierOffsetAmount(doc) ? '部分冲抵' : purchase.paid > 0 ? '部分付款' : '未付款';
@@ -592,12 +606,12 @@ return <label key={line.id || index}>{name(line.productId)}{data.products.find(p
     {view === 'stock' && stockProductId && <div className="inventory-toolbar"><span>商品：{name(stockProductId)}</span><button type="button" className="text-btn" onClick={() => setStockProductId('')}>清除商品筛选</button></div>}
     {view === 'devices' && deviceProductId && <div className="inventory-toolbar"><span>商品：{name(deviceProductId)}</span><button type="button" className="text-btn" onClick={() => { setDeviceProductId(''); setPage(1); }}>清除商品筛选</button></div>}
     {view === 'financial' && <SupplierAccountingSummary standalone data={data} onRefresh={() => { void load(); }} onDocuments={openSupplierDocuments} />}
-    {(isFinancial) && (['purchase', 'supplierReturn'] as const).filter(kind => view === 'financialPurchase' && kind === 'purchase' || view === 'financialReturns' && kind === 'supplierReturn').map(kind => <SupplierSettlementDetails key={kind} standalone={isFinancial} kind={kind} rows={rows.filter(row => data.documents.some(doc => doc.id === row.id && doc.kind === kind))} suppliers={new Map(data.documents.map(doc => [doc.id, doc.supplierId || '']))} jump={settlementJump} onRefresh={() => { void load(); }} canExport={can('inventoryExport')} />)}
+    {(isFinancial) && (['purchase', 'supplierReturn'] as const).filter(kind => view === 'financialPurchase' && kind === 'purchase' || view === 'financialReturns' && kind === 'supplierReturn').map(kind => <SupplierSettlementDetails key={kind} standalone={isFinancial} kind={kind} rows={rows.filter(row => row.settlementSource === 'supplierExpense' ? kind === 'purchase' : data.documents.some(doc => doc.id === row.id && doc.kind === kind))} suppliers={new Map<string, string>([...data.documents.map(doc => [doc.id, doc.supplierId || ''] as const), ...(data.supplierExpenses || []).map(expense => [expense.id, matchSupplierExpense(expense, data.suppliers).supplierId] as const)])} supplierOptions={data.suppliers} jump={settlementJump} onRefresh={() => { void load(); }} canExport={can('inventoryExport')} />)}
     {view === 'movements' && movementProductId && <div className="inventory-toolbar"><span>商品：{name(movementProductId)}</span><button type="button" className="text-btn" onClick={() => setMovementProductId('')}>清除商品筛选</button></div>}
     {view === 'drafts' && <div className="inventory-toolbar"><span>待确认草稿 · 全部业务</span><button type="button" aria-label="返回统计概览" title="返回统计概览" onClick={() => setView('summary')}><X size={16} /></button></div>}
     {supplierDocuments && <div className="inventory-toolbar"><span>供应商：{data.suppliers.find(item => item.id === supplierDocuments.supplierId)?.name || supplierDocuments.supplierId} · {supplierDocuments.unknownPayments ? '待核实采购单' : `已确认${kinds[supplierDocuments.kind]}`}</span><button type="button" aria-label="返回供应商" title="返回供应商" onClick={() => { setSupplierDocuments(null); setSearch(''); setPage(1); setView('suppliers'); }}><X size={16} /></button></div>}
     {documentStatistics && <div className="inventory-toolbar"><span>{kinds[documentStatistics.kind]} · {documentStatistics.label}</span><button type="button" aria-label="清除单据统计筛选" title="清除单据统计筛选" onClick={() => { setDocumentStatistics(null); setPage(1); }}><X size={16} /></button></div>}
-    {error && !product && !categoriesOpen && !supplier && !draft && !detail && !refund && !decision && !supplierPayment && <p className="inventory-error" role="alert">{error}</p>}
+    {error && !product && !categoriesOpen && !supplier && !draft && !detail && !expenseDetail && !refund && !decision && !supplierPayment && <p className="inventory-error" role="alert">{error}</p>}
     {!isFinancial && <>{['stock', 'devices'].includes(view) ? <>
       <div className="inventory-toolbar financial-toolbar" role="toolbar" aria-label="库存筛选">
         <div className="inventory-view-tabs" role="tablist" aria-label="库存管理视图">
@@ -818,6 +832,17 @@ return <div className="inventory-line" key={index}><div className={`inventory-li
     {detail?.kind === 'customerReturn' && !invoiceSource && !salePayment && modal('单据详情', () => setDetail(null), <CustomerReturnDocumentDetails document={detail} data={data} can={can} busy={busy} operator={operator}
       onSource={() => setDetail(data.documents.find(item => item.id === detail.sourceId) || null)} onClient={() => onClient(detail.clientId!, detail.feeDocId!)}
       onReverse={() => setDecision({ document: detail, action: 'reverse' })} actions={!['movements', 'profitLoss'].includes(view) ? docActions(detail) : undefined} />, true, 'dispatch-sheet-dialog')}
+    {expenseDetail && modal('费用单据详情', () => setExpenseDetail(null), <>
+      <div className="inventory-fields">
+        <p>费用单据：{recordNumber(expenseDetail)}</p>
+        <p>供应商：{matchSupplierExpense(expenseDetail, data.suppliers).label}</p>
+        <p>费用类型：{expenseDetail.costType || '—'}</p>
+        <p>客户：{client(expenseDetail.clientId)}</p>
+        <p>应付：{money(expenseDetail.amount)}　已付款：{money(supplierExpenseAmounts(expenseDetail).paid)}　未付款：{money(supplierExpenseAmounts(expenseDetail).remaining)}</p>
+        <p>日期：{expenseDetail.createdAt.slice(0, 10)}{expenseDetail.reimburser ? `　报销人：${expenseDetail.reimburser}` : ''}</p>
+      </div>
+      <div className="inventory-detail-notes"><div><strong>附件</strong><RecordAttachmentLinks attachments={expenseDetail.attachments} iconOnly /></div><div><strong>备注</strong><span className={`fee-note-cell${expenseDetail.note?.trim() ? '' : ' record-empty-value'}`}>{expenseDetail.note?.trim() || '-'}</span></div></div>
+    </>, false, 'supplier-expense-detail-dialog')}
     {detail && !['dispatch', 'purchase', 'customerReturn'].includes(detail.kind) && !invoiceSource && !salePayment && modal('单据详情', () => setDetail(null), <>
       {['purchase', 'dispatch'].includes(detail.kind) && <div className="inventory-fields">{detail.lines.map((line, index) => <p key={line.id || index}>{name(line.productId)} · 发票：{(invoiceTypes[line.invoiceStatus || 'unknown'] || ({ included: '含票', excluded: '不含票', required: '需要发票', notRequired: '无需发票', unknown: '请选择' } as Record<string, string>)[line.invoiceStatus || 'unknown'])}{line.id && can('invoiceLedgerView') && (detail.kind !== 'dispatch' || invoiceRequired(line.invoiceStatus)) && <button type="button" aria-label={`查看商品行发票 ${detail.id} ${line.id}`} onClick={() => setInvoiceSource({ sourceType: detail.kind === 'purchase' ? 'purchaseLine' : 'dispatchLine', documentId: detail.id, sourceId: line.id! })}><Eye size={16} />发票明细</button>}</p>)}</div>}
       {can('inventoryCost') && <SupplierOffsetRecords document={detail} operator={operator} />}

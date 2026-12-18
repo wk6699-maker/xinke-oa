@@ -6,7 +6,9 @@
 
 ## 基线数字
 
-**采集日期：2026-12-18（公司费用管理 / 借款还款管理 / 退款管理三个板块三层结构 + 操作按钮移入页签行右侧）。** 下表数字来自 232 上当日 `npm run gate` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/home/wangke/ttb`**（`~/t04` 的 `git archive HEAD`（`8c19e43`）解包 + 本批改动文件 `rsync` 覆盖；`node_modules` 软链到 `~/xinke-oa/node_modules`），Node v22.13.0（`export PATH=/home/wangke/.local/node-v22.13.0-linux-x64/bin:$PATH`），`TMPDIR=$HOME/tmp-e2e`。
+**采集日期：2026-12-19（票 01 手工成本并入供应商采购结算）。** 下表数字来自 232 上当日 `npm run gate` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 `/tmp/xoa-t01`（本工作树 rsync 同步），Node v22.13.0，`TMPDIR=$HOME/tmp-e2e`。采集环境：`ssh xinke-232`，代码在 **`/home/wangke/ttb`**（`~/t04` 的 `git archive HEAD`（`8c19e43`）解包 + 本批改动文件 `rsync` 覆盖；`node_modules` 软链到 `~/xinke-oa/node_modules`），Node v22.13.0（`export PATH=/home/wangke/.local/node-v22.13.0-linux-x64/bin:$PATH`），`TMPDIR=$HOME/tmp-e2e`。
+
+**本批改动（票 01 手工成本并入供应商采购结算，2026-12-19）**：客户零星付款管理里手工添加的成本（无 sourceId）以「供应商费用单据」并入供应商采购结算列表——`server/inventory.mjs` 的 `inventoryView` 返回 `supplierExpenses`（需 `supplierPurchaseView`，`paymentRecords` 需 `inventoryCost`），`server/record-numbering.mjs` 给手工成本补发 `SF-<日期>-<序号>` 编号（与采购单 `CB-` 前缀区分），前端新增 `src/services/supplierExpenseSettlement.ts`（文本精确匹配同名档案，匹配不上标「未匹配供应商」、不自动建档案）、`SupplierSettlementDetails.tsx` 的采购结算列改为 费用类型/费用单据 并支持点开成本详情与「结算供应商筛选」下拉、`SupplierAccountingSummary.tsx` 与 `DashboardFinanceSummary.tsx` 把手工成本并入供应商汇总（按 createdAt 日期过滤），`InventoryPanel.tsx` 把 supplierExpenses 行拼进结算行。232 `npm run gate` 退出码 0：**224 文件 / 1647 通过 + 1 跳过（共 1648 项）**，check-size **358**、check-boundaries **334**、check-ui 通过、check-registry **269**（unit 224 / e2e 45）。232 相关 e2e：`supplier-expense-settlement` 1 passed（21.0s）、`cost-payments -g 总览付款与库存统计沿用结算口径` 1 passed（23.1s）。
 
 **本批改动（三板块操作按钮移入页签行右侧并统一主按钮样式，2026-12-18）**：在上一条三层结构（卡片头签行 → 独立页签行 → 内容）基础上，按「操作按钮跟当前页签走、筛选搜索留在头签行」调整。`src/components/boardHeaderToolbar.ts` 新增 `BoardTabActionsSlot = { slot: HTMLDivElement | null }` 与 `boardTabActionsContext`；`CompanyExpensePage.tsx` 在页签行内加 `<div className="board-tab-actions" ref={setActionsSlot} aria-label="公司费用管理操作" />`，按当前页签经 context 把槽位传给内容（无页签行时为 `null`）；`DailyExpensesPage.tsx`（日常费用：费用类型 / 报销人 / 添加日常费用）与 `PayrollPanel.tsx`（工资管理：导入 / 下载模板 / 登记工资）用 `createPortal` 把按钮投到槽位，槽位为空时并回 `.toolbar-actions`；`BorrowingLedger.tsx` 把「登记记录 / 借还人」从 `.borrowing-header` 移进 `.borrowing-tabs-row` 的 `.borrowing-tab-actions`（`margin-left: auto`）；三处按钮类统一为 `primary-btn small`（绿底主按钮、34px 高、不折字）。`src/board-header-toolbar.css` 新增 `.board-tab-actions`（`margin-left:auto`、`gap: var(--ui-space-2)`、`max-width:100%`）与 ≤760px 换行、≤540px 占满整行再换行（修 320 宽巡检里「添加日常费用」越界）；两个付款弹窗的明细表下方「登记付款」入口右对齐：`DailyExpensePayment.tsx` / `DailyExpensePayment.css` 的 `.daily-expense-payment-actions`、`PayrollPaymentDialog.tsx` / `PayrollPanel.css` 的 `.payroll-payment-actions`。232 `npm run gate` 退出码 0：**222 文件 / 1633 通过 + 1 跳过（共 1634 项）**，check-size **357**、check-boundaries **333**、check-ui 通过、check-registry **266**（unit 222 / e2e 44）。232 相关 e2e（`BASE_URL=http://127.0.0.1:8788`、`TEST_EXTERNAL_SERVER=true`、`TMPDIR=$HOME/tmp-e2e`）：`daily-expense-toolbar`、`company-expense-payments`、`funds-accounts`、`navigation-reorg`、`mobile-layout`、`payroll`、`payroll-payments` 七支 **42 passed（3.0m）**（首轮 40 passed / 2 failed：`mobile-layout` 320 宽「添加日常费用」越界已用 ≤540px 规则修复后全过；`payroll-payments:214` 首轮失败、单跑通过，与历史同一条偶发）。`npm run build`：主 chunk **510115 字节 / 510.12KB / gzip 144.75KB（`dist/assets/index-BxZedH2A.js`）**，主 CSS **191030 字节 / 191.03KB / gzip 31.47KB（`dist/assets/index-DvepF11y.css`）**；已部署到 232 常驻服务 `~/xinke-oa`（`dist` 备份 `dist-backup-20261218-1425`），`systemctl --user restart xinke-oa-232-test` 后 `http://127.0.0.1:8788` 返回 200。
 
@@ -101,13 +103,13 @@
 | ESLint | 0 error / **0 warning**（票 07 遗留的 `src/services/telemetry/install.ts:40` 未使用导入已由 `473691b` 清掉，2026-12-09 232 实测 `LINT_EXIT=0` 且无任何输出行） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 222 文件 / 1633 项通过 + 1 跳过（共 1634 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
-| 规模检查 | 扫描 356 个文件，豁免 0 个 | `npm run check:size` |
-| import 边界 | 扫描 332 个文件，src 根仅 App/main | `npm run check:boundaries` |
+| 单元测试 | 224 文件 / 1647 项通过 + 1 跳过（共 1648 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
+| 规模检查 | 扫描 358 个文件，豁免 0 个 | `npm run check:size` |
+| import 边界 | 扫描 334 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
-| 用例登记 | 266 个用例（单元 222 / E2E 44）全部已登记，计数行与实测一致 | `npm run check:registry` |
-| 构建 | 主 chunk 508.02KB / gzip 144.29KB（`dist/assets/index-BIraqcHW.js`，508019 字节；本批在利润分析汇总卡/表加「已收款」后重新采集） | `npm run build` |
-| 主 CSS | 188.80KB / gzip 31.12KB（`dist/assets/index-Dj0iADYx.css`，188798 字节） | `npm run build` |
+| 用例登记 | 269 个用例（单元 224 / E2E 45）全部已登记，计数行与实测一致 | `npm run check:registry` |
+| 构建 | 主 chunk 510.92KB / gzip 145.04KB（`dist/assets/index-DlOiy2nN.js`，2026-12-19 票 01 采集） | `npm run build` |
+| 主 CSS | 191.03KB / gzip 31.42KB（`dist/assets/index-DvepF11y.css`，2026-12-19 票 01 采集） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |
 
 `npm run audit:hi` 的六项指标不在这张表里——它们的口径与 `gate` 各项完全不同，单列在下一节「审计指标口径」，具体数值见每次的运行报告。

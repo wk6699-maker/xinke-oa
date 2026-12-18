@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { resolve } from "node:path";
-import { assignRecordNumbers } from './server/record-numbering.mjs';
+import { assignRecordNumbers, normalizeRecordNumbers } from './server/record-numbering.mjs';
 import { syncLegacyRecordNumbers } from './server/invoice-registry.mjs';
 import { payrollView } from './server/payroll.mjs';
 import { payrollPaymentView } from './server/payroll-payments.mjs';
@@ -491,7 +491,7 @@ async function readState(connection, forUpdate = false) {
     if (!row) return { version: 0, payload: null, updatedAt: null };
     return {
       version: Number(row.version),
-      payload: syncInventoryCustomerRecords(JSON.parse(row.payload)),
+      payload: normalizeRecordNumbers(syncInventoryCustomerRecords(JSON.parse(row.payload))),
       updatedAt: row.updated_at,
     };
   }
@@ -503,7 +503,7 @@ async function readState(connection, forUpdate = false) {
   if (!row) return { version: 0, payload: null, updatedAt: null };
   return {
     version: Number(row.version),
-    payload: syncInventoryCustomerRecords(JSON.parse(row.payload)),
+    payload: normalizeRecordNumbers(syncInventoryCustomerRecords(JSON.parse(row.payload))),
     updatedAt: row.updated_at,
   };
 }

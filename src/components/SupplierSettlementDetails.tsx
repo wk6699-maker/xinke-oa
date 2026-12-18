@@ -11,7 +11,11 @@ import { ToolbarClear, ToolbarExport } from './ui';
 import './UnpaidCostsPanel.css';
 
 export type SettlementJump = { kind: string; supplierId: string; unknown: boolean; offsetOnly?: boolean; amountFilter?: 'paid' | 'unpaid'; start: string; end: string };
-export type SettlementRow = { id: string; date?: string; status?: string; cells: (string | number)[]; action?: React.ReactNode; settlementAmounts?: { total: number; paid?: number; offset: number; remaining?: number } };
+export type SettlementRow = { id: string; date?: string; status?: string; cells: (string | number)[]; action?: React.ReactNode; settlementAmounts?: { total: number; paid?: number; offset: number; remaining?: number }; /** 行内可点开的单元格（下标 → 打开详情） */ cellLinks?: Partial<Record<number, () => void>>; /** 手工成本行的标记，采购结算列表据此把两类行放进同一张表 */ settlementSource?: 'supplierExpense' };
+
+export function settlementColumns(kind: 'purchase' | 'supplierReturn'): string[] {
+  return kind === 'purchase' ? ['供应商', '费用类型', '费用单据', '应付', '已付款', '退货冲抵', '未付款'] : ['供应商', '退货单据', '应退', '退款已到账', '已冲抵', '供应商待退款'];
+}
 
 export function settlementTotals(rows: SettlementRow[]) {
   return rows.reduce((totals, row) => {
@@ -26,8 +30,8 @@ export function settlementTotals(rows: SettlementRow[]) {
   }, { total: 0, paid: 0, offset: 0, remaining: 0, unknown: 0 });
 }
 
-export function SupplierSettlementDetails({ kind, rows, suppliers, jump, canExport, standalone = false }: {
-  kind: 'purchase' | 'supplierReturn'; rows: SettlementRow[]; suppliers: Map<string, string>;
+export function SupplierSettlementDetails({ kind, rows, suppliers, supplierOptions = [], jump, canExport, standalone = false }: {
+  kind: 'purchase' | 'supplierReturn'; rows: SettlementRow[]; suppliers: Map<string, string>; supplierOptions?: { id: string; name: string }[];
   jump: SettlementJump | null; onRefresh: () => void; canExport: boolean; standalone?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -51,7 +55,7 @@ export function SupplierSettlementDetails({ kind, rows, suppliers, jump, canExpo
   });
   const title = kind === 'purchase' ? '供应商采购结算' : '供应商退款管理';
   const contentId = `supplier-settlement-${kind}`;
-  const columns = kind === 'purchase' ? ['供应商', '采购单据', '应付', '已付款', '退货冲抵', '未付款'] : ['供应商', '退货单据', '应退', '退款已到账', '已冲抵', '供应商待退款'];
+  const columns = settlementColumns(kind);
   useEffect(() => {
     if (navigation.restoring || jump?.kind !== kind) return;
     setExpanded(true); setSupplierId(jump.supplierId); setUnknown(jump.unknown);
@@ -87,6 +91,7 @@ export function SupplierSettlementDetails({ kind, rows, suppliers, jump, canExpo
         </div>}
       </div>
       <div className="search-wrap"><Search size={16} /><input type="search" aria-label="搜索进销存" placeholder="搜索供应商或单据" value={search} onChange={event => setSearch(event.target.value)} /></div>
+      <select aria-label="结算供应商筛选" value={supplierId} onChange={event => setSupplierId(event.target.value)}><option value="">全部供应商</option>{supplierOptions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
       <select aria-label="状态筛选" value={status} onChange={event => setStatus(event.target.value)}><option value="">全部状态</option>{[...new Set(rows.map(row => row.status).filter(Boolean))].map(value => <option key={value}>{value}</option>)}</select>
       <ToolbarClear filtered={Boolean(search.trim() || status || start || end || supplierId || unknown || offsetOnly || amountFilter)} onClear={() => { setSearch(''); setStatus(''); setStart(''); setEnd(''); setSupplierId(''); setUnknown(false); setOffsetOnly(false); setAmountFilter(''); setFilterOpen(false); }} />
       <ToolbarExport onExport={exportRows} canExport={canExport} />
@@ -110,7 +115,7 @@ export function SupplierSettlementDetails({ kind, rows, suppliers, jump, canExpo
       {offsetOnly && <p className="inventory-hint" role="status">当前仅显示有供应商退货冲抵的采购单据。</p>}
       {amountFilter && <p className="inventory-hint" role="status">当前仅显示有{amountFilter === 'paid' ? '已付款' : '未付款'}金额的单据（含部分付款）。</p>}
       {totals.unknown > 0 && <p className="inventory-hint">有 {totals.unknown} 笔采购单付款状态待核实，已计入应付总额，暂未计入已付款和未付款。</p>}
-      <ScrollableRecords className="inventory-table-wrap"><table><thead><tr>{columns.map(column => <th key={column}>{column}</th>)}<th>操作</th></tr></thead><tbody>{filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize).map(row => <tr key={row.id}>{row.cells.map((cell, index) => <td key={index}>{cell}</td>)}<td>{row.action}</td></tr>)}{!filtered.length && <tr><td colSpan={columns.length + 1} className="inventory-empty">暂无记录</td></tr>}</tbody></table></ScrollableRecords>
+      <ScrollableRecords className="inventory-table-wrap"><table><thead><tr>{columns.map(column => <th key={column}>{column}</th>)}<th>操作</th></tr></thead><tbody>{filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize).map(row => <tr key={row.id}>{row.cells.map((cell, index) => <td key={index}>{row.cellLinks?.[index] ? <button type="button" className="inventory-count-link" onClick={row.cellLinks[index]}>{cell}</button> : cell}</td>)}<td>{row.action}</td></tr>)}{!filtered.length && <tr><td colSpan={columns.length + 1} className="inventory-empty">暂无记录</td></tr>}</tbody></table></ScrollableRecords>
       <DashboardPagination total={filtered.length} page={currentPage} pageSize={pageSize} pageCount={pages} onPageChange={setPage} onPageSizeChange={setPageSize} />
     </div>}
   </section>;

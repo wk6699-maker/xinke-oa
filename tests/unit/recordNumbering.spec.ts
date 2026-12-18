@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assignRecordNumbers } from '../../server/record-numbering.mjs';
+import { assignRecordNumbers, normalizeRecordNumbers } from '../../server/record-numbering.mjs';
 import { recordNumber } from '../../src/services/recordNumber';
 
 describe('business record numbers', () => {
@@ -108,5 +108,41 @@ describe('business record numbers', () => {
     second.payroll.records[0].note = 'again';
     assignRecordNumbers(first, second, new Date('2026-12-20T00:00:00Z'));
     expect(second.payroll.records[0].recordNumber).toBe('GZ-20260815-00001');
+  });
+  it('gives manual costs their own supplier expense number series, separate from purchase orders', () => {
+    const next = assignRecordNumbers({}, { costs: [{ id: 'manual', createdAt: '2026-11-20T02:00:00.000Z' }], inventory: { documents: [{ id: 'purchase', kind: 'purchase', lines: [] }] } }, now);
+    expect(next.costs[0].recordNumber).toMatch(/^[A-Z]{2}-20261120-\d{5}$/);
+    expect(next.costs[0].recordNumber).not.toBe(next.inventory.documents[0].recordNumber);
+    expect(next.inventory.documents[0].recordNumber).toBe('CG-20261124-00001');
+  });
+  it('backfills a supplier expense number for a historical manual cost, replacing the legacy cost number', () => {
+    const before = { costs: [{ id: 'old', createdAt: '2026-10-05T02:00:00.000Z', recordNumber: 'CB-20261005-00001' }] };
+    const next = structuredClone(before);
+    assignRecordNumbers(before, next, now);
+    expect(next.costs[0].recordNumber).toMatch(/^[A-Z]{2}-20261005-\d{5}$/);
+    expect(next.costs[0].recordNumber).not.toBe('CB-20261005-00001');
+    const later = structuredClone(next);
+    later.costs[0].note = 'edited';
+    assignRecordNumbers(next, later, new Date('2026-12-20T00:00:00Z'));
+    expect(later.costs[0].recordNumber).toBe(next.costs[0].recordNumber);
+  });
+  it('keeps inventory-generated costs on the old cost numbering and does not number them as supplier expenses', () => {
+    const next = assignRecordNumbers({}, { costs: [{ id: 'auto', sourceId: 'doc-1', costType: '商品出库', createdAt: '2026-11-20T02:00:00.000Z' }] }, now);
+    expect(next.costs[0].recordNumber).toBe('CB-20261124-00001');
+    const current = { costs: [{ id: 'legacy-auto', sourceId: 'doc-2', costType: '商品出库', createdAt: '2026-10-01T02:00:00.000Z' }] };
+    const written = assignRecordNumbers(current, structuredClone(current), now);
+    expect(written.costs[0].recordNumber).toBeUndefined();
+  });
+  it('normalizes legacy manual costs on the read path without a write, yielding the same number each read', () => {
+    const legacy = () => ({ costs: [{ id: 'legacy', createdAt: '2026-10-05T02:00:00.000Z' }] });
+    const first = normalizeRecordNumbers(legacy()) as { costs: { recordNumber?: string }[] };
+    expect(first.costs[0].recordNumber).toMatch(/^[A-Z]{2}-20261005-\d{5}$/);
+    const again = normalizeRecordNumbers(legacy()) as { costs: { recordNumber?: string }[] };
+    expect(again.costs[0].recordNumber).toBe(first.costs[0].recordNumber);
+  });
+  it('leaves payloads without unnumbered manual costs untouched', () => {
+    const payload = { costs: [{ id: 'auto', sourceId: 'doc-1', createdAt: '2026-10-05T02:00:00.000Z' }] };
+    expect(normalizeRecordNumbers(payload)).toBe(payload);
+    expect((payload.costs[0] as { recordNumber?: string }).recordNumber).toBeUndefined();
   });
 });

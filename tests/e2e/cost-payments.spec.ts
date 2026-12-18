@@ -507,7 +507,7 @@ test('总览付款与库存统计沿用结算口径并支持时间筛选和手�
   const stockTotals = page.getByRole('region', { name: '库存价值统计', exact: true });
   const clearDashboardFilters = page.locator('.welcome').getByRole('button', { name: '清除筛选', exact: true });
   await expect(clearDashboardFilters).toHaveCount(0);
-  await expect(supplierTotals.locator('strong')).toHaveText(['¥110.00', '¥50.00', '¥60.00']);
+  await expect(supplierTotals.locator('strong')).toHaveText(['¥200.00', '¥58.00', '¥142.00']);
   await expect(supplierTotals).toContainText('供应商退货冲抵金额：¥40.00');
   await expect(costTotals.locator('strong')).toHaveText(['¥90.00', '¥8.00', '¥82.00']);
   await expect(stockTotals.locator('strong')).toHaveText(['¥50.00']);
@@ -527,7 +527,7 @@ test('总览付款与库存统计沿用结算口径并支持时间筛选和手�
   await expect(clearDashboardFilters).toHaveCount(0);
   await expect(costTotals.locator('strong')).toHaveText(['¥90.00', '¥8.00', '¥82.00']);
   await page.setViewportSize({ width: 1280, height: 900 });
-  for (const [label, count] of [['供应商应付总额', 2], ['供应商已付款', 1], ['供应商未付款', 1]] as const) {
+  for (const [label, count] of [['供应商应付总额', 5], ['供应商已付款', 2], ['供应商未付款', 4]] as const) {
     await page.getByRole('button', { name: `查看${label}明细`, exact: true }).click();
     const panel = page.getByRole('region', { name: '供应商采购结算', exact: true });
     await expect(panel.locator('tbody tr')).toHaveCount(count);
@@ -557,7 +557,7 @@ test('总览付款与库存统计沿用结算口径并支持时间筛选和手�
   await expect(settlement.getByLabel('供应商采购结算金额统计').locator('strong').nth(2)).toHaveText('¥40.00');
   await expect(settlement.getByRole('status')).toContainText('当前仅显示有供应商退货冲抵的采购单据');
   await settlement.getByRole('button', { name: '清除筛选', exact: true }).click();
-  await expect(settlement.locator('tbody tr')).toHaveCount(2);
+  await expect(settlement.locator('tbody tr')).toHaveCount(5);
 });
 
 test.beforeAll(async ({ browser }) => {

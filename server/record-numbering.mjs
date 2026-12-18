@@ -23,8 +23,15 @@ function entries(payload) {
   const add = (scope, prefix, rows) => {
     for (const row of rows || []) if (row?.id) result.push({ key: JSON.stringify([scope, row.id]), prefix, row });
   };
-  for (const [collection, prefix] of Object.entries({ records: 'FY', payments: 'HK', costs: 'CB', dailyExpenses: 'RC', customerInfos: 'KHZL', companyInfoEntries: 'GSZL' })) {
+  for (const [collection, prefix] of Object.entries({ records: 'FY', payments: 'HK', dailyExpenses: 'RC', customerInfos: 'KHZL', companyInfoEntries: 'GSZL' })) {
     add(collection, prefix, payload?.[collection]);
+  }
+  // 手工成本（无来源单据）是独立的「供应商费用单据」，有自己的编号序列；
+  // 进销存自动生成的成本行（有 sourceId）保持原来的 CB 编号不变。
+  for (const cost of payload?.costs || []) {
+    if (!cost?.id) continue;
+    if (cost.sourceId) result.push({ key: JSON.stringify(['costs', cost.id]), prefix: 'CB', row: cost });
+    else result.push({ key: JSON.stringify(['supplierExpense', cost.id]), prefix: 'SF', row: cost });
   }
   for (const cost of payload?.costs || []) add('costPayment', 'FK', cost.paymentRecords);
   for (const expense of payload?.dailyExpenses || []) add(`expensePayment:${expense.id}`, 'FK', expense.paymentRecords);
@@ -60,11 +67,13 @@ export function assignRecordNumbers(current, next, now = new Date()) {
       continue;
     }
     const scope = JSON.parse(key)[0];
-    let number = registry.assigned[key] || before?.recordNumber;
+    // 手工成本此前拿的是成本费用编号（CB），换成供应商费用单据后旧号不再沿用，
+    // 只在服务端登记过的新序列里取号。
+    let number = registry.assigned[key] || (scope === 'supplierExpense' ? undefined : before?.recordNumber);
     // A row that arrived without a number (imported, restored, hand-edited state,
     // or a collection that predates numbering) gets one on the next write. Other
     // collections keep the legacy behaviour: only brand-new rows are numbered.
-    const backfills = scope === 'borrowing' || scope === 'payroll' || scope.startsWith('payrollPayment:');
+    const backfills = scope === 'borrowing' || scope === 'payroll' || scope.startsWith('payrollPayment:') || scope === 'supplierExpense';
     if (!number && (!before || backfills)) {
       const costPayment = scope === 'costPayment';
       let entryDate = date;
@@ -72,6 +81,7 @@ export function assignRecordNumbers(current, next, now = new Date()) {
       // 存量工资与工资付款按它们自己的日期补号：72 条历史工资若都记成补号当天，单号就失去了对账意义。
       else if (scope === 'payroll') entryDate = payrollDay(row) || date;
       else if (scope.startsWith('payrollPayment:')) entryDate = shanghaiDay(row?.createdAt) || date;
+      else if (scope === 'supplierExpense') entryDate = shanghaiDay(row?.createdAt) || date;
       const bucket = costPayment ? `costPayment-FK-${date}` : `${prefix}-${entryDate}`;
       const sequence = (registry.counters[bucket] || 0) + 1;
       if (!Number.isSafeInteger(sequence)) throw new Error('Record number sequence exhausted');
@@ -85,4 +95,14 @@ export function assignRecordNumbers(current, next, now = new Date()) {
   }
   next.recordNumbering = registry;
   return next;
+}
+
+// 读路径归一化：存量手工成本还没拿到「供应商费用单据」编号时，读出来的副本就先补上；
+// 不单独起写事务，补出的编号随下一次版本校验通过的写入一起落库（同一份存量数据每次读出的号一致）。
+export function normalizeRecordNumbers(payload) {
+  if (!payload) return payload;
+  const assigned = payload.recordNumbering?.assigned || {};
+  const missing = (payload.costs || []).some(cost => cost?.id && !cost.sourceId && (!assigned[JSON.stringify(['supplierExpense', cost.id])] || !cost.recordNumber));
+  if (!missing) return payload;
+  return assignRecordNumbers(payload, payload);
 }

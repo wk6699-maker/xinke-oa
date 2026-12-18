@@ -3,6 +3,7 @@
  */
 import { scopedInventoryPermissions } from '../../shared/inventory-permissions.mjs';
 import type { InvoiceModel, InvoiceMaster, InvoiceAllocation } from '../../shared/invoice-model.mjs';
+import type { CostItem } from './domain';
 export { inventoryPermissionHierarchy } from '../../shared/inventory-permissions.mjs';
 
 export const inventoryPermissions = [
@@ -29,7 +30,10 @@ export type InvoiceEntryVersion = { version?: number; updatedBy?: string; update
 export type InvoiceEntry = { registryInvoiceId?: string; sourceType?: 'purchaseLine' | 'dispatchLine' | 'fee' | 'cost'; sourceId?: string; lineId?: string; supplierId?: string; issuingCompany?: string; standalone?: boolean; invoiceType?: string; partyName?: string; productName?: string; id: string; documentId: string; productId: string; kind: 'purchase' | 'dispatch'; clientId?: string; feeDocId?: string; quantity?: number; amount: number; date: string; number: string; note: string; attachments: InventoryAttachment[]; createdBy: string; createdAt: string; voidedAt?: string; voidedBy?: string; voidReason?: string };
 export type SupplierOffset = { id: string; purchaseId: string; returnId: string; amount: number; date: string; createdBy: string; createdAt: string };
 export type InventoryDocument = { sourceCosting?: boolean; recordNumber?: string; supplierOffsets?: SupplierOffset[]; refundAmount?: number; refunded?: number; refundable?: number; refundStatus?: 'none' | 'pending' | 'partial' | 'refunded'; expectedPaymentDate?: string; createdBy?: string; confirmedBy?: string; updatedBy?: string; updatedAt?: string; id: string; kind: string; date: string; status: string; version: number; lines: InventoryLine[]; supplierId?: string; supplierName?: string; clientId?: string; feeDocId?: string; sourceId?: string; sourceVersion?: number; mode?: string; employee: string; note: string; supplierPaymentStatus?: 'paid' | 'onAccount'; supplierPaymentNote?: string; supplierPaidAmount?: number; supplierPayments?: { id: string; amount: number; date: string; method: string; note: string; attachments?: InventoryAttachment[]; createdBy: string; createdAt: string }[]; freight?: number; bucket?: string; receivable?: number; received?: number; attachments?: InventoryAttachment[] };
+/** 供应商费用单据：手工成本（无来源单据）在供应商采购结算里的行数据，kind 用于脱敏时的上下文判断。 */
+export type SupplierExpense = Pick<CostItem, 'id' | 'clientId' | 'supplier' | 'reimburser' | 'costType' | 'amount' | 'paymentStatus' | 'paymentRecords' | 'note' | 'createdAt' | 'attachments' | 'recordNumber'> & { kind: 'supplierExpense' };
 export type InventoryData = {
+  supplierExpenses?: SupplierExpense[];
   sourceLots?: InventorySourceLot[];
   invoiceBusinessLinks?: { sourceType: 'fee' | 'cost'; sourceId: string; documentId: string; message?: string; sources: { sourceType: 'dispatchLine' | 'purchaseLine'; sourceId: string; documentId: string; label: string }[] }[];
   invoiceManualSources?: { clientId?: string; recordNumber?: string; sourceType: 'fee' | 'cost'; sourceId: string; documentId: string; direction: 'purchase' | 'customer'; partyId: string; expectedMinor: number; version: number; label: string; date?: string; invoiceType?: string }[];
