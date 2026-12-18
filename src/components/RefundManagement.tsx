@@ -5,7 +5,7 @@
  */
 import { useMemo, useState, type ComponentProps } from 'react';
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
-import { tabRowToolbarContext } from './tabRowToolbar';
+import { boardHeaderToolbarContext } from './boardHeaderToolbar';
 import { CustomerRefundsView } from './pages/CustomerRefundsView';
 import { InventoryView } from './pages/InventoryView';
 import './FundsAccounts.css';
@@ -47,7 +47,7 @@ export function RefundManagement({
   const visibleTabs = tabs.filter((entry) => entry.visible);
   // 当前页签没有权限时收敛到第一个可见页签，不把页面留在空白面板上。
   const activeTab = visibleTabs.some((entry) => entry.key === tab) ? tab : visibleTabs[0]?.key;
-  // 页签行里紧跟页签的工具条槽位：只有活跃页签拿得到，隐藏页签的工具条不渲染。
+  // 卡片头签行的工具条槽位：只有活跃页签拿得到，隐藏页签的工具条不渲染。
   const [toolbarSlot, setToolbarSlot] = useState<HTMLDivElement | null>(null);
   const customerToolbar = useMemo(
     () => ({ slot: activeTab === 'customer' ? toolbarSlot : null, embedded: true }),
@@ -61,7 +61,11 @@ export function RefundManagement({
   return (
     <section className="inventory-page" aria-label="退款管理">
       <section className="financial-record-panel">
-        <div className="funds-tabs-row tab-row-with-toolbar">
+        <div className="supplier-accounting-header">
+          <h3>退款管理</h3>
+          <div className="board-header-toolbar" ref={setToolbarSlot} aria-label="退款管理工具栏" />
+        </div>
+        <div className="funds-tabs-row">
           <div role="tablist" aria-label="退款管理页面" className="funds-page-tabs">
             {visibleTabs.map((entry) => (
               <button
@@ -77,10 +81,9 @@ export function RefundManagement({
               </button>
             ))}
           </div>
-          <div className="tab-row-toolbar" ref={setToolbarSlot} aria-label="退款管理工具栏" />
         </div>
         {canViewCustomerRefunds && (
-          <tabRowToolbarContext.Provider value={customerToolbar}>
+          <boardHeaderToolbarContext.Provider value={customerToolbar}>
             <div
               role="tabpanel"
               id="refund-panel-customer"
@@ -89,10 +92,10 @@ export function RefundManagement({
             >
               <CustomerRefundsView sourceId={sourceId} onChanged={onChanged} />
             </div>
-          </tabRowToolbarContext.Provider>
+          </boardHeaderToolbarContext.Provider>
         )}
         {canViewSupplierRefunds && (
-          <tabRowToolbarContext.Provider value={supplierToolbar}>
+          <boardHeaderToolbarContext.Provider value={supplierToolbar}>
             <div
               role="tabpanel"
               id="refund-panel-supplier"
@@ -101,7 +104,7 @@ export function RefundManagement({
             >
               <InventoryView {...inventoryProps} view="financialReturns" sourceId={sourceId} onChanged={onChanged} />
             </div>
-          </tabRowToolbarContext.Provider>
+          </boardHeaderToolbarContext.Provider>
         )}
       </section>
     </section>

@@ -161,6 +161,23 @@ export default function BorrowingLedger({
 
   return (
     <>
+      <div className="supplier-accounting-header borrowing-header">
+        <h3>借款还款管理</h3>
+        <div className="board-header-toolbar borrowing-toolbar">{toolbar}</div>
+        {canEdit && (
+          <span className="borrowing-tab-actions">
+            {tab === "records" ? (
+              <button type="button" className="primary-btn" onClick={onRegister}>
+                <Plus size={14} /> 登记记录
+              </button>
+            ) : (
+              <button type="button" className="primary-btn" onClick={onAddBorrower}>
+                <Plus size={14} /> 借还人
+              </button>
+            )}
+          </span>
+        )}
+      </div>
       <div className="borrowing-tabs-row">
         <div className="borrowing-tabs" role="tablist" aria-label="借款还款管理页签">
           <button
@@ -186,20 +203,6 @@ export default function BorrowingLedger({
             借还人管理
           </button>
         </div>
-        {toolbar}
-        {canEdit && (
-          <span className="borrowing-tab-actions">
-            {tab === "records" ? (
-              <button type="button" className="primary-btn" onClick={onRegister}>
-                <Plus size={14} /> 登记记录
-              </button>
-            ) : (
-              <button type="button" className="primary-btn" onClick={onAddBorrower}>
-                <Plus size={14} /> 借还人
-              </button>
-            )}
-          </span>
-        )}
       </div>
       {tab === "borrowers" ? (
         <div className="borrowing-tab-panel" role="tabpanel" id="borrowing-panel-borrowers" aria-labelledby="borrowing-tab-borrowers">

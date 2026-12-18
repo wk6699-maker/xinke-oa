@@ -6,7 +6,7 @@
  */
 import { useMemo, useState, type ReactNode } from "react";
 import { ExpensesPage } from "./ModulePages";
-import { tabRowToolbarContext } from "./tabRowToolbar";
+import { boardHeaderToolbarContext } from "./boardHeaderToolbar";
 import "./CompanyExpensePage.css";
 // 页签行沿用资金账户管理的 .funds-page-tabs，不再自建一套尺寸与选中样式。
 import "./FundsAccounts.css";
@@ -43,8 +43,7 @@ export default function CompanyExpensePage({
   onTabChange?: (next: ExpenseTab) => void;
 }) {
   const [ownTab, setOwnTab] = useState<ExpenseTab>("daily");
-  const [dailySlot, setDailySlot] = useState<HTMLDivElement | null>(null);
-  const [payrollSlot, setPayrollSlot] = useState<HTMLDivElement | null>(null);
+  const [toolbarSlot, setToolbarSlot] = useState<HTMLDivElement | null>(null);
   // 快照/来源给来的值不可信（旧键或已删除的键）时回到日常费用，避免渲染出空白页签。
   const requestedTab: ExpenseTab = isExpenseTab(tabProp) ? tabProp : ownTab;
   // 票 06 遗留①：没有工资权限时页签行整体不渲染，但受控值仍可能停在工资页签
@@ -58,20 +57,32 @@ export default function CompanyExpensePage({
     if (tabProp === undefined) setOwnTab(next);
     onTabChange?.(next);
   };
-  // 只有活跃页签拿得到槽位；隐藏的页签维持空槽位（工具条不渲染在板块外，也不在隐藏面板里重复一份）。
+  // 头签行只有一个槽位，活跃页签的控件投进来；非活跃页签拿到空槽位，不在隐藏面板里再排一份。
   const dailyToolbar = useMemo(
-    () => ({ slot: tab === "daily" ? dailySlot : null, embedded: true }),
-    [tab, dailySlot],
+    () => ({ slot: tab === "daily" ? toolbarSlot : null, embedded: true }),
+    [tab, toolbarSlot],
   );
   const payrollToolbar = useMemo(
-    () => ({ slot: tab === "payroll" ? payrollSlot : null, embedded: true }),
-    [tab, payrollSlot],
+    () => ({ slot: tab === "payroll" ? toolbarSlot : null, embedded: true }),
+    [tab, toolbarSlot],
   );
   return (
     <ExpensesPage>
-      <section className="company-expense-payments-page">
+      <section className="financial-record-panel company-expense-payments-page">
+        <div className="supplier-accounting-header">
+          <h3>公司费用管理</h3>
+          <div
+            className={
+              tab === "daily"
+                ? "board-header-toolbar inventory-toolbar funds-page-toolbar daily-expenses-toolbar company-expense-management-toolbar"
+                : "board-header-toolbar payroll-toolbar"
+            }
+            ref={setToolbarSlot}
+            aria-label="公司费用管理工具栏"
+          />
+        </div>
         {canViewPayroll && (
-          <div className="funds-tabs-row tab-row-with-toolbar">
+          <div className="funds-tabs-row">
             <div className="funds-page-tabs" role="tablist" aria-label="公司费用管理页签">
               {expenseTabs.map(({ key, label }) => (
                 <button
@@ -85,27 +96,17 @@ export default function CompanyExpensePage({
                 </button>
               ))}
             </div>
-            {tab === "daily" && (
-              <div
-                className="inventory-toolbar funds-page-toolbar daily-expenses-toolbar tab-row-toolbar"
-                ref={setDailySlot}
-                aria-label="公司费用管理工具栏"
-              />
-            )}
-            {tab === "payroll" && (
-              <div className="panel-head payroll-toolbar tab-row-toolbar" ref={setPayrollSlot} aria-label="公司费用管理工资工具栏" />
-            )}
           </div>
         )}
         {tab === "daily" && (
-          <tabRowToolbarContext.Provider value={canViewPayroll ? dailyToolbar : { slot: null, embedded: false }}>
+          <boardHeaderToolbarContext.Provider value={dailyToolbar}>
             {dailyContent}
-          </tabRowToolbarContext.Provider>
+          </boardHeaderToolbarContext.Provider>
         )}
         {tab === "payroll" && (
-          <tabRowToolbarContext.Provider value={canViewPayroll ? payrollToolbar : { slot: null, embedded: false }}>
+          <boardHeaderToolbarContext.Provider value={payrollToolbar}>
             {payrollManagementContent}
-          </tabRowToolbarContext.Provider>
+          </boardHeaderToolbarContext.Provider>
         )}
       </section>
     </ExpensesPage>

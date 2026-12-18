@@ -5,7 +5,7 @@
  */
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { tabRowToolbarContext } from './tabRowToolbar';
+import { boardHeaderToolbarContext } from './boardHeaderToolbar';
 import { Copy, Edit3, Plus, Printer, Trash2, Upload } from 'lucide-react';
 import { ToolbarClear, ToolbarExport } from "./ui";
 import { downloadPayrollTemplate, payrollExportCsv, readPayrollWorkbook, type PayrollImportRow } from '../services/payrollWorkbook';
@@ -138,8 +138,8 @@ export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, on
   const validEmployee = form && employeeOptions.some(item => item.id === form.employeeId);
   const previousMonth = form?.month.match(/^\d{4}-\d{2}$/) ? (() => { const [year, month] = form.month.split('-').map(Number); return `${month === 1 ? year - 1 : year}-${String(month === 1 ? 12 : month - 1).padStart(2, '0')}`; })() : '';
   const previousRecord = form && data.records.find(item => item.employeeId === form.employeeId && item.month === previousMonth);
-  // 公司费用管理「工资管理」页签：工具条紧挨页签行排，标题由板块页签承担，不再重复 h3。
-  const tabRowToolbar = useContext(tabRowToolbarContext);
+  // 公司费用管理「工资管理」页签：工具条投到卡片头签行，标题由板块承担，不再重复 h3。
+  const boardHeaderToolbar = useContext(boardHeaderToolbarContext);
   const toolbarControls = (
     <>
       {sourceId && <button className="text-btn" onClick={onClearSource}>清除来源筛选</button>}
@@ -163,8 +163,8 @@ export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, on
     </>
   );
   return <section className="payroll-page">
-    {tabRowToolbar.embedded ? (
-      tabRowToolbar.slot ? createPortal(toolbarControls, tabRowToolbar.slot) : null
+    {boardHeaderToolbar.embedded ? (
+      boardHeaderToolbar.slot ? createPortal(toolbarControls, boardHeaderToolbar.slot) : null
     ) : (
       <div className="panel-head payroll-toolbar"><h3>{canAccess('payroll') ? '工资管理' : '我的工资条'}</h3>{toolbarControls}</div>
     )}

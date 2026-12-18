@@ -15,6 +15,7 @@ import './permission-panel-overrides.css';
 import './dashboard-overrides.css';
 import './region-directory.css';
 import './ui-ux-overrides.css';
+import './board-header-toolbar.css';
 import './record-attachments.css';
 import './mobile-overrides.css';
 

@@ -90,10 +90,10 @@ test('daily expense payment registers once without a debit and survives a retry'
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
   const sidebar = page.locator('.app-sidebar');
-  await sidebar.getByRole('button', { name: '公司台账管理', exact: true }).click();
-  // 票 06：「日常费用管理」并入台账组的「公司费用管理」，进来后切到日常费用页签。
-  await sidebar.getByRole('button', { name: '公司费用管理', exact: true }).click();
-  await page.getByRole('tab', { name: '日常费用', exact: true }).click();
+  // 登记付款入口只在财务组的「公司费用付款管理」：台账组「公司费用管理」是录入口径，不给登记付款按钮。
+  await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
+  await sidebar.getByRole('button', { name: '公司费用付款管理', exact: true }).click();
+  await page.getByRole('tab', { name: '日常费用登记付款', exact: true }).click();
   await page.getByRole('button', { name: '登记付款DAY-BROWSER', exact: true }).click();
   const form = page.getByRole('dialog', { name: '日常费用付款明细', exact: true });
   await form.getByRole('button', { name: '登记付款', exact: true }).click();

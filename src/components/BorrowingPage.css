@@ -144,3 +144,29 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* 头签行：标题 + 工具条 + 操作按钮同排；页签行独立在下一行。 */
+.borrowing-page .borrowing-header {
+  min-height: 64px;
+  margin: 0;
+  padding: 0 22px;
+  border-bottom: 1px solid var(--ui-border);
+  gap: var(--ui-space-3);
+}
+/* 工具条占满头签行剩余宽度，内部控件连续排列；操作按钮靠右。 */
+.borrowing-page .borrowing-header .page-toolbar {
+  flex: 1 1 auto;
+}
+.borrowing-page .borrowing-header .page-toolbar > .toolbar-filters {
+  flex: 1 1 auto;
+}
+.borrowing-page .borrowing-header .page-toolbar .search-wrap {
+  flex: 0 1 220px;
+}
+.borrowing-page .borrowing-tab-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin-left: auto;
+  flex-shrink: 0;
+}

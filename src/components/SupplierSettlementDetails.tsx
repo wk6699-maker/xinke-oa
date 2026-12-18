@@ -6,7 +6,7 @@ import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
 import { ChevronDown, ChevronRight, Filter, Search } from 'lucide-react';
 import { DashboardPagination, ScrollableRecords } from './Common';
 import { FinancialToolbar } from './FinancialToolbar';
-import { tabRowToolbarContext } from './tabRowToolbar';
+import { boardHeaderToolbarContext } from './boardHeaderToolbar';
 import { ToolbarClear, ToolbarExport } from './ui';
 import './UnpaidCostsPanel.css';
 
@@ -74,8 +74,8 @@ export function SupplierSettlementDetails({ kind, rows, suppliers, jump, canExpo
     const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = `inventory-${kind}-${new Date().toLocaleDateString('sv-SE')}.csv`; anchor.click(); URL.revokeObjectURL(url);
   }
-  // 退款管理页签行的工具条槽位：嵌入时工具条紧挨页签，不再保留一行只有标题的空 header。
-  const tabRowToolbar = useContext(tabRowToolbarContext);
+  // 退款管理卡片头签行的工具条槽位：嵌入时工具条紧挨标题，不再保留一行只有标题的空 header。
+  const boardHeaderToolbar = useContext(boardHeaderToolbarContext);
   const toolbarControls = (
     <>
       <div className="dashboard-filter-wrap" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFilterOpen(false); }}>
@@ -96,8 +96,8 @@ export function SupplierSettlementDetails({ kind, rows, suppliers, jump, canExpo
   return <section className="financial-record-panel" aria-label={title}>
     {!standalone && <div className="supplier-accounting-header"><h3>{title}</h3><button type="button" className="icon-btn" title={`${expanded ? '收起' : '展开'}${title}`} aria-label={`${expanded ? '收起' : '展开'}${title}`} aria-expanded={expanded} aria-controls={contentId} onClick={() => setExpanded(!expanded)}>{expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</button></div>}
     {(standalone || expanded) && <div id={contentId}>
-      {tabRowToolbar.embedded ? (
-        tabRowToolbar.slot ? toolbar(tabRowToolbar.slot) : null
+      {boardHeaderToolbar.embedded ? (
+        boardHeaderToolbar.slot ? toolbar(boardHeaderToolbar.slot) : null
       ) : (
         <div className="supplier-accounting-header">
           {standalone && <h3>{title}</h3>}

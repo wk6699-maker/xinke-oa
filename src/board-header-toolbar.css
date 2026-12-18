@@ -1,0 +1,83 @@
+/*
+ * 板块头签行工具条槽位：与标题同排，占满头签行剩余宽度，内部控件横向连续排列。
+ * 槽位里的控件仍沿用各自的工具条类（daily-expenses-toolbar / payroll-toolbar）的
+ * 间距与响应式规则，这里只负责槽位本身与控件高度的对齐。
+ */
+.board-header-toolbar {
+  display: flex;
+  align-items: center;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* FinancialToolbar 是 portal 进来的工具条根元素，让它撑满槽位。 */
+.board-header-toolbar > .inventory-toolbar,
+.board-header-toolbar > .financial-toolbar {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+/* 借款还款管理的 PageToolbar 同理：作为槽位的唯一子项撑满剩余宽度。 */
+.board-header-toolbar > .page-toolbar {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/*
+ * 公司费用管理页签的工具条控件比付款板块多（筛选、搜索、类型与报销人下拉、
+ * 导出、三个操作按钮），头签行内允许换行，避免把「添加日常费用」挤出卡片。
+ */
+.company-expense-payments-page .board-header-toolbar.company-expense-management-toolbar {
+  flex-wrap: wrap;
+}
+
+/* 头签行里的操作按钮组（费用类型/报销人/添加日常费用等）靠右，与工具条左端留白。 */
+.board-header-toolbar > .toolbar-actions {
+  margin-left: auto;
+}
+
+/* 槽位里的按钮不折字：窄到极限时宁可换行排布，也不把「筛选」「导出」竖排。 */
+.board-header-toolbar .page-toolbar button,
+.board-header-toolbar .page-toolbar .secondary-btn {
+  white-space: nowrap;
+}
+
+/* 头签行内的按钮、下拉与搜索框统一 34px 高，与页签行和工具条基线一致。 */
+.board-header-toolbar select,
+.board-header-toolbar .secondary-btn,
+.board-header-toolbar .small-btn,
+.board-header-toolbar input[type="month"],
+.board-header-toolbar input[type="date"] {
+  height: 34px;
+  min-height: 34px;
+}
+
+/*
+ * 窄屏：头签行允许换行，槽位独占一行。工资工具条在独立工资页是 grid 两列
+ * （mobile-overrides.css），嵌进头签行后改成 flex 换行，避免把页签行挤成两列。
+ */
+@media (max-width: 760px) {
+  .app-shell .board-header-toolbar {
+    flex: 1 1 100%;
+  }
+
+  .app-shell .board-header-toolbar.payroll-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ui-space-2);
+    padding: 0;
+  }
+
+  .app-shell .board-header-toolbar.payroll-toolbar label {
+    min-width: 0;
+  }
+
+  .app-shell .board-header-toolbar.payroll-toolbar input,
+  .app-shell .board-header-toolbar.payroll-toolbar select {
+    width: auto;
+    max-width: 160px;
+    min-height: 34px;
+  }
+}

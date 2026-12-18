@@ -3,7 +3,7 @@ import type { PageAssemblyContext } from "./PageViewContext";
 import DailyExpensesPage from "../DailyExpensesPage";
 import { DailyExpensePayment } from "../DailyExpensePayment";
 import { expensePaymentToolbarContext } from "../expensePaymentToolbar";
-import { tabRowToolbarContext } from "../tabRowToolbar";
+import { boardHeaderToolbarContext } from "../boardHeaderToolbar";
 
 /**
  * 日常费用列表本体：列表、登记付款弹窗与它们依赖的上下文都收在这里，
@@ -15,10 +15,10 @@ import { tabRowToolbarContext } from "../tabRowToolbar";
  */
 export function DailyExpensesPanel({ ctx, heading, paymentOnly = false }: { ctx: PageAssemblyContext; heading?: string; paymentOnly?: boolean }) {
   const session = ctx.session;
-  // 页签行槽位（公司费用管理页签）优先：工具条紧挨页签；没有时退回财务组付款板块的标题行槽位。
-  const tabRowToolbar = useContext(tabRowToolbarContext);
+  // 卡片头签行槽位（公司费用管理板块）优先：工具条紧挨标题；否则退回财务组付款板块的标题行槽位。
+  const boardHeaderToolbar = useContext(boardHeaderToolbarContext);
   const paymentToolbar = useContext(expensePaymentToolbarContext);
-  const toolbar = tabRowToolbar.embedded ? tabRowToolbar : paymentToolbar;
+  const toolbar = boardHeaderToolbar.embedded ? boardHeaderToolbar : paymentToolbar;
   const canPay = paymentOnly && ctx.canAccess("dailyExpensePay");
   // 弹窗持有的是打开那一刻的对象快照；轮询刷新后列表里的同 id 对象才是最新的
   // 汇总与明细来源，所以每次渲染都按 id 取最新的那一份，取不到再退回快照。

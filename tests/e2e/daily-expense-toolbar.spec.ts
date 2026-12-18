@@ -38,16 +38,16 @@ test('filters by date and toolbar selectors and exports matching expenses', asyn
   await page.locator('.app-sidebar').getByRole('button', { name: '公司费用管理', exact: true }).click();
   await page.getByRole('tab', { name: '日常费用', exact: true }).click();
   const panel = page.locator('.daily-expenses-page');
-  // 筛选/搜索/下拉/导出已搬到页签行，紧挨「日常费用」「工资管理」两个页签之后。
-  const toolbar = page.locator('.company-expense-payments-page .tab-row-toolbar');
+  // 筛选/搜索/下拉/导出在卡片头签行，紧挨「公司费用管理」标题。
+  const toolbar = page.locator('.company-expense-payments-page .board-header-toolbar');
   const rows = panel.locator('.daily-expense-row:not(.daily-expense-row-head)');
   await expect(panel.locator('input[type="month"]')).toHaveCount(0);
   await expect(rows).toHaveCount(3);
-  // 工具条紧跟在整组页签（日常费用、工资管理）之后，不是被推到行尾。
-  const tabListBox = (await page.getByRole('tablist', { name: '公司费用管理页签' }).boundingBox())!;
+  // 工具条紧跟在板块标题之后，不是被推到行尾。
+  const titleBox = (await page.locator('.company-expense-payments-page > .supplier-accounting-header h3').boundingBox())!;
   const filterBox = (await toolbar.locator('.dashboard-filter-wrap').boundingBox())!;
-  expect(filterBox.x - (tabListBox.x + tabListBox.width)).toBeLessThanOrEqual(24);
-  expect(filterBox.y).toBeLessThan(tabListBox.y + tabListBox.height);
+  expect(filterBox.x - (titleBox.x + titleBox.width)).toBeLessThanOrEqual(24);
+  expect(filterBox.y).toBeLessThan(titleBox.y + titleBox.height);
   await toolbar.getByRole('button', { name: '筛选', exact: true }).click();
   const filter = page.getByRole('dialog', { name: '日常费用筛选' });
   await expect(filter.getByRole('combobox')).toHaveCount(0);

@@ -5,3 +5,12 @@
   color: #b42318;
   font-size: 12px;
 }
+
+/* 公司费用管理页本身已是卡片（financial-record-panel），页签内容不再叠一层带边框的卡片。 */
+.company-expense-payments-page > .daily-expenses-page,
+.company-expense-payments-page > .payroll-page {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}

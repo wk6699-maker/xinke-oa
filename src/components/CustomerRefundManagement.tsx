@@ -12,7 +12,7 @@ import type { InventoryAttachment, InventoryData } from '../types/inventory';
 import type { CustomerRefundPermission } from '../types/domain';
 import './InventoryPanel.css';
 import { PaymentAccountSelect } from './PaymentAccountSelect';
-import { tabRowToolbarContext } from './tabRowToolbar';
+import { boardHeaderToolbarContext } from './boardHeaderToolbar';
 
 type RefundRecord = InventoryData['refunds'][number] & { accountId?: string; version?: number; updatedBy?: string; fundsPosted?: boolean };
 type ReturnBalance = { id: string; date: string; clientId: string; feeDocId: string; note?: string; refundAmount: number; refunded: number; refundable: number; refundStatus: string };
@@ -123,7 +123,7 @@ export function CustomerRefundManagement({ sourceId, onChanged }: { sourceId?: s
   const open = (item: ReturnBalance, create = false) => { setPaymentAccountId(''); setSelected(item.id); setForm(create ? blankForm(item.refundable) : null); setDeleting(null); setError(''); };
   const attachments = (files?: InventoryAttachment[]) => <div className="record-attachments">{files?.length ? files.map(file => <a key={file.id} href={file.url} target="_blank" rel="noreferrer" title={file.name}><Paperclip size={13} />{file.name}</a>) : <span>-</span>}</div>;
 
-  const tabRowToolbar = useContext(tabRowToolbarContext);
+  const boardHeaderToolbar = useContext(boardHeaderToolbarContext);
   const toolbarControls = (
     <>
       <div className="dashboard-filter-wrap" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFilterOpen(false); }}>
@@ -138,9 +138,9 @@ export function CustomerRefundManagement({ sourceId, onChanged }: { sourceId?: s
   return <section className="inventory-page customer-refund-page" aria-label="客户退款管理">
     {error && <p role="alert" className="inventory-error">{error}</p>}
     {!data ? <p role="status">{error ? '客户退款数据读取失败' : '正在读取客户退款…'}</p> : <section className="financial-record-panel" aria-label="客户退款记录">
-      {tabRowToolbar.embedded ? (
-        tabRowToolbar.slot ? (
-          <FinancialToolbar standalone={false} label="客户退款筛选" slot={tabRowToolbar.slot}>{toolbarControls}</FinancialToolbar>
+      {boardHeaderToolbar.embedded ? (
+        boardHeaderToolbar.slot ? (
+          <FinancialToolbar standalone={false} label="客户退款筛选" slot={boardHeaderToolbar.slot}>{toolbarControls}</FinancialToolbar>
         ) : null
       ) : (
         <div className="supplier-accounting-header">
