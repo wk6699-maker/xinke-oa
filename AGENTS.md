@@ -5,6 +5,12 @@
 - **测试口令**：测试与本地预览一律用账号 `admin` / 口令 `admin123`。E2E 通过 `TEST_PASSWORD` 读取（用例里的账号名硬编码为 `admin`，仅在 `TEST_USERNAME` 可覆盖），跑 `npm run test:e2e`、手工验收、脚本登录都直接用它，不再另找口令。
 - **在 232 跑 E2E 必须把 `TMPDIR` 指到磁盘**：232 的 `/tmp` 是 3.6G 的 tmpfs（内存盘），Chromium profile 累积几十个就会把它占满，表现为 `net::ERR_INSUFFICIENT_RESOURCES`（页面永久白屏）与 teardown 的 `Unknown system error -122`（`EDQUOT`），看着像用例缺陷其实是资源耗尽。跑之前先 `mkdir -p ~/tmp-e2e && export TMPDIR=$HOME/tmp-e2e`。2026-12-12 加上这条后全量首次零失败（157 tests / 144 passed / 13 skipped）。
 
+## 改版纪律（2026-12-18 三板块三层结构改造沉淀）
+
+- **按参考图改版先逐层对照**：动手前把参考图的层次写清（卡片头签行 → 页签行 → 页签内容）再对照现有组件；「紧挨页签」不等于「嵌进页签行」，结构拿不准先问。第一版把工具条嵌进页签行而返工，根因就是没先对层次。
+- **UI 布局改动用探针量，不靠目视**：232 上用 Playwright 量 1262 / 760 / 390 三档视口的几何（横向溢出 0、`h3` 与首个控件间距 12px、同排/换行、页签行独立在头签行之下、按钮不折字），细则见 `docs/ui-constraints.md`「部署与验收」。这次 69px 横向溢出就是探针抓到的，只截图目视不够。
+- **入口或结构迁移后全仓搜旧入口的测试**：grep 旧按钮文案与旧路径（这次 `inventory-actual-funds.spec.ts` 仍从台账组找「登记付款」而超时）；回退的中间实现整套删净——临时模块、类名、CSS 规则、断言不留死代码。
+
 ## Agent skills
 
 ### Issue tracker
