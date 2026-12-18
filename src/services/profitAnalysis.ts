@@ -1,5 +1,5 @@
 /**
- * 客户利润分析：按费用单据汇总营收、成本、利润与欠款；纯函数，供 useProfitAnalysis 与页面共用。
+ * 客户利润分析：按费用单据汇总营收、已收款、欠款、成本与利润；纯函数，供 useProfitAnalysis 与页面共用。
  */
 import { calculateFeeSettlement } from "./feeSettlement";
 import { sortTextValues } from "./formatters";
@@ -15,6 +15,7 @@ export type ProfitAnalysisRow = {
   feeType: string;
   employee: string;
   revenue: number;
+  received: number;
   cost: number;
   profit: number;
   arrears: number;
@@ -31,6 +32,7 @@ export type ProfitFilters = {
 
 export type ProfitAnalysisSummary = {
   revenue: number;
+  received: number;
   cost: number;
   profit: number;
   arrears: number;
@@ -85,7 +87,7 @@ export function buildProfitAnalysisRows({
       );
     })
     .map((record) => {
-      const { revenue, cost, profit, arrears } = calculateFeeSettlement(
+      const { revenue, received, cost, profit, arrears } = calculateFeeSettlement(
         record,
         paymentsByDocId.get(record.docId) || [],
         costsByDocId.get(record.docId) || [],
@@ -101,6 +103,7 @@ export function buildProfitAnalysisRows({
         employee: record.employee || "未设置",
         note: record.note || "",
         revenue,
+        received,
         cost,
         profit,
         arrears,
@@ -120,10 +123,11 @@ export function summarizeProfitAnalysis(rows: ProfitAnalysisRow[]): ProfitAnalys
   return rows.reduce(
     (summary, row) => ({
       revenue: summary.revenue + row.revenue,
+      received: summary.received + row.received,
       cost: summary.cost + row.cost,
       profit: summary.profit + row.profit,
       arrears: summary.arrears + row.arrears,
     }),
-    { revenue: 0, cost: 0, profit: 0, arrears: 0 },
+    { revenue: 0, received: 0, cost: 0, profit: 0, arrears: 0 },
   );
 }

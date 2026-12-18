@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：220 个文件；E2E：44 个文件。
+单元：222 个文件；E2E：44 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -180,6 +180,8 @@
 - `tests/unit/payrollAttachmentPicker.spec.ts` —— 付款凭证上传前先复制文件快照：`input.files` 是活引用，清空 `input.value` 会让它原地变空，所以必须在清空之前 `Array.from`，否则凭证上传静默失败。
 - `tests/unit/payrollEditorPayment.spec.tsx` —— 票 05：登记工资弹窗只管工资——没有款项状态下拉、没有任何付款字段（金额/日期/账户/凭证）、提交按钮固定「确定提交」、基本信息行只有工资月份与员工（编辑已有记录同样）、无 `payrollPay` 权限也不出现「已付款」选项与提示、保存默认落草稿且 `paymentRecords` 为空、九项工资标签仍在。
 - `tests/unit/productImport.spec.ts`
+- `tests/unit/profitAnalysis.spec.ts` —— 客户利润分析纯函数：行内「已收款」取费用结算的 `received`（同单据同客户的回款合计），汇总按 营收/已收款/欠款/成本/利润 五项累加。
+- `tests/unit/profitAnalysisPanel.spec.tsx` —— 客户利润分析面板：统计标签顺序 营收、已收款、欠款、成本、利润；表头与数据行顺序 营收、已收、欠款、成本、利润。
 - `tests/unit/payrollReconcileRevoke.spec.ts` —— 票 02：核实结果的更正落到笔——撤销核实与删除已驳回付款只作用于那一笔，其他笔与记录状态按明细重算。
 - `tests/unit/productScan.spec.ts`
 - `tests/unit/purchaseDocumentDetails.spec.tsx`

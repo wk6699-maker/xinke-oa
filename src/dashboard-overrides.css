@@ -332,7 +332,7 @@
 
 .profit-summary-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   margin: 14px;
   border: 1px solid var(--ui-brand-soft);
   border-radius: 6px;
@@ -361,7 +361,7 @@
 
 .profit-analysis-row {
   display: grid;
-  grid-template-columns: 1fr 1.25fr 1fr .85fr .9fr .9fr repeat(4, .85fr) 34px;
+  grid-template-columns: 1fr 1.25fr 1fr .85fr .9fr .9fr repeat(5, .85fr) 34px;
   align-items: center;
   gap: 10px;
   min-height: 52px;
@@ -406,6 +406,9 @@
   .profit-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 12px; }
   .profit-summary-grid > div:nth-child(2) { border-right: 0; }
   .profit-summary-grid > div:nth-child(-n + 2) { border-bottom: 1px solid var(--ui-brand-soft); }
+  .profit-analysis-panel .profit-summary-grid > div:nth-child(even) { border-right: 0; }
+  .profit-analysis-panel .profit-summary-grid > div:nth-child(-n + 4) { border-bottom: 1px solid var(--ui-brand-soft); }
+  .profit-analysis-panel .profit-summary-grid > div:last-child { grid-column: 1 / -1; }
   .profit-summary-grid strong { font-size: 15px; }
   .profit-analysis-table { margin: 0 12px 12px; }
   .profit-analysis-head { display: none; }

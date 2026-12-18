@@ -6,7 +6,9 @@
 
 ## 基线数字
 
-**采集日期：2026-12-18（公司费用付款管理界面统一：工具条提到板块标题行，日常费用与工资登记付款两页签共用同一套工具栏与表格风格；同日微调工具条紧邻标题左侧、1020 单行、390 两行）。** 下表数字来自 232 上当日 `npm run gate` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/home/wangke/t03`**（本机 `rsync -a --delete --exclude node_modules --exclude .git --exclude .scratch --exclude test-results --exclude playwright-report` 同步工作树 `.agents/worktrees/t03-expense-payment-payroll`），Node v22.13.0（`export PATH=/home/wangke/.local/node-v22.13.0-linux-x64/bin:$PATH`），`TMPDIR=$HOME/tmp-e2e`。
+**采集日期：2026-12-18（客户利润分析增加「已收款」：汇总卡五格按 营收、已收款、欠款、成本、利润 排序；表格与 CSV 在「营收」后加「已收」列，列序 营收、已收、欠款、成本、利润）。** 下表数字来自 232 上当日 `npm run gate` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/home/wangke/t04`**（`git archive HEAD`（`c70dd56`）解包 + 本批 6 个改动文件 `scp` 覆盖，逐文件 sha256 与本机一致；`node_modules` 软链到 `~/xinke-oa/node_modules`），Node v22.13.0（`export PATH=/home/wangke/.local/node-v22.13.0-linux-x64/bin:$PATH`），`TMPDIR=$HOME/tmp-e2e`。
+
+**本批改动（客户利润分析加「已收款」，2026-12-18）**：`src/services/profitAnalysis.ts` 的 `ProfitAnalysisRow` 与 `ProfitAnalysisSummary` 增 `received`，`buildProfitAnalysisRows` 把 `calculateFeeSettlement` 的 `received` 写入行、`summarizeProfitAnalysis` 累加它；`src/components/ProfitAnalysisPanel.tsx` 汇总卡加「已收款」第二格（五格：营收、已收款、欠款、成本、利润），表头与数据行在「营收」后加「已收」（`data-label="已收"`），CSV 表头与导出行同步加「已收」；`src/dashboard-overrides.css` 把 `.profit-summary-grid` 由 4 列改 5 列、`.profit-analysis-row` 由 `repeat(4, .85fr)` 改 `repeat(5, .85fr)`，≤760px 五格改 2/2/1 排列。新增 `tests/unit/profitAnalysis.spec.ts`（3 例：同单据同客户回款合计、异客户/异单据排除、五项汇总、空列表全零）与 `tests/unit/profitAnalysisPanel.spec.tsx`（2 例：统计标签与表头/数据行顺序）。`docs/tests-registry.md` 计数行改 222/44 并登记两个新文件。232 `npm run gate`：**222 文件 / 1633 通过 + 1 跳过（共 1634 项）**，check-size **356**、check-boundaries **332**、check-ui 通过、check-registry **266**（unit 222 / e2e 44）。`npm run build`：主 chunk **508019 字节 / 508.02KB / gzip 144.29KB（`dist/assets/index-BIraqcHW.js`）**，主 CSS **188798 字节 / 188.80KB / gzip 31.12KB（`dist/assets/index-Dj0iADYx.css`）**。
 
 **本批改动（公司费用付款管理界面统一，2026-12-18）**：板块的筛选/搜索/类型下拉/导出从页签内部提到板块标题行右侧（`.supplier-accounting-header` 的 `.daily-expenses-toolbar` 槽位），与资金账户管理的工具条同款；日常费用登记付款与工资登记付款两页签改为共用这一套工具栏与表格风格。新增 `src/components/expensePaymentToolbar.ts`（`ExpensePaymentToolbarSlot = { slot, embedded }` 与 `expensePaymentToolbarContext`），`CompanyExpensePaymentPage.tsx` 在外壳 header 里渲染槽位 div 并把 `{ slot, embedded: true }` 经 context 传给各 tabpanel；`DailyExpensesPage.tsx`（`paymentOnly` 变体）与 `CompanyPayrollSummary.tsx` 用 `createPortal` 把**控件本身**塞进槽位（槽位只塞控件、不再套第二层同名 div，避免两层 flex 把控件挤成多行）。工资页签删掉折叠面板，`ExpensePaymentPayrollView` 直接以 `.daily-expenses-page.payroll-payment-page` 渲染 `CompanyPayrollSummary`；工资表改用 `.daily-expense-row` 六列（月份/员工/应发/扣款/实发/状态 + 操作列），工具栏沿用 `RecordFilter`（月份区间）、`搜索员工姓名`、`全部状态`、`ToolbarClear`、`ToolbarExport`（导出 CSV `工资记录.csv`）。测试：`companyExpensePaymentBoard.spec.tsx` 钉住 `公司费用付款管理工具栏` 槽位与「页签内不再有内联工具条」，`companyExpensePayrollTab.spec.tsx` 改断言 `.daily-expenses-page.payroll-payment-page` 且无折叠面板；e2e 工具条定位改 `[aria-label="公司费用付款管理工具栏"]`，工资面板改 `#expense-payment-panel-payroll` + `.daily-expense-row`。232 `npm run gate`：**220 文件 / 1628 通过 + 1 跳过（共 1629 项）**，check-size **356**、check-boundaries **332**、check-ui 通过、check-registry **264**（unit 220 / e2e 44）；数字与上一批相同，本批只在既有文件里重构，没有增减用例。232 相关 e2e（`BASE_URL=http://127.0.0.1:8788`、`TEST_EXTERNAL_SERVER=true`、`TMPDIR=$HOME/tmp-e2e`）：`company-expense-payments` + `payroll` + `payroll-submit` + `payroll-payments` 共 **9 passed（33.2s）**。`npm run build`：主 chunk **507685 字节 / 507.70KB / gzip 143406 字节（`dist/assets/index-BNmtfOcq.js`）**，主 CSS **187682 字节 / 187.68KB / gzip 31031 字节（`dist/assets/index-CKICjoYZ.css`）**；已部署到 232 常驻服务 `~/xinke-oa`（`dist` 备份 `dist-backup-20261217-190154`），`systemctl --user restart xinke-oa-232-test` 后 `http://127.0.0.1:8788` 返回 200。
 
@@ -95,13 +97,13 @@
 | ESLint | 0 error / **0 warning**（票 07 遗留的 `src/services/telemetry/install.ts:40` 未使用导入已由 `473691b` 清掉，2026-12-09 232 实测 `LINT_EXIT=0` 且无任何输出行） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 220 文件 / 1628 项通过 + 1 跳过（共 1629 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
+| 单元测试 | 222 文件 / 1633 项通过 + 1 跳过（共 1634 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
 | 规模检查 | 扫描 356 个文件，豁免 0 个 | `npm run check:size` |
 | import 边界 | 扫描 332 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
-| 用例登记 | 264 个用例（单元 220 / E2E 44）全部已登记，计数行与实测一致 | `npm run check:registry` |
-| 构建 | 主 chunk 507.69KB / gzip 144.23KB（`dist/assets/index-tNKpZk5w.js`，507685 字节；本批新增 `expensePaymentToolbar.ts` 槽位上下文后重新采集） | `npm run build` |
-| 主 CSS | 188.53KB / gzip 31.08KB（`dist/assets/index-DsZFpjhr.css`，188534 字节） | `npm run build` |
+| 用例登记 | 266 个用例（单元 222 / E2E 44）全部已登记，计数行与实测一致 | `npm run check:registry` |
+| 构建 | 主 chunk 508.02KB / gzip 144.29KB（`dist/assets/index-BIraqcHW.js`，508019 字节；本批在利润分析汇总卡/表加「已收款」后重新采集） | `npm run build` |
+| 主 CSS | 188.80KB / gzip 31.12KB（`dist/assets/index-Dj0iADYx.css`，188798 字节） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |
 
 `npm run audit:hi` 的六项指标不在这张表里——它们的口径与 `gate` 各项完全不同，单列在下一节「审计指标口径」，具体数值见每次的运行报告。
