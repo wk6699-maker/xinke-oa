@@ -6,7 +6,7 @@
  */
 import { useMemo, useState, type ReactNode } from "react";
 import { ExpensesPage } from "./ModulePages";
-import { boardHeaderToolbarContext } from "./boardHeaderToolbar";
+import { boardHeaderToolbarContext, boardTabActionsContext } from "./boardHeaderToolbar";
 import "./CompanyExpensePage.css";
 // 页签行沿用资金账户管理的 .funds-page-tabs，不再自建一套尺寸与选中样式。
 import "./FundsAccounts.css";
@@ -44,6 +44,7 @@ export default function CompanyExpensePage({
 }) {
   const [ownTab, setOwnTab] = useState<ExpenseTab>("daily");
   const [toolbarSlot, setToolbarSlot] = useState<HTMLDivElement | null>(null);
+  const [actionsSlot, setActionsSlot] = useState<HTMLDivElement | null>(null);
   // 快照/来源给来的值不可信（旧键或已删除的键）时回到日常费用，避免渲染出空白页签。
   const requestedTab: ExpenseTab = isExpenseTab(tabProp) ? tabProp : ownTab;
   // 票 06 遗留①：没有工资权限时页签行整体不渲染，但受控值仍可能停在工资页签
@@ -65,6 +66,16 @@ export default function CompanyExpensePage({
   const payrollToolbar = useMemo(
     () => ({ slot: tab === "payroll" ? toolbarSlot : null, embedded: true }),
     [tab, toolbarSlot],
+  );
+  // 页签行的操作槽位只属于当前页签；没有页签行（无工资权限）时不给槽位，
+  // 内容组件把操作按钮并回工具条，保持原来的一行布局。
+  const dailyActions = useMemo(
+    () => ({ slot: canViewPayroll && tab === "daily" ? actionsSlot : null }),
+    [canViewPayroll, tab, actionsSlot],
+  );
+  const payrollActions = useMemo(
+    () => ({ slot: canViewPayroll && tab === "payroll" ? actionsSlot : null }),
+    [canViewPayroll, tab, actionsSlot],
   );
   return (
     <ExpensesPage>
@@ -96,16 +107,17 @@ export default function CompanyExpensePage({
                 </button>
               ))}
             </div>
+            <div className="board-tab-actions" ref={setActionsSlot} aria-label="公司费用管理操作" />
           </div>
         )}
         {tab === "daily" && (
           <boardHeaderToolbarContext.Provider value={dailyToolbar}>
-            {dailyContent}
+            <boardTabActionsContext.Provider value={dailyActions}>{dailyContent}</boardTabActionsContext.Provider>
           </boardHeaderToolbarContext.Provider>
         )}
         {tab === "payroll" && (
           <boardHeaderToolbarContext.Provider value={payrollToolbar}>
-            {payrollManagementContent}
+            <boardTabActionsContext.Provider value={payrollActions}>{payrollManagementContent}</boardTabActionsContext.Provider>
           </boardHeaderToolbarContext.Provider>
         )}
       </section>

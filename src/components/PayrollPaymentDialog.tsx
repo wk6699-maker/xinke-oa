@@ -117,7 +117,7 @@ export function PayrollPaymentForm({ record, context, loaded, history, draft, bu
         </tr>)}
         {!history.length && <tr><td colSpan={7} className="inventory-empty">暂无付款记录</td></tr>}
       </tbody></table></ScrollableRecords>
-      {!formOpen && canRegister && <button type="button" className="secondary-btn payroll-payment-add" disabled={busy || !loaded} onClick={onOpenForm}><Plus size={15} />登记付款</button>}
+      {!formOpen && canRegister && <div className="payroll-payment-actions"><button type="button" className="secondary-btn payroll-payment-add" disabled={busy || !loaded} onClick={onOpenForm}><Plus size={15} />登记付款</button></div>}
       {formOpen && <form onSubmit={event => { event.preventDefault(); if (canSubmit) onSubmit(); }}>
         <fieldset disabled={busy} className="payroll-section"><legend>付款信息</legend>
           <div className="payroll-form">

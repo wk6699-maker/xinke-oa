@@ -81,3 +81,36 @@
     min-height: 34px;
   }
 }
+
+/*
+ * 页签行右侧的操作槽位：操作按钮与页签同排、靠右，随页签切换；
+ * 按钮统一为主按钮样式，高度与页签行的 34px 基线对齐。
+ */
+.board-tab-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin-left: auto;
+  flex-shrink: 0;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.board-tab-actions .primary-btn {
+  min-height: 34px;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .app-shell .board-tab-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
+/* 320 宽的巡检视口：页签行已整行换行，操作按钮组占满一行后再换行，避免越过卡片右边界。 */
+@media (max-width: 540px) {
+  .app-shell .board-tab-actions {
+    width: 100%;
+  }
+}

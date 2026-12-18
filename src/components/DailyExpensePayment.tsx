@@ -92,7 +92,7 @@ export function DailyExpensePaymentView({ docId, expenseType, reimburser, summar
       </tr>)}
       {!history.length && <tr><td colSpan={7} className="inventory-empty">暂无付款记录</td></tr>}
     </tbody></table></ScrollableRecords>
-    {!formOpen && canRegister && <button type="button" className="secondary-btn daily-expense-payment-add" disabled={busy} onClick={onOpenForm}><Plus size={15} />登记付款</button>}
+    {!formOpen && canRegister && <div className="daily-expense-payment-actions"><button type="button" className="secondary-btn daily-expense-payment-add" disabled={busy} onClick={onOpenForm}><Plus size={15} />登记付款</button></div>}
     {formOpen && summary && <form className="daily-expense-payment-form" onSubmit={event => { event.preventDefault(); onSubmit(); }}>
       <h4>登记付款</h4>
       <fieldset disabled={busy} className="customer-refund-fields"><div className="inventory-fields">

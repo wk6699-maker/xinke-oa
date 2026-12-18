@@ -102,5 +102,7 @@
 .payroll-payment-list td:first-child { font-variant-numeric: tabular-nums; }
 .payroll-payment-empty { margin: 0; font-size: var(--ui-font-label); color: var(--ui-payroll-ink-soft); }
 /* 票 04：付款明细表下的「登记付款」入口，与日常费用付款弹窗同一个位置与手感。 */
-.payroll-payment-add { margin: 12px 0 0; display: inline-flex; align-items: center; gap: 6px; }
+/* 登记付款入口放在明细表右下侧，与底部的「关闭」按钮区分开。 */
+.payroll-payment-actions { display: flex; justify-content: flex-end; margin: 12px 0 0; }
+.payroll-payment-add { display: inline-flex; align-items: center; gap: 6px; }
 .payroll-payment-history { margin-top: 4px; }

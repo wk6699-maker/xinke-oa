@@ -2,12 +2,14 @@
  * 日常费用管理页：按日期范围、费用类型和报销人筛选并搜索日常费用记录，支持导出与新增费用。
  * `paymentOnly` 变体给公司费用付款管理用：只有登记付款，没有录入与管理入口。
  */
+import { useContext } from "react";
 import { Plus, Search, Settings } from "lucide-react";
 import { createPortal } from "react-dom";
 import { ToolbarClear, ToolbarExport } from "./ui";
 import RecordFilter from "./RecordFilter";
 import { DailyExpenseTable } from "./DailyExpenseTable";
 import { DashboardPagination } from "./Common";
+import { boardTabActionsContext } from "./boardHeaderToolbar";
 import { sortTextValues } from "../services/formatters";
 import type { DailyExpense } from "../types/domain";
 
@@ -124,12 +126,16 @@ export default function DailyExpensesPage({
       {fundsSourceFiltered && <button type="button" className="text-btn" onClick={onClearFundsSource}>清除来源筛选</button>}
     </>
   );
+  // 页签行的操作槽位：公司费用管理的「日常费用」页签把三个管理入口投到页签行右侧，
+  // 与页签同排；没有页签行或独立页面时并回工具条。
+  const tabActions = useContext(boardTabActionsContext);
+  const tabActionsSlot = toolbarEmbedded ? tabActions.slot : null;
   // 管理入口三按钮：台账组（公司费用管理页签）给「费用类型 / 报销人 / 添加日常费用」，
-  // 财务组付款页签（paymentOnly）没有它们。
-  const managementActions = !paymentOnly ? (
-    <div className="toolbar-actions">
+  // 财务组付款页签（paymentOnly）没有它们。三按钮与登记/添加类操作统一为同一套主按钮样式。
+  const managementButtons = !paymentOnly ? (
+    <>
       <button
-        className="secondary-btn small"
+        className="primary-btn small"
         onClick={onOpenExpenseTypeManager}
         disabled={!canManageExpenseTypes}
       >
@@ -137,7 +143,7 @@ export default function DailyExpensesPage({
         费用类型
       </button>
       <button
-        className="secondary-btn small"
+        className="primary-btn small"
         onClick={onOpenReimburserManager}
         disabled={!canManageReimbursers}
       >
@@ -152,8 +158,9 @@ export default function DailyExpensesPage({
         <Plus size={16} />
         添加日常费用
       </button>
-    </div>
+    </>
   ) : null;
+  const managementActions = managementButtons && !tabActionsSlot ? <div className="toolbar-actions">{managementButtons}</div> : null;
   // 槽位里塞控件本身：外壳的 .daily-expenses-toolbar 负责排布；台账组的管理入口三按钮也一起投到页签行。
   const toolbarControls = (
     <>
@@ -163,6 +170,7 @@ export default function DailyExpensesPage({
   );
   return (
     <section className="daily-expenses-page">
+      {tabActionsSlot && managementButtons ? createPortal(managementButtons, tabActionsSlot) : null}
       {toolbarEmbedded ? (
         toolbarSlot ? createPortal(toolbarControls, toolbarSlot) : null
       ) : (

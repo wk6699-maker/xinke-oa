@@ -7,7 +7,8 @@
 .daily-expense-payment-context { margin: 0 0 4px; overflow-wrap: anywhere; }
 .daily-expense-payment-summary { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; }
 .daily-expense-payment-summary span { display: inline-flex; align-items: baseline; gap: 4px; }
-.daily-expense-payment-add { justify-self: start; margin-top: 12px; }
+/* 登记付款入口放在明细表右下侧，与弹窗底部的操作按钮区分开。 */
+.daily-expense-payment-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
 .daily-expense-payment-form h4 { margin: 16px 0 8px; }
 .daily-expense-row .funds-paid-status { color: #176342; }
 .daily-expense-row .funds-unpaid-status { color: #a13636; }

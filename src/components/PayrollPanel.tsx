@@ -5,7 +5,7 @@
  */
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { boardHeaderToolbarContext } from './boardHeaderToolbar';
+import { boardHeaderToolbarContext, boardTabActionsContext } from './boardHeaderToolbar';
 import { Copy, Edit3, Plus, Printer, Trash2, Upload } from 'lucide-react';
 import { ToolbarClear, ToolbarExport } from "./ui";
 import { downloadPayrollTemplate, payrollExportCsv, readPayrollWorkbook, type PayrollImportRow } from '../services/payrollWorkbook';
@@ -140,6 +140,23 @@ export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, on
   const previousRecord = form && data.records.find(item => item.employeeId === form.employeeId && item.month === previousMonth);
   // 公司费用管理「工资管理」页签：工具条投到卡片头签行，标题由板块承担，不再重复 h3。
   const boardHeaderToolbar = useContext(boardHeaderToolbarContext);
+  // 页签行的操作槽位：公司费用管理的「工资管理」页签把导入 / 下载模板 / 登记工资
+  // 投到页签行右侧，与页签同排；独立工资页与无页签行的板块并回工具条。
+  const tabActions = useContext(boardTabActionsContext);
+  const tabActionsSlot = boardHeaderToolbar.embedded ? tabActions.slot : null;
+  // 三个操作按钮统一为同一套主按钮样式，与借款、日常费用的操作按钮一致。
+  const actionButtons = (
+    <>
+      {allowed('payrollEdit') && <><input ref={importInput} type="file" accept=".xlsx" aria-label="导入工资文件" hidden onChange={async e => {
+        const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
+        setBusy(true); setError('');
+        try { setImportRows(await readPayrollWorkbook(file, data.employees, data.records)); }
+        catch (reason) { setError(reason instanceof Error ? reason.message : '读取失败'); }
+        finally { setBusy(false); }
+      }} /><button className="primary-btn small" disabled={busy || loading} onClick={() => importInput.current?.click()}><Upload size={15} />导入</button><button className="primary-btn small" disabled={busy} onClick={() => { void downloadPayrollTemplate().catch(() => setError('模板下载失败')); }}>下载模板</button></>}
+      {allowed('payrollEdit') && <button className="primary-btn small" disabled={loading} onClick={() => { setError(''); setForm({ ...zero, employeeId: '', month: month || localDate().slice(0, 7), note: '' }); }}><Plus size={15} />登记工资</button>}
+    </>
+  );
   const toolbarControls = (
     <>
       {sourceId && <button className="text-btn" onClick={onClearSource}>清除来源筛选</button>}
@@ -150,19 +167,11 @@ export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, on
       <select aria-label="工资状态" value={status} onChange={e => setStatus(e.target.value)}><option value="">全部状态</option>{Object.entries(statuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
       <ToolbarClear filtered={!!(month || search || status)} onClear={() => { setMonth(''); setSearch(''); setStatus(''); }} />
       {canAccess('payrollExport') && <ToolbarExport disabled={loading || !filtered.length} onExport={exportCsv} />}
-      <div className="toolbar-actions">
-        {allowed('payrollEdit') && <><input ref={importInput} type="file" accept=".xlsx" aria-label="导入工资文件" hidden onChange={async e => {
-          const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
-          setBusy(true); setError('');
-          try { setImportRows(await readPayrollWorkbook(file, data.employees, data.records)); }
-          catch (reason) { setError(reason instanceof Error ? reason.message : '读取失败'); }
-          finally { setBusy(false); }
-        }} /><button className="small-btn" disabled={busy || loading} onClick={() => importInput.current?.click()}><Upload size={15} />导入</button><button className="small-btn" disabled={busy} onClick={() => { void downloadPayrollTemplate().catch(() => setError('模板下载失败')); }}>下载模板</button></>}
-        {allowed('payrollEdit') && <button className="primary small-btn" disabled={loading} onClick={() => { setError(''); setForm({ ...zero, employeeId: '', month: month || localDate().slice(0, 7), note: '' }); }}><Plus size={15} />登记工资</button>}
-      </div>
+      {!tabActionsSlot && <div className="toolbar-actions">{actionButtons}</div>}
     </>
   );
   return <section className="payroll-page">
+    {tabActionsSlot ? createPortal(actionButtons, tabActionsSlot) : null}
     {boardHeaderToolbar.embedded ? (
       boardHeaderToolbar.slot ? createPortal(toolbarControls, boardHeaderToolbar.slot) : null
     ) : (
