@@ -206,14 +206,16 @@ export default function CustomerCostTab({
         )}
       </ScrollableRecords>
       {rows.length > 0 &&
-        <DashboardPagination
-          total={rows.length}
-          page={page}
-          pageSize={pageSize}
-          pageCount={pageCount}
-          onPageChange={onPageChange}
-          onPageSizeChange={onPageSizeChange}
-        />}
+        <div className="cost-record-pagination">
+          <DashboardPagination
+            total={rows.length}
+            page={page}
+            pageSize={pageSize}
+            pageCount={pageCount}
+            onPageChange={onPageChange}
+            onPageSizeChange={onPageSizeChange}
+          />
+        </div>}
     </RecordPanel>
   );
 }

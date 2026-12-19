@@ -46,6 +46,22 @@ describe("cost record cumulative profit", () => {
     expect(expanded).toContain('<span class="cost-invoice-requirement">13%专票</span>');
     expect(expanded.match(/13%专票/g)).toHaveLength(1);
   });
+  it('marks an expanded group so the summary and its child cost rows stand apart', () => {
+    const record = { id: 'fee', docId: 'doc', fee: 100 };
+    const html = renderToStaticMarkup(createElement(CostRecordGroup, {
+      record, costs: [{ id: 'one', amount: 10 }], formatMoney: String, canCreate: false,
+      onCreate: () => {}, children: createElement('div', { id: 'cost-record-one' }, 'child'), expanded: true,
+    }));
+    expect(html).toContain('class="cost-record-group is-expanded"');
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain('id="cost-record-one"');
+    const collapsed = renderToStaticMarkup(createElement(CostRecordGroup, {
+      record, costs: [{ id: 'one', amount: 10 }], formatMoney: String, canCreate: false,
+      onCreate: () => {}, children: createElement('div', { id: 'cost-record-one' }, 'child'), expanded: false,
+    }));
+    expect(collapsed).not.toContain('is-expanded');
+    expect(collapsed).not.toContain('cost-record-one');
+  });
   it.each([
     [{ status: 'required' as const, invoiceType: 'vat13Special' }, '13%专票'],
     [{ status: 'required' as const, invoiceType: 'vat6Special' }, '6%专票'],

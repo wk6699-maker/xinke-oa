@@ -28,8 +28,8 @@ export function receiveCustomerPaymentWithFunds(payload, userId, command, requir
   const sourceId = `payment:${payment.id}`;
   const posted = (payload.funds?.events || []).some(event => event.sourceType === 'customerReceipt' && event.sourceId === sourceId);
   const existing = (payload.payments || []).find(item => item.id === payment.id);
-  if (existing && !posted) fail('已有回款请通过历史资金核实，不能作为新增收款入账');
-  if (posted && !existing) fail('已入账收款来源缺失，请先核实');
+  if (existing && !posted) fail('该回款为历史待核实记录，暂不能重新登记入账');
+  if (posted && !existing) fail('已入账收款来源缺失');
   let next = payload;
   if (!existing) {
     if ((payload.clients || []).filter(item => item.id === payment.clientId).length !== 1) fail('收款客户不存在或身份不唯一');
@@ -48,7 +48,7 @@ export function receiveCustomerPaymentWithFunds(payload, userId, command, requir
     });
     protectReconciledFundsHistory(payload, next);
   }
-  const evidence = previewFundsHistory(next, { includePosted: true }).pending.find(item => item.sourceType === 'customerReceipt' && item.sourceId === sourceId);
+  const evidence = previewFundsHistory(next, { includePosted: true, omitRecordNumbers: true }).pending.find(item => item.sourceType === 'customerReceipt' && item.sourceId === sourceId);
   if (!evidence || evidence.issues.length) fail('收款证据不完整，未执行资金入账');
   const permission = businessPermission || (permits(payload, userId, 'paymentCreate') ? 'paymentCreate' : 'feePayment');
   const result = postFundsEvent(next, userId, {

@@ -9,9 +9,7 @@ function handleCustomerReceipts(req, res, deps) {
     readState,
     writeState,
     receiveCustomerPaymentWithFunds,
-    submitCustomerReceiptForReview,
     requireAnyPermission,
-    receiptReviewView,
     publicPayload,
     pendingUploads,
     uploadFilePath,
@@ -26,10 +24,9 @@ function handleCustomerReceipts(req, res, deps) {
       const command = await readJsonBody(req, STATE_MAX_BYTES);
       for (let attempt = 0; attempt < 20; attempt++) {
         const state = await readState();
-        const alreadyPosted = state.payload.funds?.events?.some(event => event.sourceType === 'customerReceipt' && event.sourceId === `payment:${command?.payment?.id}`);
-        const executed = alreadyPosted && !receiptReviewView(state.payload, command?.payment?.id)
-          ? receiveCustomerPaymentWithFunds(state.payload, session.userId, command, requireAnyPermission)
-          : submitCustomerReceiptForReview(state.payload, session.userId, command, requireAnyPermission);
+        // 票 03：客户回款登记即入账，业务记录与资金分录在同一个 CAS 提交。
+        // 历史遗留的待核实/已驳回记录由 receiveCustomerPaymentWithFunds 拒绝，等历史迁移处理。
+        const executed = receiveCustomerPaymentWithFunds(state.payload, session.userId, command, requireAnyPermission);
         if (!executed.replay) {
           for (const attachment of command.payment.attachments) {
             const pending = pendingUploads.get(attachment.id);

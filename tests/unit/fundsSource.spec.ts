@@ -39,11 +39,15 @@ it('uses employees and reimbursers consistently in verification and account ledg
   }
 });
 
-it('uses the same authorized supplier and note metadata in verification and ledger views', () => {
+it('uses the same authorized supplier and note metadata in the ledger view', () => {
   const payload = { ...fixture(), supplierEntities: [{ id: 'supplier', name: '退款供应商' }] };
   Object.assign(payload.inventory.refunds[0], { amount: 12, date: '2026-11-25', method: '现金', note: '退款说明' });
+  const sources = fundsSourceIndex(payload, 'admin');
+  const item = sources.get(key('supplierRefund', 'refund:refund'));
+  expect(item).toMatchObject({ label: '供应商退款', counterpartyName: '退款供应商', note: '退款说明' });
+  // 票 03：退款登记即入账，历史核实列表不再出现供应商退款。
   const result = fundsHistoryView(payload, 'admin');
-  expect(result.pending.find((item: { sourceId: string }) => item.sourceId === 'refund:refund')).toMatchObject({ counterpartyName: '退款供应商', note: '退款说明' });
+  expect(result.pending.find((row: { sourceId: string }) => row.sourceId === 'refund:refund')).toBeUndefined();
 });
 
 it('projects exact authorized business identities without copying business payloads', () => {

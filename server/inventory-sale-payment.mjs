@@ -23,7 +23,7 @@ export function changeSalePaymentAccount(payload, userId, command) {
   if (!line || payments.length !== 1 || !(payments[0].amount > 0)) throw new Error('关联销售回款不存在或不唯一，请核实');
   const payment = payments[0];
   const review = payload.funds?.receiptReviews?.[payment.id];
-  if (review?.status === 'verified' || payload.funds?.events?.some(event => event.sourceType === 'customerReceipt' && event.sourceId === `payment:${payment.id}`)) throw new Error('已核实入账的回款不能修改支付方式');
+  if (review?.status === 'verified' || payload.funds?.events?.some(event => event.sourceType === 'customerReceipt' && event.sourceId === `payment:${payment.id}`)) throw new Error('已入账的回款不能修改支付方式');
   if ((review?.version || 0) !== data.reviewVersion) throw new Error('回款审核状态已更新，请刷新后重试');
   const account = requireFundsAccount(payload, userId, data.accountId, 'post');
   const method = { bank: '银行转账', cash: '现金', wechat: '微信支付', alipay: '支付宝' }[account.kind];

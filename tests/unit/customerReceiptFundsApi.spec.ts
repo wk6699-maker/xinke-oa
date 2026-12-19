@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { inventoryFixture } from '../inventory-fixture.mjs';
 
-it('CAS submits receipts before verification, prevents overcollection and posts only after proof', async () => {
+it('CAS posts receipts directly into the ledger, prevents overcollection and replays each request once', async () => {
   const api = await inventoryFixture(19589);
   try {
     const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'receipt-account', version: 1, data: { name: 'Receipt fixture', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 0, enabled: true, grants: [] } });
@@ -24,8 +24,8 @@ it('CAS submits receipts before verification, prevents overcollection and posts 
     expect((await api.request('/api/customer-receipts', command)).body.replay).toBe(true);
     expect((await api.request('/api/state')).body.version).toBe(snapshot.version);
     const ledger = await api.request(`/api/funds/ledger?accountId=${encodeURIComponent(account.body.result.account.id)}`);
-    expect(ledger.body.entries).toHaveLength(0);
-    expect(ledger.body.closingMinor).toBe(0);
+    expect(ledger.body.entries).toHaveLength(1);
+    expect(ledger.body.closingMinor).toBe(80000);
     const second = { ...command, operationId: 'second', payment: { ...command.payment, id: 'second', amount: 300 }, funds: { version: 3, splits: [{ accountId: account.body.result.account.id, amountMinor: 30000 }] } };
     expect((await api.request('/api/customer-receipts', second)).body.error).toContain('剩余欠款');
     expect((await api.request('/api/customer-receipts', { ...command, payment: { ...command.payment, amount: 799 } })).status).toBe(400);
@@ -42,19 +42,18 @@ it('CAS submits receipts before verification, prevents overcollection and posts 
     expect(afterRace.payload.payments).toHaveLength(2);
     expect(afterRace.payload.payments.reduce((sum: number, item: { amount: number }) => sum + item.amount, 0)).toBe(950);
     const raceLedger = await api.request(`/api/funds/ledger?accountId=${encodeURIComponent(account.body.result.account.id)}`);
-    expect(raceLedger.body.entries).toHaveLength(0);
-    expect(raceLedger.body.closingMinor).toBe(0);
+    expect(raceLedger.body.entries).toHaveLength(2);
+    expect(raceLedger.body.closingMinor).toBe(95000);
     const history = (await api.request('/api/funds/history')).body;
-    const item = history.pending.find((value: { sourceId: string }) => value.sourceId === 'payment:receipt');
-    expect(item.receiptReview.status).toBe('pending');
-    const approval = { type: 'funds.reconcile', operationId: 'approve', version: history.version, sourceVersion: 1, key: item.key, fingerprint: item.fingerprint, reason: 'Checked receipt', reviewVersion: item.receiptReview.version, verificationAttachments: [upload.body.attachment], splits: command.funds.splits };
-    expect((await api.request('/api/funds/commands', { ...approval, verificationAttachments: [] })).status).toBe(400);
-    const approved = await api.request('/api/funds/commands', approval);
-    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
-    expect((await api.request('/api/funds/commands', approval)).body.replay).toBe(true);
+    expect(history.pending.some((value: { sourceId: string }) => value.sourceId === 'payment:receipt')).toBe(false);
+    expect(history.verified.some((value: { sourceType: string }) => value.sourceType === 'customerReceipt')).toBe(false);
+    const approval = { type: 'funds.reconcile', operationId: 'approve', version: history.version, sourceVersion: 1, key: JSON.stringify(['customerReceipt', 'payment:receipt']), fingerprint: 'stale', reason: 'Checked receipt', reviewVersion: 1, verificationAttachments: [upload.body.attachment], splits: command.funds.splits };
+    const verified = await api.request('/api/funds/commands', approval);
+    expect(verified.status, JSON.stringify(verified.body)).toBe(400);
+    expect(verified.body.error).toContain('无需资金核实');
     const posted = (await api.request(`/api/funds/ledger?accountId=${encodeURIComponent(account.body.result.account.id)}`)).body;
-    expect(posted.entries).toHaveLength(1);
-    expect(posted.closingMinor).toBe(80000);
+    expect(posted.entries).toHaveLength(2);
+    expect(posted.closingMinor).toBe(95000);
     const login = await api.request('/api/auth/login', { identifier: 'operator', password: api.password });
     const cookie = login.response.headers.get('set-cookie')!.split(';')[0];
     expect((await api.request('/api/customer-receipts', command, 'POST', { cookie })).status).toBe(403);

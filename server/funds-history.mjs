@@ -192,6 +192,10 @@ export function previewFundsHistory(payload, { includePosted = false, omitRecord
 
 export { activeFundsEvent };
 
+// 票 03：这五类来源登记即入账，不再走资金核实，也不再出现在核实视图里。
+// 其余来源（借款/工资/日常费用付款）仍走原核实链路，等票 04 处理。
+export const directPostingSources = new Set(['customerReceipt', 'customerRefund', 'supplierPayment', 'supplierRefund', 'costPayment']);
+
 // 工资付款的 sourceId 是「记录 + 明细」两级，解析一次供驳回、核实、账户取用。
 function payrollPaymentOf(payload, sourceId) {
   const parts = String(sourceId).split(':');
@@ -346,11 +350,13 @@ export function fundsHistoryView(payload, userId) {
   const verifiedPayroll = previewFundsHistory(payload, { includePosted: true }).pending
     .filter(item => item.sourceType === 'payrollPayment' && payrollPaymentOf(payload, item.sourceId)?.payment.status === 'verified' && !activeFundsEvent(payload, item.sourceType, item.sourceId))
     .map(item => ({ ...item, status: 'verified', canRevoke: false, issues: [] }));
-  const verified = [...verifiedPostings, ...verifiedBorrowing, ...verifiedPayroll];
+  // 票 03：五类登记即入账的来源不再出现在资金核实列表（待核实/已核实/已排除）。
+  const verified = [...verifiedPostings, ...verifiedBorrowing, ...verifiedPayroll].filter(item => !directPostingSources.has(item.sourceType));
   return {
     ...preview, version: fundsAccountState(payload).version,
     verified: verified.map(withSource),
     pending: preview.pending.filter(item => canReview(payload, user, item.sourceType)
+      && !directPostingSources.has(item.sourceType)
       && !(item.sourceType === 'borrowing' && borrowingRecordOf(payload, item.sourceId)?.status === 'verified')
       && !(item.sourceType === 'payrollPayment' && payrollPaymentOf(payload, item.sourceId)?.payment.status === 'verified')
       && Number.isSafeInteger(item.amountMinor) && item.amountMinor > 0
@@ -366,7 +372,7 @@ export function fundsHistoryView(payload, userId) {
       }
       return review ? { ...item, canDeleteRejected: canDeleteRejected(payload, userId, item.sourceType, review), receiptReview: { status: review.status, version: review.version, accountId: review.accountId, rejectionReason: review.rejectionReason || '' } } : item;
     }).map(withSource),
-    excluded: preview.excluded.filter(item => canReview(payload, user, item.sourceType)),
+    excluded: preview.excluded.filter(item => canReview(payload, user, item.sourceType) && !directPostingSources.has(item.sourceType)),
   };
 }
 
@@ -397,6 +403,7 @@ export function reconcileFundsHistory(payload, userId, command) {
   if (command?.type !== 'funds.reconcile' || typeof command.key !== 'string' || typeof command.fingerprint !== 'string') throw new Error('历史核实命令不正确');
   const item = previewFundsHistory(payload, { includePosted: true }).pending.find(value => value.key === command.key);
   if (!item || !canReview(payload, user, item.sourceType)) throw Object.assign(new Error('历史来源不存在或无业务权限'), { status: 403 });
+  if (directPostingSources.has(item.sourceType)) throw new Error('该来源已登记即入账，无需资金核实');
   if (item.fingerprint !== command.fingerprint) throw new Error('历史来源证据已变化，请重新核对');
   const facts = historicalFacts(item, command.supplement);
   const salaryPayment = item.sourceType === 'payrollPayment' ? payrollPaymentOf(payload, item.sourceId) : null;
@@ -564,6 +571,7 @@ export function revokeFundsReconciliation(payload, userId, command) {
   }
   const original = (state.events || []).find(event => event.id === command.eventId && event.evidenceFingerprint && !event.reversesEventId);
   if (!original || !activeFundsEvent(payload, original.sourceType, original.sourceId) || original.id !== activeFundsEvent(payload, original.sourceType, original.sourceId).id) throw new Error('原核实记录不存在或已撤销');
+  if (directPostingSources.has(original.sourceType)) throw new Error('该来源已登记即入账，不能撤销核实');
   if (command.version !== state.version || command.eventVersion !== original.version) throw new Error('资金核实状态已变化，请刷新');
   const originalEntries = (state.entries || []).filter(entry => entry.eventId === original.id);
   if (!originalEntries.length) throw new Error('原资金分录不存在');

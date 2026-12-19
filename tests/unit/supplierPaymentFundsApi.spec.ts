@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { inventoryFixture } from '../inventory-fixture.mjs';
 
-it('submits purchase payment for manual verification with rollback, concurrent replay and deletion protection', async () => {
+it('posts a purchase payment directly with rollback, concurrent replay and deletion protection', async () => {
   const api = await inventoryFixture(19408);
   try {
     const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'purchase-account', version: 1, data: { name: 'Purchase fixture', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, enabled: true, grants: [] } });
@@ -37,16 +37,16 @@ it('submits purchase payment for manual verification with rollback, concurrent r
     expect(replay.body.replay).toBe(true);
     let ledger = await api.request(`/api/funds/ledger?accountId=${encodeURIComponent(account.body.result.account.id)}`);
     expect(ledger.status, JSON.stringify(ledger.body)).toBe(200);
-    expect(ledger.body.entries).toHaveLength(0);
-    expect(ledger.body.closingMinor).toBe(10000);
+    expect(ledger.body.entries).toHaveLength(1);
+    expect(ledger.body.closingMinor).toBe(4000);
     const history = await api.request('/api/funds/history');
     expect(history.status, JSON.stringify(history.body)).toBe(200);
-    const item = history.body.pending.find(item => item.sourceType === 'supplierPayment');
-    expect(item.status).toBe('pending');
-    const verification = { type: 'funds.reconcile', operationId: 'verify-purchase-payment', version: history.body.version, sourceVersion: 1, key: item.key, fingerprint: item.fingerprint, reason: '核对付款凭证', verificationAttachments: [upload.body.attachment], splits: command.funds.splits };
+    expect(history.body.pending.some(item => item.sourceType === 'supplierPayment')).toBe(false);
+    expect(history.body.verified.some(item => item.sourceType === 'supplierPayment')).toBe(false);
+    const verification = { type: 'funds.reconcile', operationId: 'verify-purchase-payment', version: history.body.version, sourceVersion: 1, key: JSON.stringify(['supplierPayment', `purchase:${doc.id}:${command.operationId}`]), fingerprint: 'stale', reason: '核对付款凭证', verificationAttachments: [upload.body.attachment], splits: command.funds.splits };
     const verified = await api.request('/api/funds/commands', verification);
-    expect(verified.status, JSON.stringify(verified.body)).toBe(200);
-    expect((await api.request('/api/funds/commands', verification)).body.replay).toBe(true);
+    expect(verified.status, JSON.stringify(verified.body)).toBe(400);
+    expect(verified.body.error).toContain('无需资金核实');
     ledger = await api.request(`/api/funds/ledger?accountId=${encodeURIComponent(account.body.result.account.id)}`);
     expect(ledger.body.entries).toHaveLength(1);
     expect(ledger.body.closingMinor).toBe(4000);

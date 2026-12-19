@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { customerRefundView, inventoryCommand } from '../../server/inventory.mjs';
 import { inventoryFundsCommand } from '../../server/inventory-funds-command.mjs';
 import { fundsHistoryView, reconcileFundsHistory } from '../../server/funds-history.mjs';
+import { fundsBalanceMinor } from '../../server/funds-ledger.mjs';
 import { updatePermissionSelection, type PermissionHierarchy } from '../../src/services/permissions';
 
 function fixture() {
@@ -18,6 +19,7 @@ function fixture() {
   const returned = confirm({ kind: 'customerReturn', sourceId: sale.id, bucket: 'sellable', lines: [{ productId: product.id, quantity: '1' }] });
   state.users.push({ id: 'finance', role: '财务', permissionGroupId: 'finance' });
   state.permissionGroups = [{ id: 'finance', permissions: ['customerRefunds', 'customerRefundCreate', 'customerRefundEdit', 'customerRefundDelete'] }];
+  state.users[0].status = '正常';
   const values = { sourceId: returned.id, clientId: 'client', docId: sale.feeDocId, amount: '40', date: '2026-11-15', method: '现金', attachments: [{ id: 'upload-1234-abcd.txt', name: 'refund.txt', url: '/uploads/upload-1234-abcd.txt' }] };
   return { run, values, state: () => state, view: () => customerRefundView(state, 'finance') };
 }
@@ -36,40 +38,29 @@ describe('客户退款管理', () => {
       expect(f.state()).toEqual(original);
     }
   });
-  it('历史退款未指定账户时核实也必须上传凭证', () => {
+  it('退款登记保存后直接入账，账户余额与流水立即变化，不再有待核实动作', () => {
     const f = fixture();
-    const refund = f.run('refund.save', { ...f.values, attachments: [{ id: 'upload-1234-abcd.txt', name: 'refund.txt', url: '/uploads/upload-1234-abcd.txt' }] });
-    f.state().users[0].status = '正常';
-    f.state().funds = { schemaVersion: 1, version: 1, accounts: [{ id: 'cash', name: '现金', kind: 'cash', enabled: true, version: 1, openingDate: '2026-01-01', openingBalanceMinor: 100000, grants: [] }], events: [], entries: [], audit: [], operations: {} };
-    const item = fundsHistoryView(f.state(), 'admin').pending.find(row => row.sourceId === `refund:${refund.id}`);
-    const request = { type: 'funds.reconcile', operationId: crypto.randomUUID(), version: 1, sourceVersion: 1, key: item.key, fingerprint: item.fingerprint, reason: '退款核实', splits: [{ accountId: 'cash', amountMinor: 4000 }] };
-    const before = structuredClone(f.state());
-    expect(() => reconcileFundsHistory(f.state(), 'admin', request)).toThrow('请上传核实凭证附件');
-    expect(f.state()).toEqual(before);
-    const verificationAttachments = [{ id: 'proof', name: 'proof.txt', url: '/uploads/proof' }];
-    const verified = reconcileFundsHistory(f.state(), 'admin', { ...request, verificationAttachments });
-    expect(verified.payload.funds.events.at(-1).verificationAttachments).toEqual(verificationAttachments);
-  });
-  it('保存账户后只提交待核实，编辑保留账户，人工核实才记流水', () => {
-    const f = fixture();
-    f.state().users[0].status = '正常';
     f.state().funds = { schemaVersion: 1, version: 1, accounts: [{ id: 'cash', name: '退款现金账户', kind: 'cash', enabled: true, version: 1, openingDate: '2026-01-01', openingBalanceMinor: 100000, grants: [] }], events: [], entries: [], audit: [], operations: {} };
     const command = { type: 'refund.save', data: { ...f.values, accountId: 'cash' }, operationId: crypto.randomUUID() };
     const saved = inventoryFundsCommand(f.state(), 'admin', command);
     expect(saved.result.accountId).toBe('cash');
-    expect(saved.payload.funds.entries).toEqual([]);
-    const pending = fundsHistoryView(saved.payload, 'admin').pending.find(item => item.sourceType === 'customerRefund');
-    expect(pending).toMatchObject({ status: 'pending', amountMinor: 4000, accountIds: ['cash'] });
+    expect(saved.payload.funds.entries).toHaveLength(1);
+    expect(saved.payload.funds.events).toHaveLength(1);
+    expect(saved.payload.funds.events[0]).toMatchObject({ sourceType: 'customerRefund', direction: 'out', amountMinor: 4000 });
+    expect(fundsBalanceMinor(saved.payload, 'cash')).toBe(96000);
+    expect(fundsHistoryView(saved.payload, 'admin').pending).toEqual([]);
     expect(inventoryFundsCommand(saved.payload, 'admin', command).replay).toBe(true);
-    const edited = inventoryFundsCommand(saved.payload, 'admin', { type: 'refund.edit', data: { ...command.data, id: saved.result.id, version: 1, amount: '50' }, operationId: crypto.randomUUID() });
-    expect(edited.result).toMatchObject({ accountId: 'cash', amount: 50 });
-    const item = fundsHistoryView(edited.payload, 'admin').pending.find(item => item.sourceType === 'customerRefund');
-    const verify = { type: 'funds.reconcile', operationId: crypto.randomUUID(), version: edited.payload.funds.version, sourceVersion: 1, key: item.key, fingerprint: item.fingerprint, reason: '核对退款凭证', splits: [{ accountId: 'cash', amountMinor: 5000 }] };
-    expect(() => reconcileFundsHistory(edited.payload, 'admin', verify)).toThrow('凭证');
-    const verified = reconcileFundsHistory(edited.payload, 'admin', { ...verify, verificationAttachments: [{ id: 'proof', name: 'proof.txt', url: '/uploads/proof' }] });
-    expect(verified.payload.funds.entries).toHaveLength(1);
-    expect(fundsHistoryView(verified.payload, 'admin').verified.some(row => row.sourceId === item.sourceId)).toBe(true);
-    expect(() => inventoryFundsCommand(verified.payload, 'admin', { type: 'refund.delete', data: { id: saved.result.id, version: 2 }, operationId: crypto.randomUUID() })).toThrow('不可直接修改或删除');
+    expect(saved.payload.funds.entries).toHaveLength(1);
+    const item = { key: JSON.stringify(['customerRefund', `refund:${saved.result.id}`]), fingerprint: 'x' };
+    expect(() => reconcileFundsHistory(saved.payload, 'admin', { type: 'funds.reconcile', operationId: crypto.randomUUID(), version: saved.payload.funds.version, sourceVersion: 1, key: item.key, fingerprint: item.fingerprint, reason: '核对退款凭证', splits: [{ accountId: 'cash', amountMinor: 4000 }] })).toThrow('无需资金核实');
+  });
+  it('历史退款未指定账户时不能被重新解释为入账', () => {
+    const f = fixture();
+    const refund = f.run('refund.save', f.values, 'admin');
+    f.state().funds = { schemaVersion: 1, version: 1, accounts: [{ id: 'cash', name: '现金', kind: 'cash', enabled: true, version: 1, openingDate: '2026-01-01', openingBalanceMinor: 100000, grants: [] }], events: [], entries: [], audit: [], operations: {} };
+    expect(f.state().funds.entries).toEqual([]);
+    expect(fundsHistoryView(f.state(), 'admin').pending).toEqual([]);
+    expect(refund.id).toBeTruthy();
   });
   it('以真实资金来源标记已入账退款，不凭金额或状态推断', () => {
     const f = fixture();

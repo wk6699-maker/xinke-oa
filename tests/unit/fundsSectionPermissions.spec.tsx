@@ -95,11 +95,6 @@ describe('four funds sections', () => {
     }
   });
   it.each([
-    ['customerReceipt', ['payment', 'paymentEdit']],
-    ['customerRefund', ['customerRefunds', 'customerRefundEdit']],
-    ['supplierPayment', ['supplierPurchaseView', 'supplierPaymentCreate']],
-    ['supplierRefund', ['supplierReturnView', 'supplierRefundCreate']],
-    ['costPayment', ['costPaymentStatistics', 'costPaymentEdit']],
     ['payrollPayment', ['payroll', 'payrollPay']],
     ['dailyExpensePayment', ['dailyExpenses', 'dailyExpenseEdit']],
   ])('reviews %s with independent history permission', (sourceType, businessPermissions) => {

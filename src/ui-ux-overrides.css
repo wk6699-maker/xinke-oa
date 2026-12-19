@@ -187,6 +187,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .cost-records-table .cost-grid { min-width: 1220px; }
 .cost-record-summary { background: var(--ui-surface-muted, var(--ui-surface-muted)); }
 .cost-record-summary small { display: block; margin-top: 4px; color: var(--ui-muted); font-size: 10px; }
+.cost-record-group.is-expanded { border-bottom: 2px solid var(--ui-border-strong); }
+.cost-record-group.is-expanded > .cost-record-summary { background: var(--ui-brand-soft); box-shadow: inset 4px 0 0 var(--ui-brand); }
+.cost-record-group.is-expanded > .cost-record-summary strong { color: var(--ui-brand-dark); }
+.cost-record-group.is-expanded > .cost-record-summary small { color: var(--ui-brand-dark); }
+.cost-record-group.is-expanded > div[id^="cost-record-"] { padding-left: 18px; background: var(--ui-surface); box-shadow: inset 4px 0 0 var(--ui-brand); border-bottom: 1px dashed var(--ui-border); }
+.cost-record-group.is-expanded > div[id^="cost-record-"]:last-child { border-bottom: 0; }
 .payment-detail-grid { grid-template-columns: 1.3fr 1fr 1fr 1fr 1.5fr 1.4fr .8fr 88px; min-width: 880px; }
 .customer-info-row { grid-template-columns: 1fr 2.8fr .8fr 76px; min-width: 620px; }
 .cost-records-table .cost-grid .record-actions { display: grid; grid-template-columns: repeat(3, 34px); gap: 3px; justify-content: end; width: 108px; }

@@ -1,7 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { inventoryFixture } from '../inventory-fixture.mjs';
-import { DatabaseSync } from 'node:sqlite';
 import { reloadAndWaitForApp } from './support/app-ready';
 
 let api: Awaited<ReturnType<typeof inventoryFixture>>;
@@ -423,7 +422,7 @@ test('paid purchase selects and saves a real payment account', async ({ page }) 
   const initial = (await api.request('/api/funds/accounts')).body;
   const created = await api.request('/api/funds/commands', {
     type: 'funds.account.save', operationId: crypto.randomUUID(), version: initial.version,
-    data: { name: '采购付款账户', kind: 'cash', ownership: 'corporate', custodian: 'Fixture', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 0, enabled: true, grants: [] },
+    data: { name: '采购付款账户', kind: 'cash', ownership: 'corporate', custodian: 'Fixture', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 100000, enabled: true, grants: [] },
   });
   expect(created.status, JSON.stringify(created.body)).toBe(200);
   const supplier = (await api.command({ type: 'supplier.save', data: { name: '账户测试供应商' } })).body.result;
@@ -478,9 +477,12 @@ test('paid purchase selects and saves a real payment account', async ({ page }) 
   const purchase = (await response.json()).result;
   const confirmed = await api.command({ type: 'document.confirm', data: { id: purchase.id, version: purchase.version } });
   expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(200);
+  // 票 03：确认采购时已付款行直接入账，账户流水立刻出现分录，余额立即减少。
+  const ledger = (await api.request(`/api/funds/ledger?accountId=${account.id}`)).body;
+  expect(ledger.entries).toHaveLength(1);
+  expect(ledger.closingMinor).toBe(90300);
   const history = (await api.request('/api/funds/history')).body;
-  const item = history.pending.find((item: { sourceId: string }) => item.sourceId.startsWith(`purchase:${purchase.id}:`));
-  expect(item).toMatchObject({ amountMinor: 9700, accountIds: [account.id], counterpartyName: supplier.name, issues: [] });
+  expect(history.pending.some((item: { sourceId: string }) => item.sourceId.startsWith(`purchase:${purchase.id}:`))).toBe(false);
   await page.setViewportSize({ width: 1280, height: 900 });
   await sidebar.getByRole('button', { name: '总览', exact: true }).click();
   const overviewGroup = sidebar.locator('.nav-group').filter({ has: page.getByRole('button', { name: '总览', exact: true }) });
@@ -490,15 +492,15 @@ test('paid purchase selects and saves a real payment account', async ({ page }) 
   await expect(sidebar.getByRole('button', { name: '财务管理', exact: true })).not.toHaveClass(/active/);
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
   await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
+  // 已入账的采购付款不再进入资金核实列表，只在账户流水里出现。
   await page.getByRole('textbox', { name: '搜索资金账户', exact: true }).fill(purchase.id);
-  const row = page.locator('.funds-history-table tbody tr').filter({ hasText: purchase.id });
-  await expect(row).toHaveCount(1);
-  await expect(row).toContainText('97.00');
-  await expect(row).toContainText('采购付款账户');
-  await expect(row).toContainText('待核实');
-  await expect(row).not.toContainText('依据完整');
-  await row.getByRole('button', { name: '核实归属', exact: true }).click();
-  await expect(page.getByLabel('资金账户', { exact: true })).toHaveValue(account.id);
+  await expect(page.locator('.funds-history-table tbody tr').filter({ hasText: purchase.id })).toHaveCount(0);
+  await page.getByLabel('搜索资金账户', { exact: true }).fill('');
+  await page.getByRole('tab', { name: '账户流水', exact: true }).click();
+  await page.getByLabel('查看账户流水', { exact: true }).selectOption(account.id);
+  const ledgerRow = page.getByRole('region', { name: '资金流水 · 采购付款账户', exact: true }).locator('tbody tr').filter({ hasText: '97.00' });
+  await expect(ledgerRow).toHaveCount(1);
+  await expect(ledgerRow).toContainText('采购付款');
 });
 
 test('history columns follow counterparty date type order with matching export', async ({ page }, testInfo) => {
@@ -748,74 +750,6 @@ test('account create, lost-response replay, edit and mobile layout', async ({ pa
   }
 });
 
-test('historical verification restores an uncertain request and posts only once on mobile', async ({ page }) => {
-  test.setTimeout(120000);
-  const accounts = (await api.request('/api/funds/accounts')).body;
-  let account = accounts.accounts.find((item: { openingBalanceMinor: number }) => item.openingBalanceMinor === 12025) ?? accounts.accounts[0];
-  if (!account) {
-    const created = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'history-recovery-account', version: accounts.version, data: { name: '核实恢复测试账户', kind: 'cash', ownership: 'corporate', custodian: 'Fixture', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-25', openingBalanceMinor: 0, enabled: true, grants: [] } });
-    expect(created.status, JSON.stringify(created.body)).toBe(200);
-    account = created.body.result.account;
-  }
-  const db = new DatabaseSync(api.database);
-  try {
-    const payload = JSON.parse(String(db.prepare('SELECT payload FROM app_state WHERE id = 1').get()!.payload));
-    payload.clients = [{ id: 'browser-client', name: 'Browser source client', company: 'Browser source client', groupId: 'g1', startDate: account.openingDate, endDate: account.openingDate, createdAt: account.openingDate, phone: '', email: '' }];
-    payload.records = [{ id: 'browser-fee', docId: 'browser-document', clientId: 'browser-client', feeType: '服务费', fee: 12, paid: 0, start: account.openingDate, end: account.openingDate, recordDate: account.openingDate, paymentDate: '', method: '', note: '', attachments: [] }];
-    payload.payments = [{ id: 'browser-history', recordNumber: 'HK-20261125-00002', clientId: 'browser-client', docId: 'browser-document', amount: 12, paymentDate: account.openingDate, method: '现金', attachments: [] }];
-    payload.funds.receiptReviews = { ...payload.funds.receiptReviews, 'browser-history': { status: 'pending', version: 1, accountId: account.id, history: [] } };
-    db.prepare('UPDATE app_state SET payload = ?, version = version + 1 WHERE id = 1').run(JSON.stringify(payload));
-  } finally { db.close(); }
-  await page.goto('http://127.0.0.1:5223');
-  await page.getByLabel(/用户名|账号/).fill('admin');
-  await page.locator('input[autocomplete="current-password"]').fill(api.password);
-  await page.getByRole('button', { name: '进入工作台' }).click();
-  const sidebar = page.locator('.app-sidebar');
-  await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
-  await page.getByRole('tab', { name: '资金核实', exact: true }).click();
-  const modal = page.getByRole('tabpanel', { name: '资金核实', exact: true });
-  await modal.getByRole('row').filter({ hasText: 'HK-20261125-00002' }).getByRole('button', { name: '核实归属' }).click();
-  await expect(modal.locator('.funds-history-modal')).toBeVisible();
-  await modal.getByRole('button', { name: '取消', exact: true }).click();
-  await expect(modal.locator('.funds-history-modal')).toHaveCount(0);
-  await modal.getByRole('row').filter({ hasText: 'HK-20261125-00002' }).getByRole('button', { name: '核实归属' }).click();
-  await expect(modal.getByLabel('资金账户', { exact: true })).toHaveValue(account.id);
-  await expect(modal.getByLabel('资金账户', { exact: true })).toBeDisabled();
-  await expect(modal.getByRole('button', { name: '确认核实', exact: true })).toBeDisabled();
-  await modal.getByLabel('上传核实凭证', { exact: true }).setInputFiles({ name: 'verification-proof.txt', mimeType: 'text/plain', buffer: Buffer.from('Browser fixture verification proof') });
-  await expect(modal.getByRole('button', { name: '确认核实', exact: true })).toBeEnabled();
-  await modal.getByLabel('核实依据 / 驳回原因', { exact: true }).fill('Browser fixture evidence');
-  for (const width of [320, 390, 430]) {
-    await page.setViewportSize({ width, height: 844 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false);
-    await modal.getByRole('button', { name: '确认核实', exact: true }).scrollIntoViewIfNeeded();
-    await expect(modal.getByRole('button', { name: '确认核实', exact: true })).toBeInViewport();
-    await page.screenshot({ path: `test-results/funds-history-${width}.png`, fullPage: true });
-  }
-  const commands: unknown[] = [];
-  await page.route('**/api/funds/commands', async route => {
-    commands.push(route.request().postDataJSON());
-    if (commands.length === 1) { const response = await route.fetch(); expect(response.ok(), await response.text()).toBe(true); await route.abort('failed'); }
-    else await route.continue();
-  });
-  await modal.getByRole('button', { name: '确认核实', exact: true }).click();
-  await expect(modal.getByRole('button', { name: '重试原核实请求' })).toBeVisible();
-  await reloadAndWaitForApp(page);
-  await expect(page.getByRole('tab', { name: '资金核实', exact: true })).toBeVisible();
-  await expect(page.getByRole('tab', { name: '资金核实', exact: true })).toHaveAttribute('aria-selected', 'true');
-  await modal.getByRole('button', { name: '重试原核实请求' }).click();
-  await expect(modal.getByRole('button', { name: '重试原核实请求' })).toHaveCount(0);
-  expect(commands).toHaveLength(2);
-  expect(commands[0]).toEqual(commands[1]);
-  const persisted = new DatabaseSync(api.database);
-  try {
-    const payload = JSON.parse(String(persisted.prepare('SELECT payload FROM app_state WHERE id = 1').get()!.payload));
-    expect(payload.funds.events.filter((event: { sourceId?: string }) => event.sourceId === 'payment:browser-history')).toHaveLength(1);
-    expect(payload.funds.entries).toHaveLength(1);
-  } finally { persisted.close(); }
-});
-
 test('transfer restores a lost response and ledger separates transfers from operating income', async ({ page }) => {
   test.setTimeout(120000);
   const initial = (await api.request('/api/funds/accounts')).body;
@@ -961,65 +895,6 @@ test('ledger source references reopen the same filtered report on desktop and mo
   await expect(modal.getByRole('button', { name: /^(HK-|browser)/ }).first()).toBeVisible();
 });
 
-
-test('missing historical date and method require attestation and survive a lost response', async ({ page }, testInfo) => {
-  test.setTimeout(120000);
-  const accounts = (await api.request('/api/funds/accounts')).body.accounts;
-  const account = accounts.find((item: { openingBalanceMinor: number }) => item.openingBalanceMinor === 12025) ?? accounts[0];
-  const db = new DatabaseSync(api.database);
-  try {
-    const payload = JSON.parse(String(db.prepare('SELECT payload FROM app_state WHERE id = 1').get()!.payload));
-    payload.payments.push({ id: 'missing-evidence', clientId: 'browser-client', docId: 'browser-document', amount: 1, paymentDate: '', method: '', attachments: [] });
-    db.prepare('UPDATE app_state SET payload = ?, version = version + 1 WHERE id = 1').run(JSON.stringify(payload));
-  } finally { db.close(); }
-  await page.goto('http://127.0.0.1:5223');
-  await page.getByLabel(/用户名|账号/).fill('admin');
-  await page.locator('input[autocomplete="current-password"]').fill(api.password);
-  await page.getByRole('button', { name: '进入工作台' }).click();
-  const sidebar = page.locator('.app-sidebar');
-  await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
-  await page.getByRole('tab', { name: '资金核实', exact: true }).click();
-  const modal = page.getByRole('tabpanel', { name: '资金核实', exact: true });
-  await modal.getByRole('row').filter({ hasText: 'browser-document' }).getByRole('button', { name: '核实归属' }).click();
-  await modal.getByLabel('核实实际日期', { exact: true }).fill(account.openingDate);
-  await modal.getByLabel('核实收付方式', { exact: true }).selectOption(account.id);
-  await modal.getByLabel('资金账户', { exact: true }).selectOption(account.id);
-  await modal.getByLabel('分配金额（元）', { exact: true }).fill('1');
-  await modal.getByRole('button', { name: '添加分配', exact: true }).click();
-  await modal.getByPlaceholder('请填写核实依据；驳回时填写原因').fill('Verified against fixture bank evidence');
-  for (const width of [320, 390, 430]) {
-    await page.setViewportSize({ width, height: 844 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false);
-    await modal.getByRole('button', { name: '确认核实', exact: true }).scrollIntoViewIfNeeded();
-    await expect(modal.getByRole('button', { name: '确认核实', exact: true })).toBeInViewport();
-    await page.screenshot({ path: testInfo.outputPath(`funds-evidence-${width}.png`), fullPage: true });
-  }
-  const commands: unknown[] = [];
-  await page.route('**/api/funds/commands', async route => {
-    commands.push(route.request().postDataJSON());
-    if (commands.length === 1) { const response = await route.fetch(); expect(response.ok(), await response.text()).toBe(true); await route.abort('failed'); }
-    else await route.continue();
-  });
-  await modal.getByRole('button', { name: '确认核实', exact: true }).click();
-  await expect(modal.getByRole('button', { name: '重试原核实请求' })).toBeVisible();
-  await page.route('**/api/funds/history', async route => {
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    await route.continue();
-  });
-  await reloadAndWaitForApp(page);
-  await expect(page.getByRole('tab', { name: '资金核实', exact: true })).toHaveAttribute('aria-selected', 'true');
-  await modal.getByRole('button', { name: '重试原核实请求' }).click();
-  await expect(modal.getByRole('button', { name: '重试原核实请求' })).toHaveCount(0);
-  expect(commands).toHaveLength(2);
-  expect(commands[0]).toEqual(commands[1]);
-  const persisted = new DatabaseSync(api.database);
-  try {
-    const payload = JSON.parse(String(persisted.prepare('SELECT payload FROM app_state WHERE id = 1').get()!.payload));
-    expect(payload.funds.events.filter((event: { sourceId?: string }) => event.sourceId === 'payment:missing-evidence')).toHaveLength(1);
-    expect(payload.payments.find((payment: { id: string }) => payment.id === 'missing-evidence')).toMatchObject({ paymentDate: '', method: '' });
-  } finally { persisted.close(); }
-});
 
 test('funds tabs show independent inline pages across desktop and mobile', async ({ page }) => {
   const fallbackAccount = { id: 'browser-cost-account', version: 1, name: '测试账户', kind: 'cash', ownership: 'corporate', custodian: 'Fixture', institution: '', last4: '', currency: 'CNY', enabled: true, openingDate: '2026-11-01', openingBalanceMinor: 0, effectiveRights: ['view', 'export', 'transfer', 'post'], grants: [] };

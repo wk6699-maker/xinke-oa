@@ -8,8 +8,8 @@ function handleCostPayments(req, res, deps) {
   const {
     readState,
     writeState,
-    savePaidCostForReview,
-    submitCostPaymentForReview,
+    savePaidCostWithFunds,
+    payCustomerCostsWithFunds,
     requireAnyPermission,
     normalizeIncomingPayload,
     publicPayload,
@@ -26,9 +26,10 @@ function handleCostPayments(req, res, deps) {
       const command = await readJsonBody(req, STATE_MAX_BYTES);
       for (let attempt = 0; attempt < 20; attempt++) {
         const state = await readState();
+        // 票 03：成本付款登记即入账；cost 请求是新成本连同首笔付款一次事务保存。
         const executed = command.cost
-          ? savePaidCostForReview(state.payload, session.userId, command, requireAnyPermission, normalizeIncomingPayload)
-          : submitCostPaymentForReview(state.payload, session.userId, command, requireAnyPermission);
+          ? savePaidCostWithFunds(state.payload, session.userId, command, requireAnyPermission, normalizeIncomingPayload)
+          : payCustomerCostsWithFunds(state.payload, session.userId, command, requireAnyPermission);
         if (!executed.replay) {
           for (const attachment of command.attachments || []) {
             const pending = pendingUploads.get(attachment.id);

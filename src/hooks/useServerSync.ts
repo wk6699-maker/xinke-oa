@@ -325,7 +325,7 @@ export function useServerSync({
       version.current = result.version;
       dataRef.current = merged;
       applyRef.current(merged);
-      notifyRef.current?.("成本付款已保存，待核实后计入账户流水");
+      notifyRef.current?.("成本付款已保存并已入账");
     } finally {
       commandRunning.current = false;
       setPulse(current => current + 1);

@@ -55,22 +55,25 @@ test('customer refund records the refund and mirrored receipt without a funds co
   // 退款镜像同步写入客户账目，金额取负；这是「钱去哪了」的唯一凭据。
   expect(state.payload.payments.find((item: { id: string }) => item.id === refund.id)).toMatchObject({ id: refund.id, sourceId: refund.id, inventoryRefund: true, amount: -40 });
   const ledger = (await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body;
-  expect(ledger.entries).toHaveLength(0);
-  expect(ledger.closingMinor).toBe(10000);
+  // 票 03：客户退款登记保存即入账，账户流水立刻出现这笔分录，余额立即减少。
+  expect(ledger.entries).toHaveLength(1);
+  expect(ledger.closingMinor).toBe(6000);
   const view = (await api.request('/api/customer-refunds')).body;
-  expect(view.refunds.find((item: { id: string }) => item.id === refund.id).fundsPosted).toBe(false);
+  expect(view.refunds.find((item: { id: string }) => item.id === refund.id).fundsPosted).toBe(true);
   await page.getByRole('button', { name: '退款明细', exact: true }).click();
   const history = page.getByRole('dialog', { name: '客户退款明细', exact: true });
-  await expect(history).toContainText('已退款·待核实');
-  await expect(history.getByRole('button', { name: '修改退款', exact: true })).toBeVisible();
-  await expect(history.getByRole('button', { name: '删除退款', exact: true })).toBeVisible();
-  // 待核实态下退款仍可撤回：删除同时清掉镜像，客户账目回到登记前。
-  expect((await api.command({ type: 'refund.delete', data: { id: refund.id, version: refund.version } })).status).toBe(200);
-  const cleared = (await api.request('/api/state')).body;
-  const clearedInventory = (await api.request('/api/inventory')).body;
-  expect(clearedInventory.refunds.find((item: { id: string }) => item.id === refund.id)).toBeUndefined();
-  expect(cleared.payload.payments.filter((item: { inventoryRefund?: boolean }) => item.inventoryRefund)).toHaveLength(0);
-  expect((await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body.closingMinor).toBe(10000);
+  await expect(history).toContainText('已退款·已入账');
+  await expect(history).not.toContainText('待核实');
+  // 已入账的退款不能直接修改或删除，业务账、镜像与分录都保持不变。
+  await expect(history.getByRole('button', { name: '修改退款', exact: true })).toHaveCount(0);
+  await expect(history.getByRole('button', { name: '删除退款', exact: true })).toHaveCount(0);
+  const rejectedDelete = await api.command({ type: 'refund.delete', data: { id: refund.id, version: refund.version } });
+  expect(rejectedDelete.status).toBe(400);
+  expect(rejectedDelete.body.error).toContain('先撤销核实');
+  const after = (await api.request('/api/inventory')).body;
+  expect(after.refunds.find((item: { id: string }) => item.id === refund.id)).toBeDefined();
+  expect((await api.request('/api/state')).body.payload.payments.filter((item: { inventoryRefund?: boolean }) => item.inventoryRefund)).toHaveLength(1);
+  expect((await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body.closingMinor).toBe(6000);
 });
 
 // 日常费用付款登记只落待核实明细：不动资金账户，钱在资金核实环节才出账。
@@ -206,10 +209,10 @@ test('supplier refund records the receipt against the chosen account exactly onc
   // 到账金额累加到退货单的 received 上，这是「钱去哪了」的业务凭据。
   const received = saved.documents.find((document: { id: string }) => document.id === returned.id);
   expect(received).toMatchObject({ receivable: 100, received: 60 });
-  // 退款登记不写资金账目：账户余额仍停在期初。
+  // 票 03：供应商退款登记保存即入账，账户流水立刻出现入账分录，余额立即增加。
   const ledger = (await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body;
-  expect(ledger.entries).toHaveLength(0);
-  expect(ledger.closingMinor).toBe(10000);
+  expect(ledger.entries).toHaveLength(1);
+  expect(ledger.closingMinor).toBe(16000);
 });
 
 // 工资付款改成笔级模型后，「登记工资发放」这条记录级审批链不复存在：

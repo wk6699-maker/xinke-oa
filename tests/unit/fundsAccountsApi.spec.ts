@@ -1,22 +1,26 @@
 import { expect, it } from 'vitest';
 import { inventoryFixture } from '../inventory-fixture.mjs';
 import { fundsBalanceMinor } from '../../server/funds-ledger.mjs';
+import { protectReconciledFundsHistory } from '../../server/funds-history.mjs';
 
 it('reconciles trusted history with CAS rollback, replay and source deduplication', async () => {
+  // 票 03：客户收款已登记即入账，不再走核实；这里用仍走核实的借款来源验证同一组 CAS/重放/去重/保护行为。
   const api = await inventoryFixture(19386);
   try {
     const data = { name: 'History account', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 0, enabled: true, grants: [] };
     const created = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'history-account', version: 1, data });
     expect(created.status).toBe(200);
+    const accountId = created.body.result.account.id;
     const proof = await api.request('/api/uploads', { name: 'proof.txt', mime: 'text/plain', dataUrl: 'data:text/plain;base64,dGVzdA==' });
     await api.updatePersistedPayload(payload => {
-      payload.payments = [{ id: 'historical-payment', amount: 12, paymentDate: '2026-11-02', method: '现金' }];
-      payload.funds.receiptReviews = { 'historical-payment': { status: 'pending', version: 1, accountId: created.body.result.account.id, history: [] } };
+      payload.funds.borrowers = [{ id: 'b1', name: '张三', phone: '', cardNumber: '', status: '启用', version: 1, createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-01T00:00:00.000Z' }];
+      payload.funds.borrowingRecords = [{ id: 'historical-borrowing', recordNumber: 'JK-20261102-00001', type: '借入', borrowerId: 'b1', amountMinor: 1200, accountId, occurredOn: '2026-11-02', externalDocNumber: '', note: '临时周转', attachments: [], status: 'pending', version: 1, reviewVersion: 0, createdBy: 'admin', createdAt: '2026-11-02T00:00:00.000Z', updatedBy: 'admin', updatedAt: '2026-11-02T00:00:00.000Z' }];
     });
     const preview = await api.request('/api/funds/history');
     expect(preview.status, JSON.stringify(preview.body)).toBe(200);
-    const item = preview.body.pending.find((value: { sourceId: string }) => value.sourceId === 'payment:historical-payment');
-    const command = { type: 'funds.reconcile', operationId: 'verify-history', version: preview.body.version, sourceVersion: 1, key: item.key, fingerprint: item.fingerprint, reason: '核对凭证', reviewVersion: 1, verificationAttachments: [proof.body.attachment], splits: [{ accountId: created.body.result.account.id, amountMinor: 1200 }] };
+    const item = preview.body.pending.find((value: { sourceId: string }) => value.sourceId === 'borrowing:historical-borrowing');
+    expect(item, JSON.stringify(preview.body)).toBeTruthy();
+    const command = { type: 'funds.reconcile', operationId: 'verify-history', version: preview.body.version, sourceVersion: 1, key: item.key, fingerprint: item.fingerprint, reason: '核对凭证', reviewVersion: 1, verificationAttachments: [proof.body.attachment], splits: [{ accountId, amountMinor: 1200 }], supplement: { method: '银行转账' } };
     await api.withWriteFailure(async () => {
       expect((await api.request('/api/funds/commands', command)).status).not.toBe(200);
       expect((await api.request('/api/funds/history')).body.pending).toContainEqual(item);
@@ -26,17 +30,16 @@ it('reconciles trusted history with CAS rollback, replay and source deduplicatio
     expect((await api.request('/api/funds/commands', command)).body.replay).toBe(true);
     expect((await api.request('/api/funds/history')).body.pending).not.toContainEqual(item);
     expect((await api.request('/api/funds/commands', { ...command, operationId: 'duplicate', version: preview.body.version + 1 })).status).toBe(400);
-    const snapshot = (await api.request('/api/state')).body;
-    const deleted = await api.request('/api/state', { payload: { ...snapshot.payload, payments: [] } }, 'PUT', { 'if-match': String(snapshot.version) });
-    expect(deleted.status, JSON.stringify(deleted.body)).toBe(400);
-    expect(deleted.body.error).toContain('直接修改或删除');
-    expect((await api.request('/api/state')).body.version).toBe(snapshot.version);
+    // 已核实记录受保护：整包候选把借款记录删掉/改金额必须被拒（资金域不在公共 state 里，直接验保护函数）。
+    const protectedPayload = await api.readPersistedPayload();
+    expect(() => protectReconciledFundsHistory(protectedPayload, { ...protectedPayload, funds: { ...protectedPayload.funds, borrowingRecords: [] } })).toThrow('直接修改或删除');
+    expect(() => protectReconciledFundsHistory(protectedPayload, { ...protectedPayload, funds: { ...protectedPayload.funds, borrowingRecords: [{ ...protectedPayload.funds.borrowingRecords[0], amountMinor: 999 }] } })).toThrow('直接修改或删除');
     {
       const payload = await api.readPersistedPayload();
       expect(payload.funds.entries).toHaveLength(1);
       expect(payload.funds.events[0]).toMatchObject({ evidenceFingerprint: item.fingerprint });
-      expect(payload.payments[0]).toMatchObject({ paymentDate: '2026-11-02', method: '现金' });
-      expect(fundsBalanceMinor(payload, created.body.result.account.id)).toBe(1200);
+      expect(payload.funds.borrowingRecords[0]).toMatchObject({ status: 'verified', verifiedBy: 'admin' });
+      expect(fundsBalanceMinor(payload, accountId)).toBe(1200);
     }
     const login = await api.request('/api/auth/login', { identifier: 'operator', password: api.password });
     const cookie = login.response.headers.get('set-cookie')!.split(';')[0];

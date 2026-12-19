@@ -2,10 +2,10 @@
  * 客户模块共享布局：提供费用、回款、成本、运维资料页签与最近客户面板、客户详情头部等通用页面结构。
  */
 import { recordNumber } from '../services/recordNumber';
+import { isLegacyReceiptReview } from '../services/fundsHistoryPresentation';
 import { costPaidAmount, costRemainingAmount, costPaymentStatus } from '../services/costPaymentSummary';
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoiceTypes } from '../../shared/invoice-ledger.mjs';
-import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
 import type { Attachment, CostPaymentRecord, CustomerReturnRecord, RecordItem } from "../types/domain";
 import { calculateCostProfit } from "../services/feeSettlement";
 import { Banknote, Check, Copy, ChevronDown, ChevronRight, Edit3, ExternalLink, FileText, Paperclip, Plus, Search, Trash2 } from "lucide-react";
@@ -405,10 +405,11 @@ type PaymentRecordRowProps = {
 };
 
 export function PaymentRecordRow({ record, formatMoney, canEdit, canDelete, onEdit, onDelete, onViewInvoices, invoiceDetailsDisabled = false }: PaymentRecordRowProps) {
-  const rejected = record.receiptReview?.status === 'rejected';
+  const legacyReview = isLegacyReceiptReview(record.receiptReview) ? record.receiptReview : undefined;
+  const rejected = legacyReview?.status === 'rejected';
   return (
     <div className={`record-grid payment-detail-grid${rejected ? ' payment-rejected-row' : ''}`} key={record.id}>
-      <div><strong className={rejected ? 'payment-rejected-value' : undefined}>{record.docId}</strong>{record.recordNumber && <small>记录编号：{recordNumber(record)}</small>}{record.receiptReview && <small className={rejected ? 'funds-rejected-status payment-rejected-value' : ''}>{({ pending: '待核实', rejected: '已驳回', verified: '已入账' })[record.receiptReview.status]}</small>}</div>
+      <div><strong className={rejected ? 'payment-rejected-value' : undefined}>{record.docId}</strong>{record.recordNumber && <small>记录编号：{recordNumber(record)}</small>}{legacyReview && <small className={rejected ? 'funds-rejected-status payment-rejected-value' : ''}>{({ pending: '待核实', rejected: '已驳回', verified: '已入账' })[legacyReview.status]}</small>}</div>
       <span>{record.paymentDate}</span>
       <span>{record.method}</span>
       <strong className={rejected ? 'payment-rejected-value' : 'green'}>{formatMoney(record.amount)}</strong>
@@ -417,7 +418,7 @@ export function PaymentRecordRow({ record, formatMoney, canEdit, canDelete, onEd
       <span>{record.operatorName || record.operatorId || "未记录"}</span>
       <div className="record-actions">
         {onViewInvoices && !invoiceDetailsDisabled && <button type="button" className="icon-btn business-invoice-detail-icon" title="发票明细" onClick={() => onViewInvoices(record)} aria-label={`查看回款关联发票 ${record.id}`}><FileText size={15} /></button>}
-        <button className="icon-btn" onClick={() => onEdit(record)} disabled={!canEdit} aria-label="修改回款" title={record.receiptReview?.status === 'rejected' ? '更正并重新提交核实' : '修改回款'}>
+        <button className="icon-btn" onClick={() => onEdit(record)} disabled={!canEdit} aria-label="修改回款" title={rejected ? '更正并重新提交核实' : '修改回款'}>
           <Edit3 size={15} />
         </button>
         <button className="icon-btn danger" onClick={() => onDelete(record)} disabled={!canDelete} aria-label="删除回款" title="删除回款">
@@ -435,36 +436,40 @@ export function costInvoiceRequirementLabel(cost?: CostRecordItem | null) {
   return requirement?.status === 'required' ? invoiceTypes[requirement.invoiceType || ''] || '需要发票' : requirement?.status === 'notRequired' ? '不含票' : '-';
 }
 
-export function CostRecordGroup({ record, costs, formatMoney, canCreate, onCreate, children, targetCostId }: { record: CostRecordRowItem; costs: CostRecordItem[]; formatMoney: (value: number) => string; canCreate: boolean; onCreate: (docId: string) => void; children: ReactNode; targetCostId?: string }) {
-  const [expanded, setExpanded] = useState(Boolean(targetCostId));
-  const navigation = useNavigationSnapshot(`cost-group-${record.id}`, { expanded: [expanded, setExpanded] });
+export function CostRecordGroup({ record, costs, formatMoney, canCreate, onCreate, children, targetCostId, expanded: expandedProp, onToggle }: { record: CostRecordRowItem; costs: CostRecordItem[]; formatMoney: (value: number) => string; canCreate: boolean; onCreate: (docId: string) => void; children: ReactNode; targetCostId?: string; expanded?: boolean; onToggle?: () => void }) {
+  // 展开状态由 App 的 expandedCostGroups 受控（并入导航快照），未传时退回 targetCostId 判定。
+  const expanded = expandedProp ?? Boolean(targetCostId);
   useEffect(() => {
-    if (!navigation.restoring && targetCostId) setExpanded(true);
-  }, [targetCostId, navigation.restoring]);
-  useEffect(() => {
-    if (navigation.restoring || !expanded || !targetCostId) return;
+    if (!expanded || !targetCostId) return;
     let target: HTMLElement | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const frame = requestAnimationFrame(() => {
+    let frame = 0;
+    let tries = 0;
+    const locate = () => {
       target = document.getElementById(`cost-record-${targetCostId}`);
-      if (!target) return;
+      if (!target) {
+        // 目标行可能在分页切换后才挂载：继续等几帧。
+        if (++tries < 120) frame = requestAnimationFrame(locate);
+        return;
+      }
       target.scrollIntoView({ behavior: "smooth", block: "center" });
       target.classList.add("cost-record-target");
       timer = setTimeout(() => target?.classList.remove("cost-record-target"), 3000);
-    });
+    };
+    frame = requestAnimationFrame(locate);
     return () => {
       cancelAnimationFrame(frame);
       clearTimeout(timer);
       target?.classList.remove("cost-record-target");
     };
-  }, [expanded, targetCostId, navigation.restoring]);
+  }, [expanded, targetCostId]);
   const total = costs.reduce((sum, cost) => sum + cost.amount, 0);
   const profit = calculateCostProfit(record.fee, total);
-  return <div className="cost-record-group">
+  return <div className={`cost-record-group${expanded ? " is-expanded" : ""}`}>
     <div className="record-grid cost-grid cost-record-summary">
       <div><strong>{record.docId}</strong><small>共 {costs.length} 笔成本</small></div>
       <span>{record.feeType || "未设置"}</span><span>-</span><strong>{formatMoney(record.fee)}</strong><strong>{formatMoney(total)}</strong><strong className={profit >= 0 ? "green" : "red"}>{formatMoney(profit)}</strong><span>-</span><span>费用单据汇总</span><span>-</span><span>-</span><span>-</span>
-      <div className="record-actions"><button className="icon-btn" disabled={!canCreate} title="添加成本费用" aria-label={`为${record.docId}添加成本费用`} onClick={() => onCreate(record.docId)}><Plus size={15} /></button><button type="button" className="icon-btn" title={expanded ? "收缩成本明细" : "展开成本明细"} aria-label={`${expanded ? "收缩" : "展开"}${record.docId}成本明细`} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button></div>
+      <div className="record-actions"><button className="icon-btn" disabled={!canCreate} title="添加成本费用" aria-label={`为${record.docId}添加成本费用`} onClick={() => onCreate(record.docId)}><Plus size={15} /></button><button type="button" className="icon-btn" title={expanded ? "收缩成本明细" : "展开成本明细"} aria-label={`${expanded ? "收缩" : "展开"}${record.docId}成本明细`} aria-expanded={expanded} onClick={() => onToggle?.()}>{expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button></div>
     </div>
     {expanded && children}
   </div>;
@@ -475,7 +480,7 @@ export function CostRecordRow({ record, cost, previousCost, index, showCreate = 
   const income = record.fee;
   const profit = calculateCostProfit(income, previousCost + (cost?.amount ?? 0));
   const costLabel = cost?.costType === "商品退货" && cost.amount <= 0 ? "退货冲回" : `第 ${index + 1} 笔成本`;
-  const paymentReviews = cost?.paymentRecords?.filter(payment => payment.paymentReview) || [];
+  const paymentReviews = cost?.paymentRecords?.filter(payment => isLegacyReceiptReview(payment.paymentReview)) || [];
   return <div className="record-grid cost-grid cost-record-row" key={cost?.id || `${record.docId}-empty`}>
     <div><strong>{record.docId}</strong>{cost && <small>{costLabel}{cost.recordNumber ? ` · ${recordNumber(cost)}` : ''}</small>}</div>
     <span>{record.feeType || "未设置"}</span><span>{cost?.reimburser || "未设置"}</span><strong>{formatMoney(income)}</strong>
