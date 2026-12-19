@@ -17,6 +17,7 @@ import { FinancialToolbar } from "./FinancialToolbar";
 import { PaymentAccountSelect, accountPaymentMethod } from './PaymentAccountSelect';
 import "./UnpaidCostsPanel.css";
 import { costPaidAmount as paidAmount, costRemainingAmount as remainingAmount, costPaymentSummary, costPaymentStatus } from '../services/costPaymentSummary';
+import { isPostedReviewProjection } from '../services/fundsHistoryPresentation';
 
 type Props = {
   initialCostId?: string;
@@ -324,14 +325,14 @@ export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, use
         <div className="full record-attachments" aria-label="已有付款记录">
           <div className="record-attachments-head"><strong>付款记录</strong></div>
           {paymentHistory.length ? <ScrollableRecords className="cost-payment-history-wrap"><table className="cost-payment-history-table" aria-label="付款记录">
-            <thead><tr><th scope="col">单据ID</th><th scope="col">付款日期</th><th scope="col">付款金额</th><th scope="col">付款方式</th><th scope="col">操作员</th><th scope="col">核实状态</th><th scope="col">附件</th>{(canEditPayment || canDeletePayment) && <th scope="col">操作</th>}</tr></thead>
+            <thead><tr><th scope="col">单据ID</th><th scope="col">付款日期</th><th scope="col">付款金额</th><th scope="col">付款方式</th><th scope="col">操作员</th><th scope="col">入账状态</th><th scope="col">附件</th>{(canEditPayment || canDeletePayment) && <th scope="col">操作</th>}</tr></thead>
             <tbody>{paymentHistory.map(record => <tr key={record.id}>
               <td>{(record.recordNumber || record.id).replace(/^FK-(\d{8})-0(\d{4})$/, 'FK$1$2')}</td>
               <td>{record.paymentDate || '-'}</td>
               <td>{formatMoney(record.totalAmount)}{record.costIds.length > 1 && <small>合并 {record.costIds.length} 笔</small>}</td>
-              <td>{accounts?.accounts.find(account => account.id === record.paymentReview?.accountId)?.name || (record.paymentReview?.accountId && !accounts ? '正在加载账户' : '请选择账户')}</td>
+              <td>{isPostedReviewProjection(record.paymentReview) ? '—' : accounts?.accounts.find(account => account.id === record.paymentReview?.accountId)?.name || (record.paymentReview?.accountId && !accounts ? '正在加载账户' : '请选择账户')}</td>
               <td>{record.operatorName || '-'}</td>
-              <td>{record.paymentReview?.status === 'verified' ? '已核实入账' : record.paymentReview?.status === 'rejected' ? `已驳回：${record.paymentReview.rejectionReason}` : record.paymentReview ? '待核实' : '未选择账户'}</td>
+              <td>{isPostedReviewProjection(record.paymentReview) ? '已入账' : record.paymentReview?.status === 'verified' ? '已核实入账' : record.paymentReview?.status === 'rejected' ? `已驳回：${record.paymentReview.rejectionReason}` : record.paymentReview ? '待核实' : '未选择账户'}</td>
               <td>{record.attachments.length ? <div className="cost-payment-history-attachments">{record.attachments.map(file => <a className="icon-btn" key={file.id} href={file.url} title={`打开付款凭证 ${file.name}`} aria-label={`打开付款凭证 ${file.name}`} target="_blank" rel="noreferrer"><Paperclip size={15} /></a>)}</div> : '-'}</td>
               {(canEditPayment || canDeletePayment) && <td><div className="cost-payment-history-actions">{canEditPayment && <button type="button" className="icon-btn" disabled={formLocked || record.paymentReview?.status === 'verified'} title="修改付款记录" aria-label="修改付款记录" onClick={() => editPayment(record)}><Edit3 size={15} /></button>}{canDeletePayment && <button type="button" className="icon-btn danger" disabled={formLocked || !!record.paymentReview} title="删除付款记录" aria-label="删除付款记录" onClick={() => void deletePayment(record)}><Trash2 size={15} /></button>}</div></td>}
             </tr>)}</tbody>

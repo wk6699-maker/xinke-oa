@@ -22,21 +22,22 @@ it('omits incomplete historical evidence from verification until the original pa
   payload.payroll.records[0].paymentRecords[0].date = '2026-11-26';
   payload.payroll.records[1].paymentRecords[0].method = '实际账户';
   expect(fundsHistoryView(payload, 'admin').pending.map(item => item.sourceType).sort()).toEqual([
-    'dailyExpensePayment', 'payrollPayment', 'payrollPayment', 'supplierPayment',
+    'dailyExpensePayment', 'payrollPayment', 'payrollPayment',
   ]);
   expect(fundsHistoryView(payload, 'admin').verified).toEqual([]);
 });
 
 it('keeps verified historical records visible even when their original evidence is incomplete', () => {
+  // 票 03：客户回款已登记即入账，不再出现在核实列表；仍走核实链路的工资明细保留这条语义。
   const payload = {
     users: [{ id: 'admin', role: '管理员', status: '正常' }],
-    records: [{ id: 'legacy', paid: 500, method: '银行转账' }],
-    funds: { schemaVersion: 1, version: 1, accounts: [], entries: [], audit: [], operations: {}, events: [{ id: 'posted', sourceType: 'customerReceipt', sourceId: 'base:legacy', occurredOn: '2026-11-26', method: '实际账户' }] },
+    payroll: { records: [{ id: 'legacy', status: 'paid', net: 500, paymentRecords: [{ id: 'p', amount: 500, method: '银行转账', status: 'verified' }] }] },
+    funds: { schemaVersion: 1, version: 1, accounts: [], entries: [], audit: [], operations: {}, events: [] },
   };
   const before = structuredClone(payload);
   const view = fundsHistoryView(payload, 'admin');
   expect(view.pending).toEqual([]);
-  expect(view.verified).toContainEqual(expect.objectContaining({ sourceId: 'base:legacy', status: 'verified', occurredOn: '2026-11-26' }));
+  expect(view.verified).toContainEqual(expect.objectContaining({ sourceId: 'payroll:legacy:p', status: 'verified' }));
   expect(payload).toEqual(before);
 });
 

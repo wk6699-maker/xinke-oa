@@ -18,17 +18,21 @@ export function inventoryActualFunds(payload, userId, command) {
       Object.keys(command).some(key => !['type', 'data', 'operationId', 'funds'].includes(key)) ||
       !command.funds || typeof command.funds !== 'object' || Array.isArray(command.funds) ||
       Object.keys(command.funds).some(key => !['version', 'splits'].includes(key))) throw new Error('实际收付资金请求不正确');
-  if (command.type === 'refund.save' && payload.inventory?.financeWorkflow?.enabled) throw new Error('审批退款须在实际付款环节入账');
   if (!['银行转账', '转账', '微信支付', '支付宝', '现金'].includes(command.data.method)) throw new Error('请选择实际收付方式');
-  // 付款明细必须记住钱是从哪个账户出去的：核实环节拿明细上的 accountId 与核实账户比对。
+  // 票 03：带 funds 的退款请求就是出纳执行落点（审批模块已删除，不再有「审批通过后才入账」的拒止）。
   // 分摊明细由资金请求给出，账户在 postFundsEvent 里校验过登记权限；这里只把它带进业务命令。
   const business = { type: command.type, data: command.data, operationId: command.operationId, fundsAccountId: command.funds.splits?.[0]?.accountId };
   const executed = inventoryCommand(payload, userId, business);
-  if (executed.replay && !actualFundsOperation(payload, command)) throw new Error('已有收付记录请通过历史资金核实');
-  // 只剩退款两条路径：日常费用付款登记不入账，入账发生在资金核实环节。
+  // 票 03 之前只记业务、没记资金分录的退款属于历史待核实记录，交给历史迁移。
+  if (executed.replay && !actualFundsOperation(payload, command)) throw new Error('该退款为历史待核实记录，暂不能重新登记入账');
   const sourceType = command.type === 'refund.save' ? 'customerRefund' : 'supplierRefund';
   const sourceId = `refund:${executed.result.id}`;
-  const evidence = previewFundsHistory(executed.payload, { includePosted: true }).pending.find(item => item.sourceType === sourceType && item.sourceId === sourceId);
+  // 票 03：退款账户在入账证据里是稳定事实。先写回业务记录再算指纹，否则
+  // inventoryFundsCommand 入账后补写 accountId 会让已入账退款的指纹变样，
+  // 下一笔退款保存时 protectReconciledFundsHistory 会把前一笔判成篡改。
+  const accountId = command.funds.splits?.[0]?.accountId;
+  if (typeof accountId === 'string' && accountId) executed.result.accountId = accountId;
+  const evidence = previewFundsHistory(executed.payload, { includePosted: true, omitRecordNumbers: true }).pending.find(item => item.sourceType === sourceType && item.sourceId === sourceId);
   if (!evidence || evidence.issues.length) throw new Error('实际收付证据不完整，未执行资金入账');
   const permissions = sourceType === 'supplierRefund' ? ['supplierReturnView', 'supplierRefundCreate', 'inventoryCost'] : ['customerRefunds', 'customerRefundCreate'];
   // Replay must use the original posting evidence, not display numbers assigned

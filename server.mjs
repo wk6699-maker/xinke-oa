@@ -9,9 +9,10 @@ import { stampRecordOperators } from "./server/record-operators.mjs";
 import { prepareCustomerInvoiceSources } from './server/customer-invoice-sources.mjs';
 import { validateCustomerPayments } from './server/customer-payment-validation.mjs';
 import { syncInventoryCustomerRecords } from "./server/inventory-customer-records.mjs";
-import { submitCostPaymentForReview, rejectCostPayment, protectCostPaymentReviews, savePaidCostForReview } from './server/cost-payment-review.mjs';
+import { protectCostPaymentReviews } from './server/cost-payment-review.mjs';
+import { payCustomerCostsWithFunds, savePaidCostWithFunds } from './server/cost-payment-funds.mjs';
 import { receiveCustomerPaymentWithFunds } from './server/customer-receipt-funds.mjs';
-import { submitCustomerReceiptForReview, rejectCustomerReceipt, deleteRejectedCustomerReceipt, receiptReviewView, protectReceiptReviews } from './server/customer-receipt-review.mjs';
+import { protectReceiptReviews } from './server/customer-receipt-review.mjs';
 import { inventoryFundsCommand } from './server/inventory-funds-command.mjs';
 import { fundsAccountsView, saveFundsAccount } from './server/funds-accounts.mjs';
 import { fundsHistoryView, reconcileFundsHistory, revokeFundsReconciliation, protectReconciledFundsHistory, rejectSubmittedPayment } from './server/funds-history.mjs';
@@ -713,9 +714,6 @@ const router = createRouter({
   fundsAccountsView,
   reconcileFundsHistory,
   revokeFundsReconciliation,
-  rejectCustomerReceipt,
-  deleteRejectedCustomerReceipt,
-  rejectCostPayment,
   rejectSubmittedPayment,
   deleteRejectedPayment,
   correctFundsTransfer,
@@ -729,12 +727,10 @@ const router = createRouter({
   saveBorrowingRecord,
   removeBorrowingRecord,
   receiveCustomerPaymentWithFunds,
-  submitCustomerReceiptForReview,
-  receiptReviewView,
   requireAnyPermission,
   publicPayload,
-  savePaidCostForReview,
-  submitCostPaymentForReview,
+  savePaidCostWithFunds,
+  payCustomerCostsWithFunds,
   pendingUploads,
   uploadFilePath,
 });

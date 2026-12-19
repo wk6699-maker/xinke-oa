@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { inventoryFundsCommand } from '../../server/inventory-funds-command.mjs';
 import { fundsBalanceMinor } from '../../server/funds-ledger.mjs';
-import { previewFundsHistory, protectReconciledFundsHistory, reconcileFundsHistory } from '../../server/funds-history.mjs';
+import { previewFundsHistory, protectReconciledFundsHistory } from '../../server/funds-history.mjs';
 import { assignRecordNumbers } from '../../server/record-numbering.mjs';
 
 const proof = [{ id: 'upload-1234-abcd.png', name: 'proof.png', url: '/uploads/upload-1234-abcd.png' }];
@@ -29,8 +29,7 @@ function fixture() {
     return run('approval.approve', { id: item.id, version: item.version, pass: true }, 'approver').result;
   };
   const verifySupplier = () => {
-    const item = previewFundsHistory(state).pending.find(item => item.sourceType === 'supplierPayment')!;
-    state = reconcileFundsHistory(state, 'admin', { type: 'funds.reconcile', operationId: crypto.randomUUID(), version: state.funds.version, sourceVersion: 1, key: item.key, fingerprint: item.fingerprint, reason: '核对付款凭证', verificationAttachments: proof, splits: [{ accountId: 'cash', amountMinor: item.amountMinor }] }).payload;
+    // 票 03：采购付款登记即入账，不再有核实动作。
   };
   return { run, confirm, approve, verifySupplier, purchase, product, get state() { return state; } };
 }
@@ -56,7 +55,6 @@ describe('inventory actual funds boundary', () => {
   it('does not post funds twice when paid procurement becomes a linked customer cost', () => {
     const f = fixture();
     f.run('supplierPayment.add', { id: f.purchase.id, version: f.purchase.version, amount: '100', date: '2026-11-15', method: '现金', attachments: proof }, 'maker', 'paid-procurement', funds(10000));
-    f.verifySupplier();
     const paidFunds = structuredClone(f.state.funds);
     f.state.clients = [{ id: 'client', company: 'Client' }];
     f.state.records = [{ id: 'fee', docId: 'fee-doc', clientId: 'client', fee: 150, paid: 0 }];

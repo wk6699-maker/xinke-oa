@@ -67,3 +67,19 @@ export function displaySourceNumber(item: { sourceType: string; sourceId: string
 
   return '-';
 }
+
+/**
+ * 票 03：登记即入账后，服务端会给有分录、但没有历史核实记录的回款/成本付款
+ * 合成一条 `status: 'verified', version: 0` 的投影（`server/access.mjs`）。
+ * 它只表示「已入账」，不是一次真实核实——历史核实记录（pending / rejected /
+ * verified）的 version 从 1 起。凡是要按「核实状态」分支的展示与操作，先用这两个
+ * 判定把合成投影与历史记录区分开。
+ */
+export function isPostedReviewProjection(review?: Pick<ReceiptReview, 'status' | 'version'> | null) {
+  return review?.status === 'verified' && review.version === 0;
+}
+
+/** 是否为历史核实记录（票 03 之前产生的 pending / rejected / verified）。 */
+export function isLegacyReceiptReview(review?: Pick<ReceiptReview, 'status' | 'version'> | null): review is ReceiptReview {
+  return Boolean(review) && review!.version > 0;
+}

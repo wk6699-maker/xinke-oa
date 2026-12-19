@@ -24,24 +24,15 @@ it('supplier refund requires attachments and a valid matching account without mu
   expect(state).toEqual(before);
 });
 
-it('supplier refund stays pending until manual verification with proof, then posts once to its chosen account', () => {
+it('supplier refund posts straight into the chosen account and refuses verification actions', () => {
   const state = fixture();
   const input = command();
   const saved = inventoryFundsCommand(state, 'admin', input);
   expect(saved.result.accountId).toBe('cash');
-  expect(saved.payload.funds.entries).toEqual([]);
-  expect(saved.payload.funds.events).toEqual([]);
-  const item = fundsHistoryView(saved.payload, 'admin').pending.find(row => row.sourceType === 'supplierRefund');
-  expect(item).toMatchObject({ status: 'pending', accountIds: ['cash'], amountMinor: 12025 });
+  expect(saved.payload.funds.entries).toEqual([expect.objectContaining({ accountId: 'cash', amountMinor: 12025 })]);
+  expect(saved.payload.funds.events.at(-1)).toMatchObject({ sourceType: 'supplierRefund', direction: 'in' });
+  expect(fundsHistoryView(saved.payload, 'admin').pending).toEqual([]);
+  expect(fundsHistoryView(saved.payload, 'admin').verified).toEqual([]);
   expect(inventoryFundsCommand(saved.payload, 'admin', input).replay).toBe(true);
-  const verify = { type: 'funds.reconcile', operationId: crypto.randomUUID(), version: 1, sourceVersion: 1, key: item.key, fingerprint: item.fingerprint, reason: 'Checked refund', splits: [{ accountId: 'cash', amountMinor: 12025 }] };
-  expect(() => reconcileFundsHistory(saved.payload, 'admin', verify)).toThrow('凭证');
-  expect(() => reconcileFundsHistory(saved.payload, 'admin', { ...verify, verificationAttachments: proof, splits: [{ accountId: 'other', amountMinor: 12025 }] })).toThrow('账户');
-  const request = { ...verify, verificationAttachments: proof };
-  const verified = reconcileFundsHistory(saved.payload, 'admin', request);
-  expect(verified.payload.funds.entries).toEqual([expect.objectContaining({ accountId: 'cash', amountMinor: 12025 })]);
-  expect(verified.payload.funds.events.at(-1).verificationAttachments).toEqual(proof);
-  expect(fundsHistoryView(verified.payload, 'admin').pending).toEqual([]);
-  expect(fundsHistoryView(verified.payload, 'admin').verified).toHaveLength(1);
-  expect(reconcileFundsHistory(verified.payload, 'admin', request).replay).toBe(true);
+  expect(() => reconcileFundsHistory(saved.payload, 'admin', { type: 'funds.reconcile', operationId: crypto.randomUUID(), version: saved.payload.funds.version, sourceVersion: 1, key: JSON.stringify(['supplierRefund', `refund:${saved.result.id}`]), fingerprint: 'x', reason: 'Checked refund', splits: [{ accountId: 'cash', amountMinor: 12025 }] })).toThrow('无需资金核实');
 });

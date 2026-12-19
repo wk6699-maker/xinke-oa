@@ -28,7 +28,7 @@ describe('atomic cost payment funds candidate', () => {
     expect(payCustomerCostsWithFunds(restored, 'admin', command(), allow).replay).toBe(true);
     expect(previewFundsHistory(restored).pending).toEqual([]);
     expect(() => payCustomerCostsWithFunds(restored, 'admin', { ...command(), amount: 49 }, allow)).toThrow('不同请求');
-    expect(() => payCustomerCostsWithFunds(restored, 'admin', { ...command(), funds: undefined }, allow)).toThrow('原资金请求');
+    expect(() => payCustomerCostsWithFunds(restored, 'admin', { ...command(), funds: undefined }, allow)).toThrow('不同请求');
   });
 
   it('rejects authorization, stale versions, unbalanced splits and overdrafts without changing business records', () => {
@@ -51,18 +51,29 @@ describe('atomic cost payment funds candidate', () => {
 
   it('protects posted sources against direct edits, deletes and generic sync', () => {
     const result = payCustomerCostsWithFunds(fixture(), 'admin', command(), allow).payload;
-    for (const action of ['edit', 'delete']) expect(() => payCustomerCostsWithFunds(result, 'admin', { ...command(), action, paymentId: 'cost-payment' }, allow)).toThrow('先撤销核实');
+    for (const action of ['edit', 'delete']) expect(() => payCustomerCostsWithFunds(result, 'admin', { ...command(), operationId: `${action}-payment`, action, paymentId: 'cost-payment' }, allow)).toThrow('已入账付款不可直接修改或删除');
     const changed = structuredClone(result);
     changed.costs[0].paymentRecords[0].amount = 29;
     expect(() => protectReconciledFundsHistory(result, changed)).toThrow('不可直接修改');
     expect(() => protectReconciledFundsHistory(result, structuredClone(result))).not.toThrow();
   });
 
-  it('keeps legacy payments pending instead of retroactively posting them as new', () => {
-    const legacy = payCustomerCostsWithFunds(fixture(), 'admin', { ...command(), funds: undefined }, allow).payload;
-    expect(legacy.funds.entries).toEqual([]);
-    expect(previewFundsHistory(legacy).pending).toHaveLength(1);
-    expect(() => payCustomerCostsWithFunds(legacy, 'admin', command(), allow)).toThrow('历史资金核实');
+  it('requires an account on every new payment and never registers an unposted payment record', () => {
+    const initial = fixture();
+    expect(() => payCustomerCostsWithFunds(initial, 'admin', { ...command(), funds: undefined }, allow)).toThrow('付款资金分配格式不正确');
+    expect(initial).toEqual(fixture());
+    expect(previewFundsHistory(initial).pending).toEqual([]);
+    expect(initial.funds.events ?? []).toEqual([]);
+    expect(initial.funds.entries).toEqual([]);
     expect(() => payCustomerCostsWithFunds(fixture(), 'admin', { ...command(), amount: 1.001 }, allow)).toThrow('两位小数');
+  });
+
+  it('keeps a legacy unposted payment record intact and refuses to register it again', () => {
+    const legacy = fixture();
+    legacy.costs = legacy.costs.map(cost => ({ ...cost, paymentStatus: 'paid', paymentRecords: [{ id: 'legacy-pay', amount: cost.amount, date: '2026-11-02', method: '现金' }] }));
+    expect(previewFundsHistory(legacy).pending).toHaveLength(1);
+    expect(() => payCustomerCostsWithFunds(legacy, 'admin', { ...command(), operationId: 'legacy-pay' }, allow)).toThrow('已存在');
+    expect(legacy.funds.events || []).toEqual([]);
+    expect(legacy.funds.entries).toEqual([]);
   });
 });

@@ -7,87 +7,65 @@ let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
 let fundsAccountId: string;
 
-for (const installments of [false, true]) {
-test(`客户成本已付款被驳回后可以修改账户并重新提交核实${installments ? '（分次付款）' : ''}`, async ({ page }, testInfo) => {
+test('客户成本已付款保存后直接入账，已入账付款不可直接修改或删除', async ({ page }, testInfo) => {
   test.setTimeout(90000);
-  await seed('reject-resubmit');
+  await seed('direct-post');
   const attachment = await voucher();
   const funds = (await api.request('/api/funds/accounts')).body;
-  const paymentAmount = installments ? 8 : 20;
-  const saved = await api.request('/api/cost-payments', { operationId: 'rejected-payment', costIds: ['reject-resubmit-0'], amount: paymentAmount, paymentDate: '2026-11-26', attachments: [attachment], funds: { version: funds.version, method: '现金', splits: [{ accountId: fundsAccountId, amountMinor: paymentAmount * 100 }] } });
+  const saved = await api.request('/api/cost-payments', { operationId: 'direct-payment', costIds: ['direct-post-0'], amount: 20, paymentDate: '2026-11-26', attachments: [attachment], funds: { version: funds.version, method: '现金', splits: [{ accountId: fundsAccountId, amountMinor: 2000 }] } });
   expect(saved.status, JSON.stringify(saved.body)).toBe(200);
-  if (installments) {
-    const another = await api.request('/api/cost-payments', { operationId: 'other-payment', costIds: ['reject-resubmit-0'], amount: 5, paymentDate: '2026-11-26', attachments: [attachment], funds: { version: (await api.request('/api/funds/accounts')).body.version, method: '现金', splits: [{ accountId: fundsAccountId, amountMinor: 500 }] } });
-    expect(another.status, JSON.stringify(another.body)).toBe(200);
-  }
-  const rejected = await api.request('/api/funds/commands', { type: 'funds.cost.reject', operationId: 'reject-payment', paymentId: 'rejected-payment', reviewVersion: 1, version: (await api.request('/api/funds/accounts')).body.version, reason: '账户错误' });
-  expect(rejected.status, JSON.stringify(rejected.body)).toBe(200);
-  const second = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'second-account', version: (await api.request('/api/funds/accounts')).body.version, data: { name: 'Corrected account', kind: 'bank', ownership: 'corporate', custodian: 'Fixture', institution: 'Bank', last4: '1234', currency: 'CNY', openingDate: '2026-01-01', openingBalanceMinor: 100000, enabled: true, grants: [] } });
-  expect(second.status, JSON.stringify(second.body)).toBe(200);
-  const accountId = second.body.result.account.id;
+  const ledger = (await api.request(`/api/funds/ledger?accountId=${fundsAccountId}`)).body;
+  expect(ledger.entries).toHaveLength(1);
+  expect(ledger.closingMinor).toBe(98000);
+  const history = (await api.request('/api/funds/history')).body;
+  expect([...history.pending, ...history.verified, ...history.excluded].some(item => item.sourceId === 'cost:direct-payment')).toBe(false);
+  // 已入账的成本付款不接受驳回、修改或删除，状态与分录保持不变。
+  const rejected = await api.request('/api/funds/commands', { type: 'funds.cost.reject', operationId: 'reject-direct', paymentId: 'direct-payment', reviewVersion: 1, version: (await api.request('/api/funds/accounts')).body.version, reason: '账户错误' });
+  expect(rejected.status, JSON.stringify(rejected.body)).toBe(400);
+  expect(rejected.body.error).toContain('不再支持核实、驳回或撤销核实');
+  const state = (await api.request('/api/state')).body;
+  const original = state.payload.costs.find(item => item.id === 'direct-post-0').paymentRecords[0];
+  const edit = { operationId: 'edit-direct', costIds: ['direct-post-0'], action: 'edit', paymentId: original.id, expectedUpdatedAt: original.createdAt, reviewVersion: 1, amount: 10, paymentDate: '2026-11-26', attachments: [attachment], funds: { version: (await api.request('/api/funds/accounts')).body.version, method: '现金', splits: [{ accountId: fundsAccountId, amountMinor: 1000 }] } };
+  const edited = await api.request('/api/cost-payments', edit);
+  expect(edited.status, JSON.stringify(edited.body)).toBe(400);
+  expect(edited.body.error).toContain('已入账付款不可直接修改或删除');
+  const deleted = await api.request('/api/cost-payments', { ...edit, operationId: 'delete-direct', action: 'delete', attachments: [] });
+  expect(deleted.status, JSON.stringify(deleted.body)).toBe(400);
+  expect(deleted.body.error).toContain('已入账付款不可直接修改或删除');
+  const after = (await api.request('/api/state')).body.payload.costs.find(item => item.id === 'direct-post-0');
+  expect(after.paymentStatus).toBe('paid');
+  expect(after.paymentRecords).toHaveLength(1);
+  expect(after.paymentRecords[0]).toMatchObject({ id: 'direct-payment', amount: 20 });
+  expect((await api.request(`/api/funds/ledger?accountId=${fundsAccountId}`)).body.entries).toHaveLength(1);
   await page.goto('http://127.0.0.1:5199');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
-  await page.locator('.app-sidebar').getByRole('button', { name: '客户管理', exact: true }).click();
+  await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
+  await page.locator('.app-sidebar').getByRole('button', { name: '客户零星付款管理', exact: true }).click();
+  await page.getByRole('button', { name: '查看成本direct-post-0付款记录', exact: true }).click();
+  const modal = page.locator('.modal');
+  const historyRow = modal.getByLabel('已有付款记录').locator('tbody tr').filter({ hasText: '¥20.00' });
+  await expect(historyRow).toContainText('已入账');
+  await expect(historyRow).not.toContainText('待核实');
+  await expect(historyRow.getByRole('button', { name: '修改付款记录', exact: true })).toBeDisabled();
+  await expect(historyRow.getByRole('button', { name: '删除付款记录', exact: true })).toBeDisabled();
+  await page.screenshot({ path: testInfo.outputPath('direct-posted.png'), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await modal.getByRole('button', { name: '取消', exact: true }).click();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole('button', { name: '客户管理', exact: true }).click();
   await page.getByRole('button', { name: /最近客户.*按增加时间倒序/ }).click();
   await page.getByRole('button', { name: /测试公司/ }).first().click();
   await page.getByRole('button', { name: '成本明细', exact: true }).click();
-  await page.locator('.cost-record-summary').filter({ hasText: 'reject-resubmit-main-fee' }).getByRole('button', { name: /展开.*成本明细/ }).click();
-  await page.getByRole('button', { name: '修改reject-resubmit-main-fee第1笔成本费用', exact: true }).click();
-  const modal = page.locator('.modal').filter({ has: page.getByRole('heading', { name: /修改成本费用/ }) });
-  await expect(modal.getByLabel('付款状态', { exact: true })).toHaveValue('paid');
-  await expect(modal.getByLabel('付款状态', { exact: true })).toBeEnabled();
-  await expect(modal.getByLabel('付款方式', { exact: true })).toBeVisible();
-  await expect(modal.getByLabel('付款方式', { exact: true })).toHaveValue(fundsAccountId);
-  await modal.getByLabel('付款状态', { exact: true }).selectOption('unpaid');
-  await expect(modal.getByLabel('付款方式', { exact: true })).toHaveCount(0);
-  await modal.getByLabel('付款状态', { exact: true }).selectOption('paid');
-  await expect(modal.getByLabel('付款方式', { exact: true })).toHaveValue(fundsAccountId);
-  await modal.getByLabel('付款方式', { exact: true }).selectOption(accountId);
-  await modal.getByPlaceholder('填写成本费用说明').fill('保存表单并重新提交核实');
-  await expect(modal.getByRole('button', { name: '重新提交核实', exact: true })).toHaveCount(1);
-  await expect(modal.locator('tbody tr').getByRole('button')).toHaveCount(0);
-  const statusBox = await modal.getByLabel('付款状态', { exact: true }).boundingBox();
-  const accountBox = await modal.getByLabel('付款方式', { exact: true }).boundingBox();
-  expect(Math.abs(statusBox!.y - accountBox!.y)).toBeLessThan(3);
-  await page.screenshot({ path: testInfo.outputPath('resubmit-desktop.png'), fullPage: true });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await modal.getByRole('button', { name: '重新提交核实', exact: true }).scrollIntoViewIfNeeded();
-  await page.screenshot({ path: testInfo.outputPath('resubmit-mobile.png'), fullPage: true });
-  await page.route('**/api/cost-payments', route => route.abort('failed'), { times: 1 });
-  await modal.getByRole('button', { name: '重新提交核实', exact: true }).click();
-  await expect(modal.getByRole('button', { name: '重新提交核实', exact: true })).toBeEnabled();
-  await expect(modal.getByRole('status')).toContainText('保存结果尚未确认');
-  await modal.getByRole('button', { name: '取消', exact: true }).click();
-  await expect(modal).toBeVisible();
-  await modal.getByRole('button', { name: '重新提交核实', exact: true }).click();
-  await expect(modal).toHaveCount(0);
-  const cost = (await api.request('/api/state')).body.payload.costs.find(item => item.id === 'reject-resubmit-0');
-  expect(cost.paymentRecords).toHaveLength(installments ? 2 : 1);
-  expect(cost.note).toBe('保存表单并重新提交核实');
-  expect(cost.paymentRecords.find(item => item.id === 'rejected-payment')).toMatchObject({ id: 'rejected-payment', amount: paymentAmount, method: '银行转账', paymentReview: { status: 'pending', accountId } });
-  const history = (await api.request('/api/funds/history')).body;
-  expect(history.pending.find(item => item.sourceId === 'cost:rejected-payment')?.receiptReview.status).toBe('pending');
-  expect((await api.request(`/api/funds/ledger?accountId=${accountId}`)).body.entries).toHaveLength(0);
-  const rejectedAgain = await api.request('/api/funds/commands', { type: 'funds.cost.reject', operationId: 'reject-again', paymentId: 'rejected-payment', reviewVersion: 3, version: (await api.request('/api/funds/accounts')).body.version, reason: '实际未付款' });
-  expect(rejectedAgain.status, JSON.stringify(rejectedAgain.body)).toBe(200);
-  await page.reload();
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.getByRole('button', { name: '修改reject-resubmit-main-fee第1笔成本费用', exact: true }).click();
-  await modal.getByLabel('付款状态', { exact: true }).selectOption('unpaid');
-  await expect(modal.getByLabel('付款方式', { exact: true })).toHaveCount(0);
-  await modal.getByRole('button', { name: '重新提交核实', exact: true }).click();
-  await expect(modal).toHaveCount(0);
-  const unpaid = (await api.request('/api/state')).body.payload.costs.find(item => item.id === 'reject-resubmit-0');
-  expect(unpaid.paymentStatus).toBe('unpaid');
-  if (installments) {
-    expect(unpaid.paymentRecords).toHaveLength(1);
-    expect(unpaid.paymentRecords[0]).toMatchObject({ id: 'other-payment', amount: 5, paymentReview: { status: 'pending', accountId: fundsAccountId } });
-  } else expect(unpaid.paymentRecords).toEqual([]);
-  expect((await api.request('/api/funds/history')).body.pending.some(item => item.sourceId === 'cost:rejected-payment')).toBe(false);
+  await page.locator('.cost-record-summary').filter({ hasText: 'direct-post-main-fee' }).getByRole('button', { name: /展开.*成本明细/ }).click();
+  const costRow = page.locator('.cost-record-row').filter({ hasText: 'direct-post成本' }).first();
+  await expect(costRow).toContainText('已付款');
+  await expect(costRow).not.toContainText('待核实');
+  await expect(costRow).not.toContainText('已核实');
+  await expect(costRow).not.toContainText('已驳回');
 });
-}
 
 test('运维资料附件上传保存查看及移除', async ({ page }) => {
   test.setTimeout(90000);
@@ -380,7 +358,7 @@ test('成本付款汇总随搜索状态和日期筛选更新', async ({ page }) 
   await expect(amounts).toHaveText(['¥90.00', '¥0.00', '¥90.00', '¥0.00']);
 });
 
-test('修改和删除付款记录同步余额并阻止过期修改', async () => {
+test('已入账付款拒绝修改与删除并保持余额与分录不变', async () => {
   await seed('change');
   const attachment = await voucher();
   const fundsVersion = async () => (await api.request('/api/funds/accounts')).body.version;
@@ -389,24 +367,26 @@ test('修改和删除付款记录同步余额并阻止过期修改', async () =>
   expect(created.status, JSON.stringify(created.body)).toBe(200);
   let state = (await api.request('/api/state')).body;
   const original = state.payload.costs.find(cost => cost.id === 'change-0').paymentRecords[0];
+  const ledgerBefore = (await api.request(`/api/funds/ledger?accountId=${fundsAccountId}`)).body;
+  expect(ledgerBefore.entries).toHaveLength(1);
+  expect(ledgerBefore.closingMinor).toBe(95000);
   const editFunds = { version: await fundsVersion(), method: '现金', splits: [{ accountId: fundsAccountId, amountMinor: 1000 }] };
   const edit = { ...command, operationId: 'change-edit', action: 'edit', paymentId: original.id, expectedUpdatedAt: original.createdAt, reviewVersion: 1, amount: 10, funds: editFunds };
   const edited = await api.request('/api/cost-payments', edit);
-  expect(edited.status, JSON.stringify(edited.body)).toBe(200);
-  const stale = await api.request('/api/cost-payments', { ...edit, operationId: 'change-edit-stale', funds: { ...editFunds, version: await fundsVersion() } });
-  expect(stale.status, JSON.stringify(stale.body)).toBe(400);
+  expect(edited.status, JSON.stringify(edited.body)).toBe(400);
+  expect(edited.body.error).toContain('已入账付款不可直接修改或删除');
+  const deleted = await api.request('/api/cost-payments', { ...edit, operationId: 'change-delete', action: 'delete', expectedUpdatedAt: original.createdAt, attachments: [] });
+  expect(deleted.status, JSON.stringify(deleted.body)).toBe(400);
+  expect(deleted.body.error).toContain('已入账付款不可直接修改或删除');
   state = (await api.request('/api/state')).body;
   const changed = state.payload.costs.find(cost => cost.id === 'change-0');
-  expect(changed.paymentStatus).toBe('unpaid');
-  expect(changed.paymentRecords[0].amount).toBe(10);
-  expect(state.payload.costs.find(cost => cost.id === 'change-1').paymentRecords).toHaveLength(0);
-  const current = changed.paymentRecords[0];
-  const deleted = await api.request('/api/cost-payments', { ...edit, operationId: 'change-delete', action: 'delete', expectedUpdatedAt: current.updatedAt, attachments: [] });
-  expect(deleted.status, JSON.stringify(deleted.body)).toBe(400);
-  expect(deleted.body.error).toContain('已提交核实的付款不能删除');
-  state = (await api.request('/api/state')).body;
-  expect(state.payload.costs.find(cost => cost.id === 'change-0').paymentRecords).toHaveLength(1);
-  expect(state.payload.costs.find(cost => cost.id === 'change-0').paymentStatus).toBe('unpaid');
+  expect(changed.paymentStatus).toBe('paid');
+  expect(changed.paymentRecords[0]).toMatchObject({ id: 'change-payment', amount: 20, totalAmount: 50 });
+  expect(state.payload.costs.find(cost => cost.id === 'change-1').paymentRecords[0]).toMatchObject({ id: 'change-payment', amount: 30 });
+  const ledgerAfter = (await api.request(`/api/funds/ledger?accountId=${fundsAccountId}`)).body;
+  expect(ledgerAfter.entries).toHaveLength(1);
+  expect(ledgerAfter.closingMinor).toBe(95000);
+  expect(ledgerAfter.entries[0].id).toBe(ledgerBefore.entries[0].id);
 });
 
 test('页面登记两次分批付款后自动付清', async ({ page }) => {
@@ -462,11 +442,11 @@ test('页面登记两次分批付款后自动付清', async ({ page }) => {
   const state = (await api.request('/api/state')).body;
   expect(state.payload.costs.find(cost => cost.id === 'installment-0').paymentStatus).toBe('paid');
   await row.getByRole('button', { name: '查看成本installment-0付款记录', exact: true }).click();
-  const pending = page.locator('.modal').getByLabel('已有付款记录').locator('tbody tr').filter({ hasText: '待核实' });
-  await expect(pending).toHaveCount(2);
-  // 两行都在待核实态，各带一个同名按钮；逐行断言，避免 strict mode 把两行的按钮当成同一个。
-  for (const row of await pending.all()) {
-    await expect(row.getByRole('button', { name: '修改付款记录', exact: true })).toBeEnabled();
+  // 票 03：两笔付款登记保存即入账，记录行显示「已入账」；已入账付款不可直接修改或删除。
+  const posted = page.locator('.modal').getByLabel('已有付款记录').locator('tbody tr').filter({ hasText: '已入账' });
+  await expect(posted).toHaveCount(2);
+  for (const row of await posted.all()) {
+    await expect(row.getByRole('button', { name: '修改付款记录', exact: true })).toBeDisabled();
     await expect(row.getByRole('button', { name: '删除付款记录', exact: true })).toBeDisabled();
   }
   await page.locator('.modal').getByRole('button', { name: '取消', exact: true }).click();
@@ -474,9 +454,14 @@ test('页面登记两次分批付款后自动付清', async ({ page }) => {
   await row.getByRole('button', { name: '查看成本installment-0付款记录', exact: true }).click();
   const history = page.locator('.modal').getByLabel('已有付款记录');
   await expect(history.locator('tbody tr')).toHaveCount(2);
-  const verifiedPending = history.locator('tbody tr').filter({ hasText: '待核实' });
-  await expect(verifiedPending).toHaveCount(2);
-  for (const row of await verifiedPending.all()) await expect(row.getByRole('button', { name: '删除付款记录', exact: true })).toBeDisabled();
+  await expect(history.locator('tbody tr').filter({ hasText: '待核实' })).toHaveCount(0);
+  for (const row of await history.locator('tbody tr').all()) {
+    await expect(row.getByRole('button', { name: '修改付款记录', exact: true })).toBeDisabled();
+    await expect(row.getByRole('button', { name: '删除付款记录', exact: true })).toBeDisabled();
+  }
+  const ledger = (await api.request(`/api/funds/ledger?accountId=${fundsAccountId}`)).body;
+  expect(ledger.entries).toHaveLength(2);
+  expect(ledger.closingMinor).toBe(98000);
   await page.locator('.modal').getByRole('button', { name: '取消', exact: true }).click();
   await expect(row).toContainText('已付 ¥20.00 · 未付 ¥0.00');
 });
@@ -842,10 +827,10 @@ test('页面默认展开、同供应商跨客户付款、凭证和客户成本�
   expect(uploads).toBe(1);
   const ledger = await api.request(`/api/funds/ledger?accountId=${fundsAccountId}`);
   expect(ledger.status).toBe(200);
-  // 付款登记只落业务账与账户归属，入账由「资金核实」负责（见 inventory-actual-funds.spec.ts 的
-  // 「登记后不该弹资金收付」断言），所以重试成功也不该新增账本分录。
+  // 票 03：付款登记保存即入账；丢失响应后的原请求重试只重放已入账结果，不新增分录。
   const newEntries = ledger.body.entries.filter((entry: { id: string }) => !previousEntryIds.has(entry.id));
-  expect(newEntries).toHaveLength(0);
+  expect(newEntries).toHaveLength(1);
+  expect(ledger.body.closingMinor).toBe(95000);
   await panel.getByRole('searchbox').fill('browser成本');
   await expect(panel.locator('tbody tr')).toHaveCount(3);
   await panel.getByLabel('筛选成本付款状态').selectOption('paid');

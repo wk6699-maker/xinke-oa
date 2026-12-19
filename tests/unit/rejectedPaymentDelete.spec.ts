@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { submitCostPaymentForReview, rejectCostPayment } from '../../server/cost-payment-review.mjs';
+import { payCustomerCostsWithFunds } from '../../server/cost-payment-funds.mjs';
 import { fundsHistoryView, previewFundsHistory } from '../../server/funds-history.mjs';
 import { rejectSubmittedPayment } from '../../server/funds-history.mjs';
 import { payrollFundsCommand } from '../../server/payroll-funds-command.mjs';
@@ -20,55 +20,42 @@ function costFixture() {
   };
 }
 
-function rejectedCost() {
-  const submitted = submitCostPaymentForReview(costFixture(), 'admin', { operationId: 'payment', costIds: ['cost'], amount: 30, paymentDate: '2026-11-02', attachments: [proof], funds: { version: 1, method: '现金', splits: [{ accountId: 'a', amountMinor: 3000 }] } }, allow).payload;
-  return rejectCostPayment(submitted, 'admin', { type: 'funds.cost.reject', operationId: 'reject', paymentId: 'payment', reviewVersion: 1, version: submitted.funds.version, reason: '账户有误' }).payload;
+// 票 03：成本付款登记即入账，不再有待核实/已驳回状态，因此没有「驳回后删除」这条路径。
+function postedCost() {
+  return payCustomerCostsWithFunds(costFixture(), 'admin', { operationId: 'payment', costIds: ['cost'], amount: 30, paymentDate: '2026-11-02', attachments: [proof], funds: { version: 1, method: '现金', splits: [{ accountId: 'a', amountMinor: 3000 }] } }, allow).payload;
 }
 
 const deleteCost = (payload, extra = {}) => ({ type: 'funds.payment.delete', operationId: 'delete-cost', sourceType: 'costPayment', sourceId: 'cost:payment', reviewVersion: 2, version: payload.funds.version, ...extra });
 
 describe('rejected payment deletion', () => {
-  it('offers deletion only for rejected, permitted records', () => {
-    const rejected = rejectedCost();
-    const pending = previewFundsHistory(rejected).pending.find(item => item.sourceId === 'cost:payment');
-    expect(pending).toBeTruthy();
-    const view = fundsHistoryView(rejected, 'admin').pending.find(item => item.sourceId === 'cost:payment');
-    expect(view.canDeleteRejected).toBe(true);
-    expect(view.receiptReview).toMatchObject({ status: 'rejected', rejectionReason: '账户有误' });
-    expect(canDeleteRejected(rejected, 'admin', 'costPayment', { status: 'pending' })).toBe(false);
-    const restricted = { ...rejected, users: [...rejected.users, { id: 'clerk', name: 'Clerk', role: '财务', status: '正常', permissionGroupId: 'clerk-group' }], permissionGroups: [{ id: 'clerk-group', name: '财务组', permissions: ['costPaymentStatistics', 'costPaymentEdit'] }] };
+  it('posts a cost payment directly and never offers a rejected-deletion path for it', () => {
+    const posted = postedCost();
+    expect(posted.funds.entries).toHaveLength(1);
+    expect(posted.costs[0].paymentStatus).toBe('paid');
+    expect(fundsHistoryView(posted, 'admin').pending).toEqual([]);
+    expect(fundsHistoryView(posted, 'admin').verified).toEqual([]);
+    expect(previewFundsHistory(posted, { includePosted: true }).pending.find(item => item.sourceId === 'cost:payment')?.issues).toEqual([]);
+    expect(canDeleteRejected(posted, 'admin', 'costPayment', { status: 'pending' })).toBe(false);
+    const restricted = { ...posted, users: [...posted.users, { id: 'clerk', name: 'Clerk', role: '财务', status: '正常', permissionGroupId: 'clerk-group' }], permissionGroups: [{ id: 'clerk-group', name: '财务组', permissions: ['costPaymentStatistics', 'costPaymentEdit'] }] };
     expect(canDeleteRejected(restricted, 'clerk', 'costPayment', { status: 'rejected' })).toBe(false);
     expect(() => deleteRejectedPayment(restricted, 'clerk', deleteCost(restricted))).toThrow('权限');
   });
 
-  it('deletes the rejected cost installment, recomputes the cost and keeps the ledger untouched', () => {
-    const rejected = rejectedCost();
-    const before = structuredClone(rejected);
-    expect(() => deleteRejectedPayment(rejected, 'admin', deleteCost(rejected, { reviewVersion: 1 }))).toThrow('已变化');
-    expect(() => deleteRejectedPayment(rejected, 'admin', deleteCost(rejected, { version: rejected.funds.version + 5 }))).toThrow('已变化');
-    expect(rejected).toEqual(before);
-    const result = deleteRejectedPayment(rejected, 'admin', deleteCost(rejected));
-    expect(result.replay).toBe(false);
-    expect(result.payload.costs[0]).toMatchObject({ paymentStatus: 'unpaid', paymentRecords: [] });
-    expect(result.payload.funds.entries).toEqual([]);
-    expect(result.payload.funds.version).toBe(rejected.funds.version + 1);
-    expect(result.payload.funds.costPaymentReviews.payment).toMatchObject({ status: 'deleted', version: 3 });
-    expect(result.payload.funds.costPaymentReviews.payment.history.at(-1).action).toBe('deleted');
-    expect(result.payload.auditLogs[0]).toMatchObject({ action: 'delete', entity: '成本付款' });
-    expect(fundsHistoryView(result.payload, 'admin').pending).toEqual([]);
-    expect(deleteRejectedPayment(result.payload, 'admin', deleteCost(rejected)).replay).toBe(true);
-    expect(() => deleteRejectedPayment(result.payload, 'admin', { ...deleteCost(rejected), operationId: 'second' })).toThrow('已变化');
+  it('refuses to delete a posted cost payment through the rejected-deletion command', () => {
+    const posted = postedCost();
+    const before = structuredClone(posted);
+    expect(() => deleteRejectedPayment(posted, 'admin', deleteCost(posted))).toThrow('付款核实状态已变化');
+    expect(posted).toEqual(before);
+    expect(fundsHistoryView(posted, 'admin').pending).toEqual([]);
   });
 
-  it('refuses to delete a record that still carries an active posting, and allows it once that posting is reversed', () => {
-    const rejected = rejectedCost();
-    const posted = structuredClone(rejected);
-    posted.funds.events = [{ id: 'posted-event', type: 'fundsReconciliation', version: 1, sourceType: 'costPayment', sourceId: 'cost:payment' }];
-    expect(() => deleteRejectedPayment(posted, 'admin', deleteCost(posted))).toThrow('已入账付款不能删除');
-    const reversed = structuredClone(posted);
-    reversed.funds.events = [...posted.funds.events, { id: 'reversal-event', type: 'fundsReconciliationReversal', version: 1, reversesEventId: 'posted-event' }];
-    const deleted = deleteRejectedPayment(reversed, 'admin', deleteCost(reversed));
-    expect(deleted.payload.costs[0]).toMatchObject({ paymentStatus: 'unpaid', paymentRecords: [] });
+  it('refuses to delete a record that still carries an active posting even with a legacy rejected review', () => {
+    const posted = postedCost();
+    const legacy = structuredClone(posted);
+    legacy.funds.costPaymentReviews = { payment: { status: 'rejected', version: 2, accountId: 'a', history: [] } };
+    expect(() => deleteRejectedPayment(legacy, 'admin', deleteCost(legacy))).toThrow('已入账付款不能删除');
+    expect(legacy.costs[0].paymentStatus).toBe('paid');
+    expect(legacy.funds.entries).toHaveLength(1);
   });
 
   it('deletes the rejected salary installment only and recomputes the record', () => {

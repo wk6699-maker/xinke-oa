@@ -48,6 +48,6 @@ export type InventoryData = {
   devices: { id: string; productId: string; serial: string; mac: string; state: string; dispatchId?: string; sourceLotId?: string }[];
   movements: { id: string; documentId: string; productId: string; kind: string; quantity: number; value?: number; balance: number; createdAt: string; userId?: string }[];
   settlements: { docId: string; clientId: string; revenue: number; collected?: number; refunded?: number; received?: number; debt: number; refundable: number }[];
-  refunds: { id: string; docId?: string; clientId?: string; sourceId?: string; supplierId?: string; amount?: number; date: string; method: string; note?: string; attachments?: InventoryAttachment[]; createdBy?: string; status?: string }[];
+  refunds: { id: string; docId?: string; clientId?: string; sourceId?: string; supplierId?: string; amount?: number; date: string; method: string; note?: string; attachments?: InventoryAttachment[]; createdBy?: string; status?: string; accountId?: string }[];
   profitLoss?: { id: string; documentId: string; productId?: string; kind: string; amount: number; date: string; event?: string; refundId?: string; createdBy?: string; createdAt?: string }[];
 };

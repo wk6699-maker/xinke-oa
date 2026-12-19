@@ -20,7 +20,7 @@ export function changePurchasePaymentAccount(payload, userId, command) {
   if (document.version !== data.version) throw new Error('单据已更新，请刷新后重试');
   const line = document.lines.find(item => item.id === data.lineId);
   if (!line || !data.lineId) throw new Error('采购商品明细不存在');
-  if (payload.funds?.events?.some(event => event.sourceType === 'supplierPayment' && (event.sourceId === `summary:${document.id}` || event.sourceId.startsWith(`purchase:${document.id}:`)))) throw new Error('已核实入账的付款不能修改付款账户');
+  if (payload.funds?.events?.some(event => event.sourceType === 'supplierPayment' && (event.sourceId === `summary:${document.id}` || event.sourceId.startsWith(`purchase:${document.id}:`)))) throw new Error('已入账的付款不能修改付款账户');
   const account = requireFundsAccount(payload, userId, data.accountId, 'post');
   const method = { bank: '银行转账', cash: '现金', wechat: '微信支付', alipay: '支付宝' }[account.kind];
   if (!method) throw new Error('不支持的账户类型');

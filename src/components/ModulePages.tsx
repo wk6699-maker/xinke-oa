@@ -2,6 +2,7 @@
  * 客户模块共享布局：提供费用、回款、成本、运维资料页签与最近客户面板、客户详情头部等通用页面结构。
  */
 import { recordNumber } from '../services/recordNumber';
+import { isLegacyReceiptReview } from '../services/fundsHistoryPresentation';
 import { costPaidAmount, costRemainingAmount, costPaymentStatus } from '../services/costPaymentSummary';
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoiceTypes } from '../../shared/invoice-ledger.mjs';
@@ -405,10 +406,11 @@ type PaymentRecordRowProps = {
 };
 
 export function PaymentRecordRow({ record, formatMoney, canEdit, canDelete, onEdit, onDelete, onViewInvoices, invoiceDetailsDisabled = false }: PaymentRecordRowProps) {
-  const rejected = record.receiptReview?.status === 'rejected';
+  const legacyReview = isLegacyReceiptReview(record.receiptReview) ? record.receiptReview : undefined;
+  const rejected = legacyReview?.status === 'rejected';
   return (
     <div className={`record-grid payment-detail-grid${rejected ? ' payment-rejected-row' : ''}`} key={record.id}>
-      <div><strong className={rejected ? 'payment-rejected-value' : undefined}>{record.docId}</strong>{record.recordNumber && <small>记录编号：{recordNumber(record)}</small>}{record.receiptReview && <small className={rejected ? 'funds-rejected-status payment-rejected-value' : ''}>{({ pending: '待核实', rejected: '已驳回', verified: '已入账' })[record.receiptReview.status]}</small>}</div>
+      <div><strong className={rejected ? 'payment-rejected-value' : undefined}>{record.docId}</strong>{record.recordNumber && <small>记录编号：{recordNumber(record)}</small>}{legacyReview && <small className={rejected ? 'funds-rejected-status payment-rejected-value' : ''}>{({ pending: '待核实', rejected: '已驳回', verified: '已入账' })[legacyReview.status]}</small>}</div>
       <span>{record.paymentDate}</span>
       <span>{record.method}</span>
       <strong className={rejected ? 'payment-rejected-value' : 'green'}>{formatMoney(record.amount)}</strong>
@@ -417,7 +419,7 @@ export function PaymentRecordRow({ record, formatMoney, canEdit, canDelete, onEd
       <span>{record.operatorName || record.operatorId || "未记录"}</span>
       <div className="record-actions">
         {onViewInvoices && !invoiceDetailsDisabled && <button type="button" className="icon-btn business-invoice-detail-icon" title="发票明细" onClick={() => onViewInvoices(record)} aria-label={`查看回款关联发票 ${record.id}`}><FileText size={15} /></button>}
-        <button className="icon-btn" onClick={() => onEdit(record)} disabled={!canEdit} aria-label="修改回款" title={record.receiptReview?.status === 'rejected' ? '更正并重新提交核实' : '修改回款'}>
+        <button className="icon-btn" onClick={() => onEdit(record)} disabled={!canEdit} aria-label="修改回款" title={rejected ? '更正并重新提交核实' : '修改回款'}>
           <Edit3 size={15} />
         </button>
         <button className="icon-btn danger" onClick={() => onDelete(record)} disabled={!canDelete} aria-label="删除回款" title="删除回款">
@@ -475,7 +477,7 @@ export function CostRecordRow({ record, cost, previousCost, index, showCreate = 
   const income = record.fee;
   const profit = calculateCostProfit(income, previousCost + (cost?.amount ?? 0));
   const costLabel = cost?.costType === "商品退货" && cost.amount <= 0 ? "退货冲回" : `第 ${index + 1} 笔成本`;
-  const paymentReviews = cost?.paymentRecords?.filter(payment => payment.paymentReview) || [];
+  const paymentReviews = cost?.paymentRecords?.filter(payment => isLegacyReceiptReview(payment.paymentReview)) || [];
   return <div className="record-grid cost-grid cost-record-row" key={cost?.id || `${record.docId}-empty`}>
     <div><strong>{record.docId}</strong>{cost && <small>{costLabel}{cost.recordNumber ? ` · ${recordNumber(cost)}` : ''}</small>}</div>
     <span>{record.feeType || "未设置"}</span><span>{cost?.reimburser || "未设置"}</span><strong>{formatMoney(income)}</strong>

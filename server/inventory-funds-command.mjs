@@ -4,8 +4,11 @@ import { changeSalePaymentAccount } from './inventory-sale-payment.mjs';
 import { changePurchasePaymentAccount } from './inventory-purchase-payment.mjs';
 import { fundsAccountState, requireFundsAccount } from './funds-accounts.mjs';
 import { paySupplierWithFunds } from './supplier-payment-funds.mjs';
-import { protectReconciledFundsHistory, activeFundsEvent } from './funds-history.mjs';
+import { protectReconciledFundsHistory, activeFundsEvent, previewFundsHistory } from './funds-history.mjs';
 import { actualFundsTypes, actualFundsOperation, inventoryActualFunds } from './inventory-actual-funds.mjs';
+import { postFundsEvent } from './funds-ledger.mjs';
+
+const methodByKind = { bank: '银行转账', cash: '现金', wechat: '微信支付', alipay: '支付宝' };
 
 // The HTTP boundary persists the business candidate and ledger in one CAS.
 export function inventoryFundsCommand(payload, userId, command) {
@@ -15,8 +18,20 @@ export function inventoryFundsCommand(payload, userId, command) {
   if (Object.hasOwn(command, 'funds') && command.type !== 'supplierPayment.add' && !actualFundsTypes.includes(command.type)) {
     throw new Error('此操作尚不支持资金分配，请勿提交资金字段');
   }
-  if (actualFundsTypes.includes(command.type) && actualFundsOperation(payload, command) && !command.funds) {
+  // 票 03：退款表单只提交账户（accountId）与金额、方式，登记保存即入账。
+  // 这里把账户与退款金额合成资金分摊，交给 inventoryActualFunds 的统一入账入口。
+  // 走审批的客户退款在审批通过前仍只提交申请（不带 funds，不动资金）。
+  const refundWithAccount = !Object.hasOwn(command, 'funds') && Boolean(command.data?.accountId)
+    && (command.type === 'supplierRefund.save' || (command.type === 'refund.save' && !payload.inventory?.financeWorkflow?.enabled));
+  if (actualFundsTypes.includes(command.type) && actualFundsOperation(payload, command) && !command.funds && !refundWithAccount) {
     throw new Error('已入账收付须使用原资金请求重试');
+  }
+  if (refundWithAccount && actualFundsOperation(payload, command)) {
+    // 已按账户入账过的退款请求再次到达（重试）：同一操作编号直接重放业务结果，不再生成新的资金命令。
+    return inventoryCommand(payload, userId, command);
+  }
+  if (refundWithAccount) {
+    command = { ...command, funds: { version: fundsAccountState(payload).version, splits: [{ accountId: command.data.accountId, amountMinor: Math.round(Number(command.data.amount) * 100) }] } };
   }
   const sourceId = `purchase:${command.data?.id}:${command.operationId}`;
   const posted = Boolean(activeFundsEvent(payload, 'supplierPayment', sourceId));
@@ -40,12 +55,12 @@ export function inventoryFundsCommand(payload, userId, command) {
       if (line.supplierPaymentStatus !== 'paid' || line.paymentAccountId === undefined) continue;
       if (!line.paymentAccountId) throw new Error('已支付商品请选择付款账户');
       const account = requireFundsAccount(executed.payload, userId, line.paymentAccountId, 'post');
-      if ({ bank: '银行转账', cash: '现金', wechat: '微信支付', alipay: '支付宝' }[account.kind] !== line.paymentMethod) throw new Error('付款账户与支付方式不一致');
+      if (methodByKind[account.kind] !== line.paymentMethod) throw new Error('付款账户与支付方式不一致');
     }
   }
-  if (command.type === 'supplierRefund.save' && !command.funds || ['refund.save', 'refund.edit'].includes(command.type) && Object.hasOwn(command.data || {}, 'accountId') && !payload.inventory?.financeWorkflow?.enabled) {
-    const account = requireFundsAccount(payload, userId, command.data.accountId, 'post');
-    if ({ bank: '银行转账', cash: '现金', wechat: '微信支付', alipay: '支付宝' }[account.kind] !== executed.result.method) throw new Error('退款账户与退款方式不一致');
+  if (refundWithAccount || command.type === 'supplierRefund.save' && !command.funds || ['refund.save', 'refund.edit'].includes(command.type) && Object.hasOwn(command.data || {}, 'accountId') && !payload.inventory?.financeWorkflow?.enabled) {
+    const account = requireFundsAccount(executed.payload, userId, command.data.accountId, 'post');
+    if (methodByKind[account.kind] !== executed.result.method) throw new Error('退款账户与退款方式不一致');
     if (executed.result.date < account.openingDate) throw new Error('退款日期不能早于账户期初日期');
     if (!executed.replay) executed.result.accountId = account.id;
   }
@@ -61,6 +76,23 @@ export function inventoryFundsCommand(payload, userId, command) {
       if (purchase.supplierPayments?.length && purchase.lines.every(line => ['paid', 'onAccount'].includes(line.supplierPaymentStatus ?? purchase.supplierPaymentStatus))) {
         purchase.supplierPaidAmount = purchase.lines.reduce((sum, line) => sum + ((line.supplierPaymentStatus ?? purchase.supplierPaymentStatus) === 'paid' ? line.amount : 0), 0) / 100;
       }
+      // 票 03：确认采购时直接支付的行登记即入账（不再留待核实）。
+      for (const payment of purchase.supplierPayments || []) {
+        if (!String(payment.id).startsWith('initial:') || !(payment.amount > 0)) continue;
+        const sourceId = `purchase:${purchase.id}:${payment.id}`;
+        const evidence = previewFundsHistory(executed.payload, { includePosted: true, omitRecordNumbers: true }).pending.find(item => item.sourceType === 'supplierPayment' && item.sourceId === sourceId);
+        if (!evidence || evidence.issues.length) throw new Error('付款证据不完整，未执行资金入账');
+        const posted = postFundsEvent(executed.payload, userId, {
+          type: 'funds.post', operationId: `supplier-payment:${payment.id}`, version: fundsAccountState(executed.payload).version,
+          sourceVersion: 1, splits: [{ accountId: payment.accountId, amountMinor: evidence.amountMinor }],
+        }, {
+          type: 'supplierPayment', id: sourceId, version: 1, direction: 'out', amountMinor: evidence.amountMinor,
+          occurredOn: evidence.occurredOn, method: evidence.method, permissions: ['inventoryPurchaseConfirm'],
+          allocations: [{ sourceId: payment.id, amountMinor: evidence.amountMinor }], evidenceFingerprint: evidence.fingerprint,
+        });
+        if (!posted.replay) posted.payload.funds.events.at(-1).evidenceFingerprint = evidence.fingerprint;
+        executed.payload = posted.payload;
+      }
     }
     const previous = new Set((payload.payments || []).map(payment => payment.id));
     for (const payment of executed.payload.payments || []) {
@@ -70,12 +102,21 @@ export function inventoryFundsCommand(payload, userId, command) {
       // Legacy receipts without an explicit account remain visible but cannot post.
       if (!line?.paymentAccountId) continue;
       const account = requireFundsAccount(executed.payload, userId, line.paymentAccountId, 'post');
-      if ({ bank: '银行转账', cash: '现金', wechat: '微信支付', alipay: '支付宝' }[account.kind] !== payment.method) throw new Error('收款账户与支付方式不一致');
-      executed.payload.funds = structuredClone(fundsAccountState(executed.payload));
-      const funds = executed.payload.funds;
-      const at = document.confirmedAt;
-      funds.receiptReviews = { ...funds.receiptReviews, [payment.id]: { status: 'pending', version: 1, accountId: account.id, submittedBy: userId, submittedAt: at, history: [{ action: 'submitted', actorId: userId, at }] } };
-      funds.version++;
+      if (methodByKind[account.kind] !== payment.method) throw new Error('收款账户与支付方式不一致');
+      // 票 03：确认带已付款明细的销售单时，回款立即入账，不再生成待核实回款记录。
+      const sourceId = `payment:${payment.id}`;
+      const evidence = previewFundsHistory(executed.payload, { includePosted: true, omitRecordNumbers: true }).pending.find(item => item.sourceType === 'customerReceipt' && item.sourceId === sourceId);
+      if (!evidence || evidence.issues.length) throw new Error('收款证据不完整，未执行资金入账');
+      const posted = postFundsEvent(executed.payload, userId, {
+        type: 'funds.post', operationId: `customer-receipt:${payment.id}`, version: fundsAccountState(executed.payload).version,
+        sourceVersion: 1, splits: [{ accountId: account.id, amountMinor: evidence.amountMinor }],
+      }, {
+        type: 'customerReceipt', id: sourceId, version: 1, direction: 'in', amountMinor: evidence.amountMinor,
+        occurredOn: evidence.occurredOn, method: evidence.method, permissions: ['inventoryDispatchConfirm'],
+        allocations: [{ sourceId: payment.id, amountMinor: evidence.amountMinor }], evidenceFingerprint: evidence.fingerprint,
+      });
+      if (!posted.replay) posted.payload.funds.events.at(-1).evidenceFingerprint = evidence.fingerprint;
+      executed.payload = posted.payload;
     }
   }
   protectReconciledFundsHistory(payload, executed.payload);

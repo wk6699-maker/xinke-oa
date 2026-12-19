@@ -15,9 +15,6 @@ function handleFundsRoutes(req, res, pathname, deps) {
     fundsAccountsView,
     reconcileFundsHistory,
     revokeFundsReconciliation,
-    rejectCustomerReceipt,
-    deleteRejectedCustomerReceipt,
-    rejectCostPayment,
     rejectSubmittedPayment,
     deleteRejectedPayment,
     correctFundsTransfer,
@@ -66,12 +63,9 @@ function handleFundsRoutes(req, res, pathname, deps) {
             ? reconcileFundsHistory(state.payload, session.userId, command)
             : command?.type === 'funds.reconcile.revoke'
             ? revokeFundsReconciliation(state.payload, session.userId, command)
-            : command?.type === 'funds.receipt.reject'
-            ? rejectCustomerReceipt(state.payload, session.userId, command)
-            : command?.type === 'funds.receipt.delete'
-            ? deleteRejectedCustomerReceipt(state.payload, session.userId, command)
-            : command?.type === 'funds.cost.reject'
-            ? rejectCostPayment(state.payload, session.userId, command)
+            // 票 03：这五类来源登记即入账，不再有驳回/撤销核实动作；旧的收入类驳回/删除编号一律拒绝。
+            : ['funds.receipt.reject', 'funds.receipt.delete', 'funds.cost.reject'].includes(command?.type)
+            ? (() => { throw Object.assign(new Error('该类来源已登记即入账，不再支持核实、驳回或撤销核实'), { status: 400 }); })()
             : command?.type === 'funds.payment.reject'
             ? rejectSubmittedPayment(state.payload, session.userId, command)
             : command?.type === 'funds.payment.delete'

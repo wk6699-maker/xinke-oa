@@ -59,7 +59,7 @@ describe('atomic customer receipt funds candidate', () => {
   it('does not convert historical receipts or cancelled fees into new income', () => {
     const initial = fixture();
     const legacy = { ...initial, payments: [command().payment] };
-    expect(() => receiveCustomerPaymentWithFunds(legacy, 'admin', command(), allow)).toThrow('历史资金核实');
+    expect(() => receiveCustomerPaymentWithFunds(legacy, 'admin', command(), allow)).toThrow('历史待核实记录');
     expect(() => receiveCustomerPaymentWithFunds({ ...initial, records: [{ ...initial.records[0], reversed: true }] }, 'admin', command(), allow)).toThrow('撤销');
   });
 });

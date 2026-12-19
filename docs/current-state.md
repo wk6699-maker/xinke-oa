@@ -6,7 +6,9 @@
 
 ## 基线数字
 
-**采集日期：2026-12-18（公司费用管理 / 借款还款管理 / 退款管理三个板块三层结构 + 操作按钮移入页签行右侧）。** 下表数字来自 232 上当日 `npm run gate` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/home/wangke/ttb`**（`~/t04` 的 `git archive HEAD`（`8c19e43`）解包 + 本批改动文件 `rsync` 覆盖；`node_modules` 软链到 `~/xinke-oa/node_modules`），Node v22.13.0（`export PATH=/home/wangke/.local/node-v22.13.0-linux-x64/bin:$PATH`），`TMPDIR=$HOME/tmp-e2e`。
+**采集日期：2026-12-19（票 03 取消资金核实：客户/供应商收付款与成本付款登记即入账，分支 `ticket/03-funds-direct` 工作树）。** 下表数字来自 232 上当日 `npm run gate` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`~/t03-direct`**（本机工作树 `rsync` 同步；`node_modules` 软链到 `~/xinke-oa/node_modules`），Node v22.13.0（`export PATH=/home/wangke/.local/node-v22.13.0-linux-x64/bin:$PATH`），`TMPDIR=$HOME/tmp-e2e`。
+
+**本批改动（票 03：客户收款、客户退款、供应商付款、供应商退款、成本付款 5 类来源登记保存即入账，2026-12-19）**：服务端删除这 5 类的核实/驳回/撤销核实命令与待核实状态流转（`server/funds-history.mjs` 的 `directPostingSources`、`server/handlers/funds-routes.mjs` 的 400 拒止、`costPaymentReviewView`/`receiptReviewView` 对已入账记录合成 `version: 0` 投影）；`server/inventory-actual-funds.mjs` 客户退款、供应商退款与采购/销售已付款行在业务命令内直接 `postFundsEvent`，账户写回业务记录后再算证据指纹；前端 6 个组件/hook/服务改按「已入账」投影禁用改删、去掉待核实文案。审批模块仍为 `bd37165` 删除后的状态（`financeWorkflow.enabled` 只留开关与守卫），票面验收③按该现状记录差异。历史待核实迁移与「资金核实」页签下线属票 05，5 类来源可改可删属票 06。
 
 **本批改动（三板块操作按钮移入页签行右侧并统一主按钮样式，2026-12-18）**：在上一条三层结构（卡片头签行 → 独立页签行 → 内容）基础上，按「操作按钮跟当前页签走、筛选搜索留在头签行」调整。`src/components/boardHeaderToolbar.ts` 新增 `BoardTabActionsSlot = { slot: HTMLDivElement | null }` 与 `boardTabActionsContext`；`CompanyExpensePage.tsx` 在页签行内加 `<div className="board-tab-actions" ref={setActionsSlot} aria-label="公司费用管理操作" />`，按当前页签经 context 把槽位传给内容（无页签行时为 `null`）；`DailyExpensesPage.tsx`（日常费用：费用类型 / 报销人 / 添加日常费用）与 `PayrollPanel.tsx`（工资管理：导入 / 下载模板 / 登记工资）用 `createPortal` 把按钮投到槽位，槽位为空时并回 `.toolbar-actions`；`BorrowingLedger.tsx` 把「登记记录 / 借还人」从 `.borrowing-header` 移进 `.borrowing-tabs-row` 的 `.borrowing-tab-actions`（`margin-left: auto`）；三处按钮类统一为 `primary-btn small`（绿底主按钮、34px 高、不折字）。`src/board-header-toolbar.css` 新增 `.board-tab-actions`（`margin-left:auto`、`gap: var(--ui-space-2)`、`max-width:100%`）与 ≤760px 换行、≤540px 占满整行再换行（修 320 宽巡检里「添加日常费用」越界）；两个付款弹窗的明细表下方「登记付款」入口右对齐：`DailyExpensePayment.tsx` / `DailyExpensePayment.css` 的 `.daily-expense-payment-actions`、`PayrollPaymentDialog.tsx` / `PayrollPanel.css` 的 `.payroll-payment-actions`。232 `npm run gate` 退出码 0：**222 文件 / 1633 通过 + 1 跳过（共 1634 项）**，check-size **357**、check-boundaries **333**、check-ui 通过、check-registry **266**（unit 222 / e2e 44）。232 相关 e2e（`BASE_URL=http://127.0.0.1:8788`、`TEST_EXTERNAL_SERVER=true`、`TMPDIR=$HOME/tmp-e2e`）：`daily-expense-toolbar`、`company-expense-payments`、`funds-accounts`、`navigation-reorg`、`mobile-layout`、`payroll`、`payroll-payments` 七支 **42 passed（3.0m）**（首轮 40 passed / 2 failed：`mobile-layout` 320 宽「添加日常费用」越界已用 ≤540px 规则修复后全过；`payroll-payments:214` 首轮失败、单跑通过，与历史同一条偶发）。`npm run build`：主 chunk **510115 字节 / 510.12KB / gzip 144.75KB（`dist/assets/index-BxZedH2A.js`）**，主 CSS **191030 字节 / 191.03KB / gzip 31.47KB（`dist/assets/index-DvepF11y.css`）**；已部署到 232 常驻服务 `~/xinke-oa`（`dist` 备份 `dist-backup-20261218-1425`），`systemctl --user restart xinke-oa-232-test` 后 `http://127.0.0.1:8788` 返回 200。
 
@@ -101,9 +103,9 @@
 | ESLint | 0 error / **0 warning**（票 07 遗留的 `src/services/telemetry/install.ts:40` 未使用导入已由 `473691b` 清掉，2026-12-09 232 实测 `LINT_EXIT=0` 且无任何输出行） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 222 文件 / 1633 项通过 + 1 跳过（共 1634 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
-| 规模检查 | 扫描 356 个文件，豁免 0 个 | `npm run check:size` |
-| import 边界 | 扫描 332 个文件，src 根仅 App/main | `npm run check:boundaries` |
+| 单元测试 | 222 文件 / 1614 项通过 + 1 跳过（共 1615 项）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
+| 规模检查 | 扫描 357 个文件，豁免 0 个 | `npm run check:size` |
+| import 边界 | 扫描 333 个文件，src 根仅 App/main | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
 | 用例登记 | 266 个用例（单元 222 / E2E 44）全部已登记，计数行与实测一致 | `npm run check:registry` |
 | 构建 | 主 chunk 508.02KB / gzip 144.29KB（`dist/assets/index-BIraqcHW.js`，508019 字节；本批在利润分析汇总卡/表加「已收款」后重新采集） | `npm run build` |
