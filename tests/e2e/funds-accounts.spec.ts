@@ -754,7 +754,14 @@ test('transfer restores a lost response and ledger separates transfers from oper
   test.setTimeout(120000);
   const initial = (await api.request('/api/funds/accounts')).body;
   const from = initial.accounts.find((account: { openingBalanceMinor: number }) => account.openingBalanceMinor === 12025) ?? initial.accounts[0];
-  const created = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-transfer-target', version: initial.version, data: { name: 'Transfer target', kind: 'cash', ownership: 'corporate', custodian: 'Fixture', institution: '', last4: '', currency: 'CNY', openingDate: from.openingDate, openingBalanceMinor: 0, enabled: true, grants: [] } });
+  // 票 04：不再有待核实回款，这 12 元收入改由一笔真实的客户回款登记即入账产生，
+  // 下面的「本期实际收入 12.00 / 期末余额 112.00」继续按真实流水核对。
+  const receipt = await api.request('/api/customer-receipts', {
+    operationId: 'browser-transfer-income', payment: { id: 'browser-transfer-income', clientId: 'client', docId: 'fee', amount: 12, paymentDate: from.openingDate, method: '现金', note: '转账前收入', attachments: [] },
+    funds: { version: initial.version, splits: [{ accountId: from.id, amountMinor: 1200 }] },
+  });
+  expect(receipt.status, JSON.stringify(receipt.body)).toBe(200);
+  const created = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-transfer-target', version: (await api.request('/api/funds/accounts')).body.version, data: { name: 'Transfer target', kind: 'cash', ownership: 'corporate', custodian: 'Fixture', institution: '', last4: '', currency: 'CNY', openingDate: from.openingDate, openingBalanceMinor: 0, enabled: true, grants: [] } });
   expect(created.status, JSON.stringify(created.body)).toBe(200);
   await page.goto('http://127.0.0.1:5223');
   await page.getByLabel(/用户名|账号/).fill('admin');
@@ -809,7 +816,10 @@ test('transfer restores a lost response and ledger separates transfers from oper
   await page.locator('.funds-page-toolbar .dashboard-filter-btn').click();
   await expect(filters.getByLabel('开始日期', { exact: true })).toHaveValue('');
   await filters.getByRole('button', { name: '确定', exact: true }).click();
-  await expect(summary('期末余额')).toHaveText('132.00');
+  // 清除筛选同时把账户选择清回「全部账户」，各用例共用一个 fixture，全部账户余额之和会随其他用例的账户变化；
+  // 这里重新选回转出账户，只核对它清掉日期筛选后的整期余额（120.25 + 12 - 20 - 0.25）。
+  await page.getByLabel('查看账户流水', { exact: true }).selectOption(from.id);
+  await expect(summary('期末余额')).toHaveText('112.00');
   await page.getByRole('tab', { name: '账户管理', exact: true }).click();
   await expect(page.getByLabel('查看账户流水', { exact: true })).toHaveCount(0);
   await page.getByRole('tab', { name: '账户流水', exact: true }).click();
@@ -872,9 +882,12 @@ test('ledger source references reopen the same filtered report on desktop and mo
   await filters.getByRole('button', { name: '确定', exact: true }).click();
   for (const width of [1280, 320, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
-    await modal.getByRole('button', { name: /^(HK-|browser)/ }).first().click();
+    // 票 04：流水里点开的来源编号就是该行高亮来源的编号，不再写死某条历史核实记录的单据号。
+    const sourceButton = modal.getByRole('button', { name: /^(HK-|browser)/ }).first();
+    const sourceNumber = (await sourceButton.innerText()).trim();
+    await sourceButton.click();
     await expect(page.locator('.funds-source-modal')).toHaveCount(0);
-    await expect(page.locator('.funds-source-highlight')).toContainText('browser-document');
+    await expect(page.locator('.funds-source-highlight')).toContainText(sourceNumber);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false);
     await page.screenshot({ path: `test-results/funds-source-${width}.png`, fullPage: true });
     await page.getByRole('button', { name: '返回上一页', exact: true }).click();
@@ -884,9 +897,11 @@ test('ledger source references reopen the same filtered report on desktop and mo
     await filters.getByRole('button', { name: '确定', exact: true }).click();
   }
   await page.setViewportSize({ width: 1280, height: 844 });
-  await modal.getByRole('button', { name: /^(HK-|browser)/ }).first().click();
+  const finalSource = modal.getByRole('button', { name: /^(HK-|browser)/ }).first();
+  const finalSourceNumber = (await finalSource.innerText()).trim();
+  await finalSource.click();
   await expect(modal).toHaveCount(0);
-  await expect(page.locator('.funds-source-highlight')).toContainText('browser-document');
+  await expect(page.locator('.funds-source-highlight')).toContainText(finalSourceNumber);
   await page.getByRole('button', { name: '返回上一页', exact: true }).click();
   await page.locator('.funds-page-toolbar .dashboard-filter-btn').click();
   await expect(filters.getByLabel('开始日期', { exact: true })).toHaveValue(account.openingDate);
@@ -975,7 +990,7 @@ test('funds tabs show independent inline pages across desktop and mobile', async
   }
 });
 
-test('borrowing chain: roster, lend, reconcile, revoke and export csv', async ({ page }, testInfo) => {
+test('borrowing chain: roster, lend with immediate posting and export csv', async ({ page }, testInfo) => {
   test.setTimeout(180000);
   await page.goto('http://127.0.0.1:5223');
   await page.getByLabel(/用户名|账号/).fill('admin');
@@ -1039,30 +1054,24 @@ test('borrowing chain: roster, lend, reconcile, revoke and export csv', async ({
   await borrowModal.getByRole('button', { name: '保存', exact: true }).click();
   const ledgerRow = borrowing.getByRole('row').filter({ hasText: 'E2E借款人' });
   await expect(ledgerRow).toBeVisible();
-  await expect(ledgerRow).toContainText('待核实');
-  await expect(borrowing.getByLabel('借出未收回金额')).toHaveText('0.00 元');
+  // 票 04：借款登记保存即入账——状态直接是已入账，统计立刻计入，不再有待核实。
+  await expect(ledgerRow).toContainText('已入账');
+  await expect(ledgerRow).not.toContainText('待核实');
+  await expect(borrowing.getByLabel('借出未收回金额')).toHaveText('1000.00 元');
 
+  // 资金核实清单里不再有这笔借款（不再提供核实/驳回/撤销核实入口）。
   await openFinancial();
   const history = page.getByRole('region', { name: '资金核实', exact: true });
-    const pendingRow = history.getByRole('row').filter({ hasText: 'E2E借款人' });
-  await expect(pendingRow).toBeVisible();
-  await pendingRow.getByRole('button', { name: '核实归属' }).click();
-  const reconcileModal = page.locator('.funds-history-modal');
-  await reconcileModal.getByLabel('核实收付方式').selectOption({ label: '借款测试账户' });
-  await reconcileModal.getByPlaceholder('请填写核实依据；驳回时填写原因').fill('E2E 核实依据');
-  await uploadProof('.funds-history-modal input[aria-label="上传核实凭证"]');
-  await reconcileModal.getByRole('button', { name: '确认核实', exact: true }).click();
-  await expect(pendingRow.getByRole('button', { name: '撤销核实' })).toBeVisible();
+  await expect(history.getByRole('row').filter({ hasText: 'E2E借款人' })).toHaveCount(0);
 
-  await openBorrowing();
-  await expect(borrowing.getByLabel('借出未收回金额')).toHaveText('1000.00 元');
-  await expect(ledgerRow).toContainText('已核实');
-
-  await openFinancial();
-  await history.getByRole('row').filter({ hasText: 'E2E借款人' }).getByRole('button', { name: '撤销核实', exact: true }).click();
-  const revokeModal = page.locator('.modal').filter({ hasText: '撤销核实' });
-  await revokeModal.getByRole('button', { name: '确认撤销', exact: true }).click();
-  await expect(history.getByRole('row').filter({ hasText: 'E2E借款人' }).getByRole('button', { name: '核实归属' })).toBeVisible();
+  // 账户流水立刻出现这笔支出：期初 2000 → 余额 1000。
+  await page.getByRole('tab', { name: '账户流水', exact: true }).click();
+  const accounts = (await api.request('/api/funds/accounts')).body.accounts;
+  const account = accounts.find((item: { name: string }) => item.name === '借款测试账户');
+  const ledger = (await api.request(`/api/funds/ledger?accountId=${account.id}`)).body;
+  expect(ledger.entries).toHaveLength(1);
+  expect(ledger.entries[0]).toMatchObject({ amountMinor: -100000, kind: 'expense' });
+  expect(ledger.closingMinor).toBe(100000);
 
   await openBorrowing();
   const downloadPromise = page.waitForEvent('download');
@@ -1073,6 +1082,7 @@ test('borrowing chain: roster, lend, reconcile, revoke and export csv', async ({
   for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
   const csv = Buffer.concat(chunks).toString('utf8');
   expect(csv).toContain('"单据号","类型","借款人"');
+  expect(csv).toContain('"入账状态"');
   expect(csv).toContain('"E2E借款人"');
   await page.screenshot({ path: testInfo.outputPath('borrowing-chain.png'), fullPage: true });
 });

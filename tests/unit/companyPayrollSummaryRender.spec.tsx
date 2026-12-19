@@ -13,9 +13,9 @@ it('explains both payroll totals: accrued expense counts every non-draft record,
   );
   expect(html).toContain('工资费用');
   expect(html).toContain('已发放工资');
-  // 口径说明：工资费用是应计口径（草稿以外全计），已发放是已核实明细之和。
+  // 口径说明：工资费用是应计口径（草稿以外全计），已发放是已入账明细之和。
   expect(html).toContain('草稿以外的工资都计入');
-  expect(html).toContain('已核实明细之和');
+  expect(html).toContain('已入账明细之和');
   // 口径里不能再出现改造前那套只认「已审批 / 已发放」的说法。
   expect(html).not.toContain('已审批');
   expect(html).not.toContain('已审核');

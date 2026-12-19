@@ -51,5 +51,8 @@ describe('payment status derived from payment details', () => {
     expect(payrollRecordStatus({ paymentRecords: [] })).toBe('draft');
     expect(payrollRecordStatus({ paymentRecords: [payment(50, 'pending')] })).toBe('unpaid');
     expect(payrollRecordStatus({ paymentRecords: [payment(50, 'verified')] })).toBe('paid');
+    // 票 04：明细全部入账但没付清实发金额时仍是未付清（部分发放）。
+    expect(payrollRecordStatus({ net: 100, paymentRecords: [payment(40, 'verified')] })).toBe('unpaid');
+    expect(payrollRecordStatus({ net: 100, paymentRecords: [payment(40, 'verified'), payment(60, 'verified')] })).toBe('paid');
   });
 });

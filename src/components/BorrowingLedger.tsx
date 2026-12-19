@@ -24,7 +24,7 @@ const COLUMNS: DataTableColumn[] = [
   { key: "amountMinor", label: "金额（元）", sortable: true },
   { key: "accountId", label: "资金账户" },
   { key: "occurredOn", label: "发生日期", sortable: true },
-  { key: "status", label: "核实状态", sortable: true },
+  { key: "status", label: "入账状态", sortable: true },
   { key: "note", label: "备注" },
   { key: "actions", label: "操作" },
 ];
@@ -147,10 +147,10 @@ export default function BorrowingLedger({
           onChange={keyword => onFilters({ ...filters, keyword })}
         />
         <ToolbarFilter>
-          <select value={filters.status} aria-label="核实状态" onChange={event => onFilters({ ...filters, status: event.target.value as BorrowingRecordStatus | "all" })}>
+          <select value={filters.status} aria-label="入账状态" onChange={event => onFilters({ ...filters, status: event.target.value as BorrowingRecordStatus | "all" })}>
             <option value="all">全部</option>
             <option value="pending">待核实</option>
-            <option value="verified">已核实</option>
+            <option value="verified">已入账</option>
             <option value="rejected">已驳回</option>
           </select>
         </ToolbarFilter>
@@ -210,7 +210,7 @@ export default function BorrowingLedger({
         </div>
       ) : (
         <div className="borrowing-tab-panel" role="tabpanel" id="borrowing-panel-records" aria-labelledby="borrowing-tab-records">
-          <div className="record-summary borrowing-summary" role="group" aria-label="借款统计（仅计已核实）">
+          <div className="record-summary borrowing-summary" role="group" aria-label="借款统计（仅计已入账）">
             <div>
               <span>借出未收回</span>
               <strong aria-label="借出未收回金额">{money(summary.lentOutstandingMinor)} 元</strong>

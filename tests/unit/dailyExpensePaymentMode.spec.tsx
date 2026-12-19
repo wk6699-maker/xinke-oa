@@ -200,14 +200,15 @@ describe('真后端：保存只认录入权限，登记付款仍要付款权限'
     expect(payload.dailyExpenses[0].note).toBe('买纸');
   });
 
-  it('老调用方仍可传付款与附件：保存后带一笔待核实的首笔付款', () => {
+  it('老调用方仍可传付款与附件：保存后带一笔已入账的首笔付款', () => {
     const payload = base();
     const data = { recordDate: '2026-11-20', expenseType: '办公费', reimburser: 'Admin', amount: '100', note: '买纸', attachments: proof,
       payment: { amount: '100', date: '2026-11-20', accountId: 'cash', method: '现金' } };
     const outcome = save(payload, data, 'legacy');
     const saved = outcome.payload.dailyExpenses[0];
     expect(saved.paymentRecords).toHaveLength(1);
-    expect(saved.paymentRecords[0]).toMatchObject({ amount: 100, accountId: 'cash', method: '现金', status: 'pending', version: 1 });
+    // 票 04：首笔付款登记即入账，明细直接是已入账形状。
+    expect(saved.paymentRecords[0]).toMatchObject({ amount: 100, accountId: 'cash', method: '现金', status: 'verified', version: 1 });
     expect(saved.attachments).toEqual(proof);
   });
 

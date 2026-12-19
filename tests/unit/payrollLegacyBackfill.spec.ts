@@ -116,19 +116,19 @@ describe('historical paid payroll records get one verified installment', () => {
     expect(payrollPaymentView(healed, 'admin', 'legacy-salary').remainingMinor).toBe(0);
   });
 
-  it('keeps a backfilled legacy installment out of the pending reconciliation list and shows it as verified', () => {
+  it('keeps a backfilled legacy installment out of both reconciliation lists', () => {
     const healed = payrollFundsCommand(fixture(), 'admin', probeCommand()).payload;
     const view = fundsHistoryView(healed, 'admin');
-    // 补出来的这一笔已经是「已核实」，不能再冒到待核实里被核实第二次——那会重复入账。
+    // 补出来的这一笔已经是「已入账」形状；票 04 起工资付款登记即入账，
+    // 不再出现在资金核实的待核实或已核实清单里，也就不会被核实第二次而重复入账。
     expect(salaryRows(view.pending)).toEqual([]);
-    const verified = salaryRows(view.verified);
-    expect(verified.map((row: any) => row.sourceId)).toEqual(['payroll:legacy-salary:legacy']);
-    expect(verified[0]).toMatchObject({ status: 'verified', amountMinor: 800000, occurredOn: '2026-10-08', method: '现金' });
-    // 它没有资金事件，撤销核实无从下手，接口要明确告诉前端。
-    expect(verified[0].canRevoke).toBe(false);
+    expect(salaryRows(view.verified)).toEqual([]);
+    const payment = legacyPayments(healed)[0];
+    expect(payment).toMatchObject({ status: 'verified', amount: 8000, date: '2026-10-08', method: '现金', accountId: 'cash' });
+    expect(legacyRecordOf(healed).status).toBe('paid');
   });
 
-  it('cannot be reconciled twice through the reconciliation command either', () => {
+  it('cannot be reconciled through the reconciliation command: salary payments are posted on registration only', () => {
     const healed = payrollFundsCommand(fixture(), 'admin', probeCommand()).payload;
     const item = previewFundsHistory(healed, { includePosted: true }).pending
       .find((row: any) => row.sourceId === 'payroll:legacy-salary:legacy');
@@ -136,7 +136,7 @@ describe('historical paid payroll records get one verified installment', () => {
       type: 'funds.reconcile', operationId: 'op-double', version: healed.funds.version, sourceVersion: 1,
       key: item.key, fingerprint: item.fingerprint, reason: '重复核实', verificationAttachments: proof,
       splits: [{ accountId: 'cash', amountMinor: item.amountMinor }],
-    })).toThrow('已核实');
+    })).toThrow('已登记即入账，无需资金核实');
     expect(healed.funds.events).toEqual([]);
   });
 
@@ -144,34 +144,28 @@ describe('historical paid payroll records get one verified installment', () => {
     const healed = payrollFundsCommand(fixture(), 'admin', probeCommand()).payload;
     const item = previewFundsHistory(healed, { includePosted: true }).pending
       .find((row: any) => row.sourceId === 'payroll:legacy-salary:legacy');
-    // 补出来的这一笔没有资金事件，「已入账不能驳回」那道门拦不住它；
-    // 若放行，记录级会按笔级重算成 unpaid，一条驳回就把历史已发放记录打回未付清。
+    // 票 04：工资付款已登记即入账，驳回入口一律拒止；一条驳回不能把历史已发放记录打回未付清。
     expect(() => rejectSubmittedPayment(healed, 'admin', {
       type: 'funds.payment.reject', operationId: 'op-reject-legacy', version: healed.funds.version,
       key: item.key, fingerprint: item.fingerprint, reviewVersion: 1, reason: '试驳回',
-    })).toThrow('已核实');
+    })).toThrow('不再支持核实、驳回或撤销核实');
     expect(legacyPayments(healed)[0].status).toBe('verified');
     expect(legacyRecordOf(healed).status).toBe('paid');
   });
 
-  it('still offers revoke for installments that do have a posted funds event', () => {
+  it('posts a fresh registration immediately and offers no reconciliation row to revoke', () => {
     const state = fixture([legacyRecord({ status: 'draft', paymentDate: undefined, method: undefined, accountId: undefined, paidBy: undefined, net: 100 })]);
     const register = payrollFundsCommand(state, 'admin', {
       type: 'payroll.payment.register',
       operationId: 'op-fresh',
       data: { id: 'legacy-salary', fingerprint: payrollPaymentView(state, 'admin', 'legacy-salary').fingerprint, amount: 100, date: '2026-11-15', method: '现金', accountId: 'cash', note: '', attachments: proof },
     }).payload;
-    const pending = salaryRows(fundsHistoryView(register, 'admin').pending);
-    expect(pending).toHaveLength(1);
-    const verified = reconcileFundsHistory(register, 'admin', {
-      type: 'funds.reconcile', operationId: 'op-fresh-verify', version: register.funds.version, sourceVersion: 1,
-      key: pending[0].key, fingerprint: pending[0].fingerprint, reason: '核对无误', verificationAttachments: proof,
-      splits: [{ accountId: 'cash', amountMinor: pending[0].amountMinor }],
-    }).payload;
-    const rows = salaryRows(fundsHistoryView(verified, 'admin').verified);
-    expect(rows).toHaveLength(1);
-    expect(rows[0].canRevoke).toBe(true);
-    expect(rows[0].eventId).toBeTruthy();
+    expect(salaryRows(fundsHistoryView(register, 'admin').pending)).toEqual([]);
+    expect(salaryRows(fundsHistoryView(register, 'admin').verified)).toEqual([]);
+    expect(register.funds.events).toHaveLength(1);
+    expect(register.funds.entries).toHaveLength(1);
+    expect(legacyPayments(register)[0]).toMatchObject({ status: 'verified', amount: 100 });
+    expect(legacyRecordOf(register).status).toBe('paid');
   });
 });
 
@@ -216,18 +210,22 @@ describe('historical submitted-but-unverified payroll records stay in the pendin
     expect(legacyPayments(healed, 'submitted-salary')[0].evidenceFingerprint).toBe(pending[0].fingerprint);
   });
 
-  it('is verified through the normal reconciliation command, which then marks the record paid', () => {
-    // 补出来的笔必须是「能被正常核实」的，否则只是把记录从清单里换个地方藏起来。
+  it('keeps a historical submitted-but-unverified record out of reconciliation until it is re-registered', () => {
+    // 票 04：工资付款只走登记即入账，不再提供资金核实动作。
+    // 历史补出来的 pending 明细仍留在记录上（钱没被确认过），但核实命令一律拒止。
     const healed = payrollFundsCommand(fixture([submittedRecord()]), 'admin', probeCommand()).payload;
-    const item = salaryRows(fundsHistoryView(healed, 'admin').pending)[0];
-    const verified = reconcileFundsHistory(healed, 'admin', {
+    const pending = salaryRows(fundsHistoryView(healed, 'admin').pending);
+    expect(pending).toEqual([]);
+    const item = previewFundsHistory(healed, { includePosted: true }).pending
+      .find((row: any) => row.sourceId === 'payroll:submitted-salary:legacy');
+    expect(() => reconcileFundsHistory(healed, 'admin', {
       type: 'funds.reconcile', operationId: 'op-submitted-verify', version: healed.funds.version, sourceVersion: 1,
       key: item.key, fingerprint: item.fingerprint, reason: '核对无误', verificationAttachments: proof,
       splits: [{ accountId: 'cash', amountMinor: item.amountMinor }],
-    }).payload;
-    expect(salaryRows(fundsHistoryView(verified, 'admin').pending)).toEqual([]);
-    expect(legacyRecordOf(verified, 'submitted-salary').status).toBe('paid');
-    expect(legacyPayments(verified, 'submitted-salary')[0].status).toBe('verified');
+    })).toThrow('已登记即入账，无需资金核实');
+    expect(legacyRecordOf(healed, 'submitted-salary').status).toBe('unpaid');
+    expect(legacyPayments(healed, 'submitted-salary')[0].status).toBe('pending');
+    expect(healed.funds.events).toEqual([]);
   });
 
   it('does not backfill a second installment when the command runs again', () => {

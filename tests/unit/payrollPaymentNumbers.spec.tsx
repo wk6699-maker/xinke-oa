@@ -66,6 +66,6 @@ it('renders each batch with its number, amount and status', () => {
   expect(html).toContain('FK-20261120-00001');
   expect(html).toContain('FK-20261125-00002');
   expect(html).toContain('3,000.00');
-  expect(html).toContain('已核实');
+  expect(html).toContain('已入账');
   expect(html).toContain('待核实');
 });

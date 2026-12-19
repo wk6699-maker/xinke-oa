@@ -128,12 +128,16 @@ describe('GET /api/funds/history 读路径补归一化', () => {
   }, 20000);
   afterAll(async () => { await api?.close(); });
 
-  it('把已提交核实的旧记录补进待核实清单', async () => {
+  it('已提交核实的旧记录仍补出待核实明细，但票 04 后不再进入资金核实清单', async () => {
     const history = (await api.request('/api/funds/history')).body;
-    const salary = history.pending.filter((item: any) => item.sourceType === 'payrollPayment');
-    expect(salary).toHaveLength(1);
-    expect(salary[0].sourceId).toBe('payroll:submitted-salary:legacy');
-    expect(salary[0].amountMinor).toBe(60000);
+    // 工资付款登记即入账，待核实/已核实清单里都不再有工资来源。
+    expect(history.pending.filter((item: any) => item.sourceType === 'payrollPayment')).toEqual([]);
+    expect(history.verified.filter((item: any) => item.sourceType === 'payrollPayment')).toEqual([]);
+    // 明细本身仍被补出来（钱没被确认过），金额与待核实形状保留。
+    const records = (await api.request('/api/payroll')).body.records;
+    const submitted = records.find((item: any) => item.id === 'submitted-salary');
+    expect(submitted.paymentRecords).toHaveLength(1);
+    expect(submitted.paymentRecords[0]).toMatchObject({ id: 'legacy', amount: 600, status: 'pending', version: 1 });
   });
 
   it('草稿不补明细，清单里也不出现', async () => {

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { inventoryFixture } from '../inventory-fixture.mjs';
 import { salaryFields } from '../../server/payroll.mjs';
 
-it('salary installments register, verify one by one and post atomically and idempotently over HTTP', async () => {
+it('salary installments register, post immediately and stay atomic and idempotent over HTTP', async () => {
   const api = await inventoryFixture(19412);
   try {
     const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'salary-account', version: 1, data: { name: 'Salary fixture', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, enabled: true, grants: [] } });
@@ -34,56 +34,63 @@ it('salary installments register, verify one by one and post atomically and idem
       return { type: 'payroll.payment.register', operationId, data: { id: recordId, fingerprint: latest.body.fingerprint, amount, date: '2026-11-15', method: '现金', accountId, note: '', attachments: [attachment], ...extra } };
     };
 
-    // 校验先于落库：金额超未付、缺凭证都被拒，状态不动。
+    // 校验先于落库：金额超未付、缺凭证都被拒，状态与流水都不动。
     expect((await api.request('/api/payroll/commands', await register(100.01, 'over'))).status).toBe(400);
     expect((await api.request('/api/payroll/commands', await register(20, 'no-proof', { attachments: [] }))).status).toBe(400);
     expect((await api.request('/api/payroll')).body.records[0]).toMatchObject({ status: 'draft', paymentRecords: [] });
-
-    const first = await api.request('/api/payroll/commands', await register(20, 'installment-1'));
-    expect(first.status, JSON.stringify(first.body)).toBe(200);
-    const secondCommand = await register(40, 'installment-2', { date: '2026-11-16' });
-    const second = await api.request('/api/payroll/commands', secondCommand);
-    expect(second.status, JSON.stringify(second.body)).toBe(200);
-    expect(second.body.result).toMatchObject({ amount: 40, status: 'pending' });
-    // 同一份表单内容重试：原样重发，拿到重放标记且不落第二笔。
-    const replay = await api.request('/api/payroll/commands', secondCommand);
-    expect(replay.body.replay).toBe(true);
-    expect((await api.request('/api/payroll')).body.records[0]).toMatchObject({ status: 'unpaid' });
-    expect((await api.request(`/api/payroll/payment?id=${recordId}`)).body).toMatchObject({ paidMinor: 6000, remainingMinor: 4000 });
     expect((await api.request(ledgerUrl)).body.entries).toHaveLength(0);
 
-    const history = (await api.request('/api/funds/history')).body;
-    const items = history.pending.filter((row: { sourceType: string }) => row.sourceType === 'payrollPayment');
-    expect(items).toHaveLength(2);
-    expect(new Set(items.map((row: { key: string }) => row.key)).size).toBe(2);
-    expect(items.map((row: { amountMinor: number }) => row.amountMinor).sort()).toEqual([2000, 4000]);
+    // 登记第一笔即入账：余额从 100 减到 80，业务状态按已付金额重算为未付清。
+    const first = await api.request('/api/payroll/commands', await register(20, 'installment-1'));
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    expect(first.body.result).toMatchObject({ amount: 20, status: 'verified' });
+    // 票 04：20/100 只是部分发放，记录级状态仍是未付清（未入账的旧笔不再把它拖成 unpaid 之外的形状）。
+    expect((await api.request('/api/payroll')).body.records[0]).toMatchObject({ status: 'unpaid' });
+    expect((await api.request(`/api/payroll/payment?id=${recordId}`)).body).toMatchObject({ paidMinor: 2000, remainingMinor: 8000 });
+    expect((await api.request(ledgerUrl)).body).toMatchObject({ closingMinor: 8000 });
+    expect((await api.request(ledgerUrl)).body.entries).toHaveLength(1);
 
-    // 核实第一笔：只动那一笔，余额只减第一笔。
-    const item = items.find((row: { amountMinor: number }) => row.amountMinor === 2000);
-    const command = { type: 'funds.reconcile', operationId: 'salary-issue', version: history.version, sourceVersion: 1, reviewVersion: item.receiptReview.version, key: item.key, fingerprint: item.fingerprint, reason: 'Verified salary', verificationAttachments: [attachment], splits: [{ accountId, amountMinor: 2000 }] };
-    expect((await api.request('/api/funds/commands', { ...command, verificationAttachments: [] })).status).toBe(400);
+    // 落库中途失败必须整笔回滚：不得留下第二笔明细或第二条分录。
+    const secondCommand = await register(40, 'installment-2', { date: '2026-11-16' });
     await api.withWriteFailure(async () => {
-      expect((await api.request('/api/funds/commands', command)).status).not.toBe(200);
-      expect((await api.request('/api/payroll')).body.records[0].status).toBe('unpaid');
-      expect((await api.request(ledgerUrl)).body.entries).toHaveLength(0);
+      expect((await api.request('/api/payroll/commands', secondCommand)).status).not.toBe(200);
+      // 只有第一笔 20 元入账、40 元那笔回滚：100 元里付了 20，记录级状态是未付清。
+      expect((await api.request('/api/payroll')).body.records[0]).toMatchObject({ status: 'unpaid' });
+      expect((await api.request('/api/payroll')).body.records[0].paymentRecords).toHaveLength(1);
+      expect((await api.request(ledgerUrl)).body).toMatchObject({ closingMinor: 8000 });
+      expect((await api.request(ledgerUrl)).body.entries).toHaveLength(1);
     });
-    const results = await Promise.all([api.request('/api/funds/commands', command), api.request('/api/funds/commands', command)]);
+
+    // 同一份表单内容并发重试：两次都成功，只有一次真正落库，另一次拿到重放标记。
+    const results = await Promise.all([api.request('/api/payroll/commands', secondCommand), api.request('/api/payroll/commands', secondCommand)]);
     for (const result of results) expect(result.status, JSON.stringify(result.body)).toBe(200);
     expect(results.filter(result => result.body.replay)).toHaveLength(1);
     const record = (await api.request('/api/payroll')).body.records[0];
+    expect(record.paymentRecords).toHaveLength(2);
+    expect(record.paymentRecords.map((payment: { status: string }) => payment.status)).toEqual(['verified', 'verified']);
+    // 100 元里付了 20 + 40 = 60，还有 40 未付，记录级状态是未付清（票 04 按实发金额判定）。
     expect(record.status).toBe('unpaid');
-    expect(record.paymentRecords.map((payment: { status: string }) => payment.status)).toEqual(['verified', 'pending']);
-    expect((await api.request(ledgerUrl)).body).toMatchObject({ closingMinor: 8000 });
-    expect((await api.request(ledgerUrl)).body.entries).toHaveLength(1);
-    expect((await api.request('/api/funds/history')).body.verified).toContainEqual(expect.objectContaining({ sourceType: 'payrollPayment', amountMinor: 2000 }));
+    expect((await api.request(`/api/payroll/payment?id=${recordId}`)).body).toMatchObject({ paidMinor: 6000, remainingMinor: 4000 });
+    expect((await api.request(ledgerUrl)).body).toMatchObject({ closingMinor: 4000 });
+    expect((await api.request(ledgerUrl)).body.entries).toHaveLength(2);
 
-    // 核实后登记第三笔仍然放行，收付保护不把登记判成篡改。
+    // 已入账的工资付款不再出现在资金核实的待核实或已核实清单里。
+    const history = (await api.request('/api/funds/history')).body;
+    expect(history.pending.filter((row: { sourceType: string }) => row.sourceType === 'payrollPayment')).toHaveLength(0);
+    expect(history.verified.filter((row: { sourceType: string }) => row.sourceType === 'payrollPayment')).toHaveLength(0);
+
+    // 登记第三笔仍然放行，收付保护不把登记判成篡改；付清后业务状态变为已付。
     const third = await api.request('/api/payroll/commands', await register(40, 'installment-3', { date: '2026-11-17' }));
     expect(third.status, JSON.stringify(third.body)).toBe(200);
-    expect((await api.request('/api/funds/history')).body.verified).toContainEqual(expect.objectContaining({ sourceType: 'payrollPayment', amountMinor: 2000 }));
+    expect((await api.request('/api/payroll')).body.records[0].status).toBe('paid');
+    expect((await api.request(ledgerUrl)).body).toMatchObject({ closingMinor: 0 });
+    expect((await api.request(ledgerUrl)).body.entries).toHaveLength(3);
+    const finalHistory = (await api.request('/api/funds/history')).body;
+    expect(finalHistory.pending.filter((row: { sourceType: string }) => row.sourceType === 'payrollPayment')).toHaveLength(0);
 
+    // 没有工资付款权限的普通员工不能登记。
     const login = await api.request('/api/auth/login', { identifier: 'operator', password: api.password });
     const cookie = login.response.headers.get('set-cookie')!.split(';')[0];
-    expect((await api.request('/api/funds/commands', command, 'POST', { cookie })).status).toBe(403);
+    expect((await api.request('/api/payroll/commands', await register(10, 'forbidden'), 'POST', { cookie })).status).toBe(403);
   } finally { await api.close(); }
 }, 30000);

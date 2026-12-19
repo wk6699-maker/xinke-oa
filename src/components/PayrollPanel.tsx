@@ -94,7 +94,7 @@ export function PayrollPanel({ canAccess, apiFetch, userId, readOnly = false, on
   const pages = Math.max(1, Math.ceil(filtered.length / size));
   const currentPage = Math.min(page, pages);
   const visible = filtered.slice((currentPage - 1) * size, currentPage * size);
-  // 已发放按已核实明细累加：部分发放如实显示，老模型无明细时回落到记录级已发放。
+  // 已发放按已入账明细累加：部分发放如实显示，老模型无明细时回落到记录级已发放。
   // 不能用 status === 'paid' 代替——记录级三态由明细重算，部分发放时仍是 unpaid。
   const totals = filtered.reduce((sum, item) => ({ gross: sum.gross + Math.round(item.gross * 100), net: sum.net + Math.round(item.net * 100), paid: sum.paid + payrollVerifiedPaidMinor(item) }), { gross: 0, net: 0, paid: 0 });
   // 只发命令、不关弹窗：收尾（清表单、重新拉数据）统一放在 command 里。

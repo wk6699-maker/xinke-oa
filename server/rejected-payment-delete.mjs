@@ -103,7 +103,7 @@ function deleteSubmittedPayment(payload, userId, command, reviewVersion) {
     next.payroll = { ...next.payroll, records: next.payroll.records.map(item => {
       if (item.id !== recordId) return item;
       const paymentRecords = item.paymentRecords.filter(item => item.id !== paymentId);
-      return { ...item, paymentRecords, status: payrollRecordStatus({ paymentRecords }) };
+      return { ...item, paymentRecords, status: payrollRecordStatus({ ...item, paymentRecords }) };
     }) };
     next.funds = { ...next.funds, version: next.funds.version + 1 };
     recordChange(next, user, payment, `删除已驳回的工资付款：${record.employeeName} ${record.month}，金额 ${payment.amount}`);

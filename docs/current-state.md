@@ -6,7 +6,9 @@
 
 ## 基线数字
 
-**采集日期：2026-12-19（票 02 手工成本的新增入口与旧入口下线，已含票 01 与票 03）。** 下表数字来自 232 上当日 `npm run gate` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`~/t02-entry`**（本机工作树 `rsync` 同步；`node_modules` 软链到 `~/xinke-oa/node_modules`），Node v22.13.0（`export PATH=/home/wangke/.local/node-v22.13.0-linux-x64/bin:$PATH`），`TMPDIR=$HOME/tmp-e2e`。
+**采集日期：2026-12-20（票 04 借款、工资发放、日常费用付款登记即入账，已含票 01、02、03）。** 下表数字来自 232 上当日 `npm run gate` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`~/t04-direct`**（本机工作树 `rsync` 同步；`node_modules` 软链到 `~/xinke-oa/node_modules`），Node v22.13.0（`export PATH=/home/wangke/.local/node-v22.13.0-linux-x64/bin:$PATH`），`TMPDIR=$HOME/tmp-e2e`。
+
+**本批改动（票 04：借款、工资发放、日常费用付款 3 类来源登记保存即入账，2026-12-20）**：服务端 `server/funds-history.mjs` 的 `directPostingSources` 由 5 类扩到 8 类（加 `payrollPayment`、`dailyExpensePayment`、`borrowing`），`rejectSubmittedPayment` / `reconcileFundsHistory` 对这三类按 key 前缀拒止（不再支持核实、驳回或撤销核实）；`server/payroll-funds-command.mjs` 登记工资付款后明细直接 `status:'verified'`、记录状态按已付金额重算、内部以 `payroll-payment:<id>` 入账；`server/inventory-funds-command.mjs` 的 `dailyExpense.save` / `dailyExpense.pay` 首笔登记后内部以 `daily-expense-payment:<id>` 入账；`server/borrowing.mjs` 的 `saveBorrowingRecord` 保存即 `verified` 并入账，方式按账户类型映射；`shared/payment-status.mjs` 状态文案改「已入账」。前端 `src/services/fundEntity.ts` 借款列表状态与筛选/CSV 同口径「已入账」，`payrollPayments.ts` / `dailyExpensePayment.ts` / `borrowingQuery.ts` 状态标签与 `CompanyPayrollSummary` / `DailyExpensePayment` / `PayrollPanel` / `BorrowingLedger` 的统计与文案同步去核实。232 `npm run gate` 退出码 0：**225 文件 / 1626 通过 + 1 跳过（共 1627 项）**，check-size **358**、check-boundaries **334**、check-ui 通过、check-registry **271**（unit 225 / e2e 46）。差异：工资审批模块 `server/finance-approvals.mjs` 已在本票之前删除，`financeWorkflow.enabled` 只剩死分支，验收③「审批前不入账、出纳执行后入账」无真实审批可验，票面如实记录。
 
 **本批改动（票 02：手工成本的新增入口与旧入口下线，2026-12-19）**：手工成本录入只保留两处——供应商采购结算的「添加费用」（`SupplierSettlementDetails` 的 `onAddExpense`）与客户详情「成本明细」页签（`CustomerCostTab`）；新增/编辑弹窗（`src/components/modals/CostEditModal.tsx`）的供应商改为必选下拉（不再预填第一个，`useCostDomain.ts` 的 `supplier: prefill?.supplier ?? ""`），费用类型沿用原选项，去掉「客户费用单据」下拉，改为 `CostDraft.clientId` 归属客户（客户成本页签固定当前客户，供应商入口由用户选客户）；`useCostDomain.saveCost` 校验改为「客户 + 供应商 + 报销人 + 费用类型 + 金额 + 备注」并沿用 `docId` 关联。财务管理侧栏去掉「客户零星付款管理」入口，删 `src/components/pages/CustomerPaymentsView.tsx` 与 `pageHandlers.ts` 的旧跳转分支、`pageAccess.ts` / `pageTitles.ts` / `AppSidebar.tsx` 对应项；进销存管理复用面板不受影响。新增 `tests/e2e/supplier-expense-entry.spec.ts`（两处入口落成同一条供应商费用单据号、旧入口下线）；`tests/e2e/cost-payments.spec.ts` 删掉旧零星付款流程用例，`tests/e2e/mobile-layout.spec.ts` 补选供应商、`tests/e2e/navigation-reorg.spec.ts` 与 `tests/unit/pageAccess.spec.ts` / `companyExpensePaymentBoard.spec.tsx` 同步。232 `npm run gate` 退出码 0：**225 文件 / 1632 通过 + 1 跳过（共 1633 项）**，check-size **358**、check-boundaries **334**、check-ui 通过、check-registry **271**（unit 225 / e2e 46）。
 
@@ -110,11 +112,11 @@
 | ESLint | 0 error / **0 warning**（票 07 遗留的 `src/services/telemetry/install.ts:40` 未使用导入已由 `473691b` 清掉，2026-12-09 232 实测 `LINT_EXIT=0` 且无任何输出行） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 225 文件 / 1632 项通过 + 1 跳过（共 1633 项，2026-12-19 票 02 采集）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
-| 规模检查 | 扫描 358 个文件，豁免 0 个（2026-12-19 票 02） | `npm run check:size` |
-| import 边界 | 扫描 334 个文件，src 根仅 App/main（2026-12-19 票 02） | `npm run check:boundaries` |
+| 单元测试 | 225 文件 / 1626 项通过 + 1 跳过（共 1627 项，2026-12-20 票 04 采集）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
+| 规模检查 | 扫描 358 个文件，豁免 0 个（2026-12-20 票 04） | `npm run check:size` |
+| import 边界 | 扫描 334 个文件，src 根仅 App/main（2026-12-20 票 04） | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
-| 用例登记 | 271 个用例（单元 225 / E2E 46）全部已登记，计数行与实测一致（2026-12-19 票 02） | `npm run check:registry` |
+| 用例登记 | 271 个用例（单元 225 / E2E 46）全部已登记，计数行与实测一致（2026-12-20 票 04） | `npm run check:registry` |
 | 构建 | 主 chunk 512340 字节 / gzip 145.54KB（`dist/assets/index-Dcrpc9zO.js`，2026-12-19 费用明细分页改动后采集） | `npm run build` |
 | 主 CSS | 191668 字节 / gzip 31.51KB（`dist/assets/index-tDL-IrgT.css`，2026-12-19） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |

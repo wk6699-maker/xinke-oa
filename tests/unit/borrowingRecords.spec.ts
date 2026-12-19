@@ -13,15 +13,15 @@ function fixture() {
     ],
     permissionGroups: [
       { id: 'viewer', permissions: ['borrowingView'] },
-      { id: 'editor', permissions: ['borrowingView', 'borrowingEdit'] },
+      { id: 'editor', permissions: ['borrowingView', 'borrowingEdit', 'fundsView', 'fundsPost'] },
     ],
     funds: {
       schemaVersion: 1,
       version: 1,
       accounts: [
-        { id: 'a1', name: '现金', kind: '现金', enabled: true, openingDate: '2026-01-01', openingMinor: 0 },
-        { id: 'a2', name: '工行', kind: '银行', enabled: false, openingDate: '2026-01-01', openingMinor: 0 },
-        { id: 'a3', name: '新账', kind: '银行', enabled: true, openingDate: '2026-11-01', openingMinor: 0 },
+        { id: 'a1', name: '现金', kind: 'cash', currency: 'CNY', version: 1, grants: [], enabled: true, openingDate: '2026-01-01', openingBalanceMinor: 1000000 },
+        { id: 'a2', name: '工行', kind: 'bank', currency: 'CNY', version: 1, grants: [], enabled: false, openingDate: '2026-01-01', openingBalanceMinor: 1000000 },
+        { id: 'a3', name: '新账', kind: 'bank', currency: 'CNY', version: 1, grants: [], enabled: true, openingDate: '2026-11-01', openingBalanceMinor: 1000000 },
       ],
       entries: [],
       events: [],
@@ -66,7 +66,7 @@ function tomorrow() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
 }
 
-it('saves all four directions as pending records and numbers them JK/HS by type', () => {
+it('saves all four directions as posted records and numbers them JK/HS by type', () => {
   const stored = fixture();
   const now = new Date('2026-11-30T02:00:00Z');
   for (const type of ['借出', '收回', '借入', '归还']) {
@@ -78,7 +78,8 @@ it('saves all four directions as pending records and numbers them JK/HS by type'
   const numbered = assignRecordNumbers(current, { ...stored, funds: { ...stored.funds, borrowingRecords: [...stored.funds.borrowingRecords] } }, now);
   const numbers = numbered.funds.borrowingRecords.map(recordNumber);
   expect(numbers).toEqual(['JK-20261120-00001', 'HS-20261120-00001', 'JK-20261120-00002', 'HS-20261120-00002']);
-  expect(numbered.funds.borrowingRecords.map(row => row.status)).toEqual(['pending', 'pending', 'pending', 'pending']);
+  // 票 04：借款保存即入账，四条记录都是已入账状态。
+  expect(numbered.funds.borrowingRecords.map(row => row.status)).toEqual(['verified', 'verified', 'verified', 'verified']);
 });
 
 it('rejects invalid amounts, dates, accounts, borrowers and missing attachments', () => {
@@ -94,7 +95,7 @@ it('rejects invalid amounts, dates, accounts, borrowers and missing attachments'
   expect(() => save(payload, base({ occurredOn: '2026-11-31' }))).toThrow('发生日期不正确');
 });
 
-it('keeps the record number when editing and bumps the record version', () => {
+it('keeps the record number when a legacy rejected record is resubmitted and bumps the record version', () => {
   const stored = fixture();
   const now = new Date('2026-11-30T02:00:00Z');
   const first = save(stored, base());
@@ -103,23 +104,33 @@ it('keeps the record number when editing and bumps the record version', () => {
   const numbered = assignRecordNumbers(stored, { ...stored, funds: { ...stored.funds, borrowingRecords: [...stored.funds.borrowingRecords] } }, now);
   Object.assign(stored, numbered);
   const created = numbered.funds.borrowingRecords[0];
-  const edited = save(stored, base({ id: created.id, version: created.version, amountMinor: 99000 }), { version: stored.funds.version });
-  expect(edited.result.record).toMatchObject({ id: created.id, version: 2, amountMinor: 99000, status: 'pending' });
+  // 票 04：新记录保存即入账，不能再直接编辑；只有历史驳回的记录可重新提交，重提后保持单号并直接入账。
+  stored.funds.borrowingRecords = [{ ...created, status: 'rejected', version: 2 }];
+  stored.funds.entries = [];
+  stored.funds.events = [];
+  // 模拟历史驳回记录：从未产生过资金操作与入账事件。
+  delete stored.funds.operations[`borrowing:${created.id}`];
+  const edited = save(stored, base({ id: created.id, version: 2, amountMinor: 99000 }), { version: stored.funds.version });
+  expect(edited.result.record).toMatchObject({ id: created.id, version: 3, amountMinor: 99000, status: 'verified' });
   const renumbered = assignRecordNumbers(stored, edited.payload, now);
   expect(renumbered.funds.borrowingRecords[0].recordNumber).toBe(created.recordNumber);
 });
 
-it('refuses to modify a verified record and returns rejected rows to pending', () => {
+it('refuses to modify a verified record and lets rejected rows be resubmitted as posted', () => {
   const stored = fixture();
   const first = save(stored, base());
   Object.assign(stored, first.payload);
   stored.funds.version = first.result.version;
   const created = stored.funds.borrowingRecords[0];
   stored.funds.borrowingRecords = [{ ...created, status: 'verified' }];
-  expect(() => save(stored, base({ id: created.id, version: created.version }), { version: stored.funds.version })).toThrow('不能修改');
+  expect(() => save(stored, base({ id: created.id, version: created.version }), { version: stored.funds.version })).toThrow('不能直接修改');
   stored.funds.borrowingRecords = [{ ...created, status: 'rejected' }];
+  stored.funds.entries = [];
+  stored.funds.events = [];
+  delete stored.funds.operations[`borrowing:${created.id}`];
   const again = save(stored, base({ id: created.id, version: created.version }), { version: stored.funds.version });
-  expect(again.result.record.status).toBe('pending');
+  expect(again.result.record.status).toBe('verified');
+  expect(again.payload.funds.events).toHaveLength(1);
 });
 
 it('replays the same operation and rejects a stale funds version', () => {

@@ -1,6 +1,6 @@
 /**
  * 费用统计页的工资记录页签：按月区间、状态与员工筛选工资记录，汇总工资费用与已发放工资。
- * 两个口径都落在明细上：工资费用是应计口径（草稿以外全计），已发放工资是已核实明细之和。
+ * 两个口径都落在明细上：工资费用是应计口径（草稿以外全计），已发放工资是已入账明细之和。
  * 界面与「日常费用登记付款」统一：筛选 / 搜索 / 全部状态 / 导出贴在板块标题行（`toolbarSlot`），
  * 下面直接是汇总卡与表格，不再套折叠面板。
  */
@@ -135,7 +135,7 @@ export function CompanyPayrollSummary({
 
   // 工资费用：应计口径，草稿不计、其余全计，金额是应发减缺勤。
   const salaryTotal = useMemo(() => payrollExpenseSummary(filtered), [filtered]);
-  // 已发放工资：所有已核实付款明细之和，部分发放如实显示。
+  // 已发放工资：所有已入账付款明细之和，部分发放如实显示。
   const paidTotal = useMemo(() => payrollPaidSummary(filtered), [filtered]);
   const { pageCount, entries } = usePagination(filtered, page, pageSize);
 
@@ -280,8 +280,8 @@ export function CompanyPayrollSummary({
         <div>
           <span>已发放工资</span>
           <strong>{formatMoney(paidTotal)}</strong>
-          <small title="所有已核实付款明细的金额合计，部分发放如实显示">
-            已核实明细之和
+          <small title="所有已入账付款明细的金额合计，部分发放如实显示">
+            已入账明细之和
           </small>
         </div>
       </div>

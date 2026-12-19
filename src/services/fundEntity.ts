@@ -89,7 +89,8 @@ export function borrowingRecordToEntity(record: BorrowingRecordLike): FundEntity
     amountMinor: record.amountMinor,
     counterparty: record.borrowerName || '',
     status: RECORD_STATUS[record.status] ?? null,
-    statusLabel: fundEntityStatusLabel(RECORD_STATUS[record.status] ?? null),
+    // 票 04：借款登记保存即入账，列表与筛选、CSV 同口径叫「已入账」，不再显示「已核实」。
+    statusLabel: record.status === 'verified' ? '已入账' : fundEntityStatusLabel(RECORD_STATUS[record.status] ?? null),
     sourceLabel: record.type,
     note: record.note || '',
     issues: [],
