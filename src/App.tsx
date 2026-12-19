@@ -1,5 +1,5 @@
 /** 应用装配层：页面路由分发、导航与权限接线、页面渲染；集合状态在 useAppState，领域命令在 services/hooks；上限 3000 行。 */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { randomUUID } from './services/uuid';
 import { NavigationHistoryProvider, navigationRoute, useNavigationHistory, useNavigationSnapshot } from './hooks/useNavigationHistory';
 import { DashboardPagination } from "./components/Common";
@@ -15,6 +15,7 @@ import AppTopBar from "./components/AppTopBar";
 import { payrollPermissions } from './types/payroll';
 
 import { CostRecordGroup } from "./components/ModulePages";
+import { buildCostRecordEntries, costRecordEntryIndex, costRecordIdForCost, type CostRecordEntry } from "./services/costRecordEntries";
 import { useAppState } from "./hooks/useAppState";
 import { useServerSync } from "./hooks/useServerSync";
 import { usePermissionModule } from "./hooks/usePermissionModule";
@@ -407,6 +408,7 @@ function AppContent() {
     costRecordSelection, setCostRecordSelection,
     pendingCostRecordSelection, setPendingCostRecordSelection,
     pendingCostId, setPendingCostId,
+    expandedCostGroups, setExpandedCostGroups,
   } = useCostSelectionState();
   const infoAttachmentInput = useRef<HTMLInputElement>(null);
   const { toast, notify } = useToastNotice();
@@ -554,6 +556,7 @@ function AppContent() {
     detailCostPage: [detailCostPage, setDetailCostPage], detailCostPageSize: [detailCostPageSize, setDetailCostPageSize],
     detailInfoPage: [detailInfoPage, setDetailInfoPage], detailInfoPageSize: [detailInfoPageSize, setDetailInfoPageSize],
     costRecordSelection: [costRecordSelection, setCostRecordSelection], pendingCostId: [pendingCostId, setPendingCostId],
+    expandedCostGroups: [expandedCostGroups, setExpandedCostGroups],
     profitSearch: [profitSearch, setProfitSearch], profitFilters: [profitFilters, setProfitFilters],
     profitArrearsOnly: [profitArrearsOnly, setProfitArrearsOnly], profitZeroCostOnly: [profitZeroCostOnly, setProfitZeroCostOnly],
     profitAnalysisPage: [profitAnalysisPage, setProfitAnalysisPage], profitAnalysisPageSize: [profitAnalysisPageSize, setProfitAnalysisPageSize],
@@ -613,15 +616,20 @@ function AppContent() {
   const costRecordKey = selectedRecords.map((record) => record.docId).join("|");
   const selectedCustomerInfos = useCustomerInfoModule(customerInfos, selected?.id);
   const selectedPayments = usePaymentModule(detailPayments, selected?.id).entries;
-  const selectedCostRows = selectedCostRecords.flatMap(renderCostRows);
+  const selectedCostRows = useMemo(
+    () => buildCostRecordEntries(selectedCostRecords, selectedCostItems, expandedCostGroups),
+    [selectedCostRecords, selectedCostItems, expandedCostGroups],
+  );
   const { pageCount: detailFeePageCount, entries: detailFeePageEntries } = useListPagination(filteredDetailFeeRecords, detailFeePage, setDetailFeePage, detailFeePageSize);
   const { pageCount: detailPaymentPageCount, entries: detailPaymentPageEntries } = useListPagination(selectedPayments, detailPaymentPage, setDetailPaymentPage, detailPaymentPageSize);
-  const { pageCount: detailCostPageCount, entries: detailCostPageEntries } = useListPagination(selectedCostRows, detailCostPage, setDetailCostPage, detailCostPageSize);
+  const { pageCount: detailCostPageCount, entries: detailCostPageItems } = useListPagination(selectedCostRows, detailCostPage, setDetailCostPage, detailCostPageSize);
+  const detailCostPageEntries = renderCostPage(detailCostPageItems);
   const { pageCount: detailInfoPageCount, entries: detailInfoPageEntries } = useListPagination(selectedCustomerInfos, detailInfoPage, setDetailInfoPage, detailInfoPageSize);
   useEffect(() => {
     if (pageSnapshot.restoring) return;
     setCostRecordSelection("");
-  }, [selected?.id, costRecordKey, pageSnapshot.restoring, setCostRecordSelection]);
+    setExpandedCostGroups([]);
+  }, [selected?.id, costRecordKey, pageSnapshot.restoring, setCostRecordSelection, setExpandedCostGroups]);
   useEffect(() => {
     if (!pendingCostRecordSelection || selected?.id !== pendingCostRecordSelection.clientId) return;
     if (!selectedRecords.some((record) => record.docId === pendingCostRecordSelection.docId)) return;
@@ -1267,6 +1275,53 @@ function AppContent() {
     setDetailCostPage(1);
   }, [costRecordSelection, pageSnapshot.restoring, setDetailCostPage]);
 
+  const locatedCostId = useRef<string | null>(null);
+  const expandedTargetId = useRef<string | null>(null);
+  useEffect(() => {
+    if (!pendingCostId) { expandedTargetId.current = null; return; }
+    if (pageSnapshot.restoring || expandedTargetId.current === pendingCostId) return;
+    const recordId = costRecordIdForCost(selectedCostRecords, selectedCostItems, pendingCostId);
+    if (!recordId) return;
+    expandedTargetId.current = pendingCostId;
+    setExpandedCostGroups(current => current.includes(recordId) ? current : [...current, recordId]);
+  }, [pendingCostId, selectedCostRecords, selectedCostItems, pageSnapshot.restoring, setExpandedCostGroups]);
+
+  useEffect(() => {
+    if (!pendingCostId) { locatedCostId.current = null; return; }
+    if (pageSnapshot.restoring || locatedCostId.current === pendingCostId) return;
+    const index = costRecordEntryIndex(selectedCostRows, pendingCostId);
+    if (index < 0) return;
+    locatedCostId.current = pendingCostId;
+    setDetailCostPage(Math.floor(index / detailCostPageSize) + 1);
+  }, [pendingCostId, selectedCostRows, detailCostPageSize, pageSnapshot.restoring, setDetailCostPage]);
+
+  useEffect(() => {
+    if (!pendingCostId || pageSnapshot.restoring) return;
+    const index = costRecordEntryIndex(selectedCostRows, pendingCostId);
+    if (index < 0 || Math.floor(index / detailCostPageSize) + 1 !== detailCostPage) return;
+    let target: HTMLElement | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let frame = 0;
+    let tries = 0;
+    const locate = () => {
+      target = document.getElementById(`cost-record-${pendingCostId}`);
+      if (!target) {
+        // 定位可能要先翻页、展开后才挂载，等页面稳定前继续找。
+        if (++tries < 120) frame = requestAnimationFrame(locate);
+        return;
+      }
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      target.classList.add("cost-record-target");
+      timer = setTimeout(() => target?.classList.remove("cost-record-target"), 3000);
+    };
+    frame = requestAnimationFrame(locate);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      target?.classList.remove("cost-record-target");
+    };
+  }, [pendingCostId, selectedCostRows, detailCostPage, detailCostPageSize, pageSnapshot.restoring]);
+
   useEffect(() => {
     if (!session || !serverHydrated) return;
     if (
@@ -1715,26 +1770,41 @@ function AppContent() {
       }}
     />
   );
-  function renderCostRows(record: RecordItem) {
-    const recordCosts = selectedCostItems.filter(
-      (cost) => cost.docId === record.docId,
-    ).sort((a, b) => {
-      const aTime = Date.parse(a.createdAt);
-      const bTime = Date.parse(b.createdAt);
-      const timeDifference = (Number.isFinite(aTime) ? aTime : 0) - (Number.isFinite(bTime) ? bTime : 0);
-      if (timeDifference) return timeDifference;
-      const aCreated = /^co(\d+)$/.exec(a.id);
-      const bCreated = /^co(\d+)$/.exec(b.id);
-      return aCreated && bCreated ? Number(aCreated[1]) - Number(bCreated[1]) : 0;
-    });
-    let cumulativeCost = 0;
-    const renderedRows = recordCosts.map((cost, index) => {
-      const previousCost = cumulativeCost;
-      cumulativeCost += cost?.amount ?? 0;
-      const invoiceAction = canAccess('invoiceLedgerView') ? <button type="button" className="icon-btn" title="发票明细" aria-label={`查看成本发票 ${cost.id}`} onClick={() => setBusinessInvoiceSource({ sourceType: 'cost', sourceId: cost.id, documentId: cost.docId })}><FileText size={15} /></button> : null;
-      return <div id={`cost-record-${cost.id}`} key={cost.id}><CostRecordRow invoiceAction={invoiceAction} record={record} cost={cost} previousCost={previousCost} index={index} showCreate={false} formatMoney={money} canEdit={canEditCost && !cost.sourceId} canDelete={canDeleteCost && !cost.sourceId} canCreate={canCreateCost} onEdit={(item) => openCostModal(item as CostItem)} onDelete={(item) => removeCost(item.id)} onCreate={(docId) => openCostModal("new", docId)} />{cost.sourceId && canViewInventory && <button type="button" className="fee-source-link" onClick={() => { setInventorySourceId(cost.sourceId); setActive('inventory'); }}><ExternalLink size={12} />来源单据</button>}</div>;
-    });
-    return <CostRecordGroup key={record.id} record={record} costs={recordCosts} targetCostId={recordCosts.some(cost => cost.id === pendingCostId) ? pendingCostId! : undefined} formatMoney={money} canCreate={canCreateCost} onCreate={(docId) => openCostModal("new", docId)}>{renderedRows}</CostRecordGroup>;
+  function renderCostEntry(entry: Extract<CostRecordEntry, { kind: "cost" }>) {
+    const { record, cost, index, previousCost } = entry;
+    const invoiceAction = canAccess('invoiceLedgerView') ? <button type="button" className="icon-btn" title="发票明细" aria-label={`查看成本发票 ${cost.id}`} onClick={() => setBusinessInvoiceSource({ sourceType: 'cost', sourceId: cost.id, documentId: cost.docId })}><FileText size={15} /></button> : null;
+    return <div id={`cost-record-${cost.id}`} key={cost.id}><CostRecordRow invoiceAction={invoiceAction} record={record} cost={cost} previousCost={previousCost} index={index} showCreate={false} formatMoney={money} canEdit={canEditCost && !cost.sourceId} canDelete={canDeleteCost && !cost.sourceId} canCreate={canCreateCost} onEdit={(item) => openCostModal(item as CostItem)} onDelete={(item) => removeCost(item.id)} onCreate={(docId) => openCostModal("new", docId)} />{cost.sourceId && canViewInventory && <button type="button" className="fee-source-link" onClick={() => { setInventorySourceId(cost.sourceId); setActive('inventory'); }}><ExternalLink size={12} />来源单据</button>}</div>;
+  }
+
+  /** 当前页的条目：每张单据的汇总行是一组，展开后它的子成本行紧跟其后；跨页时续页直接续子行。 */
+  function renderCostPage(entries: CostRecordEntry[]) {
+    const nodes: ReactNode[] = [];
+    let cursor = 0;
+    while (cursor < entries.length) {
+      const entry = entries[cursor];
+      const children: ReactNode[] = [];
+      let next = cursor + 1;
+      if (entry.kind === "summary") {
+        let hasTarget = false;
+        while (next < entries.length && entries[next].kind === "cost") {
+          const child = entries[next] as Extract<CostRecordEntry, { kind: "cost" }>;
+          if (child.cost.id === pendingCostId) hasTarget = true;
+          children.push(renderCostEntry(child));
+          next++;
+        }
+        const record = entry.record;
+        nodes.push(<CostRecordGroup key={entry.key} record={record} costs={entry.costs} expanded={expandedCostGroups.includes(record.id)} targetCostId={hasTarget ? pendingCostId! : undefined} onToggle={() => setExpandedCostGroups(current => current.includes(record.id) ? current.filter(id => id !== record.id) : [...current, record.id])} formatMoney={money} canCreate={canCreateCost} onCreate={(docId) => openCostModal("new", docId)}>{children}</CostRecordGroup>);
+      } else {
+        children.push(renderCostEntry(entry as Extract<CostRecordEntry, { kind: "cost" }>));
+        while (next < entries.length && entries[next].kind === "cost") {
+          children.push(renderCostEntry(entries[next] as Extract<CostRecordEntry, { kind: "cost" }>));
+          next++;
+        }
+        nodes.push(<div key={`continued-${entry.record.id}-${entry.key}`} className="cost-record-group is-expanded is-continued">{children}</div>);
+      }
+      cursor = next;
+    }
+    return nodes;
   }
 
 

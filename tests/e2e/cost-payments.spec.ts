@@ -896,3 +896,52 @@ test('页面默认展开、同供应商跨客户付款、凭证和客户成本�
   expect(state.payload.costs.find(cost => cost.id === 'browser-0').paymentStatus).toBe('paid');
   expect(state.payload.costs.find(cost => cost.id === 'browser-1').paymentRecords[0].totalAmount).toBe(50);
 });
+
+test('展开的成本子行计入每页条数并在超过一页后分页续接', async ({ page }) => {
+  test.setTimeout(120000);
+  // fixture 自带 fee 单据，再加一张 12 笔成本的 paging-fee：折叠时 2 条汇总；展开后 2 汇总 + 12 成本 = 14 条，按默认每页 10 条分 2 页。
+  const state = (await api.request('/api/state')).body;
+  state.payload.records.push({ ...state.payload.records[0], id: 'paging-fee', docId: 'paging-fee', clientId: 'client', feeType: '分页费用' });
+  state.payload.costs.push(...Array.from({ length: 12 }, (_, index) => ({
+    id: `paging-${index}`, clientId: 'client', docId: 'paging-fee', supplier: '旧供应商', reimburser: '测试报销人', costType: '硬件成本', paymentStatus: 'unpaid', amount: 10 + index,
+    note: `paging成本${index}`, createdAt: `2026-10-24T00:00:${String(index).padStart(2, '0')}.000Z`, attachments: [],
+  })));
+  const saved = await api.request('/api/state', { payload: state.payload }, 'PUT', { 'if-match': String(state.version) });
+  expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+
+  await page.goto('http://127.0.0.1:5199');
+  await page.getByLabel(/用户名|账号/).fill('admin');
+  await page.locator('input[autocomplete="current-password"]').fill(api.password);
+  await page.getByRole('button', { name: '进入工作台' }).click();
+  await page.locator('.app-sidebar').getByRole('button', { name: '客户管理', exact: true }).click();
+  await page.getByRole('button', { name: /最近客户.*按增加时间倒序/ }).click();
+  await page.getByRole('button', { name: /测试公司/ }).first().click();
+  await page.getByRole('button', { name: '成本明细', exact: true }).click();
+  const table = page.locator('.cost-records-table');
+  const pager = page.locator('.cost-record-pagination .dashboard-pagination');
+  await expect(table.locator('.cost-record-summary')).toHaveCount(2);
+  await expect(table.locator('.cost-record-row')).toHaveCount(0);
+  await expect(pager).toContainText('共 2 条');
+
+  await page.getByRole('button', { name: '展开paging-fee成本明细', exact: true }).click();
+  await expect(table.locator('.cost-record-group.is-expanded')).toHaveCount(1);
+  await expect(table.locator('.cost-record-summary')).toHaveCount(2);
+  await expect(table.locator('.cost-record-row')).toHaveCount(8);
+  await expect(pager).toContainText('共 14 条');
+  await expect(pager.locator('.dashboard-page-numbers button')).toHaveCount(2);
+  await expect(table.locator('.cost-record-row').first()).toContainText('第 1 笔成本');
+
+  await pager.locator('.dashboard-page-numbers button', { hasText: '2' }).click();
+  await expect(table.locator('.cost-record-summary')).toHaveCount(0);
+  await expect(table.locator('.cost-record-row')).toHaveCount(4);
+  await expect(table.locator('.cost-record-group.is-continued')).toHaveCount(1);
+  await expect(table.locator('.cost-record-row').first()).toContainText('第 9 笔成本');
+
+  await pager.locator('.dashboard-page-numbers button', { hasText: '1' }).click();
+  await expect(table.locator('.cost-record-summary')).toHaveCount(2);
+  await expect(table.locator('.cost-record-row')).toHaveCount(8);
+  await page.getByRole('button', { name: '收缩paging-fee成本明细', exact: true }).click();
+  await expect(table.locator('.cost-record-row')).toHaveCount(0);
+  await expect(table.locator('.cost-record-group.is-expanded')).toHaveCount(0);
+  await expect(pager).toContainText('共 2 条');
+});
