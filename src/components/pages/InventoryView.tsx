@@ -15,6 +15,7 @@ interface InventoryViewProps {
   employees: string[];
   onFinancialSettlement?: (kind: 'purchase' | 'supplierReturn') => void;
   onAddClient?: (name: string, onCreated: (client: InventoryData['clients'][number]) => void, onClose: () => void) => void;
+  onAddExpense?: (supplier?: string) => void;
   sourceId?: string;
   sourceAsList?: boolean;
   view: string;

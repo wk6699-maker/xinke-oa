@@ -10,10 +10,8 @@ import { RecentClientsPanel } from "./ModulePages";
 
 export type OverviewFinanceActions = {
   onSupplierAmount?: (metric: "total" | "paid" | "unpaid") => void;
-  onCostAmount?: (metric: "total" | "paid" | "unpaid") => void;
   onStockValue?: () => void;
   onSupplierOffsets?: () => void;
-  onUnknownCostPayments?: () => void;
   onUnknownPayments?: () => void;
 };
 
@@ -34,7 +32,6 @@ export default function OverviewPage({
   userId,
   canViewSupplier,
   canViewStock,
-  canViewPayments,
   financeActions,
   recentClients,
   formatMoney,
@@ -55,7 +52,6 @@ export default function OverviewPage({
   userId: string;
   canViewSupplier: boolean;
   canViewStock: boolean;
-  canViewPayments: boolean;
   financeActions: OverviewFinanceActions;
   recentClients: {
     entries: Client[];
@@ -110,16 +106,14 @@ export default function OverviewPage({
         costs={costs.reduce((sum, cost) => sum + Number(cost.amount || 0), 0)}
         canViewCosts={canViewCosts} canViewPayroll={canViewPayroll} canViewDailyExpenses={canViewDailyExpenses} userId={userId}
         start={dateRange.start} end={dateRange.end} formatMoney={formatMoney} />
-      <DashboardFinanceSummary costs={costs} start={dateRange.start} end={dateRange.end}
+      <DashboardFinanceSummary start={dateRange.start} end={dateRange.end}
         onSupplierAmount={financeActions.onSupplierAmount}
-        onCostAmount={financeActions.onCostAmount}
         onStockValue={financeActions.onStockValue}
         onSupplierOffsets={financeActions.onSupplierOffsets}
-        onUnknownCostPayments={financeActions.onUnknownCostPayments}
         onUnknownPayments={financeActions.onUnknownPayments}
         canViewSupplier={canViewSupplier}
         canViewStock={canViewStock}
-        canViewPayments={canViewPayments} formatMoney={formatMoney} />
+        formatMoney={formatMoney} />
       <section className="dashboard-grid">
         <RecentClientsPanel
           entries={recentClients.entries}

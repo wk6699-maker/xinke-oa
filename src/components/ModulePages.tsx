@@ -482,7 +482,10 @@ export function CostRecordRow({ record, cost, previousCost, index, showCreate = 
   const costLabel = cost?.costType === "商品退货" && cost.amount <= 0 ? "退货冲回" : `第 ${index + 1} 笔成本`;
   const paymentReviews = cost?.paymentRecords?.filter(payment => isLegacyReceiptReview(payment.paymentReview)) || [];
   return <div className="record-grid cost-grid cost-record-row" key={cost?.id || `${record.docId}-empty`}>
-    <div><strong>{record.docId}</strong>{cost && <small>{costLabel}{cost.recordNumber ? ` · ${recordNumber(cost)}` : ''}</small>}</div>
+    <div>{cost && !cost.sourceId && cost.recordNumber
+      ? <button type="button" className="cost-expense-number" aria-label={`打开供应商费用单据 ${recordNumber(cost)}`} onClick={() => onEdit(cost)}>{recordNumber(cost)}</button>
+      : <strong>{record.docId}</strong>}
+      {cost && <small>{costLabel}{cost.recordNumber ? `${cost.sourceId ? ' · ' : ' · 客户费用单据 '}${cost.sourceId ? recordNumber(cost) : record.docId}` : ''}</small>}</div>
     <span>{record.feeType || "未设置"}</span><span>{cost?.reimburser || "未设置"}</span><strong>{formatMoney(income)}</strong>
     <div><strong className={cost ? "red" : "cost-empty-value"}>{cost ? formatMoney(cost.amount) : "暂无成本记录"}</strong>{cost && <>{costPaymentStatus(cost) && <small className={costPaymentStatus(cost) === "paid" ? "green" : "red"}>{costPaymentStatus(cost) === "paid" ? "已付款" : cost.paymentRecords?.length ? null : "未付款"}</small>}{!!cost.paymentRecords?.length && <small>已付 {formatMoney(costPaidAmount(cost))} · 未付 {formatMoney(costRemainingAmount(cost))}</small>}</>}</div>
     <strong className={profit >= 0 ? "green" : "red"} title="关联费用减去截至本条的累计净成本（退货冲回成本）">{formatMoney(profit)}</strong>

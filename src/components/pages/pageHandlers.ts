@@ -2,7 +2,6 @@
  * 页面装配回调工厂：把 App 中原本内联在视图调用处的长回调收拢到独立模块，
  * App 只传依赖对象并引用工厂返回值，避免视图调用处再出现大段箭头函数。
  */
-import { MAX_ATTACHMENT_SIZE, isSupportedAttachment, uploadAttachment } from '../../services/attachments';
 import type { FundsSource } from '../../types/funds';
 import type { BusinessInvoiceSource } from '../../services/businessInvoiceSources';
 import type { OpenInvoiceCustomer } from '../InvoiceCustomerLink';
@@ -94,22 +93,6 @@ interface InventoryHandlerDeps {
   setRefundTab: AnyFn;
 }
 
-interface PaymentsHandlerDeps {
-  canEditCost: boolean;
-  openCostModal: AnyFn;
-  setProfitDetailScope: AnyFn;
-  setFeeRecordSearch: AnyFn;
-  setDetailFeePage: AnyFn;
-  setDetailPaymentPage: AnyFn;
-  setDetailCostPage: AnyFn;
-  setPendingCostRecordSelection: AnyFn;
-  setPendingCostId: AnyFn;
-  setCostRecordSelection: AnyFn;
-  setRecordTab: AnyFn;
-  setSelectedId: AnyFn;
-  setActive: AnyFn;
-  apiFetch: AnyFn;
-}
 
 export function createFundsHandlers(deps: FundsHandlerDeps) {
   const {
@@ -265,41 +248,3 @@ export function createInventoryHandlers(deps: InventoryHandlerDeps) {
   };
 }
 
-export function createPaymentsHandlers(deps: PaymentsHandlerDeps) {
-  const {
-    canEditCost, openCostModal,
-    setProfitDetailScope, setFeeRecordSearch, setDetailFeePage, setDetailPaymentPage,
-    setDetailCostPage, setPendingCostRecordSelection, setPendingCostId, setCostRecordSelection,
-    setRecordTab, setSelectedId, setActive,
-  } = deps;
-
-  return {
-    onOpenClient: (clientId: string, docId?: string, costId?: string) => {
-      setProfitDetailScope(docId ? { clientId, docId, costId } : null);
-      setFeeRecordSearch('');
-      setDetailFeePage(1);
-      setDetailPaymentPage(1);
-      setDetailCostPage(1);
-      setPendingCostRecordSelection(docId && costId ? { clientId, docId, costId } : null);
-      setPendingCostId(null);
-      setCostRecordSelection('');
-      setRecordTab(docId ? 'cost' : 'fee');
-      setSelectedId(clientId);
-      setActive('clients');
-    },
-    upload: async (file: File) => {
-      if (!isSupportedAttachment(file)) throw new Error('不支持的附件类型');
-      if (file.size > MAX_ATTACHMENT_SIZE) throw new Error('单个附件不能超过100 MB');
-      return uploadAttachment(file);
-    },
-    removeUpload: async (id: string) => {
-      await deps.apiFetch(`/api/uploads/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
-    },
-    onEditCost: canEditCost ? (cost: { clientId?: string } & Record<string, any>) => {
-      setSelectedId(cost.clientId);
-      setActive('clients');
-      setRecordTab('cost');
-      openCostModal(cost);
-    } : undefined,
-  };
-}

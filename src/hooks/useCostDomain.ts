@@ -26,6 +26,8 @@ import { money, toLocalDateTimeInputValue } from "../services/formatters";
 export type CostDraft = {
   invoiceStatus: string;
   invoiceSupplierId: string;
+  /** 新手工成本归属的客户；客户成本页签固定为当前客户，供应商结算入口需用户选择。 */
+  clientId: string;
   docId: string;
   supplier: string;
   reimburser: string;
@@ -64,6 +66,8 @@ export type CostDomainCallbacks = {
   recordAudit: (action: AuditAction, entity: string, summary: string, entityId?: string) => void;
   getSelected: () => Client | undefined;
   getSelectedRecords: () => RecordItem[];
+  getRecords: () => RecordItem[];
+  getClients: () => Client[];
   getSelectedCostRecords: () => RecordItem[];
   getSelectedCostItems: () => CostItem[];
   getServerSync: () => CostSyncPort;
@@ -117,6 +121,7 @@ export function useCostDomain({
   const [formCost, setFormCost] = useState<CostDraft>({
     invoiceStatus: "unknown",
     invoiceSupplierId: "",
+    clientId: "",
     docId: "",
     supplier: "",
     reimburser: "",
@@ -145,6 +150,8 @@ export function useCostDomain({
     entityId?: string,
   ) => callbacks.current.recordAudit(action, entity, summary, entityId);
   const getSelected = () => callbacks.current.getSelected();
+  const getRecords = () => callbacks.current.getRecords();
+  const getClients = () => callbacks.current.getClients();
   const getSelectedRecords = () => callbacks.current.getSelectedRecords();
   const getSelectedCostRecords = () => callbacks.current.getSelectedCostRecords();
   const getSelectedCostItems = () => callbacks.current.getSelectedCostItems();
@@ -163,22 +170,24 @@ export function useCostDomain({
     newUploadIds: MutableRefObject<Set<string>>,
   ) => callbacks.current.getAttachmentHelpers().uploadSelectedAttachments(attachments, setPending, setSaved, newUploadIds);
 
-  function openCostModal(cost: CostItem | "new", docId?: string) {
+  function openCostModal(cost: CostItem | "new", docId?: string, prefill?: { supplier?: string }) {
     if (costSaveRequest.current) { notify('成本保存结果尚未确认，请重试原请求'); return; }
     const rejectedPayment = cost !== 'new' ? cost.paymentRecords?.find(payment => payment.paymentReview?.status === 'rejected') : undefined;
     setCostAccountId(rejectedPayment?.paymentReview?.accountId || '');
     attachmentUploadGeneration.current += 1;
     costNewUploadIds.current.clear();
     if (cost === "new") {
+      const client = getSelected();
       setFormCost({
         invoiceStatus: "unknown",
         invoiceSupplierId: "",
+        clientId: client?.id ?? "",
         docId:
           docId ??
           getSelectedCostRecords()[0]?.docId ??
           getSelectedRecords()[0]?.docId ??
           "",
-        supplier: suppliers[0] ?? "",
+        supplier: prefill?.supplier ?? "",
         reimburser: reimbursers[0] ?? "",
         costType: costTypes[0] ?? "",
         amount: "",
@@ -191,6 +200,7 @@ export function useCostDomain({
       setFormCost({
         invoiceStatus: cost.invoiceRequirement?.status === 'required' ? cost.invoiceRequirement.invoiceType || 'required' : cost.invoiceRequirement?.status || "unknown",
         invoiceSupplierId: cost.invoiceSupplierId || "",
+        clientId: cost.clientId || getSelected()?.id || "",
         docId: cost.docId,
         supplier: cost.supplier || suppliers[0] || "",
         reimburser: cost.reimburser || reimbursers[0] || "",
@@ -286,11 +296,13 @@ export function useCostDomain({
       return;
     }
     const amount = Number(formCost.amount) || 0;
-    const record = getSelectedRecords().find(
+    const client = selected ?? getClients().find((item) => item.id === formCost.clientId);
+    const clientRecords = client ? getRecords().filter((item) => item.clientId === client.id) : [];
+    const record = clientRecords.find(
       (item) => item.docId === formCost.docId,
-    );
+    ) ?? clientRecords[0];
     if (
-      !selected ||
+      !client ||
       !record ||
       !formCost.supplier ||
       !formCost.reimburser ||
@@ -298,7 +310,7 @@ export function useCostDomain({
       amount <= 0 ||
       !formCost.note.trim()
     ) {
-      notify("请选择费用单据、供应商、报销人、费用类型并完整填写成本和备注");
+      notify("请选择客户、供应商、报销人、费用类型并完整填写成本和备注");
       return;
     }
     if (pendingCostAttachments.length) {
@@ -321,7 +333,7 @@ export function useCostDomain({
       const createdAt = new Date(formCost.createdAt);
       const details = {
         docId: record.docId,
-        clientId: selected.id,
+        clientId: client.id,
         supplier: formCost.supplier,
         ...(!(costModal && costModal !== "new" && costModal.sourceId)
           && (formCost.invoiceStatus !== "unknown" || costModal && costModal !== "new" && costModal.invoiceRequirement)
@@ -354,7 +366,7 @@ export function useCostDomain({
         recordAudit(
           "create",
           "成本明细",
-          `新增成本：${selected.company}，单据ID ${record.docId}，${money(amount)}`,
+          `新增成本：${client.company}，单据ID ${record.docId}，${money(amount)}`,
           id,
         );
         notify("成本已添加");
@@ -363,7 +375,7 @@ export function useCostDomain({
         recordAudit(
           "update",
           "成本明细",
-          `修改成本：${selected.company}，单据ID ${record.docId}，${money(amount)}`,
+          `修改成本：${client.company}，单据ID ${record.docId}，${money(amount)}`,
           costModal.id,
         );
         notify("成本明细已更新");

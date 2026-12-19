@@ -187,7 +187,7 @@ export default function CustomerCostTab({
       </div>
       <ScrollableRecords className="records-table cost-records-table">
         <div className="record-grid cost-grid record-grid-head">
-          <span>费用单据ID</span>
+          <span>费用单据</span>
           <span>费用类型</span>
           <span>报销人</span>
           <span>关联费用</span>

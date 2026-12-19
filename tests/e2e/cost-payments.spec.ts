@@ -1,13 +1,12 @@
 import { test, expect } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { inventoryFixture } from '../inventory-fixture.mjs';
-import { reloadAndWaitForApp } from './support/app-ready';
 
 let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
 let fundsAccountId: string;
 
-test('客户成本已付款保存后直接入账，已入账付款不可直接修改或删除', async ({ page }, testInfo) => {
+test('客户成本已付款保存后直接入账，已入账付款不可直接修改或删除', async ({ page }) => {
   test.setTimeout(90000);
   await seed('direct-post');
   const attachment = await voucher();
@@ -41,20 +40,6 @@ test('客户成本已付款保存后直接入账，已入账付款不可直接�
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
-  await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
-  await page.locator('.app-sidebar').getByRole('button', { name: '客户零星付款管理', exact: true }).click();
-  await page.getByRole('button', { name: '查看成本direct-post-0付款记录', exact: true }).click();
-  const modal = page.locator('.modal');
-  const historyRow = modal.getByLabel('已有付款记录').locator('tbody tr').filter({ hasText: '¥20.00' });
-  await expect(historyRow).toContainText('已入账');
-  await expect(historyRow).not.toContainText('待核实');
-  await expect(historyRow.getByRole('button', { name: '修改付款记录', exact: true })).toBeDisabled();
-  await expect(historyRow.getByRole('button', { name: '删除付款记录', exact: true })).toBeDisabled();
-  await page.screenshot({ path: testInfo.outputPath('direct-posted.png'), fullPage: true });
-  await page.setViewportSize({ width: 390, height: 844 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-  await modal.getByRole('button', { name: '取消', exact: true }).click();
-  await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole('button', { name: '客户管理', exact: true }).click();
   await page.getByRole('button', { name: /最近客户.*按增加时间倒序/ }).click();
   await page.getByRole('button', { name: /测试公司/ }).first().click();
@@ -169,36 +154,6 @@ test('费用明细附件可上传保存并在编辑时移除', async ({ page }) 
   await expect.poll(async () => (await api.request('/api/state')).body.payload.records.find(record => record.fee === 123)?.attachments?.length).toBe(0);
 });
 
-test('总览未设置付款状态金额跳转并保留日期筛选', async ({ page }) => {
-  const state = (await api.request('/api/state')).body;
-  state.payload.costs.push(...[
-    { id: 'unknown-cost-target', amount: 1073, createdAt: '2026-11-16T00:00:00.000Z' },
-    { id: 'unknown-cost-outside', amount: 50, createdAt: '2026-10-01T00:00:00.000Z' },
-    { id: 'unknown-cost-paid', amount: 30, createdAt: '2026-11-16T00:00:00.000Z', paymentStatus: 'paid' },
-  ].map(cost => ({ clientId: 'client', docId: 'fee', note: cost.id, attachments: [], ...cost })));
-  expect((await api.request('/api/state', { payload: state.payload }, 'PUT', { 'if-match': String(state.version) })).status).toBe(200);
-  await page.goto('http://127.0.0.1:5199');
-  await page.getByLabel(/用户名|账号/).fill('admin');
-  await page.locator('input[autocomplete="current-password"]').fill(api.password);
-  await page.getByRole('button', { name: '进入工作台' }).click();
-  await page.locator('.welcome').getByRole('button', { name: '筛选', exact: true }).click();
-  await page.getByLabel('开始时间', { exact: true }).fill('2026-11-16');
-  await page.getByLabel('结束时间', { exact: true }).fill('2026-11-16');
-  await page.getByRole('button', { name: '确定', exact: true }).click();
-  const link = page.getByRole('button', { name: '查看未设置付款状态单据', exact: true });
-  await expect(link).toHaveText('¥1,073.00');
-  await link.click();
-  await expect(page.getByLabel('筛选成本付款状态')).toHaveValue('unknown');
-  const panel = page.locator('.unpaid-costs-panel');
-  await expect(panel.locator('tbody tr')).toHaveCount(1);
-  await expect(panel.locator('tbody')).toContainText('unknown-cost-target');
-  await expect(panel.getByLabel('客户成本付款统计')).toContainText('¥1,073.00');
-  await panel.getByRole('button', { name: '清除筛选', exact: true }).click();
-  await expect(page.getByLabel('筛选成本付款状态')).toHaveValue('');
-  await expect(panel.locator('tbody')).toContainText('unknown-cost-outside');
-  await expect(panel.locator('tbody')).toContainText('unknown-cost-paid');
-});
-
 test('总览待核实笔数跳转到对应采购结算单据', async ({ page }) => {
   const product = (await api.command({ type: 'product.save', data: { name: '待核实跳转商品', unit: '台' } })).body.result;
   const supplier = (await api.command({ type: 'supplier.save', data: { name: '待核实跳转供应商' } })).body.result;
@@ -225,137 +180,6 @@ test('总览待核实笔数跳转到对应采购结算单据', async ({ page }) 
   await expect(panel.locator('tbody')).toContainText(saved.body.result.id);
   await expect(panel.locator('tbody')).toContainText('待核实跳转供应商');
   await expect(panel.getByRole('button', { name: '清除筛选', exact: true })).toBeVisible();
-});
-
-test('全站历史返回恢复筛选并支持浏览器前进及刷新', async ({ page }) => {
-  await seed('history');
-  await page.goto('http://127.0.0.1:5199');
-  await page.getByLabel(/用户名|账号/).fill('admin');
-  await page.locator('input[autocomplete="current-password"]').fill(api.password);
-  await page.getByRole('button', { name: '进入工作台' }).click();
-  await expect(page.locator('.topbar')).toBeVisible();
-  const sidebar = page.locator('.app-sidebar');
-  await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '客户零星付款管理', exact: true }).click();
-  const panel = page.locator('.unpaid-costs-panel');
-  await panel.getByRole('searchbox').fill('history成本');
-  await panel.getByLabel('筛选成本付款状态').selectOption('unpaid');
-  await panel.locator('.dashboard-pagination select').selectOption('20');
-  const row = panel.locator('tbody tr').filter({ has: page.getByLabel('选择成本history-2', { exact: true }) });
-  await row.getByRole('button', { name: /成本history-2.*付款/ }).click();
-  const recordModal = page.locator('.modal');
-  await expect(recordModal.getByLabel('已有付款记录')).toBeVisible();
-  await recordModal.getByRole('button', { name: '关闭', exact: true }).click();
-  await expect(panel.getByRole('searchbox')).toHaveValue('history成本');
-  await expect(panel.getByLabel('筛选成本付款状态')).toHaveValue('unpaid');
-  await expect(panel.locator('.dashboard-pagination select')).toHaveValue('20');
-  await expect(panel.locator('tbody tr')).toHaveCount(3);
-  await page.goBack();
-  await expect(panel).toHaveCount(0);
-  await page.goForward();
-  await expect(panel.getByRole('searchbox')).toHaveValue('history成本');
-  await expect(panel.getByLabel('筛选成本付款状态')).toHaveValue('unpaid');
-  await reloadAndWaitForApp(page);
-  await expect(panel.getByRole('searchbox')).toHaveValue('history成本');
-  await expect(panel.getByLabel('筛选成本付款状态')).toHaveValue('unpaid');
-  const overview = sidebar.getByRole('button', { name: '总览', exact: true });
-  if (await overview.getAttribute('aria-expanded') !== 'true') await overview.click();
-  await sidebar.getByRole('button', { name: '客户利润分析', exact: true }).click();
-  await expect(page.locator('.topbar h2')).toHaveText('客户利润分析');
-  await expect(page.getByRole('button', { name: '前进下一页', exact: true })).toBeDisabled();
-});
-
-test('历史返回保护未保存付款表单且移动端入口不溢出', async ({ page }) => {
-  await seed('guard');
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('http://127.0.0.1:5199');
-  await page.getByLabel(/用户名|账号/).fill('admin');
-  await page.locator('input[autocomplete="current-password"]').fill(api.password);
-  await page.getByRole('button', { name: '进入工作台' }).click();
-  await expect(page.locator('.topbar')).toBeVisible();
-  await page.getByRole('button', { name: '打开菜单', exact: true }).click();
-  const sidebar = page.locator('.app-sidebar');
-  await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '客户零星付款管理', exact: true }).click();
-  const panel = page.locator('.unpaid-costs-panel');
-  await panel.getByRole('searchbox').fill('guard成本');
-  await panel.getByRole('button', { name: '登记成本guard-0付款', exact: true }).click();
-  await page.locator('.modal').getByLabel('本次付款金额').fill('9');
-  page.once('dialog', async dialog => { expect(dialog.message()).toContain('请先保存或关闭当前表单'); await dialog.accept(); });
-  await page.goBack();
-  await expect(page.locator('.modal').getByLabel('本次付款金额')).toHaveValue('9');
-  await page.locator('.modal').getByRole('button', { name: '取消', exact: true }).click();
-  await expect(page.locator('.modal')).toHaveCount(0);
-  await expect(page.locator('.topbar h2')).toHaveText('客户零星付款管理');
-  const controls = await page.locator('.page-history-controls').boundingBox();
-  expect(controls!.x).toBeGreaterThanOrEqual(0);
-  expect(controls!.x + controls!.width).toBeLessThanOrEqual(390);
-  const title = await page.locator('.topbar h2').boundingBox();
-  const account = await page.locator('.topbar .top-actions').boundingBox();
-  expect(title!.x + title!.width).toBeLessThanOrEqual(account!.x);
-  await page.screenshot({ path: 'test-results/navigation-mobile.png' });
-  await page.getByRole('button', { name: '返回上一页', exact: true }).click();
-  await expect(page.locator('.topbar h2')).not.toHaveText('客户零星付款管理');
-});
-
-test('费用单据链接展开并定位同一单据的指定成本记录', async ({ page }) => {
-  await seed('locate');
-  await page.goto('http://127.0.0.1:5199');
-  await page.getByLabel(/用户名|账号/).fill('admin');
-  await page.locator('input[autocomplete="current-password"]').fill(api.password);
-  await page.getByRole('button', { name: '进入工作台' }).click();
-  await expect(page.locator('.topbar')).toBeVisible();
-  const openPayments = async () => {
-    const sidebar = page.locator('.app-sidebar');
-    if (!await sidebar.getByRole('button', { name: '客户零星付款管理', exact: true }).isVisible()) {
-      await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-    }
-    await sidebar.getByRole('button', { name: '客户零星付款管理', exact: true }).click();
-    await page.locator('.unpaid-costs-panel').getByRole('searchbox').fill('locate成本');
-  };
-  for (const [costId, ordinal] of [['locate-2', '2'], ['locate-0', '1']]) {
-    await openPayments();
-    const row = page.locator('.unpaid-costs-panel tbody tr').filter({ has: page.getByLabel(`选择成本${costId}`, { exact: true }) });
-    await row.getByRole('button', { name: 'locate-main-fee', exact: true }).click();
-    const target = page.locator(`#cost-record-${costId}`);
-    await expect(target).toBeVisible();
-    await expect(target).toContainText(`第 ${ordinal} 笔成本`);
-    await expect(target).toHaveClass(/cost-record-target/);
-    await expect(target).toBeInViewport();
-    await expect(page.locator('[id^="cost-record-locate-"]')).toHaveCount(2);
-    await expect(page.locator('#cost-record-locate-0')).toBeVisible();
-    await expect(page.locator('#cost-record-locate-2')).toBeVisible();
-    await expect(page.locator('.cost-record-target')).toHaveCount(1);
-    await expect(page.getByRole('button', { name: '收缩locate-main-fee成本明细', exact: true })).toHaveAttribute('aria-expanded', 'true');
-    await page.getByRole('button', { name: '收缩locate-main-fee成本明细', exact: true }).click();
-    await expect(target).toHaveCount(0);
-  }
-});
-
-test('成本付款汇总随搜索状态和日期筛选更新', async ({ page }) => {
-  await seed('summary-filter');
-  await page.goto('http://127.0.0.1:5199');
-  await page.getByLabel(/用户名|账号/).fill('admin');
-  await page.locator('input[autocomplete="current-password"]').fill(api.password);
-  await page.getByRole('button', { name: '进入工作台' }).click();
-  const sidebar = page.locator('.app-sidebar');
-  await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '客户零星付款管理', exact: true }).click();
-  const panel = page.locator('.unpaid-costs-panel');
-  const amounts = panel.getByLabel('客户成本付款统计').locator('strong');
-  await panel.getByRole('searchbox').fill('summary-filter-main-fee');
-  await expect(amounts).toHaveText(['¥60.00', '¥0.00', '¥60.00', '¥0.00']);
-  await panel.getByLabel('筛选成本付款状态').selectOption('paid');
-  await expect(amounts).toHaveText(['¥0.00', '¥0.00', '¥0.00', '¥0.00']);
-  await panel.getByLabel('筛选成本付款状态').selectOption('unpaid');
-  await expect(amounts).toHaveText(['¥60.00', '¥0.00', '¥60.00', '¥0.00']);
-  await panel.getByRole('button', { name: '筛选', exact: true }).click();
-  await panel.getByLabel('开始日期', { exact: true }).fill('2099-01-01');
-  await panel.getByRole('button', { name: '确定', exact: true }).click();
-  await expect(amounts).toHaveText(['¥0.00', '¥0.00', '¥0.00', '¥0.00']);
-  await panel.getByRole('button', { name: '清除筛选', exact: true }).click();
-  await panel.getByRole('searchbox').fill('summary-filter成本');
-  await expect(amounts).toHaveText(['¥90.00', '¥0.00', '¥90.00', '¥0.00']);
 });
 
 test('已入账付款拒绝修改与删除并保持余额与分录不变', async () => {
@@ -389,83 +213,6 @@ test('已入账付款拒绝修改与删除并保持余额与分录不变', async
   expect(ledgerAfter.entries[0].id).toBe(ledgerBefore.entries[0].id);
 });
 
-test('页面登记两次分批付款后自动付清', async ({ page }) => {
-  test.setTimeout(120000);
-  await seed('installment');
-  await page.goto('http://127.0.0.1:5199');
-  await page.getByLabel(/用户名|账号/).fill('admin');
-  await page.locator('input[autocomplete="current-password"]').fill(api.password);
-  await page.getByRole('button', { name: '进入工作台' }).click();
-  await expect(page.locator('.topbar')).toBeVisible();
-  await page.evaluate(() => localStorage.setItem('yunqiao-ledger-navigation-v1', JSON.stringify({ active: 'clients', selectedId: '', recordTab: 'cost' })));
-  await page.reload();
-  const panel = page.locator('.unpaid-costs-panel');
-  await expect(panel).toHaveCount(0);
-  await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
-  await page.locator('.app-sidebar').getByRole('button', { name: '客户零星付款管理', exact: true }).click();
-  await reloadAndWaitForApp(page);
-  await expect(page.locator('.topbar')).toContainText('客户零星付款管理');
-  const toolbar = panel.locator('.panel-head .financial-toolbar');
-  await expect(page.locator('#financial-page-tools')).toHaveCount(0);
-  await expect(toolbar.getByRole('button', { name: '清除筛选', exact: true })).toHaveCount(0);
-  await toolbar.getByRole('button', { name: '筛选', exact: true }).click();
-  await toolbar.getByLabel('开始日期', { exact: true }).fill('2099-01-01');
-  await toolbar.getByRole('button', { name: '确定', exact: true }).click();
-  await expect(panel.locator('tbody tr')).toHaveCount(0);
-  await toolbar.getByLabel('筛选成本付款状态').selectOption('paid');
-  await toolbar.getByRole('button', { name: '清除筛选', exact: true }).click();
-  await expect(toolbar.getByLabel('筛选成本付款状态')).toHaveValue('');
-  await expect(toolbar.getByRole('button', { name: '清除筛选', exact: true })).toHaveCount(0);
-  await expect(panel.locator('tbody tr')).not.toHaveCount(0);
-  await toolbar.getByRole('searchbox').fill('installment成本');
-  const row = panel.locator('tbody tr').filter({ has: page.getByLabel('选择成本installment-0', { exact: true }) });
-  for (const amount of ['8', '12']) {
-    await row.getByRole('button', { name: '登记成本installment-0付款', exact: true }).click();
-    const modal = page.locator('.modal');
-    const history = modal.getByLabel('已有付款记录');
-    await expect(history).toBeVisible();
-    if (amount === '8') await expect(history).toContainText('暂无付款记录');
-    else {
-      await expect(history).toContainText('¥8.00');
-      await expect(history.getByRole('link', { name: '付款8.txt' })).toBeVisible();
-    }
-    await expect(modal.getByLabel('本次付款金额')).toHaveValue(amount === '8' ? '20.00' : '12.00');
-    await modal.getByLabel('本次付款金额').fill(amount);
-    await modal.getByLabel('付款方式', { exact: true }).selectOption(fundsAccountId);
-    await modal.getByLabel('付款凭证', { exact: true }).setInputFiles({ name: `付款${amount}.txt`, mimeType: 'text/plain', buffer: Buffer.from(amount) });
-    await modal.getByRole('button', { name: '确认付款', exact: true }).click();
-    await expect(modal).not.toBeVisible();
-    await expect(row).toContainText(amount === '8' ? '未付 ¥12.00' : '未付 ¥0.00');
-  }
-  await expect(row.getByRole('button', { name: '登记成本installment-0付款', exact: true })).toHaveCount(0);
-  await expect(panel.getByRole('columnheader', { name: '付款记录', exact: true })).toHaveCount(0);
-  const state = (await api.request('/api/state')).body;
-  expect(state.payload.costs.find(cost => cost.id === 'installment-0').paymentStatus).toBe('paid');
-  await row.getByRole('button', { name: '查看成本installment-0付款记录', exact: true }).click();
-  // 票 03：两笔付款登记保存即入账，记录行显示「已入账」；已入账付款不可直接修改或删除。
-  const posted = page.locator('.modal').getByLabel('已有付款记录').locator('tbody tr').filter({ hasText: '已入账' });
-  await expect(posted).toHaveCount(2);
-  for (const row of await posted.all()) {
-    await expect(row.getByRole('button', { name: '修改付款记录', exact: true })).toBeDisabled();
-    await expect(row.getByRole('button', { name: '删除付款记录', exact: true })).toBeDisabled();
-  }
-  await page.locator('.modal').getByRole('button', { name: '取消', exact: true }).click();
-  await expect(row).toContainText('已付 ¥20.00 · 未付 ¥0.00');
-  await row.getByRole('button', { name: '查看成本installment-0付款记录', exact: true }).click();
-  const history = page.locator('.modal').getByLabel('已有付款记录');
-  await expect(history.locator('tbody tr')).toHaveCount(2);
-  await expect(history.locator('tbody tr').filter({ hasText: '待核实' })).toHaveCount(0);
-  for (const row of await history.locator('tbody tr').all()) {
-    await expect(row.getByRole('button', { name: '修改付款记录', exact: true })).toBeDisabled();
-    await expect(row.getByRole('button', { name: '删除付款记录', exact: true })).toBeDisabled();
-  }
-  const ledger = (await api.request(`/api/funds/ledger?accountId=${fundsAccountId}`)).body;
-  expect(ledger.entries).toHaveLength(2);
-  expect(ledger.closingMinor).toBe(98000);
-  await page.locator('.modal').getByRole('button', { name: '取消', exact: true }).click();
-  await expect(row).toContainText('已付 ¥20.00 · 未付 ¥0.00');
-});
-
 test('总览付款与库存统计沿用结算口径并支持时间筛选和手机布局', async ({ page }) => {
   // Includes fixture setup, cold preview loading, mobile layout and seven return trips.
   test.setTimeout(120000);
@@ -488,20 +235,18 @@ test('总览付款与库存统计沿用结算口径并支持时间筛选和手�
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
   const supplierTotals = page.getByRole('region', { name: '供应商付款统计', exact: true });
-  const costTotals = page.getByRole('region', { name: '客户零星付款统计', exact: true });
   const stockTotals = page.getByRole('region', { name: '库存价值统计', exact: true });
   const clearDashboardFilters = page.locator('.welcome').getByRole('button', { name: '清除筛选', exact: true });
   await expect(clearDashboardFilters).toHaveCount(0);
   await expect(supplierTotals.locator('strong')).toHaveText(['¥200.00', '¥58.00', '¥142.00']);
   await expect(supplierTotals).toContainText('供应商退货冲抵金额：¥40.00');
-  await expect(costTotals.locator('strong')).toHaveText(['¥90.00', '¥8.00', '¥82.00']);
+  await expect(page.getByRole('region', { name: '客户零星付款统计', exact: true })).toHaveCount(0);
   await expect(stockTotals.locator('strong')).toHaveText(['¥50.00']);
   await page.screenshot({ path: 'test-results/dashboard-finance-desktop.png', fullPage: true });
   await page.locator('.welcome').getByRole('button', { name: '筛选', exact: true }).click();
   await page.getByLabel('开始时间', { exact: true }).fill('2026-11-16');
   await page.getByLabel('结束时间', { exact: true }).fill('2026-11-16');
   await page.getByRole('button', { name: '确定', exact: true }).click();
-  await expect(costTotals.locator('strong')).toHaveText(['¥0.00', '¥0.00', '¥0.00']);
   await expect(supplierTotals.locator('strong')).toHaveText(['¥110.00', '¥50.00', '¥60.00']);
   await expect(stockTotals.locator('strong')).toHaveText(['¥50.00']);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -510,7 +255,7 @@ test('总览付款与库存统计沿用结算口径并支持时间筛选和手�
   await page.screenshot({ path: 'test-results/dashboard-finance-mobile.png', fullPage: true });
   await clearDashboardFilters.click();
   await expect(clearDashboardFilters).toHaveCount(0);
-  await expect(costTotals.locator('strong')).toHaveText(['¥90.00', '¥8.00', '¥82.00']);
+  await expect(page.getByRole('region', { name: '客户零星付款统计', exact: true })).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 900 });
   for (const [label, count] of [['供应商应付总额', 5], ['供应商已付款', 2], ['供应商未付款', 4]] as const) {
     await page.getByRole('button', { name: `查看${label}明细`, exact: true }).click();
@@ -518,14 +263,6 @@ test('总览付款与库存统计沿用结算口径并支持时间筛选和手�
     await expect(panel.locator('tbody tr')).toHaveCount(count);
     await page.goBack();
     await expect(supplierTotals).toBeVisible();
-  }
-  for (const [label, count] of [['客户零星应付总额', 3], ['客户零星已付款', 1], ['客户零星未付款', 3]] as const) {
-    await page.getByRole('button', { name: `查看${label}明细`, exact: true }).click();
-    const panel = page.locator('.unpaid-costs-panel');
-    await expect(panel.locator('tbody tr')).toHaveCount(count);
-    if (label === '客户零星已付款') await expect(panel.locator('tbody')).toContainText('dashboard-main-fee');
-    await page.goBack();
-    await expect(costTotals).toBeVisible();
   }
   await page.getByRole('button', { name: '查看当前库存价值明细', exact: true }).click();
   await expect(page.locator('.dashboard-finance-summary')).toHaveCount(0);
@@ -582,92 +319,6 @@ test.afterEach(async () => {
   await api?.close();
 });
 
-async function seed(prefix: string) {
-  const state = (await api.request('/api/state')).body;
-  state.payload.clients.push({ ...state.payload.clients[0], id: `${prefix}-client`, company: `${prefix}第二客户` });
-  state.payload.records.push({ ...state.payload.records[0], id: `${prefix}-fee`, docId: `${prefix}-fee`, clientId: `${prefix}-client` });
-  state.payload.records.push({ ...state.payload.records[0], id: `${prefix}-main-fee`, docId: `${prefix}-main-fee`, clientId: 'client' });
-  state.payload.costs.push(...[20, 30, 40].map((amount, i) => ({ id: `${prefix}-${i}`, clientId: i === 1 ? `${prefix}-client` : 'client', docId: i === 1 ? `${prefix}-fee` : `${prefix}-main-fee`, supplier: i === 2 ? '其他供应商' : '旧供应商', reimburser: '测试报销人', costType: '硬件成本', paymentStatus: 'unpaid', amount, note: `${prefix}成本`, createdAt: '2026-10-24T00:00:00.000Z', attachments: [] })));
-  const result = await api.request('/api/state', { payload: state.payload }, 'PUT', { 'if-match': String(state.version) });
-  expect(result.status, JSON.stringify(result.body)).toBe(200);
-}
-
-test('登记成本付款桌面表格无横向溢出且手机保留滑动', async ({ page }) => {
-  test.setTimeout(90000);
-  await seed('layout');
-  const attachment = await voucher();
-  const funds = (await api.request('/api/funds/accounts')).body;
-  const payment = await api.request('/api/cost-payments', { operationId: 'layout-payment', costIds: ['layout-0'], amount: 1, paymentDate: '2026-11-25', attachments: [attachment], funds: { version: funds.version, method: '现金', splits: [{ accountId: fundsAccountId, amountMinor: 100 }] } });
-  expect(payment.status, JSON.stringify(payment.body)).toBe(200);
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto('http://127.0.0.1:5199');
-  await page.getByLabel(/用户名|账号/).fill('admin');
-  await page.locator('input[autocomplete="current-password"]').fill(api.password);
-  await page.getByRole('button', { name: '进入工作台' }).click();
-  await expect(page.locator('.topbar')).toBeVisible();
-  await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
-  await page.locator('.app-sidebar').getByRole('button', { name: '客户零星付款管理', exact: true }).click();
-  await page.getByRole('button', { name: '登记成本layout-0付款', exact: true }).click();
-  const modal = page.locator('.cost-payment-modal');
-  await expect(modal.getByRole('table', { name: '付款记录' })).toBeVisible();
-  const historyFile = modal.locator('.cost-payment-history-attachments').getByRole('link');
-  await expect(historyFile).toBeVisible();
-  await expect(historyFile).toHaveText('');
-  await expect(historyFile).toHaveAttribute('href', attachment.url);
-  await expect(historyFile).toHaveAttribute('target', '_blank');
-  const popupPromise = page.waitForEvent('popup');
-  await historyFile.click();
-  const popup = await popupPromise;
-  await popup.waitForLoadState();
-  expect(new URL(popup.url()).pathname).toBe(attachment.url);
-  await popup.close();
-  for (const width of [1440, 1024, 800]) {
-    await page.setViewportSize({ width, height: 1000 });
-    await expect.poll(() => modal.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-    await expect.poll(() => modal.locator('.cost-payment-history-wrap').evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-  }
-  await page.screenshot({ path: 'test-results/cost-payment-desktop.png' });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect.poll(() => modal.evaluate(element => element.getBoundingClientRect().width <= 390)).toBe(true);
-  await expect.poll(() => modal.locator('.cost-payment-history-wrap').evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
-  await page.screenshot({ path: 'test-results/cost-payment-mobile.png' });
-});
-
-test('付款凭证立即上传并支持追加预览移除和取消清理', async ({ page }) => {
-  test.setTimeout(90000);
-  await seed('vouchers');
-  await page.goto('http://127.0.0.1:5199');
-  await page.getByLabel(/用户名|账号/).fill('admin');
-  await page.locator('input[autocomplete="current-password"]').fill(api.password);
-  await page.getByRole('button', { name: '进入工作台' }).click();
-  await expect(page.locator('.topbar')).toBeVisible();
-  await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
-  await page.locator('.app-sidebar').getByRole('button', { name: '客户零星付款管理', exact: true }).click();
-  await page.getByRole('button', { name: '登记成本vouchers-0付款', exact: true }).click();
-  const modal = page.locator('.cost-payment-modal');
-  for (const name of ['first.txt', 'second.txt']) {
-    await modal.getByLabel('付款凭证', { exact: true }).setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(name) });
-    await expect(modal.getByRole('link', { name, exact: true })).toBeVisible();
-  }
-  const firstUrl = await modal.getByRole('link', { name: 'first.txt', exact: true }).getAttribute('href');
-  const secondUrl = await modal.getByRole('link', { name: 'second.txt', exact: true }).getAttribute('href');
-  expect(await (await page.request.get(new URL(firstUrl!, page.url()).href)).text()).toBe('first.txt');
-  await modal.getByRole('button', { name: '移除付款凭证first.txt', exact: true }).click();
-  await expect(modal.getByRole('link', { name: 'first.txt', exact: true })).toHaveCount(0);
-  await expect(modal.getByRole('link', { name: 'second.txt', exact: true })).toBeVisible();
-  const cleanup = page.waitForResponse(response => response.request().method() === 'DELETE' && response.url().endsWith(`/api/uploads/${secondUrl!.split('/').pop()}`));
-  await modal.getByRole('button', { name: '取消', exact: true }).click();
-  expect((await cleanup).ok()).toBe(true);
-  await expect(modal).toHaveCount(0);
-  await expect.poll(async () => (await page.request.get(new URL(secondUrl!, page.url()).href)).status()).toBe(403);
-  expect((await api.request('/api/state')).body.payload.costs.find(cost => cost.id === 'vouchers-0').paymentRecords || []).toHaveLength(0);
-});
-
-async function voucher() {
-  const result = await api.request('/api/uploads', { name: '付款凭证.txt', mime: 'text/plain', dataUrl: `data:text/plain;base64,${Buffer.from('付款凭证').toString('base64')}` });
-  expect(result.status).toBe(201);
-  return result.body.attachment;
-}
 
 test('付款接口验证权限、附件、合并限制、原子保存和重复提交', async () => {
   await seed('api');
@@ -747,187 +398,18 @@ test('成本支持分批付款、余额校验、重试和累计付清', async ()
   expect(second.paymentRecords.map(record => record.amount)).toEqual([30]);
 });
 
-test('页面默认展开、同供应商跨客户付款、凭证和客户成本状态同步', async ({ page }, testInfo) => {
-  test.setTimeout(60000);
-  await seed('browser');
-  await page.goto('http://127.0.0.1:5199');
-  await page.getByLabel(/用户名|账号/).fill('admin');
-  await page.locator('input[autocomplete="current-password"]').fill(api.password);
-  await page.getByRole('button', { name: '进入工作台' }).click();
-  await expect(page.locator('.topbar')).toBeVisible();
-  await page.evaluate(() => localStorage.setItem('yunqiao-ledger-navigation-v1', JSON.stringify({ active: 'clients', selectedId: '', recordTab: 'cost' })));
-  await page.reload();
-  const panel = page.locator('.unpaid-costs-panel');
-  await expect(panel).toHaveCount(0);
-  await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
-  await page.locator('.app-sidebar').getByRole('button', { name: '客户零星付款管理', exact: true }).click();
-  const toggle = panel.getByRole('button', { name: '客户零星付款管理' });
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(panel.getByLabel('客户成本付款统计')).toContainText('总成本');
-  const totals = panel.getByLabel('客户成本付款统计');
-  await expect(totals.locator(':scope > span')).toHaveCount(4);
-  await expect(totals).toContainText('未设置');
-  const summaryBounds = await totals.locator(':scope > span').evaluateAll(items => items.map(item => {
-    const { y, width } = item.getBoundingClientRect();
-    return { y, width };
-  }));
-  expect(new Set(summaryBounds.map(item => item.y)).size).toBe(1);
-  expect(Math.max(...summaryBounds.map(item => item.width)) - Math.min(...summaryBounds.map(item => item.width))).toBeLessThan(1);
-  const titleBounds = await toggle.boundingBox();
-  const toolbarBounds = await panel.locator('.panel-head .financial-toolbar').boundingBox();
-  expect(titleBounds).not.toBeNull();
-  expect(toolbarBounds).not.toBeNull();
-  expect(toolbarBounds!.x - titleBounds!.x - titleBounds!.width).toBeGreaterThanOrEqual(0);
-  // 当前布局标题与工具栏间距实测 144px，上界放宽到 200 仍能拦住工具栏掉到标题下方的塌陷。
-  expect(toolbarBounds!.x - titleBounds!.x - titleBounds!.width).toBeLessThan(200);
-  await page.screenshot({ path: 'test-results/cost-payment-summary-desktop.png', fullPage: true });
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await toggle.click();
-  await panel.getByRole('searchbox').fill('browser成本');
-  await expect(panel.locator('tbody tr')).toHaveCount(3);
-  await panel.getByLabel('选择成本browser-0', { exact: true }).check();
-  await expect(panel.getByLabel('选择成本browser-2', { exact: true })).toBeDisabled();
-  await panel.getByLabel('选择成本browser-1', { exact: true }).check();
-  await panel.getByRole('button', { name: '合并付款（2）' }).click();
-  const modal = page.locator('.modal');
-  await expect(modal).toContainText('2 笔');
-  await modal.getByLabel('付款日期').fill('');
-  await modal.getByRole('button', { name: '确认付款' }).click();
-  await expect(modal.getByRole('alert')).toContainText('付款日期');
-  await modal.getByLabel('付款日期').fill('2026-10-23');
-  await modal.getByLabel('付款方式', { exact: true }).selectOption(fundsAccountId);
-  await modal.getByLabel('本次付款金额', { exact: true }).fill('50');
-  let uploads = 0;
-  page.on('request', request => { if (request.url().endsWith('/api/uploads') && request.method() === 'POST') uploads++; });
-  await modal.getByLabel('付款凭证').setInputFiles({ name: '银行回单.txt', mimeType: 'text/plain', buffer: Buffer.from('银行付款50元') });
-  const commands: unknown[] = [];
-  const ledgerBefore = await api.request(`/api/funds/ledger?accountId=${fundsAccountId}`);
-  expect(ledgerBefore.status).toBe(200);
-  const previousEntryIds = new Set(ledgerBefore.body.entries.map((entry: { id: string }) => entry.id));
-  await page.route('**/api/cost-payments', async route => {
-    commands.push(route.request().postDataJSON());
-    if (commands.length === 1) {
-      const response = await route.fetch();
-      expect(response.ok(), await response.text()).toBe(true);
-      await route.abort('failed');
-    } else await route.continue();
-  });
-  await modal.getByRole('button', { name: '确认付款' }).click();
-  await expect(modal.getByRole('status')).toContainText('结果尚未确认');
-  await expect(modal.getByRole('button', { name: '取消', exact: true })).toBeDisabled();
-  await expect(modal.getByLabel('本次付款金额')).toBeDisabled();
-  expect((await api.request('/api/state')).body.payload.costs.find(cost => cost.id === 'browser-0').paymentStatus).toBe('paid');
-  await reloadAndWaitForApp(page);
-  await expect(modal.getByRole('button', { name: '重试原付款请求' })).toBeVisible();
-  await expect(modal.getByLabel('付款方式', { exact: true })).toBeDisabled();
-  await modal.getByRole('button', { name: '重试原付款请求' }).click();
-  await expect(modal).not.toBeVisible();
-  expect(commands).toHaveLength(2);
-  expect(commands[0]).toEqual(commands[1]);
-  expect(uploads).toBe(1);
-  const ledger = await api.request(`/api/funds/ledger?accountId=${fundsAccountId}`);
-  expect(ledger.status).toBe(200);
-  // 票 03：付款登记保存即入账；丢失响应后的原请求重试只重放已入账结果，不新增分录。
-  const newEntries = ledger.body.entries.filter((entry: { id: string }) => !previousEntryIds.has(entry.id));
-  expect(newEntries).toHaveLength(1);
-  expect(ledger.body.closingMinor).toBe(95000);
-  await panel.getByRole('searchbox').fill('browser成本');
-  await expect(panel.locator('tbody tr')).toHaveCount(3);
-  await panel.getByLabel('筛选成本付款状态').selectOption('paid');
-  await expect(panel.locator('tbody tr')).toHaveCount(2);
-  await panel.getByRole('button', { name: '查看成本browser-0付款记录', exact: true }).click();
-  await expect(modal.getByLabel('已有付款记录')).toContainText('2026-10-23');
-  await expect(modal.getByRole('link', { name: '银行回单.txt' })).toHaveCount(1);
-  await modal.getByRole('button', { name: '取消', exact: true }).click();
-  await page.screenshot({ path: testInfo.outputPath('cost-payments-desktop.png'), fullPage: true });
-  await page.setViewportSize({ width: 390, height: 844 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath('cost-payments-mobile.png'), fullPage: true });
-  await panel.getByLabel('筛选成本付款状态').selectOption('unpaid');
-  await panel.getByRole('button', { name: '登记成本browser-2付款' }).click();
-  await expect(modal).toBeVisible();
-  for (const width of [320, 390, 430]) {
-    await page.setViewportSize({ width, height: 844 });
-    expect(await modal.evaluate(el => el.getBoundingClientRect().right <= innerWidth && el.getBoundingClientRect().left >= 0 && el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-    await modal.getByRole('button', { name: '取消', exact: true }).scrollIntoViewIfNeeded();
-    await expect(modal.getByRole('button', { name: '取消', exact: true })).toBeInViewport();
-    await page.screenshot({ path: testInfo.outputPath(`cost-payment-modal-mobile-${width}.png`), fullPage: true });
-  }
-  await modal.getByRole('button', { name: '取消', exact: true }).click();
-  await reloadAndWaitForApp(page);
-  await expect(page.locator('.unpaid-costs-panel .panel-collapse-head')).toHaveAttribute('aria-expanded', 'true');
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.locator('.app-sidebar').getByRole('button', { name: '客户管理', exact: true }).click();
-  await page.getByRole('button', { name: /最近客户.*按增加时间倒序/ }).click();
-  await page.getByRole('button', { name: /测试公司/ }).first().click();
-  await page.getByRole('button', { name: '成本明细', exact: true }).click();
-  await page.locator('.cost-record-summary').filter({ hasText: 'browser-main-fee' }).getByRole('button', { name: /展开.*成本明细/ }).click();
-  const row = page.locator('.cost-record-row').filter({ hasText: 'browser成本' });
-  await expect(row).toHaveCount(2);
-  await expect(row.filter({ hasText: '已付款' })).toHaveCount(1);
-  const group = page.locator('.cost-record-group').filter({ has: page.locator('.cost-record-summary').filter({ hasText: 'browser-main-fee' }) });
-  const summary = group.locator('.cost-record-summary');
-  await expect(summary).toContainText('共 2 笔成本');
-  await expect(summary).toContainText('¥60.00');
-  await summary.getByRole('button', { name: /收缩.*成本明细/ }).click();
-  await expect(row).toHaveCount(0);
-  await expect(summary).toBeVisible();
-  await expect(summary.getByRole('button', { name: /添加成本费用/ })).toHaveCount(1);
-  await summary.getByRole('button', { name: /展开.*成本明细/ }).click();
-  await expect(row).toHaveCount(2);
-  const paymentRow = page.locator('.cost-payment-record-row[data-cost-id="browser-0"]');
-  await expect(paymentRow).toHaveCount(0);
+async function seed(prefix: string) {
   const state = (await api.request('/api/state')).body;
-  expect(state.payload.costs.find(cost => cost.id === 'browser-0').paymentStatus).toBe('paid');
-  expect(state.payload.costs.find(cost => cost.id === 'browser-1').paymentRecords[0].totalAmount).toBe(50);
-});
+  state.payload.clients.push({ ...state.payload.clients[0], id: `${prefix}-client`, company: `${prefix}第二客户` });
+  state.payload.records.push({ ...state.payload.records[0], id: `${prefix}-fee`, docId: `${prefix}-fee`, clientId: `${prefix}-client` });
+  state.payload.records.push({ ...state.payload.records[0], id: `${prefix}-main-fee`, docId: `${prefix}-main-fee`, clientId: 'client' });
+  state.payload.costs.push(...[20, 30, 40].map((amount, i) => ({ id: `${prefix}-${i}`, clientId: i === 1 ? `${prefix}-client` : 'client', docId: i === 1 ? `${prefix}-fee` : `${prefix}-main-fee`, supplier: i === 2 ? '其他供应商' : '旧供应商', reimburser: '测试报销人', costType: '硬件成本', paymentStatus: 'unpaid', amount, note: `${prefix}成本`, createdAt: '2026-10-24T00:00:00.000Z', attachments: [] })));
+  const result = await api.request('/api/state', { payload: state.payload }, 'PUT', { 'if-match': String(state.version) });
+  expect(result.status, JSON.stringify(result.body)).toBe(200);
+}
 
-test('展开的成本子行计入每页条数并在超过一页后分页续接', async ({ page }) => {
-  test.setTimeout(120000);
-  // fixture 自带 fee 单据，再加一张 12 笔成本的 paging-fee：折叠时 2 条汇总；展开后 2 汇总 + 12 成本 = 14 条，按默认每页 10 条分 2 页。
-  const state = (await api.request('/api/state')).body;
-  state.payload.records.push({ ...state.payload.records[0], id: 'paging-fee', docId: 'paging-fee', clientId: 'client', feeType: '分页费用' });
-  state.payload.costs.push(...Array.from({ length: 12 }, (_, index) => ({
-    id: `paging-${index}`, clientId: 'client', docId: 'paging-fee', supplier: '旧供应商', reimburser: '测试报销人', costType: '硬件成本', paymentStatus: 'unpaid', amount: 10 + index,
-    note: `paging成本${index}`, createdAt: `2026-10-24T00:00:${String(index).padStart(2, '0')}.000Z`, attachments: [],
-  })));
-  const saved = await api.request('/api/state', { payload: state.payload }, 'PUT', { 'if-match': String(state.version) });
-  expect(saved.status, JSON.stringify(saved.body)).toBe(200);
-
-  await page.goto('http://127.0.0.1:5199');
-  await page.getByLabel(/用户名|账号/).fill('admin');
-  await page.locator('input[autocomplete="current-password"]').fill(api.password);
-  await page.getByRole('button', { name: '进入工作台' }).click();
-  await page.locator('.app-sidebar').getByRole('button', { name: '客户管理', exact: true }).click();
-  await page.getByRole('button', { name: /最近客户.*按增加时间倒序/ }).click();
-  await page.getByRole('button', { name: /测试公司/ }).first().click();
-  await page.getByRole('button', { name: '成本明细', exact: true }).click();
-  const table = page.locator('.cost-records-table');
-  const pager = page.locator('.cost-record-pagination .dashboard-pagination');
-  await expect(table.locator('.cost-record-summary')).toHaveCount(2);
-  await expect(table.locator('.cost-record-row')).toHaveCount(0);
-  await expect(pager).toContainText('共 2 条');
-
-  await page.getByRole('button', { name: '展开paging-fee成本明细', exact: true }).click();
-  await expect(table.locator('.cost-record-group.is-expanded')).toHaveCount(1);
-  await expect(table.locator('.cost-record-summary')).toHaveCount(2);
-  await expect(table.locator('.cost-record-row')).toHaveCount(8);
-  await expect(pager).toContainText('共 14 条');
-  await expect(pager.locator('.dashboard-page-numbers button')).toHaveCount(2);
-  await expect(table.locator('.cost-record-row').first()).toContainText('第 1 笔成本');
-
-  await pager.locator('.dashboard-page-numbers button', { hasText: '2' }).click();
-  await expect(table.locator('.cost-record-summary')).toHaveCount(0);
-  await expect(table.locator('.cost-record-row')).toHaveCount(4);
-  await expect(table.locator('.cost-record-group.is-continued')).toHaveCount(1);
-  await expect(table.locator('.cost-record-row').first()).toContainText('第 9 笔成本');
-
-  await pager.locator('.dashboard-page-numbers button', { hasText: '1' }).click();
-  await expect(table.locator('.cost-record-summary')).toHaveCount(2);
-  await expect(table.locator('.cost-record-row')).toHaveCount(8);
-  await page.getByRole('button', { name: '收缩paging-fee成本明细', exact: true }).click();
-  await expect(table.locator('.cost-record-row')).toHaveCount(0);
-  await expect(table.locator('.cost-record-group.is-expanded')).toHaveCount(0);
-  await expect(pager).toContainText('共 2 条');
-});
+async function voucher() {
+  const result = await api.request('/api/uploads', { name: '付款凭证.txt', mime: 'text/plain', dataUrl: `data:text/plain;base64,${Buffer.from('付款凭证').toString('base64')}` });
+  expect(result.status).toBe(201);
+  return result.body.attachment;
+}

@@ -3,19 +3,15 @@
  */
 import { useEffect, useState } from 'react';
 import { supplierAccounting } from '../services/supplierAccounting';
-import { costPaymentSummary } from '../services/costPaymentSummary';
-import type { CostItem } from '../types/domain';
 import type { InventoryData } from '../types/inventory';
 import './DashboardFinanceSummary.css';
 
-export function DashboardFinanceSummary({ costs, start, end, canViewSupplier, canViewStock, canViewPayments, formatMoney, onUnknownPayments, onUnknownCostPayments, onSupplierOffsets, onSupplierAmount, onCostAmount, onStockValue }: {
-  costs: CostItem[]; start: string; end: string; canViewSupplier: boolean; canViewStock: boolean;
-  canViewPayments: boolean; formatMoney: (amount: number) => string;
+export function DashboardFinanceSummary({ start, end, canViewSupplier, canViewStock, formatMoney, onUnknownPayments, onSupplierOffsets, onSupplierAmount, onStockValue }: {
+  start: string; end: string; canViewSupplier: boolean; canViewStock: boolean;
+  formatMoney: (amount: number) => string;
   onUnknownPayments?: () => void;
-  onUnknownCostPayments?: () => void;
   onSupplierOffsets?: () => void;
   onSupplierAmount?: (metric: 'total' | 'paid' | 'unpaid') => void;
-  onCostAmount?: (metric: 'total' | 'paid' | 'unpaid') => void;
   onStockValue?: () => void;
 }) {
   const [inventory, setInventory] = useState<InventoryData | null>(null);
@@ -41,12 +37,11 @@ export function DashboardFinanceSummary({ costs, start, end, canViewSupplier, ca
   const expenses = (inventory?.supplierExpenses || []).filter(expense => (!start || expense.createdAt.slice(0, 10) >= start) && (!end || expense.createdAt.slice(0, 10) <= end));
   const suppliers = supplierAccounting((inventory?.documents || []).filter(doc => (!start || doc.date >= start) && (!end || doc.date <= end)), expenses);
   const supplierNetPayable = (Math.round(suppliers.payable * 100) - Math.round(suppliers.purchaseOffsets * 100)) / 100;
-  const payments = costPaymentSummary(costs);
   const stockValue = (inventory?.balances || []).reduce((sum, balance) => sum + Math.round((balance.value || 0) * 100), 0) / 100;
   const inventoryMoney = (amount: number) => error ? '加载失败' : !inventory ? '加载中' : formatMoney(amount);
   const amountLink = (label: string, value: string, onClick?: () => void) => onClick
     ? <button type="button" className="dashboard-finance-amount-link" aria-label={`查看${label}明细`} onClick={onClick}>{value}</button> : value;
-  if (!canViewSupplier && !canViewStock && !canViewPayments) return null;
+  if (!canViewSupplier && !canViewStock) return null;
   return <section className="dashboard-finance-summary" aria-label="应付与库存统计">
     {canViewSupplier && <section aria-label="供应商付款统计">
       <div className="dashboard-finance-heading">
@@ -58,17 +53,6 @@ export function DashboardFinanceSummary({ costs, start, end, canViewSupplier, ca
         <span>应付总额<strong>{amountLink('供应商应付总额', inventoryMoney(supplierNetPayable), inventory && !error && onSupplierAmount ? () => onSupplierAmount('total') : undefined)}</strong></span>
         <span>已付款<strong className="green">{amountLink('供应商已付款', inventoryMoney(suppliers.paid), inventory && !error && onSupplierAmount ? () => onSupplierAmount('paid') : undefined)}</strong></span>
         <span>未付款<strong className="red">{amountLink('供应商未付款', inventoryMoney(suppliers.unpaid), inventory && !error && onSupplierAmount ? () => onSupplierAmount('unpaid') : undefined)}</strong></span>
-      </div>
-    </section>}
-    {canViewPayments && <section aria-label="客户零星付款统计">
-      <div className="dashboard-finance-heading">
-        <h3>客户零星付款统计</h3>
-        {!!payments.unknown && <small>未设置付款状态金额：{onUnknownCostPayments ? <button type="button" className="dashboard-finance-count-link" aria-label="查看未设置付款状态单据" onClick={onUnknownCostPayments}>{formatMoney(payments.unknown)}</button> : formatMoney(payments.unknown)}，暂未计入未付款。</small>}
-      </div>
-      <div className="dashboard-finance-amounts">
-        <span>应付总额<strong>{amountLink('客户零星应付总额', formatMoney(payments.total), onCostAmount ? () => onCostAmount('total') : undefined)}</strong></span>
-        <span>已付款<strong className="green">{amountLink('客户零星已付款', formatMoney(payments.paid), onCostAmount ? () => onCostAmount('paid') : undefined)}</strong></span>
-        <span>未付款<strong className="red">{amountLink('客户零星未付款', formatMoney(payments.unpaid), onCostAmount ? () => onCostAmount('unpaid') : undefined)}</strong></span>
       </div>
     </section>}
     {canViewStock && <section aria-label="库存价值统计">

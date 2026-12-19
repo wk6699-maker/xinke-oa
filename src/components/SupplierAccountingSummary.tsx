@@ -9,7 +9,7 @@ import { supplierAccounting } from '../services/supplierAccounting';
 import { matchSupplierExpense, unmatchedSupplierLabel } from '../services/supplierExpenseSettlement';
 import { FinancialToolbar } from './FinancialToolbar';
 import { ToolbarClear } from './ui';
-import type { InventoryData, SupplierExpense } from '../types/inventory';
+import type { InventoryData } from '../types/inventory';
 
 const money = (amount: number) => amount.toFixed(2);
 

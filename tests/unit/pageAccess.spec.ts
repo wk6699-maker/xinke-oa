@@ -73,12 +73,6 @@ describe("canStayOnPage", () => {
     expect(canStayOnPage("financial", "borrowing", context())).toBe(false);
   });
 
-  it("客户回款沿用回款统计权限（现状语义）", () => {
-    const allowed = context({ canViewCostPaymentStatistics: true });
-    expect(canStayOnPage("financial", "customerPayments", allowed)).toBe(true);
-    const moneyOnly = context({ canAccess: (key) => key === "customerPayments" });
-    expect(canStayOnPage("financial", "customerPayments", moneyOnly)).toBe(false);
-  });
 });
 
 describe("台账组容器 companyExpenses", () => {

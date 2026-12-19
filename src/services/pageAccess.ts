@@ -17,7 +17,6 @@ export type FinancialView =
   | "profit"
   | "suppliers"
   | "supplierPurchases"
-  | "customerPayments"
   | "reminders"
   | "peerRefunds"
   | "borrowing"
@@ -178,7 +177,6 @@ function canStayOnFinancialView(
     return context.canAccess("fundsView") || context.canAccess("fundsHistoryView");
   }
   if (financialView === "reminders") return context.canAccess("financialCustomerReminders");
-  if (financialView === "customerPayments") return context.canViewCostPaymentStatistics;
   // 借款还款管理已从一级页面迁入财务管理组的二级视图。
   if (financialView === "borrowing") return context.canAccess("borrowingView");
   // 退款管理是客户退款与供应商退款合并后的板块：两个旧板块的可见性并集。

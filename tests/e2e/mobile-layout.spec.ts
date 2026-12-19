@@ -114,7 +114,7 @@ test('其他板块手机布局巡检', async ({ page }, testInfo) => {
     ['', '总览'], ['', '客户管理'], ['', '权限管理'],
     ...['客户收款提醒', '客户利润分析', '供应商往来统计'].map(label => ['总览', label] as [string, string]),
     // 票 06 收口后的侧栏全集：财务组五项（退款管理是票 04 合并后的单项），台账组三项。
-    ...['资金账户管理', '退款管理', '借款还款管理', '供应商采购结算', '客户零星付款管理'].map(label => ['财务管理', label] as [string, string]),
+    ...['资金账户管理', '退款管理', '借款还款管理', '供应商采购结算'].map(label => ['财务管理', label] as [string, string]),
     ...['发票台账管理', '公司费用管理', '公司信息管理'].map(label => ['公司台账管理', label] as [string, string]),
     ...['商品管理', '供应商', '采购入库', '商品出库', '退货管理', '库存管理', '库存损益', '库存流水', '期初与盘点'].map(label => ['进销存管理', label] as [string, string]),
   ];
@@ -240,7 +240,6 @@ test('其他板块底部滑块支持触摸拖动', async ({ page }, testInfo) =>
   await page.getByRole('button', { name: '进入工作台' }).click();
   await expect(page.locator('.topbar')).toBeVisible();
   const routes = [
-    { active: 'financial', financialView: 'customerPayments', selector: '.unpaid-cost-table' },
     { active: 'clients', selectedId: 'client', recordTab: 'info', selector: '.customer-info-list' },
     { active: 'dailyExpenses', selector: '.daily-expenses-table' },
     { active: 'companyInfo', selector: '.company-info-table' },
@@ -259,7 +258,7 @@ test('其他板块底部滑块支持触摸拖动', async ({ page }, testInfo) =>
       const group = sidebar.getByRole('button', { name: groupName, exact: true });
       if (await group.getAttribute('aria-expanded') !== 'true') await group.click();
     }
-    const label = route.active === 'financial' ? route.financialView === 'customerPayments' ? '客户零星付款管理' : '供应商往来统计'
+    const label = route.active === 'financial' ? '供应商往来统计'
       : route.active === 'inventory' ? '商品管理'
       : route.active === 'clients' ? '客户管理'
       : route.active === 'dailyExpenses' ? '公司费用管理'
@@ -327,7 +326,6 @@ test('手机端主要页面和新增弹窗布局检查', async ({ browser, page:
     { name: 'dashboard', active: 'dashboard' },
     { name: 'clients', active: 'clients' },
     { name: 'profit', active: 'financial', financialView: 'profit' },
-    { name: 'customer-payments', active: 'financial', financialView: 'customerPayments' },
     ...['fee', 'payment', 'cost', 'info'].map(recordTab => ({ name: `client-${recordTab}`, active: 'clients', selectedId: 'client', recordTab })),
     ...['dailyExpenses', 'companyInfo', 'users'].map(active => ({ name: active, active })),
     ...['summary', 'products', 'suppliers', 'purchase', 'dispatch', 'returns', 'stock', 'movements', 'manage', 'drafts', 'profitLoss'].map(inventoryView => ({ name: `inventory-${inventoryView}`, active: 'inventory', inventoryView })),
@@ -364,7 +362,7 @@ test('手机端主要页面和新增弹窗布局检查', async ({ browser, page:
     // 修法是每 5 次换新 context（见循环开头）；单次首屏实测 1.5–2.5s，默认 5s 足够。
     await expect(page.locator('.topbar')).toBeVisible();
     if (route.active === 'financial') {
-      await expect(page.locator('.topbar h2')).toHaveText(route.name === 'profit' ? '客户利润分析' : '客户零星付款管理');
+      await expect(page.locator('.topbar h2')).toHaveText('客户利润分析');
     }
     if (route.name.startsWith('client-')) {
       const tabs: Record<string, string> = { 'client-fee': '费用明细', 'client-payment': '回款明细', 'client-cost': '成本明细', 'client-info': '运维资料' };
@@ -441,6 +439,8 @@ test('手机端主要页面和新增弹窗布局检查', async ({ browser, page:
       const modal = page.locator('.modal:visible, .inventory-dialog:visible').last();
       await expect(modal).toBeVisible();
       if (route.name === 'client-cost' && name === '添加成本') {
+        // 票 02：手工成本必须从供应商档案下拉选择（不再预填第一个供应商）。
+        await modal.getByLabel('供应商', { exact: true }).selectOption('旧供应商');
         const paymentStatus = modal.getByLabel('付款状态', { exact: true });
         await expect(paymentStatus).toHaveValue('unpaid');
         await paymentStatus.selectOption('paid');

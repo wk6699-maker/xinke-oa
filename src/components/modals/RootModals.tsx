@@ -277,9 +277,9 @@ export function RootModals({ ctx }: { ctx: PageAssemblyContext }) {
       <CostEditModal
         costModal={ctx.costModal}
         selected={ctx.selected}
+        clients={ctx.clients}
         formCost={ctx.formCost}
         setFormCost={ctx.setFormCost}
-        selectedRecords={ctx.selectedRecords}
         suppliers={ctx.suppliers}
         reimbursers={ctx.reimbursers}
         costTypes={ctx.costTypes}

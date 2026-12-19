@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：225 个文件；E2E：45 个文件。
+单元：225 个文件；E2E：46 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -278,6 +278,7 @@
 - `tests/e2e/purchaseSources.spec.ts`
 - `tests/e2e/recordAttachmentRemoval.spec.ts` —— 守「删掉一条记录上的最后一个附件后，服务端不再留着它」（#20，提交 `435f8e8`）：预置一个附件 → 在编辑弹窗里删掉它 → 保存，断言三件事：确实发出了整表 `PUT /api/state`、PUT 体里该记录的 `attachments` 是空数组（不是缺键）、落盘后重新拉服务端状态该记录不再挂着那个附件 id。它守的是端到端后果（文件本体已 DELETE，记录里也不该再留引用）；**短路逻辑本身对不对由 `tests/unit/stateMerge.spec.ts` 的四条单测探针守**，这条 e2e 不承担那个职责——退回 `435f8e8` 之前的实现它照样通过（实测）。
 - `tests/e2e/smoke.spec.ts`
+- `tests/e2e/supplier-expense-entry.spec.ts` —— 票 02：手工成本从供应商采购结算与客户成本页签两处录入，落成同一条供应商费用单据（SF 号），客户成本行与采购结算行显示同一个号；客户零星付款管理入口与页面已下线，旧路由回落总览。
 - `tests/e2e/supplier-expense-settlement.spec.ts`
 - `tests/e2e/supplier-payment-funds.spec.ts`
 - `tests/e2e/supplierSettlementTabs.spec.ts`

@@ -6,7 +6,9 @@
 
 ## 基线数字
 
-**采集日期：2026-12-19（票 01 手工成本并入供应商采购结算，已合入 ticket 03 取消资金核实与费用明细展开分页；合并后重采）。** 下表数字来自 232 上当日 `npm run gate` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`/home/wangke/ttb`**（`node_modules` 软链到 `~/xinke-oa/node_modules`），Node v22.13.0（`export PATH=/home/wangke/.local/node-v22.13.0-linux-x64/bin:$PATH`），`TMPDIR=$HOME/tmp-e2e`。
+**采集日期：2026-12-19（票 02 手工成本的新增入口与旧入口下线，已含票 01 与票 03）。** 下表数字来自 232 上当日 `npm run gate` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`~/t02-entry`**（本机工作树 `rsync` 同步；`node_modules` 软链到 `~/xinke-oa/node_modules`），Node v22.13.0（`export PATH=/home/wangke/.local/node-v22.13.0-linux-x64/bin:$PATH`），`TMPDIR=$HOME/tmp-e2e`。
+
+**本批改动（票 02：手工成本的新增入口与旧入口下线，2026-12-19）**：手工成本录入只保留两处——供应商采购结算的「添加费用」（`SupplierSettlementDetails` 的 `onAddExpense`）与客户详情「成本明细」页签（`CustomerCostTab`）；新增/编辑弹窗（`src/components/modals/CostEditModal.tsx`）的供应商改为必选下拉（不再预填第一个，`useCostDomain.ts` 的 `supplier: prefill?.supplier ?? ""`），费用类型沿用原选项，去掉「客户费用单据」下拉，改为 `CostDraft.clientId` 归属客户（客户成本页签固定当前客户，供应商入口由用户选客户）；`useCostDomain.saveCost` 校验改为「客户 + 供应商 + 报销人 + 费用类型 + 金额 + 备注」并沿用 `docId` 关联。财务管理侧栏去掉「客户零星付款管理」入口，删 `src/components/pages/CustomerPaymentsView.tsx` 与 `pageHandlers.ts` 的旧跳转分支、`pageAccess.ts` / `pageTitles.ts` / `AppSidebar.tsx` 对应项；进销存管理复用面板不受影响。新增 `tests/e2e/supplier-expense-entry.spec.ts`（两处入口落成同一条供应商费用单据号、旧入口下线）；`tests/e2e/cost-payments.spec.ts` 删掉旧零星付款流程用例，`tests/e2e/mobile-layout.spec.ts` 补选供应商、`tests/e2e/navigation-reorg.spec.ts` 与 `tests/unit/pageAccess.spec.ts` / `companyExpensePaymentBoard.spec.tsx` 同步。232 `npm run gate` 退出码 0：**225 文件 / 1632 通过 + 1 跳过（共 1633 项）**，check-size **358**、check-boundaries **334**、check-ui 通过、check-registry **271**（unit 225 / e2e 46）。
 
 **本批改动（票 01：手工成本以「供应商费用单据」并入供应商采购结算，2026-12-19）**：新增 `src/services/supplierExpenseSettlement.ts` 与 `server` 侧补发供应商费用单据编号/供应商匹配逻辑；供应商采购结算列改名「费用单据」并新增「费用类型」列，汇总统计含手工成本。实现提交与验收记录见 `.scratch/cost-settlement-and-posting/issues/01-手工成本并入供应商采购结算.md`。
 
@@ -108,11 +110,11 @@
 | ESLint | 0 error / **0 warning**（票 07 遗留的 `src/services/telemetry/install.ts:40` 未使用导入已由 `473691b` 清掉，2026-12-09 232 实测 `LINT_EXIT=0` 且无任何输出行） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 225 文件 / 1633 项通过 + 1 跳过（共 1634 项，2026-12-19 合并后采集）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
-| 规模检查 | 扫描 359 个文件，豁免 0 个（2026-12-19） | `npm run check:size` |
-| import 边界 | 扫描 335 个文件，src 根仅 App/main（2026-12-19） | `npm run check:boundaries` |
+| 单元测试 | 225 文件 / 1632 项通过 + 1 跳过（共 1633 项，2026-12-19 票 02 采集）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
+| 规模检查 | 扫描 358 个文件，豁免 0 个（2026-12-19 票 02） | `npm run check:size` |
+| import 边界 | 扫描 334 个文件，src 根仅 App/main（2026-12-19 票 02） | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
-| 用例登记 | 270 个用例（单元 225 / E2E 45）全部已登记，计数行与实测一致（2026-12-19） | `npm run check:registry` |
+| 用例登记 | 271 个用例（单元 225 / E2E 46）全部已登记，计数行与实测一致（2026-12-19 票 02） | `npm run check:registry` |
 | 构建 | 主 chunk 512340 字节 / gzip 145.54KB（`dist/assets/index-Dcrpc9zO.js`，2026-12-19 费用明细分页改动后采集） | `npm run build` |
 | 主 CSS | 191668 字节 / gzip 31.51KB（`dist/assets/index-tDL-IrgT.css`，2026-12-19） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |

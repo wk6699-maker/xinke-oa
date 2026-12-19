@@ -575,7 +575,6 @@ const financialViewValues: readonly FinancialView[] = [
   "profit",
   "suppliers",
   "supplierPurchases",
-  "customerPayments",
   "reminders",
   "peerRefunds",
   "borrowing",

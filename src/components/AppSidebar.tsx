@@ -11,7 +11,7 @@ export function AppSidebar({
   active, session, canViewDashboard, canViewClients, canViewInventory, canViewUsers, canViewCompanyExpenses, canViewCompanyInfo, canViewBorrowing = false,
   clientsExpanded, companyExpensesExpanded, clientGroups, hasFilteredClients,
   renderClientGroup, onDashboard, onClients, onCompanyExpenses,
-  onCompanyInfo, onUsers, onLogout, onInventory, onFinancial, financialView, canViewFunds = false, canViewInvoices = false, canViewFinancial, canViewReminders, canViewCostPayments, canViewClientProfitAnalysis, canViewRefundManagement, canViewCustomerRefunds = false, onCompanyExpenseView, canViewSupplierAccounting = false, canViewSupplierPurchases = false, canViewInventoryPage = () => false, inventoryView, inventoryExpanded, onInventoryView, canViewInventoryCost, companyExpenseView, initialFinancialExpanded = false, canViewExpensePayments = false,
+  onCompanyInfo, onUsers, onLogout, onInventory, onFinancial, financialView, canViewFunds = false, canViewInvoices = false, canViewFinancial, canViewReminders, canViewClientProfitAnalysis, canViewRefundManagement, canViewCustomerRefunds = false, onCompanyExpenseView, canViewSupplierAccounting = false, canViewSupplierPurchases = false, canViewInventoryPage = () => false, inventoryView, inventoryExpanded, onInventoryView, canViewInventoryCost, companyExpenseView, initialFinancialExpanded = false, canViewExpensePayments = false,
 }: {
   active: string; session: User; canViewDashboard: boolean; canViewClients: boolean; canViewInventory: boolean; canViewUsers: boolean;
   /** 公司台账组与「公司费用管理」子项的可见性：票 06 起是 companyExpenses/payroll/payrollOwn/dailyExpenses 四键并集（由 usePermissionModule 聚合）。 */
@@ -21,7 +21,7 @@ export function AppSidebar({
   hasFilteredClients: boolean; renderClientGroup: (group: ClientGroup) => ReactNode;
   onDashboard: () => void; onClients: () => void; onCompanyExpenses: () => void;
   onCompanyInfo: () => void; onUsers: () => void; onLogout: () => void;
-  onInventory: () => void; onFinancial: (view: 'funds' | 'approvals' | 'profit' | 'suppliers' | 'supplierPurchases' | 'customerPayments' | 'reminders' | 'peerRefunds' | 'borrowing' | 'expensePayments') => void;
+  onInventory: () => void; onFinancial: (view: 'funds' | 'approvals' | 'profit' | 'suppliers' | 'supplierPurchases' | 'reminders' | 'peerRefunds' | 'borrowing' | 'expensePayments') => void;
   onCompanyExpenseView: (view: 'invoices' | 'companyExpensePayments' | 'companyInfo') => void;
   /** 公司费用付款管理板块（日常费用登记付款 + 工资登记付款两页签）的可见性并集：dailyExpensePay 或 payrollPay。 */
   canViewExpensePayments?: boolean;
@@ -33,7 +33,7 @@ export function AppSidebar({
   canViewInvoices?: boolean;
   canViewInventoryPage?: (permission: string) => boolean;
   canViewSupplierAccounting?: boolean; canViewSupplierPurchases?: boolean;
-  financialView: string; canViewFinancial: boolean; canViewReminders: boolean; canViewCostPayments: boolean; canViewClientProfitAnalysis: boolean;
+  financialView: string; canViewFinancial: boolean; canViewReminders: boolean; canViewClientProfitAnalysis: boolean;
   inventoryView: string; inventoryExpanded: boolean; onInventoryView: (view: string) => void; canViewInventoryCost: boolean;
   companyExpenseView?: string;
   /** 测试/首屏用：财务组初始即展开，不依赖 active 变化的副作用。 */
@@ -82,7 +82,6 @@ export function AppSidebar({
           {canViewInventory && canViewInventoryCost && <>
             {canViewSupplierPurchases && <button className={`sub-nav-item ${active === 'financial' && financialView === 'supplierPurchases' ? 'active' : ''}`} onClick={() => onFinancial('supplierPurchases')}>供应商采购结算</button>}
           </>}
-          {canViewCostPayments && <button className={`sub-nav-item ${active === 'financial' && financialView === 'customerPayments' ? 'active' : ''}`} onClick={() => onFinancial('customerPayments')}>客户零星付款管理</button>}
           {canViewExpensePayments && <button className={`sub-nav-item ${active === 'financial' && financialView === 'expensePayments' ? 'active' : ''}`} onClick={() => onFinancial('expensePayments')}>公司费用付款管理</button>}
         </div>}
       </div>}

@@ -24,19 +24,11 @@ export function DashboardView({ ctx }: { ctx: PageAssemblyContext }) {
       userId={session.id}
       canViewSupplier={ctx.canViewInventory && ctx.canAccess("inventoryCost") && (ctx.canAccess("supplierPurchaseView") || ctx.canAccess("financialSupplierAccounting"))}
       canViewStock={ctx.canViewInventory && ctx.canAccess("inventoryCost") && ctx.canAccess("inventoryStockView")}
-      canViewPayments={ctx.canViewCostPaymentStatistics}
       financeActions={{
         onSupplierAmount: ctx.canAccess("supplierPurchaseView")
           ? (metric: string) => {
               ctx.setDashboardSettlementJump({ kind: "purchase", supplierId: "", unknown: false, amountFilter: metric === "total" ? undefined : metric, start: ctx.dashboardDateRange.start, end: ctx.dashboardDateRange.end });
               ctx.setFinancialView("supplierPurchases");
-              ctx.setActive("financial");
-            }
-          : undefined,
-        onCostAmount: ctx.canViewCostPaymentStatistics
-          ? (metric: string) => {
-              ctx.setDashboardUnknownCostFilter({ start: ctx.dashboardDateRange.start, end: ctx.dashboardDateRange.end, metric });
-              ctx.setFinancialView("customerPayments");
               ctx.setActive("financial");
             }
           : undefined,
@@ -48,13 +40,6 @@ export function DashboardView({ ctx }: { ctx: PageAssemblyContext }) {
           ? () => {
               ctx.setDashboardSettlementJump({ kind: "purchase", supplierId: "", unknown: false, offsetOnly: true, start: ctx.dashboardDateRange.start, end: ctx.dashboardDateRange.end });
               ctx.setFinancialView("supplierPurchases");
-              ctx.setActive("financial");
-            }
-          : undefined,
-        onUnknownCostPayments: ctx.canViewCostPaymentStatistics
-          ? () => {
-              ctx.setDashboardUnknownCostFilter({ start: ctx.dashboardDateRange.start, end: ctx.dashboardDateRange.end });
-              ctx.setFinancialView("customerPayments");
               ctx.setActive("financial");
             }
           : undefined,

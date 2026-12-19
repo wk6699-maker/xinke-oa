@@ -4,7 +4,6 @@
 import { Check, Plus } from "lucide-react";
 import type { ChangeEvent, Dispatch, MutableRefObject, RefObject, SetStateAction } from "react";
 import { Modal } from "../Common";
-import { InventorySearchPicker } from "../PurchaseProductPicker";
 import { AttachmentPanel } from "../AttachmentPanel";
 import { PaymentAccountSelect, accountPaymentMethod } from "../PaymentAccountSelect";
 import type { CostDraft } from "../../hooks/useCostDomain";
@@ -14,7 +13,6 @@ import type {
   CostItem,
   CostPaymentRecord,
   PendingAttachment,
-  RecordItem,
 } from "../../types/domain";
 import type { CostPaymentCommand } from "../../types/costPayment";
 import type { FundsAccountsData } from "../../types/funds";
@@ -27,9 +25,9 @@ import { isPostedReviewProjection } from "../../services/fundsHistoryPresentatio
 export type CostEditModalProps = {
   costModal: CostItem | "new" | null;
   selected: Client | undefined;
+  clients?: Client[];
   formCost: CostDraft;
   setFormCost: Dispatch<SetStateAction<CostDraft>>;
-  selectedRecords: RecordItem[];
   suppliers: string[];
   reimbursers: string[];
   costTypes: string[];
@@ -58,9 +56,9 @@ export type CostEditModalProps = {
 export function CostEditModal({
   costModal,
   selected,
+  clients = [],
   formCost,
   setFormCost,
-  selectedRecords,
   suppliers,
   reimbursers,
   costTypes,
@@ -86,36 +84,43 @@ export function CostEditModal({
   canEditCost,
 }: CostEditModalProps) {
   if (!costModal) return null;
+  const company = selected?.company ?? clients.find((item) => item.id === formCost.clientId)?.company ?? "";
   const feedback = saveFeedback(costSaving, "");
   const idleLabel = rejectedCostPayment ? "重新提交核实" : "保存成本费用";
   return (
     <Modal
-      title={`${costModal === "new" ? "添加成本费用" : "修改成本费用"} · ${selected?.company ?? ""}`}
+      title={`${costModal === "new" ? "添加成本费用" : "修改成本费用"} · ${company}`}
       className="cost-edit-modal"
       onClose={closeCostModal}
     >
       {!!costSaveRequest.current && <p role="status">保存结果尚未确认，当前信息已锁定。请重试原请求，不会重复登记。</p>}
       <fieldset className="form-grid" disabled={costSaving || !!costSaveRequest.current} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-        <label className="full">
-          费用单据
+        {!selected && <label className="full">
+          客户
           <select
-            value={formCost.docId}
+            required
+            aria-label="客户"
+            value={formCost.clientId}
             onChange={(e) =>
-              setFormCost({ ...formCost, docId: e.target.value })
+              setFormCost({ ...formCost, clientId: e.target.value, docId: "" })
             }
           >
-            {selectedRecords.map((record) => (
-              <option key={record.docId} value={record.docId}>
-                {record.docId} · {record.feeType} · {money(record.fee)}
+            <option value="">请选择客户</option>
+            {clients.map((client) => (
+              <option key={client.id} value={client.id}>
+                {client.company || client.id}
               </option>
             ))}
           </select>
-        </label>
+        </label>}
         <div className="full cost-party-fields">
           <label className="supplier-field">
             <span>供应商</span>
             <fieldset disabled={costModal !== "new" && !!costModal.paymentRecords?.length} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-              <InventorySearchPicker name="供应商" placeholder="请选择或输入供应商名称" options={suppliers.map(name => ({ id: name, name }))} value={formCost.supplier} onChange={supplier => setFormCost(current => ({ ...current, supplier }))} />
+              <select required aria-label="供应商" value={formCost.supplier} onChange={event => setFormCost(current => ({ ...current, supplier: event.target.value }))}>
+                <option value="">请选择供应商</option>
+                {suppliers.map(name => <option key={name} value={name}>{name}</option>)}
+              </select>
             </fieldset>
           </label>
           <label className="cost-invoice-field">

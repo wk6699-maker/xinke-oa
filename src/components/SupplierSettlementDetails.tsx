@@ -3,7 +3,7 @@
  */
 import React, { useContext, useEffect, useState } from 'react';
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
-import { ChevronDown, ChevronRight, Filter, Search } from 'lucide-react';
+import { ChevronDown, ChevronRight, Filter, Plus, Search } from 'lucide-react';
 import { DashboardPagination, ScrollableRecords } from './Common';
 import { FinancialToolbar } from './FinancialToolbar';
 import { boardHeaderToolbarContext } from './boardHeaderToolbar';
@@ -30,9 +30,9 @@ export function settlementTotals(rows: SettlementRow[]) {
   }, { total: 0, paid: 0, offset: 0, remaining: 0, unknown: 0 });
 }
 
-export function SupplierSettlementDetails({ kind, rows, suppliers, supplierOptions = [], jump, canExport, standalone = false }: {
+export function SupplierSettlementDetails({ kind, rows, suppliers, supplierOptions = [], jump, canExport, standalone = false, onAddExpense }: {
   kind: 'purchase' | 'supplierReturn'; rows: SettlementRow[]; suppliers: Map<string, string>; supplierOptions?: { id: string; name: string }[];
-  jump: SettlementJump | null; onRefresh: () => void; canExport: boolean; standalone?: boolean;
+  jump: SettlementJump | null; onRefresh: () => void; canExport: boolean; standalone?: boolean; onAddExpense?: (supplier?: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -94,6 +94,7 @@ export function SupplierSettlementDetails({ kind, rows, suppliers, supplierOptio
       <select aria-label="结算供应商筛选" value={supplierId} onChange={event => setSupplierId(event.target.value)}><option value="">全部供应商</option>{supplierOptions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
       <select aria-label="状态筛选" value={status} onChange={event => setStatus(event.target.value)}><option value="">全部状态</option>{[...new Set(rows.map(row => row.status).filter(Boolean))].map(value => <option key={value}>{value}</option>)}</select>
       <ToolbarClear filtered={Boolean(search.trim() || status || start || end || supplierId || unknown || offsetOnly || amountFilter)} onClear={() => { setSearch(''); setStatus(''); setStart(''); setEnd(''); setSupplierId(''); setUnknown(false); setOffsetOnly(false); setAmountFilter(''); setFilterOpen(false); }} />
+      {kind === 'purchase' && onAddExpense && <button type="button" className="primary-btn small" aria-label="添加费用" onClick={() => onAddExpense(supplierOptions.find(item => item.id === supplierId)?.name)}><Plus size={14} />添加费用</button>}
       <ToolbarExport onExport={exportRows} canExport={canExport} />
     </>
   );
