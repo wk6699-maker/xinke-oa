@@ -166,7 +166,7 @@ export function DailyExpensePayment({ expense, onClose, onSaved }: { expense: Da
         throw new Error('费用或付款明细已变化，请刷新后重试');
       }
       setContext(latest);
-      // 登记只落业务明细（待核实），不动资金账户：入账发生在资金核实环节。
+      // 票 04：登记保存即入账，明细落成已入账形状并在同一次提交里写资金分录。
       const operation = dailyExpensePaymentOperation(draft, latest, pending.current, randomUUID);
       pending.current = { signature: operation.signature, operationId: operation.operationId };
       const body = await request<{ result: PaymentRecord; replay: boolean }>('/api/inventory/commands', { type: 'dailyExpense.pay', data: operation.data, operationId: operation.operationId });

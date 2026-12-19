@@ -45,10 +45,11 @@ test.beforeAll(async () => {
   const proof = await api.request('/api/uploads', { name: '板块凭证.txt', mime: 'text/plain', dataUrl: 'data:text/plain;base64,Ym9hcmQ=' });
   // 上传成功是 201。
   expect([200, 201], JSON.stringify(proof.body)).toContain(proof.status);
-  const expense = await api.request('/api/inventory/commands', { type: 'dailyExpense.save', operationId: 'board-daily', data: { amount: '100', recordDate: '2026-11-20', expenseType: '办公费', reimburser: '日常报销', note: '板块日常费用', attachments: [proof.body.attachment], accountId, method: '银行转账' } });
+  // 票 04：保存日常费用带账户即登记首笔付款并当场入账；本用例只验页签与入口，种子数据用 payment:null 落成未付款费用。
+  const expense = await api.request('/api/inventory/commands', { type: 'dailyExpense.save', operationId: 'board-daily', data: { amount: '100', recordDate: '2026-11-20', expenseType: '办公费', reimburser: '日常报销', note: '板块日常费用', attachments: [proof.body.attachment], payment: null } });
   expect(expense.status, JSON.stringify(expense.body)).toBe(200);
   // 对照记录：定位到上面那一条时，它不该出现在日常费用登记付款页签里。
-  const otherExpense = await api.request('/api/inventory/commands', { type: 'dailyExpense.save', operationId: 'board-daily-other', data: { amount: '200', recordDate: '2026-11-21', expenseType: '差旅费', reimburser: '日常报销', note: '板块日常费用对照', attachments: [proof.body.attachment], accountId, method: '银行转账' } });
+  const otherExpense = await api.request('/api/inventory/commands', { type: 'dailyExpense.save', operationId: 'board-daily-other', data: { amount: '200', recordDate: '2026-11-21', expenseType: '差旅费', reimburser: '日常报销', note: '板块日常费用对照', attachments: [proof.body.attachment], payment: null } });
   expect(otherExpense.status, JSON.stringify(otherExpense.body)).toBe(200);
   // 按备注取回这一条，不假定它是列表里的第一条。业务记录 id 与 docId 是两回事。
   const expenses = (await api.request('/api/state')).body.payload.dailyExpenses;
@@ -189,9 +190,10 @@ test('工资登记付款页签保留六列并能登记付款，保存后表单�
   await dialog.locator('.payroll-editor-footer').getByRole('button', { name: '关闭', exact: true }).click();
   await expect(dialog).toHaveCount(0);
 
-  // 页签后面的列表跟着刷新：状态从草稿变成未付清，已发放工资仍是 0（未核实不计入）。
+  // 页签后面的列表跟着刷新：登记付款即入账（票 04），已发放工资立刻计入这 300 元；
+  // 1000 元只付了 300，状态按实发金额算是「未付清」，不是「已发放」。
   await expect(row.locator('[data-label="状态"]')).toHaveText('未付清');
-  await expect(panel.locator('.profit-summary-grid')).toContainText('已发放工资¥0.00');
+  await expect(panel.locator('.profit-summary-grid')).toContainText('已发放工资¥300.00');
 });
 
 // 票 06：资金核实页点来源编号，要落到能处理它的地方，而不是只能看的旧页面。

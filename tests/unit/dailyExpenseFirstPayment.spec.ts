@@ -29,13 +29,14 @@ const save = (payload: any, data: any, operationId = 'save-1', userId = 'admin')
 }, dependencies);
 
 describe('registering the first payment together with a new daily expense', () => {
-  it('writes the expense and its first payment in one go, leaving the money pending verification', () => {
+  it('writes the expense and its first payment in one go, already marked as posted', () => {
     const payload = base();
     const { payload: next, result, replay } = save(payload, { amount: '100', payment: { amount: '60', date: '2026-11-20', accountId: 'cash', method: '现金' } });
     expect(replay).toBe(false);
     expect(result).toMatchObject({ amount: 100, accountId: 'cash', method: '现金' });
-    expect(result.paymentRecords).toMatchObject([{ amount: 60, accountId: 'cash', method: '现金', status: 'pending', version: 1 }]);
-    // 登记不是入账：费用与明细都落了库，但一分钱都还没动。
+    expect(result.paymentRecords).toMatchObject([{ amount: 60, accountId: 'cash', method: '现金', status: 'verified', version: 1 }]);
+    // 票 04：保存即入账——明细已经写成已入账形状；资金分录由命令入口（inventoryFundsCommand）在同一事务里写入，
+    // 这个函数本身只负责业务对象，所以 funds.entries 在这里仍为空。
     expect(next.funds.entries).toHaveLength(0);
     expect(dailyExpensePaymentTotals(next.dailyExpenses[0])).toMatchObject({ paidMinor: 6000, remainingMinor: 4000, status: 'partial' });
     expect(dailyExpensePaymentView(next, 'admin', result.id)).toMatchObject({ amountMinor: 10000, paidMinor: 6000, remainingMinor: 4000, status: 'partial' });
@@ -49,8 +50,8 @@ describe('registering the first payment together with a new daily expense', () =
       data: { id: result.id, fingerprint: view.fingerprint, amount: '40', date: '2026-11-21', method: '现金', attachments: proof },
     }, { permits, paymentAttachments }).payload;
     expect(dailyExpensePaymentView(afterPay, 'admin', result.id).fingerprint).not.toBe(view.fingerprint);
-    // 两笔都是登记即待核实：金额凑齐了，但钱还没核实出去，所以是未付清而不是已付款。
-    expect(dailyExpensePaymentView(afterPay, 'admin', result.id)).toMatchObject({ paidMinor: 10000, remainingMinor: 0, status: 'partial' });
+    // 两笔都已是已入账形状：金额凑齐，记录就是已付款。
+    expect(dailyExpensePaymentView(afterPay, 'admin', result.id)).toMatchObject({ paidMinor: 10000, remainingMinor: 0, status: 'paid' });
   });
 
   it('leaves no half-written expense behind when the payment itself is invalid', () => {
@@ -111,10 +112,10 @@ describe('registering the first payment together with a new daily expense', () =
   });
 
   it('keeps the legacy shape when no payment object is given at all', () => {
-    // 不传 payment 沿用旧行为：按费用全额登记一笔待核实付款，老调用方不用改。
+    // 不传 payment 沿用旧行为：按费用全额登记一笔付款，老调用方不用改。
     const { result } = save(base(), { amount: '100', accountId: 'cash', method: '现金' });
-    expect(result.paymentRecords).toMatchObject([{ amount: 100, status: 'pending' }]);
-    // 登记即待核实：核实之后才算已付款，此刻仍是未付清。
-    expect(dailyExpensePaymentTotals(result)).toMatchObject({ paidMinor: 10000, status: 'partial' });
+    expect(result.paymentRecords).toMatchObject([{ amount: 100, status: 'verified' }]);
+    // 票 04：登记即入账，全额登记就是已付款。
+    expect(dailyExpensePaymentTotals(result)).toMatchObject({ paidMinor: 10000, status: 'paid' });
   });
 });

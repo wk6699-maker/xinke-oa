@@ -82,7 +82,7 @@ export function saveDailyExpenseForReview(payload, userId, command, { permits, p
   let sequence = 5000;
   while (next.dailyExpenses.some(item => item.docId === `${prefix}${sequence}`)) sequence++;
   const paymentRecords = first.paymentRecords || [{ id: rejectedPayment?.id || command.operationId, amount: first.amountMinor / 100, date: first.date, method: first.method,
-    accountId: first.account.id, fundsSubmitted: true, status: 'pending', version: (rejectedPayment?.version || 0) + 1,
+    accountId: first.account.id, fundsSubmitted: true, status: 'verified', version: (rejectedPayment?.version || 0) + 1,
     ...(rejectedPayment ? { reviewHistory: [...(rejectedPayment.reviewHistory || []), { action: 'submitted', actorId: userId, at }] } : {}),
     note: first.note, attachments: first.attachments, ...metadata }];
   const result = { ...(existing || {}), id: existing?.id || `de-${randomUUID()}`, docId: existing?.docId || `${prefix}${sequence}`,
@@ -137,9 +137,9 @@ export function payDailyExpense(payload, userId, command, { permits, paymentAtta
   const account = (payload.funds?.accounts || []).find(item => item.id === accountId);
   if (!account) throw new Error('请选择付款账户');
   if (methods[account.kind] !== data.method) throw new Error('付款账户与付款方式不一致');
-  // 登记出来的明细与保存时写下的首笔付款同形：待核实、带版本，驳回与撤销都落在这一笔上。
+  // 票 04：明细登记保存即入账，与保存时写下的首笔付款同形（已入账、带版本）。
   const result = { id: command.operationId, amount: amountMinor / 100, date: data.date, method: data.method, accountId,
-    fundsSubmitted: true, status: 'pending', version: 1, note: data.note || '', attachments, operatorId: userId, operatorName: operator.name || operator.username || userId, createdAt: new Date().toISOString() };
+    fundsSubmitted: true, status: 'verified', version: 1, note: data.note || '', attachments, operatorId: userId, operatorName: operator.name || operator.username || userId, createdAt: new Date().toISOString() };
   const next = structuredClone(payload);
   const expense = next.dailyExpenses.find(item => item.id === context.id);
   expense.paymentRecords = [...(expense.paymentRecords || []), result];

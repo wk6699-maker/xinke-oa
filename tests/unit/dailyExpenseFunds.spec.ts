@@ -18,27 +18,33 @@ function fixture() {
   return { run, get state() { return state; }, data: () => ({ id: 'expense', fingerprint: dailyExpensePaymentView(state, 'maker', 'expense').fingerprint, amount: '60', date: '2026-11-15', method: '现金', attachments: proof }) };
 }
 
-// 登记付款只落业务明细（待核实），资金账户分文不动：入账发生在资金核实环节。
-it('daily expenses register a pending payment without touching the funds ledger', () => {
+// 票 04：登记付款保存即入账，账户分文不差的当场扣减，业务状态随之变化。
+it('daily expenses register and post a payment immediately against the chosen account', () => {
   const f = fixture(), data = f.data();
   expect(f.state.funds.entries).toHaveLength(0);
-  f.run('dailyExpense.pay', data, 'maker', 'pay');
-  expect(f.state.funds.entries).toHaveLength(0);
-  expect(fundsBalanceMinor(f.state, 'cash')).toBe(20000);
+  const first = f.run('dailyExpense.pay', data, 'maker', 'pay');
+  expect(f.state.funds.entries).toHaveLength(1);
+  expect(f.state.funds.entries[0]).toMatchObject({ accountId: 'cash', amountMinor: -6000, kind: 'expense' });
+  expect(fundsBalanceMinor(f.state, 'cash')).toBe(20000 - 6000);
   expect(f.state.dailyExpenses[0].paymentRecords).toHaveLength(1);
-  expect(f.state.dailyExpenses[0].paymentRecords[0]).toMatchObject({ status: 'pending', amount: 60, accountId: 'cash' });
-  // paidMinor 是「已登记金额」；没核实完就不算已付款，状态停在未付清。
+  expect(f.state.dailyExpenses[0].paymentRecords[0]).toMatchObject({ status: 'verified', amount: 60, accountId: 'cash' });
+  expect(first.result).toMatchObject({ status: 'verified', amount: 60 });
+  expect(f.state.funds.events).toEqual([expect.objectContaining({ sourceType: 'dailyExpensePayment', direction: 'out', amountMinor: 6000 })]);
+  // paidMinor 是「已登记金额」；60/100 还没付清，状态停在未付清。
   expect(dailyExpensePaymentView(f.state, 'maker', 'expense')).toMatchObject({ paidMinor: 6000, remainingMinor: 4000, status: 'partial' });
+  // 同一操作编号重放：不重复扣款、不产生第二条分录。
   expect(f.run('dailyExpense.pay', data, 'maker', 'pay').replay).toBe(true);
   expect(f.state.dailyExpenses[0].paymentRecords).toHaveLength(1);
+  expect(f.state.funds.entries).toHaveLength(1);
+  expect(fundsBalanceMinor(f.state, 'cash')).toBe(14000);
   expect(() => f.run('dailyExpense.pay', { ...f.data(), amount: '101' }, 'maker', 'over')).toThrow('未付');
   const product = f.run('product.save', { name: 'After daily payment', unit: 'piece' }).result;
   expect(f.state.inventory.products).toContainEqual(product);
   expect(f.state.dailyExpenses[0].paymentRecords).toHaveLength(1);
-  expect(f.state.funds.entries).toHaveLength(0);
+  expect(f.state.funds.entries).toHaveLength(1);
 });
 
-// 带资金请求等于要求当场入账，必须被挡住——否则核实环节又成了摆设。
+// 带资金请求会被资金守卫直接挡下；校验失败或重放都不再额外扣款。
 it('refuses a funds request, a bypass and a mismatched idempotency reuse', () => {
   const f = fixture(), data = f.data();
   const funds = { version: 1, splits: [{ accountId: 'cash', amountMinor: 6000 }] };
@@ -47,8 +53,10 @@ it('refuses a funds request, a bypass and a mismatched idempotency reuse', () =>
   }
   expect(f.state.dailyExpenses[0].paymentRecords).toBeUndefined();
   expect(f.state.funds.entries).toHaveLength(0);
+  expect(fundsBalanceMinor(f.state, 'cash')).toBe(20000);
   f.run('dailyExpense.pay', data, 'maker', 'same-id');
+  expect(f.state.funds.entries).toHaveLength(1);
   expect(() => f.run('dailyExpense.pay', { ...data, note: 'changed' }, 'maker', 'same-id')).toThrow();
   expect(f.state.dailyExpenses[0].paymentRecords).toHaveLength(1);
-  expect(f.state.funds.entries).toHaveLength(0);
+  expect(f.state.funds.entries).toHaveLength(1);
 });

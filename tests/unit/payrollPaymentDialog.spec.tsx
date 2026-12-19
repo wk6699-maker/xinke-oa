@@ -120,7 +120,7 @@ it('lays out the three sections of the daily-expense payment dialog: summary, hi
 
 it('marks a rejected installment and keeps the empty-state row when nothing is registered', () => {
   expect(renderClosed({ history: [historyRow({ status: 'rejected' })] })).toContain('funds-rejected-status');
-  expect(renderClosed({ history: [historyRow({ status: 'verified' })] })).toContain('已核实');
+  expect(renderClosed({ history: [historyRow({ status: 'verified' })] })).toContain('已入账');
   expect(renderClosed({ history: [] })).toContain('暂无付款记录');
 });
 

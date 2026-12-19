@@ -2,7 +2,6 @@ import { test, expect } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { inventoryFixture } from '../inventory-fixture.mjs';
 import { salaryFields } from '../../server/payroll.mjs';
-import { reloadAndWaitForApp } from './support/app-ready';
 
 let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
@@ -76,9 +75,9 @@ test('customer refund records the refund and mirrored receipt without a funds co
   expect((await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body.closingMinor).toBe(6000);
 });
 
-// 日常费用付款登记只落待核实明细：不动资金账户，钱在资金核实环节才出账。
-// 失败重试必须复用同一个 operationId，否则会多登记一条。
-test('daily expense payment registers once without a debit and survives a retry', async ({ page }, testInfo) => {
+// 票 04：日常费用付款保存即入账——登记当场产生分录、余额立即减少，不再有待核实与核实环节。
+// 失败重试必须复用同一个 operationId，否则会多扣一笔。
+test('daily expense payment posts immediately once and survives a retry', async ({ page }, testInfo) => {
   test.setTimeout(120000);
   const state = (await api.request('/api/state')).body;
   state.payload.dailyExpenses = [{ id: 'browser-daily', docId: 'DAY-BROWSER', amount: 100, reimburser: '日常报销', type: '办公费', date: '2026-11-15', accountId: 'browser-daily-account', attachments: [] }];
@@ -125,12 +124,17 @@ test('daily expense payment registers once without a debit and survives a retry'
   await form.getByRole('button', { name: '保存付款', exact: true }).click();
   await expect(form.locator('.daily-expense-payment-form')).toHaveCount(0);
   expect(requests).toHaveLength(1);
-  // 登记完成，但钱没动：待核实明细在，资金账户分文未出。
-  await expect(form.getByText('待核实').first()).toBeVisible();
+  // 票 04：登记即入账——明细显示已入账，账户流水立刻出现一笔 60 元支出，余额从 100 减到 40。
+  await expect(form.getByText('已入账').first()).toBeVisible();
+  await expect(form.getByText('待核实')).toHaveCount(0);
   const ledgerBody = await ledger();
-  expect(ledgerBody.entries).toHaveLength(0);
-  expect(ledgerBody.closingMinor).toBe(10000);
+  expect(ledgerBody.entries).toHaveLength(1);
+  expect(ledgerBody.entries[0]).toMatchObject({ amountMinor: -6000, kind: 'expense' });
+  expect(ledgerBody.closingMinor).toBe(4000);
   expect((await api.request('/api/daily-expense-payment?id=browser-daily')).body).toMatchObject({ paidMinor: 6000, remainingMinor: 4000, status: 'partial' });
+  // 已入账的日常费用付款不再出现在资金核实清单里。
+  const history = (await api.request('/api/funds/history')).body;
+  expect(history.pending.filter((item: { sourceType: string }) => item.sourceType === 'dailyExpensePayment')).toEqual([]);
 });
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(150000);
@@ -215,10 +219,10 @@ test('supplier refund records the receipt against the chosen account exactly onc
   expect(ledger.closingMinor).toBe(16000);
 });
 
-// 工资付款改成笔级模型后，「登记工资发放」这条记录级审批链不复存在：
-// 资金写入点从「确认已发放」挪到了「核实这一笔付款」，所以这条用例守的幂等语义
-// （响应丢失后刷新重试，只入账一次）现在挂在核实命令上。
-test('salary payment verification preserves the original debit across a lost response and refresh', async ({ page }, testInfo) => {
+// 票 04：工资付款登记即入账，不再有「核实归属」弹窗。
+// 这条用例守的幂等语义（响应丢失后不会重复入账）现在挂在登记付款命令本身上：
+// 第一次请求服务端已落库但响应丢失 → 页面报错 → 再提交一次被拒绝 → 只入账一次。
+test('salary payment registration posts once even when the response is lost', async ({ page }, testInfo) => {
   test.setTimeout(120000);
   const state = (await api.request('/api/state')).body;
   state.payload.permissionGroups[0].permissions.push('payroll', 'payrollPay');
@@ -233,36 +237,36 @@ test('salary payment verification preserves the original debit across a lost res
   // 保存只产出草稿：没有付款明细，也没有资金证据。
   expect(saved.body.result.paymentRecords).toEqual([]);
   expect((await api.request('/api/funds/history')).body.pending.filter((item: { sourceType: string }) => item.sourceType === 'payrollPayment')).toEqual([]);
-  const proof = await api.request('/api/uploads', { name: 'salary-payment-proof.txt', mime: 'text/plain', dataUrl: 'data:text/plain;base64,dGVzdA==' });
-  const context = (await api.request(`/api/payroll/payment?id=${saved.body.result.id}`)).body;
-  const registered = await api.request('/api/payroll/commands', { type: 'payroll.payment.register', operationId: 'browser-salary-payment', data: { id: context.id, fingerprint: context.fingerprint, amount: 60, date: '2026-11-15', method: '现金', accountId: account.id, note: '', attachments: [proof.body.attachment] } });
-  expect(registered.status, JSON.stringify(registered.body)).toBe(200);
-  // 登记付款只写业务状态，未核实之前不动资金账。
-  expect((await api.request(`/api/funds/ledger?accountId=${account.id}`)).body.closingMinor).toBe(10000);
+
   await page.goto('http://127.0.0.1:5307');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
   const sidebar = page.locator('.app-sidebar');
+  // 付款入口在财务组「公司费用付款管理」的「工资登记付款」页签（票 03 统一入口）。
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
-  await page.getByRole('tab', { name: '资金核实', exact: true }).click();
-  const panel = page.getByRole('tabpanel', { name: '资金核实', exact: true });
-  const evidence = panel.locator('.funds-history-table tbody tr').filter({ hasText: '工资发放' });
-  await expect(evidence).toHaveCount(1);
-  await evidence.getByRole('button', { name: '核实归属', exact: true }).click();
-  const modal = page.locator('.modal').filter({ has: page.getByRole('heading', { name: '核实归属', exact: true }) });
-  await modal.getByLabel('核实依据 / 驳回原因').fill('工资已从现金账户发放');
-  await modal.getByLabel('上传核实凭证', { exact: true }).setInputFiles({ name: 'salary-verification.txt', mimeType: 'text/plain', buffer: Buffer.from('verified salary payment') });
+  await sidebar.getByRole('button', { name: '公司费用付款管理', exact: true }).click();
+  await page.getByRole('tab', { name: '工资登记付款', exact: true }).click();
+  const boardRow = page.locator('#expense-payment-panel-payroll .daily-expense-row:not(.daily-expense-row-head)').filter({ hasText: '仓管' });
+  await boardRow.getByRole('button', { name: '登记付款', exact: true }).click();
+  const dialog = page.locator('.modal').filter({ has: page.getByRole('heading', { name: '登记工资付款', exact: true }) });
+  await dialog.locator('.payroll-payment-add').click();
+  await dialog.getByLabel('工资付款金额', { exact: true }).fill('60');
+  await dialog.getByLabel('工资付款方式', { exact: true }).selectOption(account.id);
+  await dialog.getByLabel('上传工资付款凭证', { exact: true }).setInputFiles({ name: 'salary-payment-proof.txt', mimeType: 'text/plain', buffer: Buffer.from('salary payment proof') });
+  // 窄屏巡检（原核实弹窗上的三档宽度检查挂到登记付款弹窗上）：320/390/430 无横向溢出、提交按钮在视口内。
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false);
-    await modal.getByRole('button', { name: '确认核实', exact: true }).scrollIntoViewIfNeeded();
-    await expect(modal.getByRole('button', { name: '确认核实', exact: true })).toBeInViewport();
-    await page.screenshot({ path: testInfo.outputPath(`salary-verify-${width}.png`), fullPage: true });
+    await dialog.locator('form').getByRole('button', { name: '登记付款', exact: true }).scrollIntoViewIfNeeded();
+    await expect(dialog.locator('form').getByRole('button', { name: '登记付款', exact: true })).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath(`salary-payment-${width}.png`), fullPage: true });
   }
+  await page.setViewportSize({ width: 1280, height: 844 });
+  // 第一次请求真的到达服务端并落库，但响应在回程丢失：浏览器只看到失败。
   const requests: unknown[] = [];
-  await page.route('**/api/funds/commands', async route => {
+  await page.route('**/api/payroll/commands', async route => {
+    if (route.request().postDataJSON().type !== 'payroll.payment.register') return route.continue();
     requests.push(route.request().postDataJSON());
     if (requests.length === 1) {
       const response = await route.fetch();
@@ -270,16 +274,23 @@ test('salary payment verification preserves the original debit across a lost res
       await route.abort('failed');
     } else await route.continue();
   });
-  await modal.getByRole('button', { name: '确认核实', exact: true }).click();
-  await expect(modal.getByRole('button', { name: '重试原核实请求', exact: true })).toBeVisible();
-  await reloadAndWaitForApp(page);
-  await expect(panel.getByRole('button', { name: '重试原核实请求', exact: true })).toBeVisible();
-  await panel.getByRole('button', { name: '重试原核实请求', exact: true }).click();
-  await expect(panel.getByRole('button', { name: '重试原核实请求', exact: true })).toHaveCount(0);
-  expect(requests).toHaveLength(2);
-  expect(requests[0]).toEqual(requests[1]);
+  const submit = dialog.locator('form').getByRole('button', { name: '登记付款', exact: true });
+  await submit.click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  // 服务端已入账：余额从 100 减到 40，分录一条。
+  expect((await api.request(`/api/funds/ledger?accountId=${account.id}`)).body.closingMinor).toBe(4000);
+  // 再点一次提交：提交前会重拉上下文，指纹已变，页面提示刷新而不是重复登记。
+  await submit.click();
+  await expect(dialog.getByRole('alert')).toContainText('数据已变化，请刷新后重试');
+  await page.unroute('**/api/payroll/commands');
+  expect(requests).toHaveLength(1);
+  // 只入账一次：记录已发放、分录一条、余额仍 40。
   expect((await api.request('/api/payroll')).body.records[0].status).toBe('paid');
   const ledger = (await api.request(`/api/funds/ledger?accountId=${account.id}`)).body;
   expect(ledger.closingMinor).toBe(4000);
   expect(ledger.entries.filter((entry: { amountMinor: number }) => entry.amountMinor < 0)).toHaveLength(1);
+  // 资金核实清单里不再有这笔工资付款。
+  const history = (await api.request('/api/funds/history')).body;
+  expect(history.pending.filter((item: { sourceType: string }) => item.sourceType === 'payrollPayment')).toEqual([]);
+  expect(history.verified.filter((item: { sourceType: string }) => item.sourceType === 'payrollPayment')).toEqual([]);
 });

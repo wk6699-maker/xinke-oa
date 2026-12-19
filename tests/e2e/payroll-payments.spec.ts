@@ -1,6 +1,6 @@
 /**
  * 工资付款笔级模型的浏览器端到端用例：登记付款弹窗的上下文、校验与幂等，
- * 以及「两笔登记 → 核实第一笔 → 撤销 → 全部核实」的完整链路。
+ * 以及「两笔登记即入账 → 全部付清变已发放」的完整链路（票 04：不再有待核实与核实/撤销环节）。
  * 记录级状态只由笔级明细重算，所以这里断言的都是新模型的三态。
  */
 import { test, expect, type Page } from '@playwright/test';
@@ -60,16 +60,8 @@ async function openBoardPayroll(page: Page) {
   await page.getByRole('tab', { name: '工资登记付款', exact: true }).click();
   return page.locator('#expense-payment-panel-payroll');
 }
-async function openHistory(page: Page) {
-  await openSub(page, '财务管理', '资金账户管理');
-  await page.getByRole('tab', { name: '资金核实', exact: true }).click();
-}
 // Modal 组件没有 role="dialog"，只能按标题过滤 .modal。
 const paymentDialog = (page: Page) => page.locator('.modal').filter({ has: page.getByRole('heading', { name: '登记工资付款', exact: true }) });
-const reviewDialog = (page: Page) => page.locator('.modal').filter({ has: page.getByRole('heading', { name: '核实归属', exact: true }) });
-const revokeDialog = (page: Page) => page.locator('.modal').filter({ has: page.getByRole('heading', { name: '撤销核实', exact: true }) });
-const historyPanel = (page: Page) => page.getByRole('tabpanel', { name: '资金核实', exact: true });
-const historyRow = (page: Page, amount: string) => historyPanel(page).locator('.funds-history-table tbody tr').filter({ hasText: amount });
 const payrollRow = (page: Page, employee: string) => page.locator('.payroll-table tbody tr').filter({ hasText: employee });
 // 公司费用付款管理「工资登记付款」页签的行（表头复用 .daily-expense-row，排除掉才是数据行）。
 const boardRow = (page: Page, employee: string) => page.locator('#expense-payment-panel-payroll .daily-expense-row:not(.daily-expense-row-head)').filter({ hasText: employee });
@@ -208,13 +200,19 @@ test('登记付款弹窗拉上下文、拒绝超限金额并在网络失败后�
   expect(retried).toHaveLength(1);
   const after = await payrollRecord('张三');
   expect(after.paymentRecords.map((payment: { amount: number }) => payment.amount).sort()).toEqual([400, 600]);
-  expect(after.status).toBe('unpaid');
+  // 票 04：两笔都登记即入账，400 + 600 正好付清 1000，记录级状态变已发放。
+  expect(after.status).toBe('paid');
 });
 
-test('两笔登记后核实第一笔只减一笔余额，撤销核实回滚，全部核实后变已发放', async ({ page }) => {
+test('两笔登记即入账，余额逐笔减少，全部付清后变已发放', async ({ page }) => {
   test.setTimeout(180000);
   await saveSalary('仓管', '完整链路');
-  // 登记只是业务状态，未核实就不进资金余额。
+  // 上一个用例已经把公共账户里的 1000 元付光，这里给「仓管」新开一个独立的 1000 元账户来量余额。
+  const freshFunds = await api.request('/api/funds/accounts');
+  const freshAccount = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'payroll-payments-account-guard', version: freshFunds.body.version, data: { name: '仓管工资付款账户', kind: 'bank', ownership: 'corporate', custodian: 'Fixture', institution: 'Bank', last4: '0001', currency: 'CNY', openingDate: '2026-01-01', openingBalanceMinor: 100000, enabled: true, grants: [{ userId: 'admin', rights: ['view', 'post', 'reconcile', 'export'] }] } });
+  expect(freshAccount.status, JSON.stringify(freshAccount.body)).toBe(200);
+  accountId = freshAccount.body.result.account.id;
+  // 登记即入账：还没登记任何一笔时余额是 1000 元。
   expect(await ledgerMinor()).toBe(100000);
 
   await signIn(page);
@@ -223,58 +221,27 @@ test('两笔登记后核实第一笔只减一笔余额，撤销核实回滚，�
   await expect(row.getByRole('button', { name: '登记付款', exact: true })).toHaveCount(0);
   // 付款入口在财务组「公司费用付款管理」的「工资登记付款」页签；列表本身不再展示付款笔数。
   await openBoardPayroll(page);
+  // 第一笔 800 元：保存即入账，余额当场从 1000 减到 200，状态仍未付清。
   await registerPayment(page, '仓管', '1000.00', '800', 1);
   await expect(boardRow(page, '仓管').locator('[data-label="状态"]')).toHaveText('未付清');
   expect((await payrollRecord('仓管')).paymentRecords).toHaveLength(1);
+  expect((await payrollRecord('仓管')).paymentRecords[0]).toMatchObject({ amount: 800, status: 'verified' });
+  expect(await ledgerMinor()).toBe(20000);
+  // 第二笔 200 元：同样当场入账，余额归零，记录级状态变已发放。
   await registerPayment(page, '仓管', '200.00', '200', 2);
   expect((await payrollRecord('仓管')).paymentRecords).toHaveLength(2);
-  expect(await ledgerMinor()).toBe(100000);
-
-  // 资金核实页：两笔工资付款各一条待核实证据，来源 key 互不相同。
-  await openHistory(page);
-  await expect(historyRow(page, '800.00')).toContainText('待核实');
-  await expect(historyRow(page, '200.00')).toContainText('待核实');
-  await historyRow(page, '800.00').getByRole('button', { name: '核实归属', exact: true }).click();
-  const review = reviewDialog(page);
-  // 工资付款是单账户来源：账户锁定、金额只读，且必须上传核实凭证。
-  await expect(review.getByLabel('资金账户', { exact: true })).toHaveValue(accountId);
-  await expect(review.getByLabel('资金账户', { exact: true })).toBeDisabled();
-  await expect(review.getByRole('button', { name: '确认核实', exact: true })).toBeDisabled();
-  await review.getByLabel('核实依据 / 驳回原因').fill('第一笔已到账');
-  await uploadProof(review, '上传核实凭证', '核实凭证.txt');
-  await expect(review.getByRole('button', { name: '确认核实', exact: true })).toBeEnabled();
-  await review.getByRole('button', { name: '确认核实', exact: true }).click();
-  await expect(review).toHaveCount(0);
-  // 只减第一笔的 800 元。
-  expect(await ledgerMinor()).toBe(20000);
-  await expect(historyRow(page, '800.00')).toContainText('已核实');
-  await expect(historyRow(page, '200.00')).toContainText('待核实');
-
-  // 核实第一笔不会把整条记录判成已发放：第二笔仍未核实。
-  await openPayroll(page);
-  await expect(row.locator('.payroll-status')).toHaveText('未付清');
-  await openHistory(page);
-  await historyRow(page, '800.00').getByRole('button', { name: '撤销核实', exact: true }).click();
-  const revoke = revokeDialog(page);
-  await revoke.getByLabel('撤销原因').fill('核实错了，撤销重来');
-  await revoke.getByRole('button', { name: '确认撤销', exact: true }).click();
-  await expect(revoke).toHaveCount(0);
-  expect(await ledgerMinor()).toBe(100000);
-  await expect(historyRow(page, '800.00')).toContainText('待核实');
-
-  // 全部核实后记录级才变已发放，余额减到零。
-  for (const amount of ['800.00', '200.00']) {
-    await historyRow(page, amount).getByRole('button', { name: '核实归属', exact: true }).click();
-    const confirm = reviewDialog(page);
-    await confirm.getByLabel('核实依据 / 驳回原因').fill(`${amount} 已到账`);
-    await uploadProof(confirm, '上传核实凭证', '核实凭证.txt');
-    await confirm.getByRole('button', { name: '确认核实', exact: true }).click();
-    await expect(confirm).toHaveCount(0);
-  }
   expect(await ledgerMinor()).toBe(0);
+
+  // 资金核实页不再出现这两笔工资付款：既不在待核实，也不在已核实。
+  await openSub(page, '财务管理', '资金账户管理');
+  await page.getByRole('tab', { name: '资金核实', exact: true }).click();
+  const history = page.getByRole('tabpanel', { name: '资金核实', exact: true });
+  await expect(history.locator('.funds-history-table tbody tr').filter({ hasText: '800.00' })).toHaveCount(0);
+  await expect(history.locator('.funds-history-table tbody tr').filter({ hasText: '200.00' })).toHaveCount(0);
+
+  // 回工资管理页：两笔都已入账，记录级状态是已发放；列表不展示发放日期与笔数。
   await openPayroll(page);
   await expect(row.locator('.payroll-status')).toHaveText('已发放');
-  // 发放日期与笔数只在工资条详情里，列表不再展示。
   await expect(row.locator('.payroll-paid-date')).toHaveCount(0);
   expect((await payrollRecord('仓管')).paymentRecords).toHaveLength(2);
 });

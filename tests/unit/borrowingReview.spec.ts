@@ -1,28 +1,10 @@
+// 票 04：借款登记保存即入账，不再有待核实、已核实、已驳回与核实/驳回/撤销核实动作。
 import { expect, it } from 'vitest';
-import { fundsHistoryView, previewFundsHistory, reconcileFundsHistory, rejectSubmittedPayment, revokeFundsReconciliation } from '../../server/funds-history.mjs';
-import { protectReconciledFundsHistory } from '../../server/funds-history.mjs';
+import { saveBorrowingRecord } from '../../server/borrowing.mjs';
+import { fundsHistoryView, previewFundsHistory, protectReconciledFundsHistory, reconcileFundsHistory, rejectSubmittedPayment, revokeFundsReconciliation } from '../../server/funds-history.mjs';
 import { fundsBalanceMinor } from '../../server/funds-ledger.mjs';
 
 function fixture() {
-  const record = {
-    id: 'rec1',
-    recordNumber: 'JK-20261120-00001',
-    type: '借出',
-    borrowerId: 'b1',
-    amountMinor: 380000,
-    accountId: 'a1',
-    occurredOn: '2026-11-20',
-    externalDocNumber: 'JD-1',
-    note: '临时周转',
-    attachments: [{ id: 'att1', name: '借条', url: '/uploads/att1' }],
-    status: 'pending',
-    version: 1,
-    reviewVersion: 0,
-    createdBy: 'editor',
-    createdAt: '2026-11-20T03:00:00.000Z',
-    updatedBy: 'editor',
-    updatedAt: '2026-11-20T03:00:00.000Z',
-  };
   return {
     users: [
       { id: 'admin', role: '管理员', status: '正常' },
@@ -30,7 +12,7 @@ function fixture() {
       { id: 'viewer', role: '文员', status: '正常', permissionGroupId: 'viewer' },
     ],
     permissionGroups: [
-      { id: 'editor', permissions: ['borrowingView', 'borrowingEdit', 'fundsHistoryView', 'fundsReconcile'] },
+      { id: 'editor', permissions: ['borrowingView', 'borrowingEdit', 'fundsView', 'fundsPost', 'fundsHistoryView'] },
       { id: 'viewer', permissions: ['borrowingView'] },
     ],
     funds: {
@@ -40,99 +22,88 @@ function fixture() {
       events: [],
       entries: [],
       borrowers: [{ id: 'b1', name: '张三', phone: '', cardNumber: '6789', status: '启用', version: 1 }],
-      borrowingRecords: [record],
+      borrowingRecords: [],
       operations: {},
       audit: [],
     },
   };
 }
 
-const key = JSON.stringify(['borrowing', 'borrowing:rec1']);
-
-it('put borrowing records into the pending reconciliation list with borrow labels', () => {
-  const payload = fixture();
-  const preview = previewFundsHistory(payload);
-  const item = preview.pending.find(value => value.key === key);
-  expect(item).toMatchObject({ sourceType: 'borrowing', sourceId: 'borrowing:rec1', amountMinor: 380000, occurredOn: '2026-11-20', method: null, status: 'pending' });
-  expect(item?.issues).toContain('methodEvidenceMissing');
-  const sources = fundsHistoryView(payload, 'editor').pending.map(value => value.source).filter(Boolean);
-  expect(sources[0]).toMatchObject({ label: '借款·借出', counterpartyName: '张三', note: '临时周转', records: [{ sourceNumber: 'JK-20261120-00001', date: '2026-11-20' }] });
-});
-
-it('requires attestation and a single matching account before reconciliation', () => {
-  const payload = fixture();
-  const item = fundsHistoryView(payload, 'editor').pending[0];
-  const base = { type: 'funds.reconcile', key, fingerprint: item.fingerprint, version: payload.funds.version, sourceVersion: 1, splits: [{ accountId: 'a1', amountMinor: 380000 }], reason: '借款凭证' };
-  expect(() => reconcileFundsHistory(payload, 'editor', base)).toThrow('历史来源证据不完整');
-  expect(() => reconcileFundsHistory(payload, 'editor', { ...base, supplement: { method: '银行转账' } })).toThrow('请上传核实凭证附件');
-  expect(() => reconcileFundsHistory(payload, 'editor', { ...base, supplement: { method: '银行转账' }, verificationAttachments: [{ id: 'v1', name: '凭证', url: '/uploads/v1' }], splits: [{ accountId: 'a2', amountMinor: 380000 }] })).toThrow('核实账户须与借款记录选择的账户一致');
-  expect(() => reconcileFundsHistory(payload, 'viewer', { ...base, supplement: { method: '银行转账' } })).toThrow(/无历史资金核实权限/);
-});
-
-it('reconciles as an outflow, locks the record and supports revoke plus re-reconcile', () => {
-  const payload = fixture();
-  const item = fundsHistoryView(payload, 'editor').pending[0];
-  const command = {
-    type: 'funds.reconcile', operationId: 'reconcile-1', key, fingerprint: item.fingerprint, version: payload.funds.version, sourceVersion: 1,
-    splits: [{ accountId: 'a1', amountMinor: 380000 }], reason: '借款凭证',
-    supplement: { method: '银行转账' },
-    verificationAttachments: [{ id: 'v1', name: '凭证', url: '/uploads/v1' }],
+function command(payload: ReturnType<typeof fixture>, overrides: Record<string, unknown> = {}) {
+  return {
+    type: 'borrowing.record.save',
+    operationId: 'borrow-1',
+    version: payload.funds.version,
+    data: {
+      type: '借出', borrowerId: 'b1', amountMinor: 380000, accountId: 'a1', occurredOn: '2026-11-20',
+      externalDocNumber: 'JD-1', note: '临时周转',
+      attachments: [{ id: 'att1', name: '借条', url: '/uploads/att1' }],
+      ...overrides,
+    },
   };
-  const result = reconcileFundsHistory(payload, 'editor', command);
-  const verified = Object.assign(payload, result.payload);
-  expect(verified.funds.borrowingRecords[0]).toMatchObject({ status: 'verified', verifiedBy: 'editor' });
-  expect(verified.funds.events.at(-1)).toMatchObject({ sourceType: 'borrowing', sourceId: 'borrowing:rec1', direction: 'out', amountMinor: 380000, method: '银行转账', historical: true });
-  expect(fundsBalanceMinor(verified, 'a1')).toBe(1000000 - 380000);
-  expect(() => protectReconciledFundsHistory(verified, { ...verified, funds: { ...verified.funds, borrowingRecords: [{ ...verified.funds.borrowingRecords[0], amountMinor: 400000 }] } })).toThrow(/不可直接修改/);
+}
 
-  const revoke = revokeFundsReconciliation(verified, 'editor', {
-    type: 'funds.reconcile.revoke', operationId: 'revoke-1', eventId: verified.funds.events.at(-1).id, eventVersion: verified.funds.events.at(-1).version, version: verified.funds.version, reason: '误核实',
-  });
-  const revoked = Object.assign(verified, revoke.payload);
-  expect(revoked.funds.borrowingRecords[0]).toMatchObject({ status: 'pending' });
-  expect(fundsBalanceMinor(revoked, 'a1')).toBe(1000000);
-
-  const again = fundsHistoryView(revoked, 'editor').pending.find(value => value.key === key);
-  expect(again).toBeTruthy();
-  const second = reconcileFundsHistory(revoked, 'editor', { ...command, operationId: 'reconcile-2', version: revoked.funds.version, fingerprint: again.fingerprint });
-  expect(Object.assign(revoked, second.payload).funds.borrowingRecords[0].status).toBe('verified');
+it('posts a borrowing record on save as an outflow with balance change', () => {
+  const payload = fixture();
+  const executed = saveBorrowingRecord(payload, 'editor', command(payload));
+  const next = executed.payload;
+  expect(executed.result.record).toMatchObject({ status: 'verified', amountMinor: 380000 });
+  expect(next.funds.events).toHaveLength(1);
+  expect(next.funds.events[0]).toMatchObject({ sourceType: 'borrowing', sourceId: `borrowing:${executed.result.record.id}`, direction: 'out', amountMinor: 380000, method: '银行转账', historical: false });
+  expect(next.funds.entries).toHaveLength(1);
+  expect(next.funds.entries[0]).toMatchObject({ accountId: 'a1', occurredOn: '2026-11-20', amountMinor: -380000, kind: 'expense' });
+  expect(fundsBalanceMinor(next, 'a1')).toBe(1000000 - 380000);
+  // 已入账借款不进待核实列表，也不再有核实/驳回/撤销核实入口。
+  expect(fundsHistoryView(next, 'editor').pending).toEqual([]);
+  expect(fundsHistoryView(next, 'editor').verified).toEqual([]);
+  expect(previewFundsHistory(next).pending).toEqual([]);
 });
 
-it('rejects a borrowing record and blocks reconciliation until resubmitted', () => {
+it('posts inflow directions as income and rejects insufficient balance', () => {
   const payload = fixture();
-  const item = fundsHistoryView(payload, 'editor').pending[0];
-  const rejected = rejectSubmittedPayment(payload, 'editor', {
-    type: 'funds.payment.reject', operationId: 'reject-1', key, version: payload.funds.version, fingerprint: item.fingerprint, reviewVersion: 1, reason: '凭证不足',
-  });
-  const next = Object.assign(payload, rejected.payload);
-  expect(next.funds.borrowingRecords[0]).toMatchObject({ status: 'rejected', rejectionReason: '凭证不足' });
-  const rejectedItem = fundsHistoryView(next, 'editor').pending.find(value => value.key === key);
-  expect(rejectedItem).toBeTruthy();
-  expect(() => reconcileFundsHistory(next, 'editor', { type: 'funds.reconcile', key, fingerprint: rejectedItem.fingerprint, version: next.funds.version, sourceVersion: 1, supplement: { method: '银行转账' }, splits: [{ accountId: 'a1', amountMinor: 380000 }], verificationAttachments: [{ id: 'v1', name: '凭证', url: '/uploads/v1' }], reason: '借款凭证' })).toThrow('借款记录已驳回');
+  const received = saveBorrowingRecord(payload, 'editor', command(payload, { type: '收回', amountMinor: 100000 }));
+  expect(received.payload.funds.events[0]).toMatchObject({ direction: 'in', amountMinor: 100000 });
+  expect(fundsBalanceMinor(received.payload, 'a1')).toBe(1000000 + 100000);
+  const borrowed = saveBorrowingRecord(payload, 'editor', command(payload, { type: '借入', amountMinor: 50000 }));
+  expect(borrowed.payload.funds.events[0]).toMatchObject({ direction: 'in' });
+  const returned = saveBorrowingRecord(payload, 'editor', command(payload, { type: '归还', amountMinor: 50000 }));
+  expect(returned.payload.funds.events[0]).toMatchObject({ direction: 'out' });
+  // 余额不足：不落记录、不落分录。
+  expect(() => saveBorrowingRecord(payload, 'editor', command(payload, { amountMinor: 1000001 }))).toThrow('账户余额不足');
+  expect(payload.funds.events).toEqual([]);
 });
 
-it('requires the funds reconcile permission instead of the borrowing edit permission', () => {
+it('rejects missing proof and blocks the legacy review actions for borrowing', () => {
   const payload = fixture();
-  payload.users.push({ id: 'lender', role: '仓管', status: '正常', permissionGroupId: 'lender' });
-  payload.permissionGroups.push({ id: 'lender', permissions: ['borrowingView', 'borrowingEdit'] });
-  expect(() => fundsHistoryView(payload, 'lender')).toThrow(/无历史资金核实权限/);
-  expect(() => reconcileFundsHistory(payload, 'lender', {
-    type: 'funds.reconcile', key, fingerprint: fundsHistoryView(payload, 'editor').pending[0].fingerprint, version: payload.funds.version, sourceVersion: 1,
-    splits: [{ accountId: 'a1', amountMinor: 380000 }], supplement: { method: '银行转账' },
-    verificationAttachments: [{ id: 'v1', name: '凭证', url: '/uploads/v1' }], reason: '借款凭证',
-  })).toThrow(/无历史资金核实权限/);
+  expect(() => saveBorrowingRecord(payload, 'editor', command(payload, { attachments: [] }))).toThrow('请至少上传一份凭证');
+  expect(() => saveBorrowingRecord(payload, 'viewer', command(payload))).toThrow(/FORBIDDEN|权限/);
+  // 有借款编辑权限但没有资金账户过账权限：不能入账。
+  const noPost = fixture();
+  noPost.permissionGroups[0].permissions = ['borrowingView', 'borrowingEdit', 'fundsView'];
+  expect(() => saveBorrowingRecord(noPost, 'editor', command(noPost))).toThrow('无此资金账户操作权限');
+  const key = JSON.stringify(['borrowing', 'borrowing:rec1']);
+  const historical = fixture();
+  historical.funds.borrowingRecords = [{ id: 'rec1', recordNumber: 'JK-20261120-00001', type: '借出', borrowerId: 'b1', amountMinor: 380000, accountId: 'a1', occurredOn: '2026-11-20', externalDocNumber: '', note: '', attachments: [{ id: 'att1', name: '借条', url: '/uploads/att1' }], status: 'pending', version: 1, reviewVersion: 0, createdBy: 'editor', createdAt: '2026-11-20T03:00:00.000Z', updatedBy: 'editor', updatedAt: '2026-11-20T03:00:00.000Z' }];
+  expect(fundsHistoryView(historical, 'editor').pending).toEqual([]);
+  const item = previewFundsHistory(historical, { includePosted: true }).pending.find(value => value.key === key)!;
+  expect(item).toBeTruthy();
+  expect(() => reconcileFundsHistory(historical, 'admin', { type: 'funds.reconcile', key, fingerprint: item.fingerprint, version: 3, sourceVersion: 1 })).toThrow('该来源已登记即入账，无需资金核实');
+  expect(() => rejectSubmittedPayment(historical, 'editor', { type: 'funds.payment.reject', operationId: 'reject-1', key, version: 3 })).toThrow('已登记即入账');
+  // 已入账的借款事件也不允许撤销核实。
+  const posted = saveBorrowingRecord(fixture(), 'editor', command(fixture())).payload;
+  const event = posted.funds.events[0];
+  expect(() => revokeFundsReconciliation(posted, 'editor', { type: 'funds.reconcile.revoke', operationId: 'revoke-1', eventId: event.id, eventVersion: event.version, version: posted.funds.version, reason: '误核实' })).toThrow('该来源已登记即入账，不能撤销核实');
 });
 
-it('exposes the borrowing attachments for proof reuse and stores them on verification', () => {
+it('locks posted borrowing records against direct modification', () => {
   const payload = fixture();
-  const item = fundsHistoryView(payload, 'editor').pending[0];
-  expect(item.attachments).toEqual([{ id: 'att1', name: '借条', url: '/uploads/att1' }]);
-  const result = reconcileFundsHistory(payload, 'editor', {
-    type: 'funds.reconcile', operationId: 'reuse-1', key, fingerprint: item.fingerprint, version: payload.funds.version, sourceVersion: 1,
-    splits: [{ accountId: 'a1', amountMinor: 380000 }], supplement: { method: '银行转账' },
-    verificationAttachments: item.attachments, reason: '复用记录凭证',
-  });
-  const next = Object.assign(payload, result.payload);
-  expect(next.funds.borrowingRecords[0]).toMatchObject({ status: 'verified' });
-  expect(next.funds.borrowingRecords[0].verificationAttachments).toEqual([{ id: 'att1', name: '借条', url: '/uploads/att1' }]);
+  const executed = saveBorrowingRecord(payload, 'editor', command(payload));
+  const next = executed.payload;
+  const record = next.funds.borrowingRecords[0];
+  expect(() => saveBorrowingRecord(next, 'editor', { ...command(next, { id: record.id, version: record.version, amountMinor: 1 }), operationId: 'borrow-2' })).toThrow('已入账的借款记录不能直接修改');
+  expect(() => protectReconciledFundsHistory(next, { ...next, funds: { ...next.funds, borrowingRecords: [{ ...record, amountMinor: 400000 }] } })).toThrow(/不可直接修改/);
+  // 同一 operationId 重放返回原结果，不重复入账。
+  const replay = saveBorrowingRecord(next, 'editor', command(payload));
+  expect(replay.replay).toBe(true);
+  expect(replay.payload.funds.events).toHaveLength(1);
 });

@@ -192,9 +192,15 @@ export function previewFundsHistory(payload, { includePosted = false, omitRecord
 
 export { activeFundsEvent };
 
-// 票 03：这五类来源登记即入账，不再走资金核实，也不再出现在核实视图里。
-// 其余来源（借款/工资/日常费用付款）仍走原核实链路，等票 04 处理。
-export const directPostingSources = new Set(['customerReceipt', 'customerRefund', 'supplierPayment', 'supplierRefund', 'costPayment']);
+// 票 03/04：这 8 类来源登记保存即入账，不再进入核实队列。
+export const directPostingSources = new Set(['customerReceipt', 'customerRefund', 'supplierPayment', 'supplierRefund', 'costPayment', 'payrollPayment', 'dailyExpensePayment', 'borrowing']);
+
+// 来源的 key 是 JSON.stringify([sourceType, sourceId])，取第一段判类型。
+function rejectDirectPostingKey(key, message = '该类来源已登记即入账，不再支持核实、驳回或撤销核实') {
+  let parsed;
+  try { parsed = JSON.parse(String(key ?? '')); } catch { return; }
+  if (Array.isArray(parsed) && directPostingSources.has(parsed[0])) throw Object.assign(new Error(message), { status: 400 });
+}
 
 // 工资付款的 sourceId 是「记录 + 明细」两级，解析一次供驳回、核实、账户取用。
 function payrollPaymentOf(payload, sourceId) {
@@ -266,6 +272,7 @@ function submittedPayment(payload, item) {
 export function rejectSubmittedPayment(payload, userId, command) {
   const user = historyActor(payload, userId);
   if (command?.type !== 'funds.payment.reject' || typeof command.operationId !== 'string' || !command.operationId.trim() || command.operationId.length > 180) throw new Error('驳回请求不正确');
+  rejectDirectPostingKey(command.key);
   const signature = createHash('sha256').update(JSON.stringify({ userId, command })).digest('hex');
   const previous = payload.funds?.paymentRejections?.[command.operationId];
   const item = previewFundsHistory(payload, { includePosted: true }).pending.find(value => value.key === command.key);
@@ -401,6 +408,8 @@ function historicalFacts(item, supplement) {
 export function reconcileFundsHistory(payload, userId, command) {
   const user = historyActor(payload, userId);
   if (command?.type !== 'funds.reconcile' || typeof command.key !== 'string' || typeof command.fingerprint !== 'string') throw new Error('历史核实命令不正确');
+  // 票 04：已入账来源的 key 前缀直接拒止，不依赖历史预览里是否还有这条候选（新记录已不在 pending 里）。
+  rejectDirectPostingKey(command.key, '该来源已登记即入账，无需资金核实');
   const item = previewFundsHistory(payload, { includePosted: true }).pending.find(value => value.key === command.key);
   if (!item || !canReview(payload, user, item.sourceType)) throw Object.assign(new Error('历史来源不存在或无业务权限'), { status: 403 });
   if (directPostingSources.has(item.sourceType)) throw new Error('该来源已登记即入账，无需资金核实');

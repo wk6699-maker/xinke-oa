@@ -79,7 +79,7 @@ it('keeps 发放日期 and 付款明细 in the payslip dialog', () => {
   expect(html).toContain('付款明细');
   expect(html).toContain('FK-20261120-00001');
   expect(html).toContain('3,000.00');
-  expect(html).toContain('已核实');
+  expect(html).toContain('已入账');
 });
 
 it('counts rejected payments out of the unpaid amount', () => {
@@ -100,8 +100,8 @@ it('drops every payment when a record is copied to another month', () => {
 });
 
 it('sums only verified payments into 已发放 when a record is partly paid', () => {
-  // 部分发放：一笔已核实 3000、一笔待核实 2000，记录级仍是 unpaid。
-  // 已发放只算已核实的那笔，待发放是剩余未付；记录级三态不能替代明细口径。
+  // 部分发放：一笔已入账 3000、一笔待核实 2000，记录级仍是 unpaid。
+  // 已发放只算已入账的那笔，待发放是剩余未付；记录级三态不能替代明细口径。
   const partly = record({ status: 'unpaid', paymentRecords: [payment('p1', 3000, 'verified'), payment('p2', 2000)] });
   const html = render(['payroll', 'payrollExport'], [partly]);
   expect(html).toContain('已发放<strong>¥3,000.00</strong>');

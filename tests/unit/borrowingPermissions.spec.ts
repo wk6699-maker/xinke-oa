@@ -91,7 +91,7 @@ it('deletes only rejected records and keeps verified records locked', () => {
     operationId: 'd4',
     version: 1,
     data: { id: 'r1', version: 1, type: '借出', borrowerId: 'b1', amountMinor: 200000, accountId: 'a1', occurredOn: '2026-11-30', attachments: [{ id: 'u1', url: '/uploads/u1.jpg' }] },
-  })).toThrow('已核实');
+  })).toThrow('已入账');
 });
 
 it('keeps borrower removal semantics: referenced borrowers are disabled, unreferenced deleted', () => {

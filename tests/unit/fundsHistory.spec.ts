@@ -21,14 +21,15 @@ it('omits incomplete historical evidence from verification until the original pa
   payload.inventory.documents[0].supplierPayments = [{ id: 'actual', amount: 50, date: '2026-11-26', method: '实际账户' }];
   payload.payroll.records[0].paymentRecords[0].date = '2026-11-26';
   payload.payroll.records[1].paymentRecords[0].method = '实际账户';
-  expect(fundsHistoryView(payload, 'admin').pending.map(item => item.sourceType).sort()).toEqual([
-    'dailyExpensePayment', 'payrollPayment', 'payrollPayment',
-  ]);
+  // 票 04：日常费用付款与工资付款登记即入账，不再进入资金核实列表；
+  // 证据预览仍按旧口径把「字段补全后的历史明细」列出来，但 fundsHistoryView 不再给核实入口。
+  expect(previewFundsHistory(payload).pending.filter(item => item.sourceType === 'dailyExpensePayment' || item.sourceType === 'payrollPayment')).toHaveLength(3);
+  expect(fundsHistoryView(payload, 'admin').pending.filter(item => item.sourceType === 'dailyExpensePayment' || item.sourceType === 'payrollPayment')).toEqual([]);
   expect(fundsHistoryView(payload, 'admin').verified).toEqual([]);
 });
 
-it('keeps verified historical records visible even when their original evidence is incomplete', () => {
-  // 票 03：客户回款已登记即入账，不再出现在核实列表；仍走核实链路的工资明细保留这条语义。
+it('keeps a verified historical payroll payment out of the verification lists after the direct-posting switch', () => {
+  // 票 03：客户回款已登记即入账，不再出现在核实列表；票 04：工资明细同样登记即入账。
   const payload = {
     users: [{ id: 'admin', role: '管理员', status: '正常' }],
     payroll: { records: [{ id: 'legacy', status: 'paid', net: 500, paymentRecords: [{ id: 'p', amount: 500, method: '银行转账', status: 'verified' }] }] },
@@ -37,7 +38,9 @@ it('keeps verified historical records visible even when their original evidence 
   const before = structuredClone(payload);
   const view = fundsHistoryView(payload, 'admin');
   expect(view.pending).toEqual([]);
-  expect(view.verified).toContainEqual(expect.objectContaining({ sourceId: 'payroll:legacy:p', status: 'verified' }));
+  expect(view.verified).toEqual([]);
+  // 证据预览仍能按旧口径列出这条已核实的工资明细，说明过滤只发生在核实清单视图层。
+  expect(previewFundsHistory(payload, { includePosted: true }).pending).toContainEqual(expect.objectContaining({ sourceId: 'payroll:legacy:p' }));
   expect(payload).toEqual(before);
 });
 

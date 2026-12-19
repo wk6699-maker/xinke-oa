@@ -58,7 +58,7 @@ describe('rejected payment deletion', () => {
     expect(legacy.funds.entries).toHaveLength(1);
   });
 
-  it('deletes the rejected salary installment only and recomputes the record', () => {
+  it('posts a payroll installment immediately and refuses the retired reject and delete path', () => {
     const data = { employeeId: 'admin', month: '2026-11', ...Object.fromEntries(salaryFields.map((key: string) => [key, 0])), base: 3500 };
     const state = {
       users: [{ id: 'admin', name: 'Admin', role: '管理员', status: '正常' }], employees: ['Admin'],
@@ -68,19 +68,21 @@ describe('rejected payment deletion', () => {
     const recordId = saved.result.id;
     const proofId = 'upload-22222222-2222-2222-2222-222222222222.png';
     const registered = payrollFundsCommand(saved.payload, 'admin', { type: 'payroll.payment.register', operationId: 'wage-payment', data: { id: recordId, fingerprint: payrollPaymentView(saved.payload, 'admin', recordId).fingerprint, amount: 3500, date: '2026-11-26', method: '现金', accountId: 'cash', note: '', attachments: [{ id: proofId, name: 'proof.png', url: `/uploads/${proofId}` }] } });
-    const item = fundsHistoryView(registered.payload, 'admin').pending[0];
-    const rejected = rejectSubmittedPayment(registered.payload, 'admin', { type: 'funds.payment.reject', operationId: 'reject-wages', version: registered.payload.funds.version, key: item.key, fingerprint: item.fingerprint, reviewVersion: item.receiptReview.version, reason: '账户有误' }).payload;
-    const view = fundsHistoryView(rejected, 'admin').pending[0];
-    expect(view.canDeleteRejected).toBe(true);
-    const command = { type: 'funds.payment.delete', operationId: 'delete-wages', sourceType: 'payrollPayment', sourceId: view.sourceId, reviewVersion: view.receiptReview.version, version: rejected.funds.version };
-    expect(() => deleteRejectedPayment(rejected, 'admin', { ...command, reviewVersion: 1 })).toThrow('已变化');
-    const deleted = deleteRejectedPayment(rejected, 'admin', command);
-    // 只抹掉那一笔，工资记录本身按剩余明细重算：没有明细就回到草稿。
-    expect(deleted.payload.payroll.records).toHaveLength(1);
-    expect(deleted.payload.payroll.records[0]).toMatchObject({ id: recordId, status: 'draft', paymentRecords: [] });
-    expect(deleted.payload.funds.entries).toEqual([]);
-    expect(fundsHistoryView(deleted.payload, 'admin').pending).toEqual([]);
-    expect(deleteRejectedPayment(deleted.payload, 'admin', command).replay).toBe(true);
+    // 票 04：工资付款登记即入账——明细直接已入账，分录当场出现，记录状态变为已付款。
+    expect(registered.payload.funds.entries).toHaveLength(1);
+    const paymentId = registered.payload.payroll.records[0].paymentRecords[0].id;
+    expect(registered.payload.payroll.records[0].paymentRecords).toMatchObject([{ status: 'verified', amount: 3500 }]);
+    expect(registered.payload.payroll.records[0].status).toBe('paid');
+    expect(fundsHistoryView(registered.payload, 'admin').pending.filter((row: any) => row.sourceType === 'payrollPayment')).toEqual([]);
+    // 已入账的工资付款不再提供驳回路径：驳回被拒止，也就没有「驳回后删除」这条链。
+    const item = previewFundsHistory(registered.payload, { includePosted: true }).pending.find((row: any) => row.sourceId === `payroll:${recordId}:${paymentId}`)!;
+    expect(item).toBeDefined();
+    expect(() => rejectSubmittedPayment(registered.payload, 'admin', { type: 'funds.payment.reject', operationId: 'reject-wages', version: registered.payload.funds.version, key: item.key, fingerprint: item.fingerprint, reviewVersion: 1, reason: '账户有误' })).toThrow('不再支持核实、驳回或撤销核实');
+    // 用驳回删除命令硬删也会被「已入账付款不能删除」挡住，状态与分录不变。
+    const before = structuredClone(registered.payload);
+    expect(() => deleteRejectedPayment(registered.payload, 'admin', { type: 'funds.payment.delete', operationId: 'delete-wages', sourceType: 'payrollPayment', sourceId: `payroll:${recordId}:${paymentId}`, reviewVersion: 1, version: registered.payload.funds.version })).toThrow('已入账付款不能删除');
+    expect(registered.payload).toEqual(before);
+    expect(registered.payload.funds.entries).toHaveLength(1);
   });
 
   it('deletes the rejected daily expense payment only', () => {
@@ -97,18 +99,17 @@ describe('rejected payment deletion', () => {
     expect(payload.dailyExpenses[0].paymentRecords).toHaveLength(2);
   });
 
-  it('deletes a rejected borrowing record and refuses stale versions', () => {
+  it('posts a borrowing record immediately and refuses the retired reject and delete path', () => {
     const payload = {
       users: [{ id: 'admin', name: 'Admin', role: '管理员', status: '正常' }],
-      funds: { schemaVersion: 1, version: 5, accounts: [], entries: [], events: [], audit: [], operations: {}, borrowers: [{ id: 'b1', name: '李伟', phone: '', cardNumber: '', status: '启用', version: 1 }], borrowingRecords: [{ id: 'r1', version: 1, type: '借出', borrowerId: 'b1', borrowerName: '李伟', amountMinor: 150000, accountId: 'a', occurredOn: '2026-11-23', note: '部分归还', status: 'rejected' }] },
+      funds: { schemaVersion: 1, version: 5, accounts: [], entries: [], events: [], audit: [], operations: {}, borrowers: [{ id: 'b1', name: '李伟', phone: '', cardNumber: '', status: '启用', version: 1 }], borrowingRecords: [{ id: 'r1', version: 1, type: '借出', borrowerId: 'b1', borrowerName: '李伟', amountMinor: 150000, accountId: 'a', occurredOn: '2026-11-23', note: '部分归还', status: 'verified' }] },
     };
+    // 票 04：借款登记即入账，已入账的借款不再出现在核实清单，也没有驳回后删除这条路径。
     const view = fundsHistoryView(payload, 'admin').pending.find(item => item.sourceId === 'borrowing:r1');
-    expect(view.canDeleteRejected).toBe(true);
-    const command = { type: 'funds.payment.delete', operationId: 'delete-borrowing', sourceType: 'borrowing', sourceId: 'borrowing:r1', reviewVersion: 1, version: 5 };
-    expect(() => deleteRejectedPayment(payload, 'admin', { ...command, reviewVersion: 2 })).toThrow('已变化');
-    const deleted = deleteRejectedPayment(payload, 'admin', command);
-    expect(deleted.payload.funds.borrowingRecords).toEqual([]);
-    expect(deleted.payload.funds.version).toBe(6);
+    expect(view).toBeUndefined();
+    expect(fundsHistoryView(payload, 'admin').verified.find(item => item.sourceId === 'borrowing:r1')).toBeUndefined();
+    expect(() => deleteRejectedPayment(payload, 'admin', { type: 'funds.payment.delete', operationId: 'delete-borrowing', sourceType: 'borrowing', sourceId: 'borrowing:r1', reviewVersion: 1, version: 5 })).toThrow();
     expect(payload.funds.borrowingRecords).toHaveLength(1);
+    expect(payload.funds.borrowingRecords[0].status).toBe('verified');
   });
 });

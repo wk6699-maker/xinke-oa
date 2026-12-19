@@ -42,7 +42,8 @@ describe("fundEntity", () => {
       status: "verified",
     });
     expect(entity.number).toBe("-");
-    expect(entity.statusLabel).toBe("已核实");
+    // 票 04：借款已入账，列表状态与筛选/CSV 同口径叫「已入账」。
+    expect(entity.statusLabel).toBe("已入账");
   });
 
   it("projects an evidence row using the shared source-number fallbacks", () => {

@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { inventoryFixture } from '../inventory-fixture.mjs';
 
-// 日常费用付款的两段式：登记只落待核实明细，钱在资金核实环节才真正出账。
-it('daily expense payments register without a debit and post on reconciliation', async () => {
+// 票 04：日常费用付款保存即入账——登记当场产生分录、余额变化，不再有待核实与核实环节。
+it('daily expense payments post immediately on registration and keep the guard satisfied', async () => {
   const api = await inventoryFixture(19413);
   try {
     const state = (await api.request('/api/state')).body;
@@ -17,35 +17,48 @@ it('daily expense payments register without a debit and post on reconciliation',
     expect(context.status, JSON.stringify(context.body)).toBe(200);
     const command = { type: 'dailyExpense.pay', operationId: 'daily-payment', data: { id: 'daily', fingerprint: context.body.fingerprint, amount: '60', date: '2026-11-15', method: '现金', accountId, attachments: [upload.body.attachment] } };
     const ledger = `/api/funds/ledger?accountId=${accountId}`;
+    // 写入中途失败必须整笔回滚：不留明细、不留分录、余额不动。
     await api.withWriteFailure(async () => {
       expect((await api.request('/api/inventory/commands', command)).status).not.toBe(200);
       expect((await api.request('/api/daily-expense-payment?id=daily')).body.paidMinor).toBe(0);
       expect((await api.request(ledger)).body.entries).toHaveLength(0);
+      expect((await api.request(ledger)).body).toMatchObject({ closingMinor: 10000 });
     });
     const first = await api.request('/api/inventory/commands', command);
     expect(first.status, JSON.stringify(first.body)).toBe(200);
+    expect(first.body.result).toMatchObject({ status: 'verified', amount: 60, accountId });
     expect((await api.request('/api/inventory/commands', command)).body.replay).toBe(true);
-    // 登记完：明细在（已登记金额 60）、钱没动、没核实完所以仍是未付清。
+    // 登记即入账：明细在（已登记金额 60）、分录当场出现、余额从 100 减到 40。
     expect((await api.request('/api/daily-expense-payment?id=daily')).body).toMatchObject({ paidMinor: 6000, remainingMinor: 4000, status: 'partial' });
-    expect((await api.request(ledger)).body).toMatchObject({ closingMinor: 10000 });
-    expect((await api.request(ledger)).body.entries).toHaveLength(0);
-    // 带资金请求想跳过核实直接入账，必须被拒。指纹要用登记之后最新的，
-    // 否则会被指纹校验先挡下，测不到资金守卫本身。
+    expect((await api.request(ledger)).body).toMatchObject({ closingMinor: 4000 });
+    expect((await api.request(ledger)).body.entries).toEqual([expect.objectContaining({ amountMinor: -6000, kind: 'expense', source: expect.objectContaining({ type: 'dailyExpensePayment' }) })]);
+    // 重放不重复扣款。
+    expect((await api.request(ledger)).body).toMatchObject({ closingMinor: 4000 });
+    expect((await api.request(ledger)).body.entries).toHaveLength(1);
+    // 已入账的日常费用付款不再出现在资金核实的待核实或已核实清单里。
+    const history = (await api.request('/api/funds/history')).body;
+    expect(history.pending.filter((item: any) => item.sourceType === 'dailyExpensePayment')).toEqual([]);
+    expect(history.verified.filter((item: any) => item.sourceType === 'dailyExpensePayment')).toEqual([]);
+    // 客户端不得自行带资金字段绕过入账路径。
     const fresh = (await api.request('/api/daily-expense-payment?id=daily')).body;
     const forged = { ...command, operationId: 'daily-forged', data: { ...command.data, fingerprint: fresh.fingerprint, amount: '40' }, funds: { version: (await api.request('/api/funds/accounts')).body.version, splits: [{ accountId, amountMinor: 4000 }] } };
     const rejected = await api.request('/api/inventory/commands', forged);
     expect(rejected.status, JSON.stringify(rejected.body)).toBe(400);
     expect(rejected.body.error).toContain('尚不支持资金分配');
-    expect((await api.request(ledger)).body.entries).toHaveLength(0);
-    // 核实这一笔，钱才出账。
-    const history = (await api.request('/api/funds/history')).body;
-    const row = history.pending.find((item: any) => item.sourceType === 'dailyExpensePayment');
-    expect(row).toMatchObject({ amountMinor: 6000, accountIds: [accountId] });
-    const reconciled = await api.request('/api/funds/commands', { type: 'funds.reconcile', operationId: 'daily-reconcile', version: (await api.request('/api/funds/accounts')).body.version, sourceVersion: 1, key: row.key, fingerprint: row.fingerprint, reason: '核对无误', verificationAttachments: [upload.body.attachment], splits: [{ accountId, amountMinor: 6000 }] });
-    expect(reconciled.status, JSON.stringify(reconciled.body)).toBe(200);
-    expect((await api.request('/api/daily-expense-payment?id=daily')).body).toMatchObject({ paidMinor: 6000, remainingMinor: 4000, status: 'partial' });
-    expect((await api.request(ledger)).body).toMatchObject({ closingMinor: 4000 });
     expect((await api.request(ledger)).body.entries).toHaveLength(1);
+    // 核实与驳回入口对已入账的日常费用付款一律拒止。
+    const row = { key: JSON.stringify(['dailyExpensePayment', 'expense:daily:daily-payment']), fingerprint: 'x' };
+    const reconcile = await api.request('/api/funds/commands', { type: 'funds.reconcile', operationId: 'daily-reconcile', version: (await api.request('/api/funds/accounts')).body.version, sourceVersion: 1, key: row.key, fingerprint: row.fingerprint, reason: '核对无误', verificationAttachments: [upload.body.attachment], splits: [{ accountId, amountMinor: 6000 }] });
+    expect(reconcile.status).toBe(400);
+    const reject = await api.request('/api/funds/commands', { type: 'funds.payment.reject', operationId: 'daily-reject', version: (await api.request('/api/funds/accounts')).body.version, key: row.key, fingerprint: row.fingerprint, reviewVersion: 1, reason: '账户有误' });
+    expect(reject.status).toBe(400);
+    // 登记第二笔付清余款：余额归零，业务状态变为已付款。
+    const second = await api.request('/api/inventory/commands', { ...command, operationId: 'daily-payment-2', data: { ...command.data, fingerprint: fresh.fingerprint, amount: '40' } });
+    expect(second.status, JSON.stringify(second.body)).toBe(200);
+    expect((await api.request('/api/daily-expense-payment?id=daily')).body).toMatchObject({ paidMinor: 10000, remainingMinor: 0, status: 'paid' });
+    expect((await api.request(ledger)).body).toMatchObject({ closingMinor: 0 });
+    expect((await api.request(ledger)).body.entries).toHaveLength(2);
+    // 绕过命令直接改整包状态必须被已入账保护挡住。
     for (const change of ['paymentRecords', 'amount', 'delete']) {
       const current = (await api.request('/api/state')).body;
       if (change === 'paymentRecords') current.payload.dailyExpenses[0].paymentRecords = [];

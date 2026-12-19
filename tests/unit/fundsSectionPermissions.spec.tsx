@@ -97,32 +97,20 @@ describe('four funds sections', () => {
   it.each([
     ['payrollPayment', ['payroll', 'payrollPay']],
     ['dailyExpensePayment', ['dailyExpenses', 'dailyExpenseEdit']],
-  ])('reviews %s with independent history permission', (sourceType, businessPermissions) => {
+  ])('no longer offers %s in the verification lists after direct posting', (sourceType) => {
+    // 票 04：工资发放与日常费用付款登记即入账，不再进入待核实/已核实清单，
+    // 因此也不再有「独立 history 权限可核实」这条路径；核验命令直接拒止。
     const sectionPermissions = ['fundsHistoryView'];
     const payload = {
       users: [user], permissionGroups: [{ id: 'cashier', permissions: [...sectionPermissions] }],
-      payments: [{ id: 'receipt', amount: 20, paymentDate: '2026-11-26', method: '现金' }],
-      costs: [{ id: 'cost', paymentRecords: [{ id: 'cost-payment', amount: 20, totalAmount: 20, paymentDate: '2026-11-26', method: '现金' }] }],
-      inventory: {
-        documents: [{ id: 'purchase', kind: 'purchase', status: 'confirmed', supplierPaidAmount: 20, supplierPayments: [{ id: 'p', amount: 20, date: '2026-11-26', method: '现金' }] }],
-        refunds: [{ id: 'customer-refund', clientId: 'client', amount: 20, date: '2026-11-26', method: '现金' }, { id: 'supplier-refund', supplierId: 'supplier', amount: 20, date: '2026-11-26', method: '现金' }],
-      },
       payroll: { records: [{ id: 'salary', status: 'unpaid', net: 20, paymentRecords: [{ id: 'payroll-payment', amount: 20, date: '2026-11-26', method: '现金' }] }] },
       dailyExpenses: [{ id: 'expense', paymentRecords: [{ id: 'expense-payment', amount: 20, date: '2026-11-26', method: '现金' }] }],
-      funds: { schemaVersion: 1, version: 1, accounts: [], entries: [], audit: [], operations: {}, receiptReviews: { receipt: { status: 'pending', version: 1 } }, costPaymentReviews: { 'cost-payment': { status: 'pending', version: 1 } } },
+      funds: { schemaVersion: 1, version: 1, accounts: [], entries: [], audit: [], operations: {} },
     };
     const item = previewFundsHistory(payload).pending.find(value => value.sourceType === sourceType);
     expect(item).toBeDefined();
+    expect(fundsHistoryView(payload, user.id).pending.some(value => value.sourceType === sourceType)).toBe(false);
     const command = { type: 'funds.reconcile', key: item!.key, fingerprint: item!.fingerprint };
-    for (const missing of businessPermissions) {
-      payload.permissionGroups[0].permissions = [...sectionPermissions, ...businessPermissions.filter(key => key !== missing)];
-      expect(fundsHistoryView(payload, user.id).pending.some(value => value.sourceType === sourceType)).toBe(true);
-      expect(() => reconcileFundsHistory(payload, user.id, command)).not.toThrow('业务权限');
-    }
-    payload.permissionGroups[0].permissions = [...sectionPermissions, ...businessPermissions];
-    expect(fundsHistoryView(payload, user.id).pending.some(value => value.sourceType === sourceType)).toBe(true);
-    payload.permissionGroups[0].permissions = ['fundsView', fundsSectionMarker, ...businessPermissions];
-    expect(() => fundsHistoryView(payload, user.id)).toThrow('权限');
-    expect(() => reconcileFundsHistory(payload, user.id, command)).toThrow('权限');
+    expect(() => reconcileFundsHistory(payload, user.id, command)).toThrow('已登记即入账，无需资金核实');
   });
 });

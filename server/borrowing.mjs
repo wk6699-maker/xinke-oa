@@ -1,5 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { hasAnyPermission, requireAnyPermission } from './access.mjs';
+import { fundsAccountState } from './funds-accounts.mjs';
+import { previewFundsHistory, protectReconciledFundsHistory } from './funds-history.mjs';
+import { postFundsEvent } from './funds-ledger.mjs';
 
 const fingerprint = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const forbidden = message => Object.assign(new Error(message), { status: 403 });
@@ -226,14 +229,15 @@ export function saveBorrowingRecord(payload, userId, command) {
   const before = command.data.id ? records.find(item => item.id === command.data.id) : null;
   if (command.data.id && !before) throw new Error('借款记录不存在');
   if (before && (command.data.version !== before.version || before.version === Number.MAX_SAFE_INTEGER)) throw new Error('借款记录版本已变化，请刷新后重试');
-  if (before && before.status === 'verified') throw new Error('已核实的借款记录不能修改，请使用撤销核实');
+  if (before && before.status === 'verified') throw new Error('已入账的借款记录不能直接修改');
   if (!before && command.data.version != null) throw new Error('新增借款记录不能指定版本');
   const now = new Date().toISOString();
   const record = {
     ...data,
     id: before?.id || randomUUID(),
     version: (before?.version || 0) + 1,
-    status: before?.status === 'verified' ? 'verified' : 'pending',
+    // 票 04：借款记录保存即入账，直接落成已入账状态。
+    status: 'verified',
     reviewVersion: before?.reviewVersion || 0,
     createdBy: before?.createdBy || userId,
     createdAt: before?.createdAt || now,
@@ -246,7 +250,35 @@ export function saveBorrowingRecord(payload, userId, command) {
   next.audit = Array.isArray(next.audit) ? next.audit : [];
   next.audit.push({ id: randomUUID(), kind: 'borrowing.record.save', actorId: userId, at: now, before: before ? structuredClone(before) : null, after: structuredClone(record) });
   next.version = current.version + 1;
-  return { payload: { ...payload, funds: next }, result: { version: next.version, record: structuredClone(record) }, replay: false };
+  const posted = postBorrowingRecord({ ...payload, funds: next }, userId, record);
+  protectReconciledFundsHistory(payload, posted.payload);
+  return { ...posted, result: { version: posted.payload.funds.version, record: structuredClone(record) } };
+}
+
+const methodByKind = { bank: '银行转账', cash: '现金', wechat: '微信支付', alipay: '支付宝' };
+
+// 票 04：借款记录登记保存即入账。借款证据只收记录自己的稳定事实，
+// 方向按类型判定，付款方式由账户种类决定。
+function postBorrowingRecord(payload, userId, record) {
+  const account = fundsAccountState(payload).accounts.find(item => item.id === record.accountId);
+  const direction = ['收回', '借入'].includes(record.type) ? 'in' : 'out';
+  const sourceId = `borrowing:${record.id}`;
+  const evidence = previewFundsHistory(payload, { includePosted: true, omitRecordNumbers: true })
+    .pending.find(item => item.sourceType === 'borrowing' && item.sourceId === sourceId);
+  // 借款记录本身没有付款方式（方式由账户种类决定），预览 facts.method 恒为 null，
+  // 只要求证据存在，不按 methodEvidenceMissing 拦。
+  if (!evidence) throw new Error('借款证据不完整，未执行资金入账');
+  const amountMinor = record.amountMinor;
+  const posted = postFundsEvent(payload, userId, {
+    type: 'funds.post', operationId: `borrowing:${record.id}`, version: fundsAccountState(payload).version,
+    sourceVersion: 1, splits: [{ accountId: record.accountId, amountMinor }],
+  }, {
+    type: 'borrowing', id: sourceId, version: 1, direction, amountMinor,
+    occurredOn: record.occurredOn, method: methodByKind[account.kind], permissions: ['borrowingEdit'],
+    allocations: [{ sourceId: record.id, amountMinor }], evidenceFingerprint: evidence.fingerprint,
+  });
+  if (!posted.replay) posted.payload.funds.events.at(-1).evidenceFingerprint = evidence.fingerprint;
+  return posted;
 }
 
 export function removeBorrowingRecord(payload, userId, command) {

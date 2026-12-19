@@ -22,9 +22,9 @@ export const dailyExpenseStatusLabels: Record<DailyExpensePaymentStatus, string>
   unpaid: '未付款', partial: '未付清', paid: '已付款',
 };
 
-// 明细的核实状态：票 01 的旧明细没有 status，那是已经付出去的一笔，按「已付款」展示。
+// 明细的入账状态：票 01 的旧明细没有 status，那是已经付出去的一笔，按「已付款」展示。
 export function dailyExpensePaymentRecordStatusLabel(status?: string): string {
-  if (status === 'verified') return '已核实';
+  if (status === 'verified') return '已入账';
   if (status === 'rejected') return '已驳回';
   if (status === 'pending') return '待核实';
   return '已付款';

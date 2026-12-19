@@ -10,6 +10,37 @@ import { postFundsEvent } from './funds-ledger.mjs';
 
 const methodByKind = { bank: '银行转账', cash: '现金', wechat: '微信支付', alipay: '支付宝' };
 
+// 票 04：日常费用首笔付款与后续登记都保存即入账。证据是整笔付款对象，
+// 所以先写最终形态（status: 'verified'）再算指纹。
+function postDailyExpensePayment(executed, userId, command) {
+  if (executed.replay) return executed;
+  const next = executed.payload;
+  const expense = command.type === 'dailyExpense.pay'
+    ? next.dailyExpenses.find(item => item.id === command.data.id)
+    : executed.result;
+  const payment = command.type === 'dailyExpense.pay'
+    ? expense.paymentRecords.find(item => item.id === executed.result.id)
+    : expense.paymentRecords[0];
+  const sourceId = `expense:${expense.id}:${payment.id}`;
+  const evidence = previewFundsHistory(next, { includePosted: true, omitRecordNumbers: true })
+    .pending.find(item => item.sourceType === 'dailyExpensePayment' && item.sourceId === sourceId);
+  if (!evidence || evidence.issues.length) throw new Error('付款证据不完整，未执行资金入账');
+  const amountMinor = Math.round(Number(payment.amount) * 100);
+  const permissions = command.type === 'dailyExpense.pay'
+    ? ['dailyExpenses', 'dailyExpensePay']
+    : ['dailyExpenses', command.data?.id ? 'dailyExpenseEdit' : 'dailyExpenseCreate'];
+  const posted = postFundsEvent(next, userId, {
+    type: 'funds.post', operationId: `daily-expense-payment:${payment.id}`, version: fundsAccountState(next).version,
+    sourceVersion: 1, splits: [{ accountId: payment.accountId, amountMinor }],
+  }, {
+    type: 'dailyExpensePayment', id: sourceId, version: 1, direction: 'out', amountMinor,
+    occurredOn: payment.date, method: payment.method, permissions,
+    allocations: [{ sourceId: payment.id, amountMinor }], evidenceFingerprint: evidence.fingerprint,
+  });
+  if (!posted.replay) posted.payload.funds.events.at(-1).evidenceFingerprint = evidence.fingerprint;
+  return { ...executed, payload: posted.payload };
+}
+
 // The HTTP boundary persists the business candidate and ledger in one CAS.
 export function inventoryFundsCommand(payload, userId, command) {
   if (!command || typeof command !== 'object' || Array.isArray(command) || typeof command.type !== 'string') {
@@ -39,7 +70,7 @@ export function inventoryFundsCommand(payload, userId, command) {
     throw new Error('已入账付款须使用原资金请求重试');
   }
   if (command.type === 'supplierPayment.add' && !command.funds && payload.inventory?.documents?.find(document => document.id === command.data?.id)?.supplierPayments?.find(payment => payment.id === command.operationId)?.fundsSubmission) throw new Error('已提交付款须使用原资金请求重试');
-  const executed = command.type === 'dailyExpense.save'
+  const candidate = command.type === 'dailyExpense.save'
     ? saveDailyExpenseForReview(payload, userId, command, { permits, paymentAttachments, requireFundsAccount })
     : command.type === 'purchasePayment.account'
     ? changePurchasePaymentAccount(payload, userId, command)
@@ -50,6 +81,10 @@ export function inventoryFundsCommand(payload, userId, command) {
     : actualFundsTypes.includes(command.type) && Object.hasOwn(command, 'funds')
       ? inventoryActualFunds(payload, userId, command)
       : inventoryCommand(payload, userId, command);
+  const executed = command.type === 'dailyExpense.pay'
+    || command.type === 'dailyExpense.save' && candidate.result?.paymentRecords?.length === 1 && candidate.result.accountId
+    ? postDailyExpensePayment(candidate, userId, command)
+    : candidate;
   if (['document.save', 'document.confirm'].includes(command.type) && !executed.replay && executed.result?.kind === 'purchase') {
     for (const line of executed.result.lines) {
       if (line.supplierPaymentStatus !== 'paid' || line.paymentAccountId === undefined) continue;

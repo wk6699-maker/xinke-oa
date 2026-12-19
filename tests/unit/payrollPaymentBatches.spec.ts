@@ -70,7 +70,7 @@ describe('工资导出按批次展开', () => {
     expect(rows[1][5]).toBe('2');
     expect(rows[1][6]).toBe('2026-11-10');
     expect(rows[1][7]).toBe('3000.00');
-    expect(rows[1][11]).toBe('已核实');
+    expect(rows[1][11]).toBe('已入账');
   });
   it('没有明细的记录仍占一行，付款列留空', () => {
     const rows = payrollExportRows([record()], { accountNames });
@@ -84,7 +84,7 @@ describe('工资导出按批次展开', () => {
     const rows = payrollExportRows([record({ status: 'paid', paymentRecords: [payment({ id: 'p1', amount: 7800, status: 'verified' })] })], { accountNames });
     expect(rows).toHaveLength(1);
     expect(rows[0][5]).toBe('1');
-    expect(rows[0][11]).toBe('已核实');
+    expect(rows[0][11]).toBe('已入账');
   });
   it('账户名未知时退回账户标识，不让付款账户空着', () => {
     const rows = payrollExportRows([record({ paymentRecords: [payment({ id: 'p1', amount: 1000, accountId: 'account-unknown' })] })]);

@@ -1,6 +1,6 @@
 /**
  * 工资保存与登记付款拆开之后的端到端路径：
- * 保存只产生草稿，登记一笔付款才是「未付清」，核实那一笔之后才是「已发放」。
+ * 保存只产生草稿；票 04 起登记一笔付款保存即入账，全额登记完就是「已发放」。
  */
 import { test, expect, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -31,7 +31,6 @@ test.afterAll(async () => {
 
 // Modal 组件没有 role="dialog"，只能按标题过滤 .modal。
 const paymentDialog = (page: Page) => page.locator('.modal').filter({ has: page.getByRole('heading', { name: '登记工资付款', exact: true }) });
-const reviewDialog = (page: Page) => page.locator('.modal').filter({ has: page.getByRole('heading', { name: '核实归属', exact: true }) });
 
 // 侧栏父级按钮是 toggle：这条链路里来回切换台账页与资金核实页，直接点父级会把已展开的子项折叠掉，
 // 所以按 aria-expanded 判一次再点，写成幂等的 openSub（与 payroll-payments.spec.ts 同口径）。
@@ -42,7 +41,7 @@ async function openSub(page: Page, parent: string, child: string) {
   await sidebar.getByRole('button', { name: child, exact: true }).click();
 }
 
-test('saving wages keeps the record a draft and registering a payment makes it unpaid until verified', async ({ page }) => {
+test('saving wages keeps the record a draft and registering a payment posts immediately', async ({ page }) => {
   test.setTimeout(120000);
   await page.goto(VITE);
   await page.getByLabel(/用户名|账号/).fill('admin');
@@ -98,24 +97,20 @@ test('saving wages keeps the record a draft and registering a payment makes it u
   // 弹窗里有两个「关闭」（头部 X 图标 + 底栏按钮），按类名 + 文本定位底栏那个。
   await payment.locator('.small-btn').filter({ hasText: '关闭' }).click();
   await expect(payment).toHaveCount(0);
-  await expect(boardRow.locator('[data-label="状态"]')).toHaveText('未付清');
+  // 票 04：登记即入账——金额登记完记录当场就是已发放，不再有待核实这一步。
+  await expect(boardRow.locator('[data-label="状态"]')).toHaveText('已发放');
   const history = await api.request('/api/funds/history');
   expect(history.status, JSON.stringify(history.body)).toBe(200);
-  expect(history.body.pending).toEqual(expect.arrayContaining([expect.objectContaining({ sourceType: 'payrollPayment', amountMinor: 350000, status: 'pending' })]));
-
-  // 核实这一笔之后才变「已发放」。
-  await openSub(page, '财务管理', '资金账户管理');
-  await page.getByRole('tab', { name: '资金核实', exact: true }).click();
-  const panel = page.getByRole('tabpanel', { name: '资金核实', exact: true });
-  const evidence = panel.locator('.funds-history-table tbody tr').filter({ hasText: '工资发放' });
-  await expect(evidence.locator('td').first()).toHaveText('仓管');
-  await evidence.getByRole('button', { name: '核实归属', exact: true }).click();
-  const review = reviewDialog(page);
-  await review.getByLabel('核实依据 / 驳回原因').fill('工资已从工资账户发放');
-  await review.getByLabel('上传核实凭证', { exact: true }).setInputFiles({ name: 'verification.txt', mimeType: 'text/plain', buffer: Buffer.from('verified payroll') });
-  await review.getByRole('button', { name: '确认核实', exact: true }).click();
-  await expect(review).toHaveCount(0);
-  await expect(evidence).toContainText('已核实');
+  // 资金核实列表不再有工资来源的待核实或已核实记录。
+  expect(history.body.pending.filter((item: { sourceType: string }) => item.sourceType === 'payrollPayment')).toEqual([]);
+  expect(history.body.verified.filter((item: { sourceType: string }) => item.sourceType === 'payrollPayment')).toEqual([]);
+  // 账户流水立刻出现这一笔分录，余额当场减少。
+  const accounts = (await api.request('/api/funds/accounts')).body;
+  const accountId = accounts.accounts.find((item: { name: string }) => item.name === '工资付款账户').id;
+  const ledger = (await api.request(`/api/funds/ledger?accountId=${accountId}`)).body;
+  expect(ledger.entries).toHaveLength(1);
+  expect(ledger.entries[0]).toMatchObject({ amountMinor: -350000, kind: 'expense' });
+  expect(ledger.closingMinor).toBe(1000000 - 350000);
 
   await openSub(page, '公司台账管理', '公司费用管理');
   await page.getByRole('tab', { name: '工资管理', exact: true }).click();

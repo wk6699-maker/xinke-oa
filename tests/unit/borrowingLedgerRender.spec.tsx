@@ -48,7 +48,7 @@ it('renders the fixed column order, summary and pending hint', () => {
       canEdit
     />,
   );
-  const columns = ['单据号', '类型', '借款人', '金额（元）', '资金账户', '发生日期', '核实状态', '备注'];
+  const columns = ['单据号', '类型', '借款人', '金额（元）', '资金账户', '发生日期', '入账状态', '备注'];
   const positions = columns.map(label => html.indexOf(`>${label}<`));
   expect(positions.every((position, index) => position > -1 && (index === 0 || position > positions[index - 1]))).toBe(true);
   expect(html).toContain('借出未收回');
@@ -71,13 +71,13 @@ it('keeps date inputs inside the filter popover and orders the top row', () => {
       canEdit
     />,
   );
-  const labels = ['筛选', '关键字', '核实状态', '导出'];
+  const labels = ['筛选', '关键字', '入账状态', '导出'];
   const positions = labels.map(label => html.indexOf(label));
   expect(positions.every((position, index) => position > -1 && (index === 0 || position > positions[index - 1]))).toBe(true);
   expect(html).not.toContain('开始日期');
   expect(html).not.toContain('结束日期');
   const summaryAt = html.indexOf('借出未收回');
-  expect(summaryAt).toBeGreaterThan(html.indexOf('核实状态'));
+  expect(summaryAt).toBeGreaterThan(html.indexOf('入账状态'));
   expect(summaryAt).toBeLessThan(html.indexOf('金额（元）'));
 });
 

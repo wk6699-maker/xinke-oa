@@ -2,10 +2,17 @@
 // 共用这一份实现，服务端与前端不各算一遍（票 01）。
 // 被驳回的明细不计入已付——它是一笔待更正的付款，钱还没有出去。
 
+// 票 04：明细全部入账之后，还要实发金额被付清才算「已发放」——部分发放仍是未付清，
+// 否则一笔 400 元付款会把 1000 元的工资显示成已发放。记录没带实发金额（老调用方只传
+// paymentRecords）时退回只看明细状态，保持既有判定。
 export function payrollRecordStatus(record) {
   const payments = Array.isArray(record?.paymentRecords) ? record.paymentRecords : [];
   if (!payments.length) return 'draft';
-  return payments.every(payment => payment.status === 'verified') ? 'paid' : 'unpaid';
+  if (!payments.every(payment => payment.status === 'verified')) return 'unpaid';
+  const netMinor = Number.isFinite(record?.net) ? Math.round(record.net * 100) : null;
+  if (netMinor === null) return 'paid';
+  const paidMinor = payments.reduce((sum, payment) => sum + Math.round(Number(payment.amount) * 100), 0);
+  return paidMinor >= netMinor ? 'paid' : 'unpaid';
 }
 
 // 有效明细：被驳回的那一笔不算已付，其余（待核实与已核实）都算钱已登记。

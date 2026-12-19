@@ -1,5 +1,5 @@
 /**
- * 借款记录查询：按日期/状态/关键字筛选、按列排序，并对已核实记录做借出与借入汇总，纯函数。
+ * 借款记录查询：按日期/状态/关键字筛选、按列排序，并对已入账记录做借出与借入汇总，纯函数。
  */
 import type { Borrower } from "../types/domain";
 import type { BorrowingAccount, BorrowingRecord, BorrowingRecordStatus } from "./borrowingApi";
@@ -17,7 +17,7 @@ export type SortDirection = "asc" | "desc";
 export const emptyBorrowingFilters: BorrowingFilters = { start: "", end: "", status: "all", keyword: "" };
 export const BORROWING_STATUS_LABELS: Record<BorrowingRecordStatus, string> = {
   pending: "待核实",
-  verified: "已核实",
+  verified: "已入账",
   rejected: "已驳回",
 };
 
@@ -66,7 +66,7 @@ export type BorrowingSummary = {
   verifiedCount: number;
 };
 
-/** 只统计已核实记录：借出未收回 = 借出 − 收回；借入未归还 = 借入 − 归还；两个方向分开累计，不互相抵消。 */
+/** 只统计已入账记录：借出未收回 = 借出 − 收回；借入未归还 = 借入 − 归还；两个方向分开累计，不互相抵消。 */
 export function borrowingSummary(records: readonly BorrowingRecord[]): BorrowingSummary {
   const verified = records.filter(record => record.status === "verified");
   const total = (type: BorrowingRecord["type"]) =>
@@ -95,7 +95,7 @@ export function borrowingCsvRows(
   const borrowerName = (id: string) => borrowers.find(item => item.id === id)?.name || "";
   const accountName = (id: string) => accounts.find(item => item.id === id)?.name || "";
   return [
-    ["单据号", "类型", "借款人", "金额（元）", "资金账户", "发生日期", "核实状态", "备注"],
+    ["单据号", "类型", "借款人", "金额（元）", "资金账户", "发生日期", "入账状态", "备注"],
     ...records.map(record => [
       record.recordNumber || "",
       record.type,

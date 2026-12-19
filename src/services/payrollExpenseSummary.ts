@@ -1,6 +1,6 @@
 /**
  * 工资费用汇总：按月区间累计草稿以外全部工资的应发减缺勤，代扣与个税仍计入费用；
- * 已发放工资则只累计已核实的付款明细，部分发放如实显示。
+ * 已发放工资则只累计已入账的付款明细，部分发放如实显示。
  */
 import type { PayrollRecord } from '../types/payroll';
 
@@ -24,7 +24,7 @@ export function payrollVerifiedPaidMinor(record: PayrollRecord): number {
   return paidMinor(record);
 }
 
-// 已核实明细之和。旧模型记录没有 paymentRecords（发放事实落在记录自己的
+// 已入账明细之和。旧模型记录没有 paymentRecords（发放事实落在记录自己的
 // paymentDate / method / accountId / paidBy 上），此时按记录级「已发放」的实发金额计：
 // 钱当年确实发出去了，返回 0 就是漏算。服务端读路径已补归一化，这里是第二道防线——
 // 缓存或旧接口送来的老形状数据也不会被静默漏掉。
