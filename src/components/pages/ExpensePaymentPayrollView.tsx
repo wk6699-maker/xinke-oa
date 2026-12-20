@@ -36,6 +36,8 @@ export function ExpensePaymentPayrollPanel({ ctx }: { ctx: PageAssemblyContext }
         <PayrollPaymentDialog
           record={paying}
           apiFetch={ctx.apiFetch}
+          canEditPayment={ctx.canAccess("payrollEdit") && ctx.session?.role !== "查看者"}
+          canDeletePayment={ctx.canAccess("payrollDelete") && ctx.session?.role !== "查看者"}
           onClose={() => setPaying(null)}
           onSaved={async () => {
             setReloadToken((current) => current + 1);

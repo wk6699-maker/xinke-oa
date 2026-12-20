@@ -176,7 +176,7 @@ export default function BorrowingPage({ canEdit, canExport, apiFetch, initialKey
   };
 
   const remove = async (record: BorrowingRecord) => {
-    if (!window.confirm(`确定删除已驳回的借款记录 ${record.recordNumber || record.id} 吗？`)) return;
+    if (!window.confirm(`确定删除借款记录 ${record.recordNumber || record.id} 吗？删除后原资金分录作废、账户余额同步恢复。`)) return;
     setError("");
     try {
       await removeRecordCommand(apiFetch, { version: list?.version ?? 0, recordId: record.id, recordVersion: record.version });

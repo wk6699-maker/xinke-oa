@@ -133,6 +133,31 @@ test('daily expense payment posts immediately once and survives a retry', async 
   expect(ledgerBody.entries[0]).toMatchObject({ amountMinor: -6000, kind: 'expense' });
   expect(ledgerBody.closingMinor).toBe(4000);
   expect((await api.request('/api/daily-expense-payment?id=browser-daily')).body).toMatchObject({ paidMinor: 6000, remainingMinor: 4000, status: 'partial' });
+  // 票 07：已入账的日常费用付款可以在明细表里修改与删除，账户流水同步。
+  await expect(form.getByRole('button', { name: '修改日常费用付款 2026-11-15', exact: true })).toBeVisible();
+  await expect(form.getByRole('button', { name: '删除日常费用付款 2026-11-15', exact: true })).toBeVisible();
+  await form.getByRole('button', { name: '修改日常费用付款 2026-11-15', exact: true }).click();
+  await expect(form.locator('h4')).toHaveText('修改付款');
+  await expect(form.getByLabel('付款金额', { exact: true })).toHaveValue('60');
+  // 修改时上限是「待付 40 + 这笔原值 60」= 100。
+  await expect(form.getByLabel('付款金额', { exact: true })).toHaveAttribute('max', '100');
+  await form.getByLabel('付款金额', { exact: true }).fill('30');
+  await form.getByLabel('付款日期', { exact: true }).fill('2026-11-20');
+  await form.getByRole('button', { name: '保存修改', exact: true }).click();
+  await expect(form.locator('.daily-expense-payment-form')).toHaveCount(0);
+  await expect(form.locator('table')).toContainText('30.00');
+  const afterEdit = await ledger();
+  expect(afterEdit.closingMinor).toBe(7000);
+  expect(afterEdit.entries).toHaveLength(1);
+  expect(afterEdit.entries[0]).toMatchObject({ amountMinor: -3000, occurredOn: '2026-11-20' });
+  expect((await api.request('/api/daily-expense-payment?id=browser-daily')).body).toMatchObject({ paidMinor: 3000, remainingMinor: 7000, status: 'partial' });
+  // 删掉这一笔：余额恢复 100 元，费用回到未付款。
+  page.once('dialog', confirm => confirm.accept());
+  await form.getByRole('button', { name: '删除日常费用付款 2026-11-20', exact: true }).click();
+  await expect(form.locator('table')).toContainText('暂无付款记录');
+  expect((await ledger()).closingMinor).toBe(10000);
+  expect((await ledger()).entries).toHaveLength(0);
+  expect((await api.request('/api/daily-expense-payment?id=browser-daily')).body).toMatchObject({ paidMinor: 0, remainingMinor: 10000, status: 'unpaid' });
 });
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(150000);
@@ -287,3 +312,4 @@ test('salary payment registration posts once even when the response is lost', as
   expect(ledger.closingMinor).toBe(4000);
   expect(ledger.entries.filter((entry: { amountMinor: number }) => entry.amountMinor < 0)).toHaveLength(1);
 });
+

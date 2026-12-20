@@ -43,11 +43,13 @@ function validDate(value: string): boolean {
 
 // 填错了的金额：格式与上限。空金额也按「填错了」处理——表单打开时已带入待付金额，
 // 清空等于主动抹掉金额，不该悄悄按别的东西提交。
-export function dailyExpensePaymentIssue(draft: DailyExpensePaymentDraft, remainingMinor: number): string {
+export function dailyExpensePaymentIssue(draft: DailyExpensePaymentDraft, remainingMinor: number, originalMinor = 0): string {
   let amountMinor: number;
   try { amountMinor = fundsDecimalToMinor(draft.amount); } catch { return '付款金额须为最多两位小数的金额'; }
   if (amountMinor <= 0) return '付款金额须大于零';
-  if (amountMinor > remainingMinor) return `付款金额不得超过待付金额 ${displayMoney(remainingMinor)}`;
+  // 票 07：修改已入账的一笔时，可改到的上限是「待付金额 + 这笔原来的金额」。
+  const availableMinor = remainingMinor + originalMinor;
+  if (amountMinor > availableMinor) return `付款金额不得超过待付金额 ${displayMoney(availableMinor)}`;
   return '';
 }
 
@@ -60,8 +62,8 @@ export function dailyExpensePaymentMissing(draft: DailyExpensePaymentDraft): str
 }
 
 // 提交前先看填错了没有，再看填完没有——一次只报一件事。
-export function dailyExpensePaymentSubmitIssue(draft: DailyExpensePaymentDraft, remainingMinor: number): string {
-  return dailyExpensePaymentIssue(draft, remainingMinor) || dailyExpensePaymentMissing(draft);
+export function dailyExpensePaymentSubmitIssue(draft: DailyExpensePaymentDraft, remainingMinor: number, originalMinor = 0): string {
+  return dailyExpensePaymentIssue(draft, remainingMinor, originalMinor) || dailyExpensePaymentMissing(draft);
 }
 
 export type DailyExpensePendingOperation = { signature: string; operationId: string };

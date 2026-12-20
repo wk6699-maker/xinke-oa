@@ -105,7 +105,8 @@ export default function BorrowingLedger({
       case "status": return entity.statusLabel;
       case "note": return record.note || "-";
       case "actions":
-        return canEdit && record.status === "rejected"
+        // 票 07：已入账的借款记录也可修改与删除（作废原分录、改则按新值补记）。
+        return canEdit
           ? (
               <>
                 <button type="button" className="text-btn" aria-label={`编辑借款记录 ${record.recordNumber || record.id}`} onClick={() => onEdit(record)}>

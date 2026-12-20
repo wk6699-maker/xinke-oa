@@ -919,4 +919,28 @@ test('borrowing chain: roster, lend with immediate posting and export csv', asyn
   expect(csv).toContain('"入账状态"');
   expect(csv).toContain('"E2E借款人"');
   await page.screenshot({ path: testInfo.outputPath('borrowing-chain.png'), fullPage: true });
+
+  // 票 07：已入账的借款记录可以修改与删除——原分录作废，改按新值补记，删后余额恢复。
+  const record = (await api.request('/api/borrowing/records')).body.records.find((item: { borrowerName?: string }) => item.borrowerName === 'E2E借款人');
+  const recordLabel = record.recordNumber || record.id;
+  await ledgerRow.getByRole('button', { name: `编辑借款记录 ${recordLabel}`, exact: true }).click();
+  const editModal = page.locator('.modal').filter({ hasText: '编辑借款' });
+  await expect(editModal).toBeVisible();
+  await expect(editModal.locator('input[type="number"]')).toHaveValue('1000.00');
+  await editModal.locator('input[type="number"]').fill('600');
+  await editModal.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(editModal).toHaveCount(0);
+  await expect(borrowing.getByLabel('借出未收回金额')).toHaveText('600.00 元');
+  const ledgerAfterEdit = (await api.request(`/api/funds/ledger?accountId=${account.id}`)).body;
+  expect(ledgerAfterEdit.closingMinor).toBe(140000);
+  expect(ledgerAfterEdit.entries).toHaveLength(1);
+  expect(ledgerAfterEdit.entries[0]).toMatchObject({ amountMinor: -60000 });
+
+  // 删除：分录作废、余额恢复到期初 2000 元、记录消失。
+  page.once('dialog', confirm => confirm.accept());
+  await ledgerRow.getByRole('button', { name: `删除借款记录 ${recordLabel}`, exact: true }).click();
+  await expect(ledgerRow).toHaveCount(0);
+  const ledgerAfterDelete = (await api.request(`/api/funds/ledger?accountId=${account.id}`)).body;
+  expect(ledgerAfterDelete.closingMinor).toBe(200000);
+  expect(ledgerAfterDelete.entries).toHaveLength(0);
 });

@@ -82,12 +82,19 @@ it('rejects missing proof and missing permissions without touching the payload',
   expect(payload.funds.events).toEqual([]);
 });
 
-it('locks posted borrowing records against direct modification', () => {
+it('voids the old event and posts the new value when a posted borrowing record is edited', () => {
   const payload = fixture();
   const executed = saveBorrowingRecord(payload, 'editor', command(payload));
   const next = executed.payload;
   const record = next.funds.borrowingRecords[0];
-  expect(() => saveBorrowingRecord(next, 'editor', { ...command(next, { id: record.id, version: record.version, amountMinor: 1 }), operationId: 'borrow-2' })).toThrow('已入账的借款记录不能直接修改');
+  const edited = saveBorrowingRecord(next, 'editor', { ...command(next, { id: record.id, version: record.version, amountMinor: 1 }), operationId: 'borrow-2' });
+  const events = edited.payload.funds.events;
+  expect(events).toHaveLength(2);
+  expect(events[0].voided).toBe(true);
+  expect(events[1]).toMatchObject({ amountMinor: 1 });
+  expect(events[1].voided).not.toBe(true);
+  expect(fundsBalanceMinor(edited.payload, 'a1')).toBe(1000000 - 1);
+  // 绕过受控命令直接篡改已入账记录仍被整包写保护拒绝。
   expect(() => protectReconciledFundsHistory(next, { ...next, funds: { ...next.funds, borrowingRecords: [{ ...record, amountMinor: 400000 }] } })).toThrow(/不可直接修改/);
   // 同一 operationId 重放返回原结果，不重复入账。
   const replay = saveBorrowingRecord(next, 'editor', command(payload));

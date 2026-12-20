@@ -68,5 +68,34 @@ it('daily expense payments post immediately on registration and keep the guard s
     const cookie = login.response.headers.get('set-cookie')!.split(';')[0];
     expect((await api.request('/api/daily-expense-payment?id=daily', undefined, 'GET', { cookie })).status).toBe(403);
     expect((await api.request('/api/inventory/commands', command, 'POST', { cookie })).status).toBe(403);
+
+    // 票 07：已入账的日常费用付款可以修改与删除，作废原分录、按新值补记并重算余额与状态。
+    // 先删第二笔（40 元）让第一笔 60 元可以单独修改：余额回到 40，记录回到未付清。
+    const dailyRows = async () => (await api.request('/api/state')).body.payload.dailyExpenses.find((item: { id: string }) => item.id === 'daily').paymentRecords;
+    const secondRow = (await dailyRows()).find((row: { amount: number }) => row.amount === 40);
+    const secondDelete = await api.request('/api/inventory/commands', { type: 'dailyExpense.payment.delete', operationId: 'daily-delete-2', data: { id: 'daily', paymentId: secondRow.id, fingerprint: (await api.request('/api/daily-expense-payment?id=daily')).body.fingerprint } });
+    expect(secondDelete.status, JSON.stringify(secondDelete.body)).toBe(200);
+    expect((await api.request(ledger)).body).toMatchObject({ closingMinor: 4000, entries: [expect.objectContaining({ amountMinor: -6000 })] });
+    const firstRow = (await dailyRows())[0];
+    const editContext = (await api.request('/api/daily-expense-payment?id=daily')).body;
+    const editCommand = { type: 'dailyExpense.payment.edit', operationId: 'daily-edit-1', data: { id: 'daily', paymentId: firstRow.id, fingerprint: editContext.fingerprint, amount: '30', date: '2026-11-20', method: '现金', accountId, note: '改过', attachments: [upload.body.attachment] } };
+    const edited = await api.request('/api/inventory/commands', editCommand);
+    expect(edited.status, JSON.stringify(edited.body)).toBe(200);
+    expect((await api.request('/api/daily-expense-payment?id=daily')).body).toMatchObject({ paidMinor: 3000, remainingMinor: 7000, status: 'partial' });
+    const afterEdit = (await api.request(ledger)).body;
+    expect(afterEdit.closingMinor).toBe(7000);
+    expect(afterEdit.entries).toHaveLength(1);
+    expect(afterEdit.entries[0]).toMatchObject({ amountMinor: -3000, occurredOn: '2026-11-20' });
+    // 重放同一修改命令返回 replay，不重复作废与补记。
+    const replayEdit = await api.request('/api/inventory/commands', editCommand);
+    expect(replayEdit.status, JSON.stringify(replayEdit.body)).toBe(200);
+    expect(replayEdit.body.replay).toBe(true);
+    expect((await api.request(ledger)).body.entries).toHaveLength(1);
+    // 删掉最后这一笔：余额恢复 100 元，费用回到未付款，分录全部作废。
+    const lastRow = (await dailyRows())[0];
+    const lastDelete = await api.request('/api/inventory/commands', { type: 'dailyExpense.payment.delete', operationId: 'daily-delete-1', data: { id: 'daily', paymentId: lastRow.id, fingerprint: (await api.request('/api/daily-expense-payment?id=daily')).body.fingerprint } });
+    expect(lastDelete.status, JSON.stringify(lastDelete.body)).toBe(200);
+    expect((await api.request('/api/daily-expense-payment?id=daily')).body).toMatchObject({ paidMinor: 0, remainingMinor: 10000, status: 'unpaid' });
+    expect((await api.request(ledger)).body).toMatchObject({ closingMinor: 10000, entries: [] });
   } finally { await api.close(); }
 }, 30000);

@@ -21,13 +21,13 @@ function fixture() {
     ],
     permissionGroups: [
       { id: 'viewer', permissions: ['borrowingView'] },
-      { id: 'editor', permissions: ['borrowingView', 'borrowingEdit'] },
+      { id: 'editor', permissions: ['borrowingView', 'borrowingEdit', 'fundsView', 'fundsPost'] },
       { id: 'none', permissions: [] },
     ],
     funds: {
       schemaVersion: 1,
       version: 1,
-      accounts: [{ id: 'a1', name: '现金账户', enabled: true, openingDate: '2026-01-01', version: 1 }],
+      accounts: [{ id: 'a1', name: '现金账户', kind: 'cash', enabled: true, openingDate: '2026-01-01', openingBalanceMinor: 1000000, grants: [], version: 1 }],
       entries: [],
       events: [],
       audit: [],
@@ -72,26 +72,34 @@ it('separates browsing from editing across every borrowing command', () => {
   expect(() => borrowingOptionsView(payload, 'none')).toThrow(/无权查看/);
 });
 
-it('deletes only rejected records and keeps verified records locked', () => {
+it('deletes records regardless of status, and a viewer or no-permission account is still refused', () => {
   const payload = fixture();
   payload.funds.borrowingRecords = [record('rejected')];
   const deleted = removeBorrowingRecord(payload, 'editor', { type: 'borrowing.record.delete', operationId: 'd1', version: 1, recordId: 'r1', recordVersion: 1 });
   expect(deleted.result).toMatchObject({ recordId: 'r1', version: 2 });
   expect(deleted.payload.funds.borrowingRecords).toHaveLength(0);
 
+  // 票 07：已入账 / 待补录的借款记录同样可以删除。
   const pending = fixture();
   pending.funds.borrowingRecords = [record('pending')];
-  expect(() => removeBorrowingRecord(pending, 'editor', { type: 'borrowing.record.delete', operationId: 'd2', version: 1, recordId: 'r1', recordVersion: 1 })).toThrow('只有已驳回');
+  expect(removeBorrowingRecord(pending, 'editor', { type: 'borrowing.record.delete', operationId: 'd2', version: 1, recordId: 'r1', recordVersion: 1 }).payload.funds.borrowingRecords).toHaveLength(0);
 
   const verified = fixture();
   verified.funds.borrowingRecords = [record('verified')];
-  expect(() => removeBorrowingRecord(verified, 'editor', { type: 'borrowing.record.delete', operationId: 'd3', version: 1, recordId: 'r1', recordVersion: 1 })).toThrow('已核实');
-  expect(() => saveBorrowingRecord(verified, 'editor', {
+  expect(removeBorrowingRecord(verified, 'editor', { type: 'borrowing.record.delete', operationId: 'd3', version: 1, recordId: 'r1', recordVersion: 1 }).payload.funds.borrowingRecords).toHaveLength(0);
+  const edited = saveBorrowingRecord(verified, 'editor', {
     type: 'borrowing.record.save',
     operationId: 'd4',
     version: 1,
     data: { id: 'r1', version: 1, type: '借出', borrowerId: 'b1', amountMinor: 200000, accountId: 'a1', occurredOn: '2026-11-30', attachments: [{ id: 'u1', url: '/uploads/u1.jpg' }] },
-  })).toThrow('已入账');
+  });
+  expect(edited.result.record).toMatchObject({ id: 'r1', amountMinor: 200000 });
+  // 缺权限仍被拒：查看者没有 borrowingEdit，不能改也不能删。
+  expect(() => removeBorrowingRecord(verified, 'viewer', { type: 'borrowing.record.delete', operationId: 'd5', version: 1, recordId: 'r1', recordVersion: 1 })).toThrow(/FORBIDDEN|权限/);
+  expect(() => saveBorrowingRecord(verified, 'viewer', {
+    type: 'borrowing.record.save', operationId: 'd6', version: 1,
+    data: { id: 'r1', version: 1, type: '借出', borrowerId: 'b1', amountMinor: 200000, accountId: 'a1', occurredOn: '2026-11-30', attachments: [{ id: 'u1', url: '/uploads/u1.jpg' }] },
+  })).toThrow(/FORBIDDEN|权限/);
 });
 
 it('keeps borrower removal semantics: referenced borrowers are disabled, unreferenced deleted', () => {

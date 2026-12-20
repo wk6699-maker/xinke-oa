@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { borrowingOptionsView, borrowingRecordsView, saveBorrowingRecord } from '../../server/borrowing.mjs';
 import { assignRecordNumbers } from '../../server/record-numbering.mjs';
+import { fundsBalanceMinor } from '../../server/funds-ledger.mjs';
 import { recordNumber } from '../../src/services/recordNumber';
 
 const ATTACHMENTS = [{ id: 'upload-1', name: '借条.png', url: '/uploads/upload-1.png' }];
@@ -116,14 +117,24 @@ it('keeps the record number when a legacy rejected record is resubmitted and bum
   expect(renumbered.funds.borrowingRecords[0].recordNumber).toBe(created.recordNumber);
 });
 
-it('refuses to modify a verified record and lets rejected rows be resubmitted as posted', () => {
+it('modifies a posted record by voiding its old event and posting the new value, and lets rejected rows be resubmitted as posted', () => {
   const stored = fixture();
   const first = save(stored, base());
   Object.assign(stored, first.payload);
   stored.funds.version = first.result.version;
   const created = stored.funds.borrowingRecords[0];
-  stored.funds.borrowingRecords = [{ ...created, status: 'verified' }];
-  expect(() => save(stored, base({ id: created.id, version: created.version }), { version: stored.funds.version })).toThrow('不能直接修改');
+  // 票 07：已入账记录可改——原事件作废留痕，按新值补记一条，余额按新值变化。
+  const beforeBalance = fundsBalanceMinor(stored, 'a1');
+  const edited = save(stored, base({ id: created.id, version: created.version, amountMinor: 99000 }), { version: stored.funds.version });
+  const events = edited.payload.funds.events;
+  expect(events).toHaveLength(2);
+  expect(events[0].voided).toBe(true);
+  expect(events[1].voided).toBeUndefined();
+  expect(events[1]).toMatchObject({ amountMinor: 99000, sourceType: 'borrowing' });
+  expect(fundsBalanceMinor(edited.payload, 'a1')).toBe(beforeBalance + 120000 - 99000);
+  expect(edited.result.record).toMatchObject({ id: created.id, amountMinor: 99000, status: 'verified' });
+  Object.assign(stored, edited.payload);
+  stored.funds.version = edited.result.version;
   stored.funds.borrowingRecords = [{ ...created, status: 'rejected' }];
   stored.funds.entries = [];
   stored.funds.events = [];

@@ -70,6 +70,8 @@ export function DailyExpensesPanel({ ctx, heading, paymentOnly = false }: { ctx:
       {canPay && (
         <DailyExpensePayment
           expense={paymentExpense}
+          canEditPayment={ctx.canAccess("dailyExpenseEdit") && ctx.session?.role !== "查看者"}
+          canDeletePayment={ctx.canAccess("dailyExpenseDelete") && ctx.session?.role !== "查看者"}
           onClose={() => ctx.setDailyExpensePayment(null)}
           onSaved={() => {
             void ctx.serverSync.pollNow();

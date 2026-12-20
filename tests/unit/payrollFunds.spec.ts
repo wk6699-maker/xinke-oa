@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { payrollFundsCommand } from '../../server/payroll-funds-command.mjs';
 import { payrollPaymentView } from '../../server/payroll-payments.mjs';
 import { protectReconciledFundsHistory } from '../../server/funds-history.mjs';
+import { fundsBalanceMinor } from '../../server/funds-ledger.mjs';
 
 const proof = [{ id: 'upload-abc123.png', name: 'proof.png', url: '/uploads/upload-abc123.png' }];
 
@@ -181,5 +182,76 @@ describe('payroll installment payments', () => {
     expect(state.funds.entries).toHaveLength(3);
     // 保护区认可已入账的三笔：同一份状态再走一遍保护不抛错。
     expect(() => protectReconciledFundsHistory(state, structuredClone(state))).not.toThrow();
+  });
+});
+
+describe('票 07：工资付款明细可改可删，账户流水同步', () => {
+  // 在夹具里再建一个银行账户：用来验证「改账户」时原账户恢复、新账户记入。
+  const withBank = () => fixture();
+  const edit = (payload: any, paymentId: string, extra: Record<string, unknown> = {}, actor = 'admin') => ({
+    type: 'payroll.payment.edit', operationId: `edit-${Math.random().toString(36).slice(2)}`,
+    data: { id: 'salary', paymentId, fingerprint: payrollPaymentView(payload, actor, 'salary').fingerprint, amount: 40, date: '2026-11-15', method: '现金', accountId: 'cash', note: '', attachments: proof, ...extra },
+  });
+  const remove = (payload: any, paymentId: string, actor = 'admin') => ({
+    type: 'payroll.payment.delete', operationId: `del-${Math.random().toString(36).slice(2)}`,
+    data: { id: 'salary', paymentId, fingerprint: payrollPaymentView(payload, actor, 'salary').fingerprint },
+  });
+
+  it('修改一笔已入账付款：原事件作废、新事件按新值，余额差等于新值减原值', () => {
+    let state = fixture();
+    const first = payrollFundsCommand(state, 'admin', register(state, { amount: 40 }));
+    state = first.payload;
+    const paymentId = first.result.id;
+    const beforeBalance = fundsBalanceMinor(state, 'cash');
+    // 改成 30 元、换到银行账户、换日期、换方式。
+    const edited = payrollFundsCommand(state, 'admin', edit(state, paymentId, { amount: 30, date: '2026-11-20', method: '银行转账', accountId: 'bank' }));
+    const events = edited.payload.funds.events;
+    expect(events).toHaveLength(2);
+    expect(events[0].voided).toBe(true);
+    expect(events[1].voided).toBeUndefined();
+    expect(events[1]).toMatchObject({ sourceType: 'payrollPayment', amountMinor: 3000, occurredOn: '2026-11-20', method: '银行转账' });
+    // 原账户恢复 40 元，新账户扣 30 元。
+    expect(fundsBalanceMinor(edited.payload, 'cash')).toBe(beforeBalance + 4000);
+    expect(fundsBalanceMinor(edited.payload, 'bank')).toBe(100000 - 3000);
+    expect(edited.payload.payroll.records[0].paymentRecords).toHaveLength(1);
+    expect(edited.payload.payroll.records[0].paymentRecords[0]).toMatchObject({ id: paymentId, amount: 30, date: '2026-11-20', method: '银行转账', accountId: 'bank', status: 'verified' });
+    // 汇总重算：30/100 未付清。
+    expect(payrollPaymentView(edited.payload, 'admin', 'salary')).toMatchObject({ paidMinor: 3000, remainingMinor: 7000 });
+    expect(edited.payload.payroll.records[0].status).toBe('unpaid');
+  });
+
+  it('删除一笔已入账付款：分录作废、余额恢复、记录回到草稿', () => {
+    let state = fixture();
+    const first = payrollFundsCommand(state, 'admin', register(state, { amount: 40 }));
+    state = first.payload;
+    const paymentId = first.result.id;
+    const command = remove(state, paymentId);
+    const deleted = payrollFundsCommand(state, 'admin', command);
+    expect(deleted.payload.funds.events[0].voided).toBe(true);
+    expect(deleted.payload.funds.entries.every((entry: any) => entry.voided)).toBe(true);
+    expect(fundsBalanceMinor(deleted.payload, 'cash')).toBe(100000);
+    expect(deleted.payload.payroll.records[0].paymentRecords).toEqual([]);
+    expect(deleted.payload.payroll.records[0].status).toBe('draft');
+    expect(payrollPaymentView(deleted.payload, 'admin', 'salary')).toMatchObject({ paidMinor: 0, remainingMinor: 10000 });
+    // 重放同一删除命令（同一 operationId）不重复作废。
+    const replay = payrollFundsCommand(deleted.payload, 'admin', command);
+    expect(replay.replay).toBe(true);
+    expect(replay.payload.funds.events).toHaveLength(1);
+  });
+
+  it('修改后余额为负被拒，缺权限被拒', () => {
+    const state = fixture();
+    const first = payrollFundsCommand(state, 'admin', register(state, { amount: 40 }));
+    const paymentId = first.result.id;
+    const before = structuredClone(first.payload);
+    // 把账户余额改到不够：修改时原事件作废后余额不足，整个操作失败。
+    const poor = structuredClone(first.payload);
+    poor.funds.accounts[0].openingBalanceMinor = 1000; // 40 元付款已让余额 600；再改大金额到 90 会超
+    expect(() => payrollFundsCommand(poor, 'admin', edit(poor, paymentId, { amount: 90 }))).toThrow('余额不足');
+    expect(poor.payroll.records[0].paymentRecords[0].amount).toBe(40);
+    // clerk 只有 payroll 权限，没有 payrollEdit / payrollDelete。
+    expect(() => payrollFundsCommand(first.payload, 'clerk', edit(first.payload, paymentId))).toThrow('FORBIDDEN');
+    expect(() => payrollFundsCommand(first.payload, 'clerk', remove(first.payload, paymentId))).toThrow('FORBIDDEN');
+    expect(first.payload).toEqual(before);
   });
 });
