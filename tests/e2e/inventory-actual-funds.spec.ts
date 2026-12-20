@@ -63,16 +63,17 @@ test('customer refund records the refund and mirrored receipt without a funds co
   const history = page.getByRole('dialog', { name: '客户退款明细', exact: true });
   await expect(history).toContainText('已退款·已入账');
   await expect(history).not.toContainText('待核实');
-  // 已入账的退款不能直接修改或删除，业务账、镜像与分录都保持不变。
-  await expect(history.getByRole('button', { name: '修改退款', exact: true })).toHaveCount(0);
-  await expect(history.getByRole('button', { name: '删除退款', exact: true })).toHaveCount(0);
-  const rejectedDelete = await api.command({ type: 'refund.delete', data: { id: refund.id, version: refund.version } });
-  expect(rejectedDelete.status).toBe(400);
-  expect(rejectedDelete.body.error).toContain('已入账收付不可直接修改或删除');
+  // 票 06：已入账退款可以修改与删除，删除时作废原资金分录并回退业务账与镜像。
+  await expect(history.getByRole('button', { name: '修改退款', exact: true })).toBeVisible();
+  await expect(history.getByRole('button', { name: '删除退款', exact: true })).toBeVisible();
+  const deletedRefund = await api.command({ type: 'refund.delete', data: { id: refund.id, version: refund.version } });
+  expect(deletedRefund.status, JSON.stringify(deletedRefund.body)).toBe(200);
   const after = (await api.request('/api/inventory')).body;
-  expect(after.refunds.find((item: { id: string }) => item.id === refund.id)).toBeDefined();
-  expect((await api.request('/api/state')).body.payload.payments.filter((item: { inventoryRefund?: boolean }) => item.inventoryRefund)).toHaveLength(1);
-  expect((await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body.closingMinor).toBe(6000);
+  expect(after.refunds.find((item: { id: string }) => item.id === refund.id)).toBeUndefined();
+  expect((await api.request('/api/state')).body.payload.payments.filter((item: { inventoryRefund?: boolean }) => item.inventoryRefund)).toHaveLength(0);
+  const ledgerAfterDelete = (await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body;
+  expect(ledgerAfterDelete.entries).toHaveLength(0);
+  expect(ledgerAfterDelete.closingMinor).toBe(10000);
 });
 
 // 票 04：日常费用付款保存即入账——登记当场产生分录、余额立即减少，不再有待核实与核实环节。

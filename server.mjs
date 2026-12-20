@@ -9,10 +9,8 @@ import { stampRecordOperators } from "./server/record-operators.mjs";
 import { prepareCustomerInvoiceSources } from './server/customer-invoice-sources.mjs';
 import { validateCustomerPayments } from './server/customer-payment-validation.mjs';
 import { syncInventoryCustomerRecords } from "./server/inventory-customer-records.mjs";
-import { protectCostPaymentReviews } from './server/cost-payment-review.mjs';
 import { payCustomerCostsWithFunds, savePaidCostWithFunds } from './server/cost-payment-funds.mjs';
 import { receiveCustomerPaymentWithFunds } from './server/customer-receipt-funds.mjs';
-import { protectReceiptReviews } from './server/customer-receipt-review.mjs';
 import { inventoryFundsCommand } from './server/inventory-funds-command.mjs';
 import { fundsAccountsView, saveFundsAccount } from './server/funds-accounts.mjs';
 import { protectReconciledFundsHistory } from './server/funds-history.mjs';
@@ -141,8 +139,16 @@ function normalizeIncomingPayload(currentPayload, incomingPayload, userId) {
   next.funds = current.funds;
   protectCustomerDeletion(current, next);
   // Strip review-only display fields before comparing protected inventory entries.
-  protectReceiptReviews(current, next, userId);
-  protectCostPaymentReviews(current, next, userId);
+  // 票 06：已入账收付可以改删，来源页整包保存不再要求保留旧的核实字段与账户投影。
+  // 这些字段只是 publicPayload 从资金事件派生的展示值，整包保存时直接丢弃，
+  // 真正的已入账保护由资金事件与 protectReconciledFundsHistory 负责。
+  for (const cost of next.costs || []) {
+    if (cost.paymentRecords) cost.paymentRecords = cost.paymentRecords.map(({ paymentReview, fundsAccountId, ...payment }) => payment);
+  }
+  next.payments = (next.payments || []).map(({ receiptReview, fundsAccountId, ...payment }) => payment);
+  if (next.inventory && Array.isArray(next.inventory.documents)) {
+    next.inventory = { ...next.inventory, documents: next.inventory.documents.map(document => document.supplierPayments?.length ? { ...document, supplierPayments: document.supplierPayments.map(({ fundsAccountId, ...payment }) => payment) } : document) };
+  }
   protectInventorySync(current, next, userId);
   next.users = preserveAndHashUsers(current.users, incomingPayload.users);
   next.companyInfoEntries = (Array.isArray(incomingPayload.companyInfoEntries) ? incomingPayload.companyInfoEntries : []).map((entry) => {

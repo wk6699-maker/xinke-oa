@@ -6,7 +6,7 @@ let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
 let fundsAccountId: string;
 
-test('客户成本已付款保存后直接入账，已入账付款不可直接修改或删除', async ({ page }) => {
+test('客户成本已付款保存后直接入账，已入账付款可以修改与删除', async ({ page }) => {
   test.setTimeout(90000);
   await seed('direct-post');
   const attachment = await voucher();
@@ -26,16 +26,15 @@ test('客户成本已付款保存后直接入账，已入账付款不可直接�
   const original = state.payload.costs.find(item => item.id === 'direct-post-0').paymentRecords[0];
   const edit = { operationId: 'edit-direct', costIds: ['direct-post-0'], action: 'edit', paymentId: original.id, expectedUpdatedAt: original.createdAt, reviewVersion: 1, amount: 10, paymentDate: '2026-11-26', attachments: [attachment], funds: { version: (await api.request('/api/funds/accounts')).body.version, method: '现金', splits: [{ accountId: fundsAccountId, amountMinor: 1000 }] } };
   const edited = await api.request('/api/cost-payments', edit);
-  expect(edited.status, JSON.stringify(edited.body)).toBe(400);
-  expect(edited.body.error).toContain('已入账付款不可直接修改或删除');
-  const deleted = await api.request('/api/cost-payments', { ...edit, operationId: 'delete-direct', action: 'delete', attachments: [] });
-  expect(deleted.status, JSON.stringify(deleted.body)).toBe(400);
-  expect(deleted.body.error).toContain('已入账付款不可直接修改或删除');
-  const after = (await api.request('/api/state')).body.payload.costs.find(item => item.id === 'direct-post-0');
-  expect(after.paymentStatus).toBe('paid');
-  expect(after.paymentRecords).toHaveLength(1);
-  expect(after.paymentRecords[0]).toMatchObject({ id: 'direct-payment', amount: 20 });
-  expect((await api.request(`/api/funds/ledger?accountId=${fundsAccountId}`)).body.entries).toHaveLength(1);
+  expect(edited.status, JSON.stringify(edited.body)).toBe(200);
+  const afterEdit = (await api.request('/api/state')).body.payload.costs.find(item => item.id === 'direct-post-0');
+  // 20 元的成本只改了 10 元：按新金额重算状态，仍是部分付款。
+  expect(afterEdit.paymentStatus).toBe('unpaid');
+  expect(afterEdit.paymentRecords).toHaveLength(1);
+  expect(afterEdit.paymentRecords[0]).toMatchObject({ id: 'direct-payment', amount: 10, totalAmount: 10 });
+  const ledgerAfterEdit = (await api.request(`/api/funds/ledger?accountId=${fundsAccountId}`)).body;
+  expect(ledgerAfterEdit.entries).toHaveLength(1);
+  expect(ledgerAfterEdit.closingMinor).toBe(99000);
   await page.goto('http://127.0.0.1:5199');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
@@ -46,10 +45,19 @@ test('客户成本已付款保存后直接入账，已入账付款不可直接�
   await page.getByRole('button', { name: '成本明细', exact: true }).click();
   await page.locator('.cost-record-summary').filter({ hasText: 'direct-post-main-fee' }).getByRole('button', { name: /展开.*成本明细/ }).click();
   const costRow = page.locator('.cost-record-row').filter({ hasText: 'direct-post成本' }).first();
-  await expect(costRow).toContainText('已付款');
+  // 只改 10 元：页面显示部分付款，而不是已付款。
+  await expect(costRow).toContainText('已付 ¥10.00 · 未付 ¥10.00');
   await expect(costRow).not.toContainText('待核实');
   await expect(costRow).not.toContainText('已核实');
   await expect(costRow).not.toContainText('已驳回');
+  const deleted = await api.request('/api/cost-payments', { ...edit, operationId: 'delete-direct', action: 'delete', expectedUpdatedAt: afterEdit.paymentRecords[0].updatedAt, attachments: [] });
+  expect(deleted.status, JSON.stringify(deleted.body)).toBe(200);
+  const afterDelete = (await api.request('/api/state')).body.payload.costs.find(item => item.id === 'direct-post-0');
+  expect(afterDelete.paymentStatus).toBe('unpaid');
+  expect(afterDelete.paymentRecords).toEqual([]);
+  const ledgerAfterDelete = (await api.request(`/api/funds/ledger?accountId=${fundsAccountId}`)).body;
+  expect(ledgerAfterDelete.entries).toHaveLength(0);
+  expect(ledgerAfterDelete.closingMinor).toBe(100000);
 });
 
 test('运维资料附件上传保存查看及移除', async ({ page }) => {
@@ -182,7 +190,7 @@ test('总览待核实笔数跳转到对应采购结算单据', async ({ page }) 
   await expect(panel.getByRole('button', { name: '清除筛选', exact: true })).toBeVisible();
 });
 
-test('已入账付款拒绝修改与删除并保持余额与分录不变', async () => {
+test('已入账付款修改与删除同步作废旧分录并重算余额', async () => {
   await seed('change');
   const attachment = await voucher();
   const fundsVersion = async () => (await api.request('/api/funds/accounts')).body.version;
@@ -194,23 +202,31 @@ test('已入账付款拒绝修改与删除并保持余额与分录不变', async
   const ledgerBefore = (await api.request(`/api/funds/ledger?accountId=${fundsAccountId}`)).body;
   expect(ledgerBefore.entries).toHaveLength(1);
   expect(ledgerBefore.closingMinor).toBe(95000);
-  const editFunds = { version: await fundsVersion(), method: '现金', splits: [{ accountId: fundsAccountId, amountMinor: 1000 }] };
-  const edit = { ...command, operationId: 'change-edit', action: 'edit', paymentId: original.id, expectedUpdatedAt: original.createdAt, reviewVersion: 1, amount: 10, funds: editFunds };
+  const editFunds = { version: await fundsVersion(), method: '现金', splits: [{ accountId: fundsAccountId, amountMinor: 4000 }] };
+  const edit = { ...command, operationId: 'change-edit', action: 'edit', paymentId: original.id, expectedUpdatedAt: original.createdAt, reviewVersion: 1, amount: 40, funds: editFunds };
   const edited = await api.request('/api/cost-payments', edit);
-  expect(edited.status, JSON.stringify(edited.body)).toBe(400);
-  expect(edited.body.error).toContain('已入账付款不可直接修改或删除');
-  const deleted = await api.request('/api/cost-payments', { ...edit, operationId: 'change-delete', action: 'delete', expectedUpdatedAt: original.createdAt, attachments: [] });
-  expect(deleted.status, JSON.stringify(deleted.body)).toBe(400);
-  expect(deleted.body.error).toContain('已入账付款不可直接修改或删除');
+  expect(edited.status, JSON.stringify(edited.body)).toBe(200);
   state = (await api.request('/api/state')).body;
   const changed = state.payload.costs.find(cost => cost.id === 'change-0');
   expect(changed.paymentStatus).toBe('paid');
-  expect(changed.paymentRecords[0]).toMatchObject({ id: 'change-payment', amount: 20, totalAmount: 50 });
-  expect(state.payload.costs.find(cost => cost.id === 'change-1').paymentRecords[0]).toMatchObject({ id: 'change-payment', amount: 30 });
+  expect(changed.paymentRecords[0]).toMatchObject({ id: 'change-payment', amount: 20, totalAmount: 40 });
+  expect(state.payload.costs.find(cost => cost.id === 'change-1').paymentRecords[0]).toMatchObject({ id: 'change-payment', amount: 20 });
   const ledgerAfter = (await api.request(`/api/funds/ledger?accountId=${fundsAccountId}`)).body;
   expect(ledgerAfter.entries).toHaveLength(1);
-  expect(ledgerAfter.closingMinor).toBe(95000);
-  expect(ledgerAfter.entries[0].id).toBe(ledgerBefore.entries[0].id);
+  expect(ledgerAfter.closingMinor).toBe(96000);
+  expect(ledgerAfter.entries[0].id).not.toBe(ledgerBefore.entries[0].id);
+  const updatedAt = changed.paymentRecords[0].updatedAt;
+  const deleted = await api.request('/api/cost-payments', { ...edit, operationId: 'change-delete', action: 'delete', expectedUpdatedAt: updatedAt, attachments: [] });
+  expect(deleted.status, JSON.stringify(deleted.body)).toBe(200);
+  state = (await api.request('/api/state')).body;
+  for (const id of ['change-0', 'change-1']) {
+    const cost = state.payload.costs.find(item => item.id === id);
+    expect(cost.paymentStatus).toBe('unpaid');
+    expect(cost.paymentRecords).toEqual([]);
+  }
+  const ledgerAfterDelete = (await api.request(`/api/funds/ledger?accountId=${fundsAccountId}`)).body;
+  expect(ledgerAfterDelete.entries).toHaveLength(0);
+  expect(ledgerAfterDelete.closingMinor).toBe(100000);
 });
 
 test('总览付款与库存统计沿用结算口径并支持时间筛选和手机布局', async ({ page }) => {

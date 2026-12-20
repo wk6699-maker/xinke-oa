@@ -27,14 +27,15 @@ function handleCustomerReceipts(req, res, deps) {
         // 票 03：客户回款登记即入账，业务记录与资金分录在同一个 CAS 提交。
         // 历史遗留的待核实/已驳回记录由 receiveCustomerPaymentWithFunds 拒绝，等历史迁移处理。
         const executed = receiveCustomerPaymentWithFunds(state.payload, session.userId, command, requireAnyPermission);
+        const attachments = command?.action === 'delete' ? [] : command.payment.attachments;
         if (!executed.replay) {
-          for (const attachment of command.payment.attachments) {
+          for (const attachment of attachments) {
             const pending = pendingUploads.get(attachment.id);
             if (!existsSync(uploadFilePath(attachment.id)) || !((pending?.userId === session.userId && pending.expiresAt > Date.now()) || attachmentPermission(state.payload, session.userId, attachment.id))) throw new Error('附件不存在或无权使用，请重新上传');
           }
         }
         if (executed.replay || await writeState(state.version, executed.payload)) {
-          for (const attachment of command.payment.attachments) pendingUploads.delete(attachment.id);
+          for (const attachment of attachments) pendingUploads.delete(attachment.id);
           send(res, 200, { version: state.version + (executed.replay ? 0 : 1), payload: publicPayload(executed.payload, session.userId), payment: executed.payment, replay: Boolean(executed.replay) });
           return;
         }

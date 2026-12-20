@@ -5,6 +5,7 @@ import { productImportPlan } from '../shared/product-import.mjs';
 import { stampRecordOperators } from './record-operators.mjs';
 import { syncInventoryCustomerRecords } from './inventory-customer-records.mjs';
 import { customerSettlement, customerReturnBalances } from './customer-refunds.mjs';
+import { activeFundsEvent } from './funds-active-event.mjs';
 import { invoicePermissions, invoiceTypes } from '../shared/invoice-ledger.mjs';
 import { invoiceCommand, recordInvoiceChange } from './invoice-ledger.mjs';
 import { correctLegacyInvoice, legacyInvoiceHistory } from './legacy-invoice-correction.mjs';
@@ -14,6 +15,7 @@ import { canReadAllocatedInvoice, canReadInvoiceHistory } from './invoice-access
 import { resolveCustomerInvoiceSource } from './customer-invoice-sources.mjs';
 import { saleFeeInvoiceLinks, costPurchaseInvoiceLinks } from './invoice-business-links.mjs';
 import { payDailyExpense } from './daily-expense-payments.mjs';
+import { deleteSupplierPayment, editSupplierPayment } from './supplier-payment-correction.mjs';
 import { initializeInventorySources, dispatchSourceAllocations, returnSourceAllocations, updateInventorySources } from './inventory-sources.mjs';
 
 const supplierFinancialPermissions = ['financialSupplierAccounting', 'supplierPurchaseView', 'supplierPaymentCreate', 'supplierPaymentDelete', 'supplierReturnView', 'supplierRefundCreate', 'supplierRefundDelete'];
@@ -54,7 +56,10 @@ export function customerRefundView(payload, userId) {
     financeWorkflow: { enabled: Boolean(inventory.financeWorkflow?.enabled) },
     documents: documents.map(item => ({ id: item.id, date: item.date, clientId: item.clientId, feeDocId: item.feeDocId, note: item.note, ...balances.find(balance => balance.id === item.id) })),
     clients: (payload.clients || []).filter(item => clients.has(item.id)).map(item => ({ id: item.id, company: item.company })),
-    refunds: refunds.map(item => ({ ...item, fundsPosted: (payload.funds?.events || []).some(event => event.sourceType === 'customerRefund' && event.sourceId === `refund:${item.id}`) })),
+    refunds: refunds.map(item => {
+      const posted = activeFundsEvent(payload, 'customerRefund', `refund:${item.id}`);
+      return { ...item, fundsPosted: Boolean(posted), fundsAccountId: posted?.splits?.[0]?.accountId || posted?.allocations?.find(allocation => allocation.sourceId === `refund:${item.id}`)?.accountId || '' };
+    }),
     operators: (payload.users || []).map(item => ({ id: item.id, name: item.name || item.username })),
     permissions: customerRefundPermissions.filter(key => permits(payload, userId, key)),
   };
@@ -205,6 +210,11 @@ export function inventoryView(payload, userId) {
       recordNumber: cost.recordNumber, reimburser: cost.reimburser, note: cost.note, createdAt: cost.createdAt, attachments: cost.attachments,
     }))
     : [];
+  // 供应商付款的账户只保存在资金事件里；编辑付款时要能回填账户，这里按活动事件取一次。
+  inventory.documents = inventory.documents.map(document => document.supplierPayments?.length ? { ...document, supplierPayments: document.supplierPayments.map(payment => {
+    const event = activeFundsEvent(payload, 'supplierPayment', `purchase:${document.id}:${payment.id}`);
+    return event ? { ...payment, fundsAccountId: event.splits?.[0]?.accountId || '' } : payment;
+  }) } : document);
   return redactInventory({ ...inventory, suppliers: suppliers.filter(item => !item.archived), clients, fees, settlements, supplierExpenses, permissions: [...inventoryPermissions, ...supplierFinancialPermissions.map(key => [key]), ...customerRefundPermissions.map(key => [key]), ['costSuppliers'], ['clients'], ['paymentEdit']].filter(([key]) => permits(payload, userId, key)).map(([key]) => key) }, payload, userId);
 }
 
@@ -816,8 +826,10 @@ export function inventoryCommand(payload, userId, command) {
     'supplierPayment.save': ['supplierPurchaseView', 'supplierPaymentCreate'],
     'supplierPayment.add': ['supplierPurchaseView', 'supplierPaymentCreate'],
     'supplierPayment.attach': ['supplierPurchaseView', 'supplierPaymentCreate'],
+    'supplierPayment.edit': ['supplierPurchaseView', 'supplierPaymentCreate'],
     'supplierPayment.delete': ['supplierPurchaseView', 'supplierPaymentDelete'],
     'supplierRefund.save': ['supplierReturnView', 'supplierRefundCreate'],
+    'supplierRefund.edit': ['supplierReturnView', 'supplierRefundCreate'],
     'supplierRefund.delete': ['supplierReturnView', 'supplierRefundDelete'],
   }[command.type];
   if (supplierOperation) for (const key of [...supplierOperation, 'inventoryCost']) requirePermission(payload, userId, key);
@@ -997,18 +1009,12 @@ export function inventoryCommand(payload, userId, command) {
     requirePermission(payload, userId, inventoryDocumentPermission(result.kind, 'delete'));
     inventory.locks = inventory.locks.filter(lock => lock.documentId !== result.id);
     inventory.documents = inventory.documents.filter(item => item.id !== result.id);
+  } else if (command.type === 'supplierPayment.edit') {
+    requirePermission(payload, userId, 'inventoryCost');
+    result = editSupplierPayment(inventory, userId, data, { findDocument, scaled, paymentAttachments, supplierOffsetCents, text, validDate });
   } else if (command.type === 'supplierPayment.delete') {
     requirePermission(payload, userId, 'inventoryCost');
-    const document = findDocument(inventory, data, 'confirmed');
-    if (document.kind !== 'purchase') throw new Error('只能删除已确认采购单的付款记录');
-    const payment = document.supplierPayments?.find(item => item.id === data.paymentId);
-    if (!payment) throw new Error('付款记录不存在');
-    const amount = scaled(payment.amount, 2);
-    if (document.supplierPaidAmount === undefined || amount > scaled(document.supplierPaidAmount, 2)) throw new Error('付款汇总异常，请先核实');
-    document.supplierPaidAmount = (scaled(document.supplierPaidAmount, 2) - amount) / 100;
-    document.supplierPayments = document.supplierPayments.filter(item => item.id !== payment.id);
-    document.version++;
-    result = document;
+    result = deleteSupplierPayment(inventory, data, { findDocument, scaled });
   } else if (command.type === 'supplierPayment.attach') {
     requirePermission(payload, userId, 'inventoryCost');
     const document = findDocument(inventory, data, 'confirmed');
@@ -1062,7 +1068,7 @@ export function inventoryCommand(payload, userId, command) {
     if (!amount || before + amount + supplierOffsetCents(document) > scaled(document.receivable, 2)) throw new Error('到账金额超过应收退款');
     if (!validDate(data.date)) throw new Error('退款日期不正确');
     const attachments = paymentAttachments(data.attachments, '退款');
-    result = { id: randomUUID(), sourceId: document.id, supplierId: document.supplierId, amount: amount / 100, date: data.date, method: text(data.method, '到账方式'), note: String(data.note || ''), attachments, createdBy: userId, createdAt: new Date().toISOString() };
+    result = { id: randomUUID(), sourceId: document.id, supplierId: document.supplierId, amount: amount / 100, date: data.date, method: text(data.method, '到账方式'), note: String(data.note || ''), attachments, version: 1, createdBy: userId, createdAt: new Date().toISOString() };
     inventory.refunds.push(result);
     document.received = (before + amount) / 100;
     const cost = document.lines.reduce((sum, line) => sum + line.cost, 0);
@@ -1070,6 +1076,36 @@ export function inventoryCommand(payload, userId, command) {
     const settled = before + supplierOffsetCents(document);
     const allocation = expected ? rounded(BigInt(cost) * BigInt(settled + amount), expected) - rounded(BigInt(cost) * BigInt(settled), expected) : 0;
     inventory.profitLoss.push({ id: randomUUID(), event: 'refund', createdBy: userId, createdAt: new Date().toISOString(), refundId: result.id, documentId: document.id, kind: 'supplierReturn', amount: (amount - allocation) / 100, date: data.date });
+  } else if (command.type === 'supplierRefund.edit') {
+    requirePermission(payload, userId, 'inventoryCost');
+    const document = inventory.documents.find(item => item.id === data.id && item.kind === 'supplierReturn' && item.status === 'confirmed');
+    if (!document) throw new Error('供应商退货单不存在');
+    const refund = inventory.refunds.find(item => item.id === data.refundId && item.sourceId === document.id && item.supplierId === document.supplierId);
+    if (!refund) throw new Error('退款记录不存在');
+    if (data.version !== (refund.version || 1)) throw new Error('退款记录已变更，请刷新后重试');
+    const amount = scaled(data.amount, 2);
+    const before = scaled(document.received, 2);
+    const previous = scaled(refund.amount, 2);
+    if (!amount || before - previous + amount + supplierOffsetCents(document) > scaled(document.receivable, 2)) throw new Error('到账金额超过应收退款');
+    if (!validDate(data.date)) throw new Error('退款日期不正确');
+    const attachments = paymentAttachments(data.attachments, '退款');
+    const settled = before - previous;
+    const cost = document.lines.reduce((sum, line) => sum + line.cost, 0);
+    const expected = scaled(document.receivable, 2);
+    const offset = supplierOffsetCents(document);
+    const profitFor = value => {
+      const allocation = expected ? rounded(BigInt(cost) * BigInt(settled + value + offset), expected) - rounded(BigInt(cost) * BigInt(settled + offset), expected) : 0;
+      return value - allocation;
+    };
+    const correction = profitFor(amount) - profitFor(previous);
+    if (correction) inventory.profitLoss.push({ id: randomUUID(), event: 'refundCorrection', createdBy: userId, createdAt: new Date().toISOString(), refundId: refund.id, documentId: document.id, kind: 'supplierReturn', amount: correction / 100, date: data.date });
+    Object.assign(refund, {
+      amount: amount / 100, date: data.date, method: text(data.method, '到账方式'),
+      note: String(data.note || ''), attachments, version: (refund.version || 1) + 1, updatedBy: userId, updatedAt: new Date().toISOString(),
+    });
+    document.received = (settled + amount) / 100;
+    document.version++;
+    result = document;
   } else if (command.type === 'supplierRefund.delete') {
     requirePermission(payload, userId, 'inventoryCost');
     const document = findDocument(inventory, data, 'confirmed');

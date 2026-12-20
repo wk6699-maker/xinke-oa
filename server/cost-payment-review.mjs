@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { activeFundsEvent } from './funds-history.mjs';
 import { permits } from './inventory.mjs';
+import { eventAccountIds } from './funds-correction.mjs';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const own = (object, key) => Object.hasOwn(object || {}, key) ? object[key] : undefined;
@@ -13,7 +14,7 @@ export function costPaymentReviewView(payload, id) {
   // 历史 pending/verified/rejected 字段原样保留只读（迁移归票 05）；新入账的付款没有
   // 核实记录，投影为已入账状态供来源页展示。
   return review ? { status: review.status, version: review.version, accountId: review.accountId, rejectionReason: review.rejectionReason || '' }
-    : posted ? { status: 'verified', version: 0, accountId: '', rejectionReason: '' } : undefined;
+    : posted ? { status: 'verified', version: 0, accountId: eventAccountIds(payload, activeFundsEvent(payload, 'costPayment', `cost:${id}`))[0] || '', rejectionReason: '' } : undefined;
 }
 
 // 与 publicPayload 一致：没有成本查看权限的用户拿到的 costs 是空数组，

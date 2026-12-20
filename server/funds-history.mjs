@@ -199,7 +199,10 @@ export function protectReconciledFundsHistory(current, next, approvedReplacement
   }
   const revoked = new Set(events.filter(event => event.type === 'fundsReconciliationReversal').map(event => event.reversesEventId));
   const revokedNext = new Set((next?.funds?.events || []).filter(event => event.type === 'fundsReconciliationReversal').map(event => event.reversesEventId));
-  const verified = events.filter(event => event.evidenceFingerprint && !replaced.has(event.id) && !revoked.has(event.id) && !isVoided(event) && event.id !== approvedReplacementEventId);
+  // 票 06：已入账收付的修改与删除会通过受控命令作废原事件。作废已由资金层校验余额非负，
+  // 这里把「在新载荷里已作废的原事件」视为放行，否则修改/删除永远过不了整包写保护。
+  const voidedNext = new Set((next?.funds?.events || []).filter(event => isVoided(event)).map(event => event.id));
+  const verified = events.filter(event => event.evidenceFingerprint && !replaced.has(event.id) && !revoked.has(event.id) && !isVoided(event) && event.id !== approvedReplacementEventId && !voidedNext.has(event.id));
   if (!verified.length) return;
   const candidates = new Map(previewFundsHistory(next, { includePosted: true }).pending.map(item => [item.key, item]));
   // 新登记的行在入账后由服务端补发展示编号，旧事件因此按不带编号的证据计算指纹；业务字段不放宽。

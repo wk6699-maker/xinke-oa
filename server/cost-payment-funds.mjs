@@ -4,6 +4,7 @@ import { payCustomerCosts } from './cost-payments.mjs';
 import { requireFundsAccount } from './funds-accounts.mjs';
 import { postFundsEvent } from './funds-ledger.mjs';
 import { previewFundsHistory } from './funds-history.mjs';
+import { voidSourceFunds } from './funds-correction.mjs';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const own = (object, key) => Object.hasOwn(object || {}, key) ? object[key] : undefined;
@@ -25,13 +26,13 @@ function remember(payload, userId, command) {
 // 票 03：成本付款登记即入账。业务记录与资金分录在同一个候选载荷里交给调用方做一次 CAS；
 // 入账证据、余额非负和账户权限仍走 postFundsEvent 的既有校验。修改/删除已入账付款属于票 06，本票不做。
 export function payCustomerCostsWithFunds(payload, userId, command, requirePermission) {
+  if (command?.action === 'edit' || command?.action === 'delete') return correctCostPaymentWithFunds(payload, userId, command, requirePermission);
   if (command?.paymentId && !command.action && command.reviewVersion !== undefined) return resubmitRejectedCostPayment(payload, userId, command, requirePermission);
-  requirePermission(payload, userId, [command?.action === 'edit' ? 'costPaymentEdit' : command?.action === 'delete' ? 'costPaymentDelete' : 'costPaymentCreate']);
+  requirePermission(payload, userId, ['costPaymentCreate']);
   if (replayOf(payload, userId, command)) {
     for (const split of command.funds?.splits || []) requireFundsAccount(payload, userId, split.accountId, 'post');
     return { payload, costs: (payload.costs || []).filter(cost => command.costIds?.includes(cost.id)), replay: true };
   }
-  if (command.action) fail('已入账付款不可直接修改或删除');
   if (Object.keys(command).some(key => !['operationId', 'costIds', 'amount', 'paymentDate', 'attachments', 'funds'].includes(key))) fail('付款请求字段不正确');
   const funds = command.funds;
   if (!funds || typeof funds !== 'object' || Array.isArray(funds) || Object.keys(funds).some(key => !['version', 'method', 'splits'].includes(key)) || !Array.isArray(funds.splits) || !funds.splits.length) fail('付款资金分配格式不正确');
@@ -51,6 +52,53 @@ export function payCustomerCostsWithFunds(payload, userId, command, requirePermi
   }, {
     type: 'costPayment', id: `cost:${id}`, version: 1, direction: 'out', amountMinor: evidence.amountMinor,
     occurredOn: evidence.occurredOn, method: funds.method, permissions: ['costPaymentCreate'], allocations,
+    evidenceFingerprint: evidence.fingerprint, requestFingerprint: fingerprint(command),
+  });
+  if (!result.replay) result.payload.funds.events.at(-1).evidenceFingerprint = evidence.fingerprint;
+  remember(result.payload, userId, command);
+  return { payload: result.payload, costs: (result.payload.costs || []).filter(cost => allocations.some(item => item.sourceId === cost.id)), replay: result.replay };
+}
+
+// 票 06：已入账成本付款的修改与删除。先把原付款记录的资金痕迹作废（余额变负则拒绝），
+// 业务记录由 payCustomerCosts 的 edit/delete 分支重算，修改再按新值补记一条新分录。
+function correctCostPaymentWithFunds(payload, userId, command, requirePermission) {
+  const action = command.action;
+  requirePermission(payload, userId, [action === 'edit' ? 'costPaymentEdit' : 'costPaymentDelete']);
+  if (typeof command.operationId !== 'string' || !command.operationId.trim() || command.operationId.length > 100) fail('付款请求编号不正确');
+  if (replayOf(payload, userId, command)) {
+    for (const split of command.funds?.splits || []) requireFundsAccount(payload, userId, split.accountId, 'post');
+    return { payload, costs: (payload.costs || []).filter(cost => command.costIds?.includes(cost.id)), replay: true };
+  }
+  const paymentId = command.paymentId;
+  if (typeof paymentId !== 'string' || !paymentId) fail('付款请求编号不正确');
+  const affected = (payload.costs || []).filter(cost => cost.paymentRecords?.some(record => record.id === paymentId));
+  if (!affected.length) fail('付款记录不存在，请刷新后重试', 409);
+  const original = affected[0].paymentRecords.find(record => record.id === paymentId);
+  if (command.expectedUpdatedAt !== (original.updatedAt || original.createdAt)) fail('付款记录已变更，请刷新后重试', 409);
+  const candidate = structuredClone(payload);
+  voidSourceFunds(candidate, userId, {
+    sourceType: 'costPayment', sourceId: `cost:${paymentId}`,
+    reason: action === 'delete' ? '删除成本付款记录' : '修改成本付款记录',
+  });
+  const executed = payCustomerCosts(candidate, userId, command, requirePermission);
+  if (action === 'delete') {
+    remember(executed.payload, userId, command);
+    return { payload: executed.payload, costs: executed.costs, replay: false };
+  }
+  const funds = command.funds;
+  if (!funds || typeof funds !== 'object' || Array.isArray(funds) || Object.keys(funds).some(key => !['version', 'method', 'splits'].includes(key)) || !Array.isArray(funds.splits) || !funds.splits.length) fail('付款资金分配格式不正确');
+  if (!['银行转账', '微信支付', '支付宝', '现金'].includes(funds.method)) fail('请选择实际付款方式');
+  for (const split of funds.splits) requireFundsAccount(payload, userId, split.accountId, 'post');
+  const next = structuredClone(executed.payload);
+  next.costs = next.costs.map(cost => ({ ...cost, ...(cost.paymentRecords ? { paymentRecords: cost.paymentRecords.map(payment => payment.id === paymentId ? { ...payment, method: funds.method } : payment) } : {}) }));
+  const evidence = previewFundsHistory(next, { includePosted: true, omitRecordNumbers: true }).pending.find(item => item.sourceType === 'costPayment' && item.sourceId === `cost:${paymentId}`);
+  if (!evidence || evidence.issues.length) fail('付款分摊证据不完整，未执行资金入账');
+  const allocations = next.costs.flatMap(cost => (cost.paymentRecords || []).filter(record => record.id === paymentId).map(record => ({ sourceId: cost.id, amountMinor: Math.round(record.amount * 100) })));
+  const result = postFundsEvent(next, userId, {
+    type: 'funds.post', operationId: `cost-payment:${paymentId}:${command.operationId}`, version: funds.version, sourceVersion: 2, splits: funds.splits,
+  }, {
+    type: 'costPayment', id: `cost:${paymentId}`, version: 2, direction: 'out', amountMinor: evidence.amountMinor,
+    occurredOn: evidence.occurredOn, method: funds.method, permissions: ['costPaymentEdit'], allocations,
     evidenceFingerprint: evidence.fingerprint, requestFingerprint: fingerprint(command),
   });
   if (!result.replay) result.payload.funds.events.at(-1).evidenceFingerprint = evidence.fingerprint;

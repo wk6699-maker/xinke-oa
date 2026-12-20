@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { randomUUID } from '../services/uuid';
 import type { PaymentItem, StoredData } from "../types/domain";
 import type { CostPaymentCommand } from '../types/costPayment';
-import type { CustomerReceiptCommand } from '../types/customerReceipt';
+import type { CustomerReceiptCommand, CustomerReceiptDeleteCommand } from '../types/customerReceipt';
 import { matchesPayment, syncCompletedPaymentInfo, upsertPaymentItems } from '../services/paymentChanges';
 import { clearPaymentRecovery, readPaymentRecovery, writePaymentRecovery } from '../services/paymentRecovery';
 import { readConfirmedPayment, readSavedPayment } from '../services/confirmedPayment';
@@ -367,6 +367,38 @@ export function useServerSync({
     }
   };
 
+  const deletePayment = async (command: CustomerReceiptDeleteCommand) => {
+    if (commandRunning.current) throw new Error(SYNC_MESSAGES.busy);
+    if (!hydrated || !sessionRef.current || version.current === null) throw new Error(SYNC_MESSAGES.notLoaded);
+    commandRunning.current = true;
+    const requestSession = sessionRef.current;
+    try {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      const deadline = Date.now() + SYNC_SPIN_LIMIT_MS;
+      while (inFlight.current || polling.current) {
+        if (Date.now() > deadline) throw new Error(SYNC_MESSAGES.spinTimeout);
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      if (sessionRef.current !== requestSession) throw new Error('登录状态已变更，请重试');
+      const before = baseline.current;
+      const response = await apiFetch('/api/customer-receipts', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(command),
+      });
+      const result = await response.json() as VersionedState & { error?: string };
+      if (!response.ok) throw Object.assign(new Error(result.error || '删除回款失败，请重试'), { status: response.status });
+      if (sessionRef.current !== requestSession || !result.payload) throw new Error('登录状态已变更，请刷新查看删除结果');
+      const merged = mergeStoredData(before, dataRef.current, result.payload);
+      baseline.current = result.payload;
+      version.current = result.version;
+      dataRef.current = merged;
+      applyRef.current(merged);
+    } finally {
+      commandRunning.current = false;
+      setPulse(current => current + 1);
+    }
+  };
+
   const savePayment = async (payment: PaymentItem, editing: boolean) => {
     if (commandRunning.current) throw new Error(SYNC_MESSAGES.busy);
     if (!hydrated || !sessionRef.current || version.current === null) throw new Error(SYNC_MESSAGES.notLoaded);
@@ -468,5 +500,5 @@ export function useServerSync({
     mustWrite: () => hasPendingRef.current,
   }), [persist]);
 
-  return { hydrated, version, pulse, pollNow, flushSave, deleteCustomer, deletingCustomer, payCosts, receivePayment, savePayment, restoreSavedPayment };
+  return { hydrated, version, pulse, pollNow, flushSave, deleteCustomer, deletingCustomer, payCosts, receivePayment, deletePayment, savePayment, restoreSavedPayment };
 }

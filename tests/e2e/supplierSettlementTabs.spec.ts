@@ -445,8 +445,9 @@ test('采购与退货结算独立显示、保留筛选并支持统计跳转', as
   await page.getByRole('tab', { name: '供应商退款管理', exact: true }).click();
   await returnRow.getByRole('button', { name: '退款明细', exact: true }).click();
   await expect(refundDialog.getByRole('link', { name: 'refund-proof.txt' })).toBeVisible();
-  // 已入账的退款不能直接删除。
-  await expect(refundDialog.getByRole('button', { name: '删除退款记录', exact: true })).toHaveCount(0);
+  // 票 06：已入账的供应商退款可以修改与删除。
+  await expect(refundDialog.getByRole('button', { name: '删除退款记录', exact: true })).toBeVisible();
+  await expect(refundDialog.getByRole('button', { name: '修改退款记录', exact: true })).toBeVisible();
   await reloadAndWaitForApp(page);
   await returnRow.getByRole('button', { name: '退款明细', exact: true }).click();
   await expect(refundDialog.getByRole('link', { name: 'refund-proof.txt' })).toBeVisible();

@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { randomUUID } from '../services/uuid';
 import { Check, Paperclip, Trash2, X } from 'lucide-react';
-import type { InventoryAttachment, InventoryDocument } from '../types/inventory';
+import type { InventoryAttachment, InventoryDocument, SupplierPayment } from '../types/inventory';
 import type { FundsAccountsData } from '../types/funds';
 import type { SupplierPaymentCommand } from '../types/supplierPayment';
 import { clearSupplierPaymentRecovery, readSupplierPaymentRecovery, writeSupplierPaymentRecovery } from '../services/supplierPaymentRecovery';
@@ -20,7 +20,7 @@ async function request<T>(url: string, body?: unknown): Promise<T> {
   return result;
 }
 
-export function SupplierPaymentFunds({ purchase, onClose, onSaved }: { purchase: InventoryDocument | null; onClose: () => void; onSaved: () => void }) {
+export function SupplierPaymentFunds({ purchase, payment = null, onClose, onSaved }: { purchase: InventoryDocument | null; payment?: SupplierPayment | null; onClose: () => void; onSaved: () => void }) {
   const [userId, setUserId] = useState('');
   const [pending, setPending] = useState<SupplierPaymentCommand>();
   const pendingRef = useRef<SupplierPaymentCommand | undefined>(undefined);
@@ -61,6 +61,12 @@ export function SupplierPaymentFunds({ purchase, onClose, onSaved }: { purchase:
   }, [purchase?.id]);
 
   useEffect(() => {
+    if (!payment) return;
+    setAmount(String(payment.amount)); setDate(payment.date); setMethod(payment.method || '银行转账');
+    setNote(payment.note || ''); setAttachments(payment.attachments || []); setAccountId(payment.fundsAccountId || payment.accountId || '');
+  }, [payment]);
+
+  useEffect(() => {
     if (!active) return;
     let live = true;
     setAccounts(undefined);
@@ -83,7 +89,10 @@ export function SupplierPaymentFunds({ purchase, onClose, onSaved }: { purchase:
         if (!account) throw new Error('请选择有登记权限的启用账户');
         const allocations = [{ accountId: account.id, amountMinor }];
         if (amountMinor <= 0) throw new Error('付款金额必须大于零');
-        const command: SupplierPaymentCommand = { type: 'supplierPayment.add', operationId: randomUUID(), data: { id: purchase.id, version: purchase.version, amount, date, method: accountPaymentMethod(available.find(account => account.id === allocations[0]?.accountId)!), note, attachments }, funds: { version: accounts.version, splits: allocations } };
+        const data = { id: purchase.id, version: purchase.version, amount, date, method: accountPaymentMethod(account), note, attachments };
+        const command: SupplierPaymentCommand = payment
+          ? { type: 'supplierPayment.edit', operationId: randomUUID(), data: { ...data, paymentId: payment.id, expectedUpdatedAt: payment.updatedAt || payment.createdAt }, funds: { version: accounts.version, splits: allocations } }
+          : { type: 'supplierPayment.add', operationId: randomUUID(), data, funds: { version: accounts.version, splits: allocations } };
         writeSupplierPaymentRecovery(sessionStorage, userId, command);
         pendingRef.current = command; setPending(command);
       }
@@ -122,10 +131,10 @@ export function SupplierPaymentFunds({ purchase, onClose, onSaved }: { purchase:
   if (!active) return journalError ? <p role="alert">{journalError}</p> : null;
   const original = pending?.data;
   const available = accounts?.accounts.filter(account => account.enabled && account.effectiveRights?.includes('post')) || [];
-  return <div className="inventory-overlay"><section role="dialog" aria-modal="true" aria-label="登记采购付款" className="inventory-dialog supplier-payment-funds">
-    <header><h3>登记采购付款</h3><button type="button" aria-label="关闭采购付款" title="关闭" disabled={formLocked} onClick={() => { if (!locked.current && !pendingRef.current) onClose(); }}><X size={18} /></button></header>
+  return <div className="inventory-overlay"><section role="dialog" aria-modal="true" aria-label={payment ? '修改采购付款' : '登记采购付款'} className="inventory-dialog supplier-payment-funds">
+    <header><h3>{payment ? '修改采购付款' : '登记采购付款'}</h3><button type="button" aria-label="关闭采购付款" title="关闭" disabled={formLocked} onClick={() => { if (!locked.current && !pendingRef.current) onClose(); }}><X size={18} /></button></header>
     <p className="supplier-payment-context">采购单：{original?.id || purchase?.id}</p>
-    {!pending && purchase && <p>未付款：{purchaseSettlement(purchase)?.debt?.toFixed(2)}</p>}
+    {!pending && purchase && <p>未付款：{(Number(purchaseSettlement(purchase)?.debt?.toFixed(2)) + (payment?.amount || 0)).toFixed(2)}{payment ? '（含本笔原金额）' : ''}</p>}
     {(journalError || error) && <p role="alert" className="inventory-error">{journalError || error}</p>}
     {pending && <p role="status">付款结果待确认，请重试原请求。</p>}
     <form onSubmit={event => { event.preventDefault(); void submit(); }}>
@@ -140,7 +149,7 @@ export function SupplierPaymentFunds({ purchase, onClose, onSaved }: { purchase:
           <div className="attachment-list">{(original?.attachments ?? attachments).map(file => <div className="attachment-item" key={file.id}><a href={file.url} target="_blank" rel="noreferrer">{file.name}</a><button type="button" title="移除付款附件" aria-label={`移除付款附件${file.name}`} onClick={() => setAttachments(current => current.filter(item => item.id !== file.id))}><Trash2 size={14} /></button></div>)}</div>
         </div>
       </fieldset>
-      <footer><button disabled={saving || Boolean(journalError) || !userId || (!pending && (!accounts || !available.length))}><Check size={16} />{saving ? '正在确认…' : pending ? '重试原付款' : '登记付款'}</button></footer>
+      <footer><button disabled={saving || Boolean(journalError) || !userId || (!pending && (!accounts || !available.length))}><Check size={16} />{saving ? '正在确认…' : pending ? '重试原付款' : payment ? '保存修改' : '登记付款'}</button></footer>
     </form>
   </section></div>;
 }

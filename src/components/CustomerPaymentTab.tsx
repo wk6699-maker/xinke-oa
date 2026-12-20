@@ -7,7 +7,6 @@ import { PaymentRecordPanel, PaymentRecordRow } from "./ModulePages";
 import type { RecordTab } from "./ModulePages";
 import { paymentInvoiceSources as findPaymentInvoiceSources } from "../services/paymentInvoiceSources";
 import { money } from "../services/formatters";
-import { isPostedReviewProjection } from "../services/fundsHistoryPresentation";
 import type { PaymentItem, RecordItem } from "../types/domain";
 
 export default function CustomerPaymentTab({
@@ -165,8 +164,8 @@ export default function CustomerPaymentTab({
             key={p.id}
             record={p}
             formatMoney={money}
-            canEdit={canEditPaymentRecord && !p.sourceId && p.receiptReview?.status !== 'verified' && !isPostedReviewProjection(p.receiptReview)}
-            canDelete={canDeletePayment && !p.sourceId && !p.receiptReview}
+            canEdit={canEditPaymentRecord && !p.sourceId}
+            canDelete={canDeletePayment && !p.sourceId}
             onEdit={(record) => onEditPayment(record as PaymentItem)}
             onDelete={(record) => onDeletePayment(record as PaymentItem)}
             invoiceDetailsDisabled={(() => {
