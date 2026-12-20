@@ -17,7 +17,7 @@ import type {
   User,
 } from "../types/domain";
 import type { FundsAccountsData } from "../types/funds";
-import type { CustomerReceiptCommand } from "../types/customerReceipt";
+import type { CustomerReceiptCommand, CustomerReceiptDeleteCommand } from "../types/customerReceipt";
 import type { BusinessInvoiceSource } from "../services/businessInvoiceSources";
 import { apiFetch } from "../services/apiClient";
 import {
@@ -51,6 +51,7 @@ export type AppSection =
 type ServerSyncPort = {
   restoreSavedPayment: (id: string, clientId: string) => Promise<unknown>;
   receivePayment: (command: CustomerReceiptCommand) => Promise<unknown>;
+  deletePayment: (command: CustomerReceiptDeleteCommand) => Promise<unknown>;
   savePayment: (payment: PaymentItem, editing: boolean) => Promise<unknown>;
   /** 等本次本地修改真正落盘：`true` = 已与服务端一致，`false` = 写了但失败（不抛异常）。 */
   flushSave: () => Promise<boolean>;
@@ -218,7 +219,6 @@ export function useRecordDomain({
   const getPaidFor = (record: RecordItem) => callbacks.current.getPaidFor(record);
   const getServerSync = () => callbacks.current.getServerSync();
   const getFeeOperations = () => callbacks.current.getFeeOperations();
-  const getPaymentOperations = () => callbacks.current.getPaymentOperations();
 
   useEffect(() => {
     paymentSaveUnconfirmed.current = false;
@@ -615,7 +615,7 @@ export function useRecordDomain({
     attachmentUploadGeneration.current += 1;
     paymentNewUploadIds.current.clear();
     setEditingPaymentId(payment.id);
-    setReceiptSplits([{ accountId: payment.receiptReview?.accountId || '', amount: String(payment.amount) }]);
+    setReceiptSplits([{ accountId: payment.fundsAccountId || payment.receiptReview?.accountId || '', amount: String(payment.amount) }]);
     const linkedRecord = getSelectedRecords().find(
       (record) => record.docId === payment.docId,
     );
@@ -817,7 +817,7 @@ export function useRecordDomain({
       paymentDraftId.current = id;
       if (funds) {
         if (!session?.id) throw new Error('登录状态已变更');
-        const command: CustomerReceiptCommand = { operationId: editingPaymentId ? randomUUID() : id, ...(editingPaymentId ? { reviewVersion: editingPayment?.receiptReview?.version || 0 } : {}), payment: { id, clientId, docId: record.docId, paymentDate: formPayment.paymentDate, expectedPaymentDate: formPayment.expectedPaymentDate, method: formPayment.method, amount, note: formPayment.note.trim(), attachments }, funds };
+        const command: CustomerReceiptCommand = { operationId: editingPaymentId ? randomUUID() : id, ...(editingPaymentId ? { action: 'edit' as const, reviewVersion: editingPayment?.receiptReview?.version || 0 } : {}), payment: { id, clientId, docId: record.docId, paymentDate: formPayment.paymentDate, expectedPaymentDate: formPayment.expectedPaymentDate, method: formPayment.method, amount, note: formPayment.note.trim(), attachments }, funds };
         writeCustomerReceiptRecovery(window.sessionStorage, session.id, command);
         receiptPending.current = command; setReceiptRecoveryPending(true);
         paymentNewUploadIds.current.clear();
@@ -884,9 +884,16 @@ export function useRecordDomain({
     }
   }
   async function removePayment(id: string) {
-    if (!confirm("确定删除这条回款明细吗？")) return;
+    if (!confirm("确定删除这条回款明细吗？删除后对应的资金分录会作废，账户余额恢复。")) return;
     const payment = payments.find((item) => item.id === id);
-    getPaymentOperations().removePayment(id, payments);
+    if (!payment) return;
+    // 票 06：删除已入账回款必须走服务端命令，让原资金分录先作废；整包保存会被资金账保护拒下。
+    try {
+      await getServerSync().deletePayment({ operationId: randomUUID(), action: 'delete', paymentId: id });
+    } catch (error) {
+      notify(error instanceof Error ? error.message : '删除回款失败，请重试');
+      return;
+    }
     const deletionResults = await Promise.all(
       (payment?.attachments || []).map((attachment) =>
         apiFetch(`/api/uploads/${encodeURIComponent(attachment.id)}`, {

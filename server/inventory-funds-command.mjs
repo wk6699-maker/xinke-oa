@@ -5,8 +5,9 @@ import { changePurchasePaymentAccount } from './inventory-purchase-payment.mjs';
 import { fundsAccountState, requireFundsAccount } from './funds-accounts.mjs';
 import { paySupplierWithFunds } from './supplier-payment-funds.mjs';
 import { protectReconciledFundsHistory, activeFundsEvent, previewFundsHistory } from './funds-history.mjs';
-import { actualFundsTypes, actualFundsOperation, inventoryActualFunds } from './inventory-actual-funds.mjs';
+import { actualFundsTypes, actualFundsCorrectionTypes, actualFundsOperation, inventoryActualFunds } from './inventory-actual-funds.mjs';
 import { postFundsEvent } from './funds-ledger.mjs';
+import { voidSourceFunds } from './funds-correction.mjs';
 
 const methodByKind = { bank: '银行转账', cash: '现金', wechat: '微信支付', alipay: '支付宝' };
 
@@ -46,41 +47,64 @@ export function inventoryFundsCommand(payload, userId, command) {
   if (!command || typeof command !== 'object' || Array.isArray(command) || typeof command.type !== 'string') {
     throw new Error('库存请求不正确');
   }
-  if (Object.hasOwn(command, 'funds') && command.type !== 'supplierPayment.add' && !actualFundsTypes.includes(command.type)) {
+  if (Object.hasOwn(command, 'funds') && !['supplierPayment.add', 'supplierPayment.edit'].includes(command.type) && !actualFundsTypes.includes(command.type)) {
     throw new Error('此操作尚不支持资金分配，请勿提交资金字段');
   }
   // 票 03：退款表单只提交账户（accountId）与金额、方式，登记保存即入账。
   // 这里把账户与退款金额合成资金分摊，交给 inventoryActualFunds 的统一入账入口。
   // 走审批的客户退款在审批通过前仍只提交申请（不带 funds，不动资金）。
+  // 票 06：退款类来源的修改与删除也走实际收付落点（先作废原资金痕迹，再按新值补记或只作废）。
+  const refundCorrection = actualFundsCorrectionTypes.includes(command.type);
+  const refundSourceType = command.type.startsWith('supplierRefund') ? 'supplierRefund' : 'customerRefund';
+  const refundSourceId = refundCorrection
+    ? `refund:${command.type.startsWith('supplierRefund') ? command.data?.refundId : command.data?.id}`
+    : null;
+  const postedCorrection = Boolean(refundSourceId && activeFundsEvent(payload, refundSourceType, refundSourceId));
   const refundWithAccount = !Object.hasOwn(command, 'funds') && Boolean(command.data?.accountId)
-    && (command.type === 'supplierRefund.save' || (command.type === 'refund.save' && !payload.inventory?.financeWorkflow?.enabled));
-  if (actualFundsTypes.includes(command.type) && actualFundsOperation(payload, command) && !command.funds && !refundWithAccount) {
+    && (command.type === 'supplierRefund.save' || command.type === 'supplierRefund.edit'
+      || ((command.type === 'refund.save' || command.type === 'refund.edit') && !payload.inventory?.financeWorkflow?.enabled));
+  if (actualFundsTypes.includes(command.type) && !refundCorrection && actualFundsOperation(payload, command) && !command.funds && !refundWithAccount) {
     throw new Error('已入账收付须使用原资金请求重试');
   }
-  if (refundWithAccount && actualFundsOperation(payload, command)) {
-    // 已按账户入账过的退款请求再次到达（重试）：同一操作编号直接重放业务结果，不再生成新的资金命令。
+  // 带账户的退款重试：同一操作编号已经入账，直接重放业务结果，不再用当前资金版本重新拼装资金命令。
+  if (actualFundsTypes.includes(command.type) && !refundCorrection && actualFundsOperation(payload, command) && refundWithAccount) {
     return inventoryCommand(payload, userId, command);
+  }
+  // 供应商退款登记必须给出实际收付账户；客户退款仍允许只记业务（审批开启时先提交申请）。
+  if (command.type === 'supplierRefund.save' && !Object.hasOwn(command, 'funds') && !refundWithAccount) {
+    throw new Error('退款登记须选择到账账户');
   }
   if (refundWithAccount) {
     command = { ...command, funds: { version: fundsAccountState(payload).version, splits: [{ accountId: command.data.accountId, amountMinor: Math.round(Number(command.data.amount) * 100) }] } };
   }
-  const sourceId = `purchase:${command.data?.id}:${command.operationId}`;
+  const paymentId = command.type === 'supplierPayment.edit' ? command.data?.paymentId : command.operationId;
+  const sourceId = `purchase:${command.data?.id}:${paymentId}`;
   const posted = Boolean(activeFundsEvent(payload, 'supplierPayment', sourceId));
-  if (command.type === 'supplierPayment.add' && posted && !command.funds) {
+  if (['supplierPayment.add', 'supplierPayment.edit'].includes(command.type) && posted && !command.funds) {
     throw new Error('已入账付款须使用原资金请求重试');
   }
   if (command.type === 'supplierPayment.add' && !command.funds && payload.inventory?.documents?.find(document => document.id === command.data?.id)?.supplierPayments?.find(payment => payment.id === command.operationId)?.fundsSubmission) throw new Error('已提交付款须使用原资金请求重试');
+  // 票 06：删除已入账的供应商付款先作废原资金痕迹（余额变负会被拒），再删业务记录。
+  const supplierDeletion = command.type === 'supplierPayment.delete';
+  let businessBase = payload;
+  if (supplierDeletion) {
+    const sourceId = `purchase:${command.data?.id}:${command.data?.paymentId}`;
+    if (activeFundsEvent(payload, 'supplierPayment', sourceId)) {
+      businessBase = structuredClone(payload);
+      voidSourceFunds(businessBase, userId, { sourceType: 'supplierPayment', sourceId, reason: '删除已入账付款' });
+    }
+  }
   const candidate = command.type === 'dailyExpense.save'
     ? saveDailyExpenseForReview(payload, userId, command, { permits, paymentAttachments, requireFundsAccount })
     : command.type === 'purchasePayment.account'
     ? changePurchasePaymentAccount(payload, userId, command)
     : command.type === 'salePayment.account'
     ? changeSalePaymentAccount(payload, userId, command)
-    : command.type === 'supplierPayment.add' && Object.hasOwn(command, 'funds')
-    ? paySupplierWithFunds(payload, userId, command)
-    : actualFundsTypes.includes(command.type) && Object.hasOwn(command, 'funds')
-      ? inventoryActualFunds(payload, userId, command)
-      : inventoryCommand(payload, userId, command);
+    : ['supplierPayment.add', 'supplierPayment.edit'].includes(command.type) && Object.hasOwn(command, 'funds')
+    ? paySupplierWithFunds(businessBase, userId, command)
+    : actualFundsTypes.includes(command.type) && (Object.hasOwn(command, 'funds') || refundWithAccount || postedCorrection)
+      ? inventoryActualFunds(businessBase, userId, command)
+      : inventoryCommand(businessBase, userId, command);
   const executed = command.type === 'dailyExpense.pay'
     || command.type === 'dailyExpense.save' && candidate.result?.paymentRecords?.length === 1 && candidate.result.accountId
     ? postDailyExpensePayment(candidate, userId, command)
@@ -93,11 +117,18 @@ export function inventoryFundsCommand(payload, userId, command) {
       if (methodByKind[account.kind] !== line.paymentMethod) throw new Error('付款账户与支付方式不一致');
     }
   }
-  if (refundWithAccount || command.type === 'supplierRefund.save' && !command.funds || ['refund.save', 'refund.edit'].includes(command.type) && Object.hasOwn(command.data || {}, 'accountId') && !payload.inventory?.financeWorkflow?.enabled) {
+  const accountPath = refundWithAccount
+    || (command.type === 'supplierRefund.save' && !Object.hasOwn(command, 'funds'))
+    || (refundCorrection && Boolean(command.data?.accountId) && !payload.inventory?.financeWorkflow?.enabled);
+  if (accountPath && command.data?.accountId) {
     const account = requireFundsAccount(executed.payload, userId, command.data.accountId, 'post');
-    if (methodByKind[account.kind] !== executed.result.method) throw new Error('退款账户与退款方式不一致');
-    if (executed.result.date < account.openingDate) throw new Error('退款日期不能早于账户期初日期');
-    if (!executed.replay) executed.result.accountId = account.id;
+    const refund = (executed.payload.inventory?.refunds || []).find(item => item.id === (command.data.refundId || command.data.id))
+      || (command.type.endsWith('.save') ? executed.result : null);
+    if (refund) {
+      if (methodByKind[account.kind] !== refund.method) throw new Error('退款账户与退款方式不一致');
+      if (refund.date < account.openingDate) throw new Error('退款日期不能早于账户期初日期');
+      if (!executed.replay) refund.accountId = account.id;
+    }
   }
   if (command.type === 'document.confirm' && !executed.replay) {
     const purchase = executed.result;

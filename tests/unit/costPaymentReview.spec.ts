@@ -50,11 +50,12 @@ describe('cost payment direct posting', () => {
     expect(poor.costs[0].paymentStatus).toBe('unpaid');
   });
 
-  it('keeps posted cost payments immutable for this ticket (edit/delete come with ticket 06)', () => {
+  it('keeps replayed payments stable and demands a full funds request to edit a posted one', () => {
     const saved = submit().payload;
-    expect(() => submit(saved, { ...command(), operationId: 'edit-payment', action: 'edit', paymentId: 'payment' })).toThrow('已入账付款不可直接修改或删除');
-    expect(() => submit(saved, { ...command(), operationId: 'delete-payment', action: 'delete', paymentId: 'payment' })).toThrow('已入账付款不可直接修改或删除');
     expect(submit(saved).replay).toBe(true);
+    const record = saved.costs[0].paymentRecords[0];
+    expect(() => submit(saved, { ...command(), operationId: 'edit-payment', action: 'edit', paymentId: 'payment', expectedUpdatedAt: record.updatedAt || record.createdAt, funds: undefined })).toThrow('付款资金分配格式不正确');
+    expect(() => submit(saved, { ...command(), operationId: 'edit-payment', action: 'edit', paymentId: 'payment', expectedUpdatedAt: 'stale', amount: 20 })).toThrow('付款记录已变更');
   });
 
   it('posts a legacy rejected cost payment when it is re-saved from the source page', () => {
@@ -76,6 +77,21 @@ describe('cost payment direct posting', () => {
     expect(previewFundsHistory(legacy).pending).toHaveLength(1);
     expect(legacy.funds.events).toEqual([]);
     expect(fundsBalanceMinor(legacy, 'a')).toBe(10000);
+  });
+
+  it('replaces a posted payment on edit and voids it on delete', () => {
+    const saved = submit().payload;
+    const record = saved.costs[0].paymentRecords[0];
+    const edited = payCustomerCostsWithFunds(saved, 'admin', { ...command(), operationId: 'edit-payment', action: 'edit', paymentId: 'payment', expectedUpdatedAt: record.updatedAt || record.createdAt, amount: 20, funds: { version: saved.funds.version, method: '现金', splits: [{ accountId: 'a', amountMinor: 2000 }] } }, allow).payload;
+    expect(edited.funds.events.filter(event => event.sourceType === 'costPayment').map(event => event.voided === true)).toEqual([true, false]);
+    expect(edited.costs[0].paymentStatus).toBe('unpaid');
+    expect(fundsBalanceMinor(edited, 'a')).toBe(8000);
+    const editedRecord = edited.costs[0].paymentRecords[0];
+    const deleted = payCustomerCostsWithFunds(edited, 'admin', { ...command(), operationId: 'delete-payment', action: 'delete', paymentId: 'payment', expectedUpdatedAt: editedRecord.updatedAt || editedRecord.createdAt }, allow).payload;
+    expect(deleted.costs[0].paymentRecords).toEqual([]);
+    expect(deleted.costs[0].paymentStatus).toBe('unpaid');
+    expect(fundsBalanceMinor(deleted, 'a')).toBe(10000);
+    expect(deleted.funds.events.every(event => event.voided === true)).toBe(true);
   });
 
   it('protects posted payments from generic payload tampering', () => {

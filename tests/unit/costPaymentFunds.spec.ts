@@ -49,13 +49,30 @@ describe('atomic cost payment funds candidate', () => {
     expect(() => payCustomerCostsWithFunds(initial, 'cashier', command(), () => { throw new Error('FORBIDDEN'); })).toThrow('FORBIDDEN');
   });
 
-  it('protects posted sources against direct edits, deletes and generic sync', () => {
-    const result = payCustomerCostsWithFunds(fixture(), 'admin', command(), allow).payload;
-    for (const action of ['edit', 'delete']) expect(() => payCustomerCostsWithFunds(result, 'admin', { ...command(), operationId: `${action}-payment`, action, paymentId: 'cost-payment' }, allow)).toThrow('已入账付款不可直接修改或删除');
-    const changed = structuredClone(result);
+  it('voids the original posting when a posted cost payment is edited or deleted', () => {
+    const posted = payCustomerCostsWithFunds(fixture(), 'admin', command(), allow).payload;
+    expect(fundsBalanceMinor(posted, 'a')).toBe(8000);
+    expect(fundsBalanceMinor(posted, 'b')).toBe(7000);
+    const record = posted.costs[0].paymentRecords[0];
+    // 修改：金额 50 → 60，分摊改为 a 3000 / b 3000；原分录作废、按新值补记。
+    const edited = payCustomerCostsWithFunds(posted, 'admin', {
+      ...command(), operationId: 'edit-payment', action: 'edit', paymentId: 'cost-payment',
+      expectedUpdatedAt: record.updatedAt || record.createdAt, amount: 60,
+      funds: { version: posted.funds.version, method: '现金', splits: [{ accountId: 'a', amountMinor: 3000 }, { accountId: 'b', amountMinor: 3000 }] },
+    }, allow).payload;
+    expect(edited.funds.events.filter(event => event.sourceType === 'costPayment').map(event => [event.voided === true, event.amountMinor])).toEqual([[true, 5000], [false, 6000]]);
+    expect(edited.costs.reduce((sum, cost) => sum + cost.paymentRecords[0].amount, 0)).toBe(60);
+    expect(fundsBalanceMinor(edited, 'a')).toBe(7000);
+    expect(fundsBalanceMinor(edited, 'b')).toBe(7000);
+    // 删除：只作废不补记，余额回到登记前。
+    const editedRecord = edited.costs[0].paymentRecords[0];
+    const deleted = payCustomerCostsWithFunds(edited, 'admin', { ...command(), operationId: 'delete-payment', action: 'delete', paymentId: 'cost-payment', expectedUpdatedAt: editedRecord.updatedAt || editedRecord.createdAt }, allow).payload;
+    expect(deleted.costs.every(cost => cost.paymentStatus === 'unpaid')).toBe(true);
+    expect(fundsBalanceMinor(deleted, 'a')).toBe(10000);
+    expect(fundsBalanceMinor(deleted, 'b')).toBe(10000);
+    const changed = structuredClone(edited);
     changed.costs[0].paymentRecords[0].amount = 29;
-    expect(() => protectReconciledFundsHistory(result, changed)).toThrow('不可直接修改');
-    expect(() => protectReconciledFundsHistory(result, structuredClone(result))).not.toThrow();
+    expect(() => protectReconciledFundsHistory(edited, changed)).toThrow('不可直接修改');
   });
 
   it('requires an account on every new payment and never registers an unposted payment record', () => {

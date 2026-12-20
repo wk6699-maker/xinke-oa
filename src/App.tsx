@@ -435,6 +435,7 @@ function AppContent() {
     getServerSync: () => ({
       restoreSavedPayment: async () => {},
       receivePayment: async () => {},
+      deletePayment: async () => {},
       savePayment: async () => {},
       flushSave: async () => false,
     }),

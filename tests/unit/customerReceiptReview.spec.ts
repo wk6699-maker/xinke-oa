@@ -90,7 +90,7 @@ describe('customer receipt direct posting', () => {
     const next = structuredClone(view);
     next.records = [...next.records, { id: 'new', clientId: 'client', docId: '202612100001', fee: 100, recordDate: '2026-12-10' }];
     expect(() => protectReceiptReviews(payload, next, 'sales')).not.toThrow();
-    // 管理员看得见这条历史待核实回款，仍受保护。
+    // 管理员看得见这条历史待核实回款，整包保存仍受保护（改删要走资金命令）。
     expect(() => protectReceiptReviews(payload, { ...payload, payments: [] }, 'admin')).toThrow('不能直接修改或删除');
   });
   it('treats a rebuilt payment with different key order as unchanged', () => {

@@ -66,10 +66,22 @@ test('供应商结算逐笔付款并保留明细', async ({ page }, testInfo) =>
   await payments.getByRole('button', { name: '关闭', exact: true }).click();
   const stored = (await api.request('/api/inventory')).body.documents.find(item => item.id === purchase.id);
   expect(stored.supplierPayments.map(item => item.amount)).toEqual([1200, 800]);
-  // 票 03：供应商付款登记即入账，已入账的付款不能再直接删除（删掉分录要等受控更正）。
-  const deletion = await api.command({ type: 'supplierPayment.delete', data: { id: stored.id, version: stored.version, paymentId: stored.supplierPayments[0].id } });
-  expect(deletion.status, JSON.stringify(deletion.body)).toBe(400);
-  expect(deletion.body.error).toContain('已入账收付不可直接修改或删除');
+  // 票 06：已入账的供应商付款可以删除，删除时作废原资金分录；再按原金额登记回来，后续口径不变。
+  const second = stored.supplierPayments[1];
+  const deletion = await api.command({ type: 'supplierPayment.delete', data: { id: stored.id, version: stored.version, paymentId: second.id } });
+  expect(deletion.status, JSON.stringify(deletion.body)).toBe(200);
+  const afterDeletion = (await api.request('/api/inventory')).body.documents.find(item => item.id === stored.id);
+  expect(afterDeletion.supplierPayments.map(item => item.amount)).toEqual([1200]);
+  expect(afterDeletion.supplierPaidAmount).toBe(1200);
+  const ledgerAfterDeletion = (await api.request(`/api/funds/ledger?accountId=${accountId}`)).body;
+  expect(ledgerAfterDeletion.entries).toHaveLength(1);
+  expect(ledgerAfterDeletion.closingMinor).toBe(880000);
+  const restoredProof = await api.request('/api/uploads', { name: 'restored.txt', mime: 'text/plain', dataUrl: 'data:text/plain;base64,cmVzdG9yZWQ=' });
+  const restored = await api.command({ type: 'supplierPayment.add', operationId: 'restore-second', data: { id: afterDeletion.id, version: afterDeletion.version, amount: '800', date: second.date, method: second.method, attachments: [restoredProof.body.attachment] }, funds: { version: (await api.request('/api/funds/accounts')).body.version, splits: [{ accountId, amountMinor: 80000 }] } });
+  expect(restored.status, JSON.stringify(restored.body)).toBe(200);
+  const restoredDoc = (await api.request('/api/inventory')).body.documents.find(item => item.id === stored.id);
+  expect(restoredDoc.supplierPayments.map(item => item.amount)).toEqual([1200, 800]);
+  expect(restoredDoc.supplierPaidAmount).toBe(2000);
   const returned = await confirm({ kind: 'supplierReturn', supplierId: supplier.id, date: '2026-10-17', lines: [{ productId: product.id, quantity: '1', unitPrice: '5000' }] });
   await page.reload();
   await openGroup('财务管理');

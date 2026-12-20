@@ -70,11 +70,28 @@ describe('supplier payment funds candidate', () => {
     expect(previewFundsHistory(saved.payload).pending.some(item => item.sourceType === 'supplierPayment')).toBe(true);
     expect(() => inventoryFundsCommand(saved.payload, 'admin', command())).toThrow('历史待核实记录');
   });
-  it('protects posted payment evidence from delete, attachment edits and bypass retries', () => {
+  it('voids the original posting when a posted supplier payment is edited or deleted', () => {
+    const saved = inventoryFundsCommand(fixture(), 'admin', command());
+    const version = saved.result.version;
+    const payment = saved.payload.inventory.documents[0].supplierPayments.find(item => item.id === 'payment');
+    expect(fundsBalanceMinor(saved.payload, 'a')).toBe(10000);
+    const edited = inventoryFundsCommand(saved.payload, 'admin', {
+      type: 'supplierPayment.edit', operationId: 'edit', data: { id: 'purchase', version, paymentId: 'payment', expectedUpdatedAt: payment.updatedAt || payment.createdAt, amount: '60', date: '2026-11-05', method: '现金', note: '改过', attachments: payment.attachments }, funds: { version: saved.payload.funds.version, splits: [{ accountId: 'a', amountMinor: 6000 }] },
+    });
+    expect(edited.payload.inventory.documents[0].supplierPayments.map(item => item.amount)).toEqual([60]);
+    expect(edited.payload.inventory.documents[0].supplierPaidAmount).toBe(60);
+    expect(fundsBalanceMinor(edited.payload, 'a')).toBe(14000);
+    const deleted = inventoryFundsCommand(edited.payload, 'admin', { type: 'supplierPayment.delete', operationId: 'delete', data: { id: 'purchase', version: edited.result.version, paymentId: 'payment' } });
+    expect(deleted.payload.inventory.documents[0].supplierPayments).toEqual([]);
+    expect(deleted.payload.inventory.documents[0].supplierPaidAmount).toBe(0);
+    expect(fundsBalanceMinor(deleted.payload, 'a')).toBe(20000);
+    expect(deleted.payload.funds.events.filter(event => event.sourceType === 'supplierPayment')).toEqual([expect.objectContaining({ voided: true }), expect.objectContaining({ voided: true })]);
+  });
+
+  it('protects posted payment evidence from attachment edits and bypass retries', () => {
     const saved = inventoryFundsCommand(fixture(), 'admin', command());
     const before = structuredClone(saved.payload);
     const version = saved.result.version;
-    expect(() => inventoryFundsCommand(saved.payload, 'admin', { type: 'supplierPayment.delete', operationId: 'delete', data: { id: 'purchase', version, paymentId: 'payment' } })).toThrow('已入账收付不可直接修改或删除');
     expect(() => inventoryFundsCommand(saved.payload, 'admin', { type: 'supplierPayment.attach', operationId: 'attach', data: { id: 'purchase', version, paymentId: 'payment', attachments: [{ id: 'upload-b123.png', name: 'extra', url: '/uploads/upload-b123.png' }] } })).toThrow('已入账收付不可直接修改或删除');
     const { funds: _funds, ...legacy } = command();
     expect(() => inventoryFundsCommand(saved.payload, 'admin', legacy)).toThrow('原资金请求');

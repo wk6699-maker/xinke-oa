@@ -20,13 +20,19 @@ function publicPayload(payload, userId) {
   return {
     ...publicState,
     payments: (publicState.payments || []).map(payment => {
-      const posted = (funds?.events || []).find(event => event.sourceType === 'customerReceipt' && event.sourceId === `payment:${payment.id}`);
+      const posted = (funds?.events || []).find(event => event.sourceType === 'customerReceipt' && event.sourceId === `payment:${payment.id}` && !event.voided);
       const review = receiptReviewView(payload, payment.id) || (posted ? { status: 'verified', version: 0, accountId: '', rejectionReason: '' } : null);
-      return { ...payment, ...(review ? { receiptReview: review } : {}) };
+      // 票 06：已入账回款的账户只保存在资金事件里，编辑回填账户要从这里带出来。
+      const fundsAccountId = posted ? (posted.splits?.[0]?.accountId || '') : '';
+      return { ...payment, ...(review ? { receiptReview: review } : {}), ...(fundsAccountId ? { fundsAccountId } : {}) };
     }),
     deletedClientIds: customerLifecycle?.deletedClientIds || [],
     borrowingBorrowers: Array.isArray(funds?.borrowers) ? funds.borrowers : [],
-    costs: (publicState.costs || []).map(cost => ({ ...cost, ...(cost.paymentRecords ? { paymentRecords: cost.paymentRecords.map(payment => ({ ...payment, ...(costPaymentReviewView(payload, payment.id) ? { paymentReview: costPaymentReviewView(payload, payment.id) } : {}) })) } : {}) })),
+    costs: (publicState.costs || []).map(cost => ({ ...cost, ...(cost.paymentRecords ? { paymentRecords: cost.paymentRecords.map(payment => {
+      const posted = (funds?.events || []).find(event => event.sourceType === 'costPayment' && event.sourceId === `cost:${payment.id}` && !event.voided);
+      const fundsAccountId = posted ? (posted.splits?.[0]?.accountId || '') : '';
+      return { ...payment, ...(costPaymentReviewView(payload, payment.id) ? { paymentReview: costPaymentReviewView(payload, payment.id) } : {}), ...(fundsAccountId ? { fundsAccountId } : {}) };
+    }) } : {}) })),
     ...(payload.inventory && !['cost', 'clientProfitAnalysis', 'inventoryCost', 'costPaymentStatistics'].some(permission => permits(payload, userId, permission)) ? { costs: [] } : {}),
     users: Array.isArray(payload.users) ? payload.users.map(publicUser) : [],
     companyInfoEntries: Array.isArray(payload.companyInfoEntries)

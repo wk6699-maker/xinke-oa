@@ -4,7 +4,7 @@
 import type { InventoryAttachment } from './inventory';
 
 export type SupplierPaymentCommand = {
-  type: 'supplierPayment.add';
+  type: 'supplierPayment.add' | 'supplierPayment.edit';
   operationId: string;
   data: {
     id: string;
@@ -14,6 +14,9 @@ export type SupplierPaymentCommand = {
     method: string;
     note: string;
     attachments: InventoryAttachment[];
+    paymentId?: string;
+    expectedUpdatedAt?: string;
+    accountId?: string;
   };
   funds: { version: number; splits: { accountId: string; amountMinor: number }[] };
 };

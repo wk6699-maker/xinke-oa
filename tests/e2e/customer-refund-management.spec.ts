@@ -80,9 +80,9 @@ test('customer refund posts to the funds ledger immediately and cannot be edited
   await expect(dialog).toContainText('已退款·已入账');
   await expect(dialog).not.toContainText('待核实');
   await expect(dialog).toContainText('待退款：110.00');
-  // 已入账退款没有「修改退款 / 删除退款」入口——改删要等票 06 的作废补记机制。
-  await expect(dialog.getByRole('button', { name: '修改退款', exact: true })).toHaveCount(0);
-  await expect(dialog.getByRole('button', { name: '删除退款', exact: true })).toHaveCount(0);
+  // 票 06：已入账退款可以修改与删除，删除时作废原资金分录。
+  await expect(dialog.getByRole('button', { name: '修改退款', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '删除退款', exact: true })).toBeVisible();
   const view = (await api.request('/api/customer-refunds')).body;
   const refund = view.refunds.find((item: { amount: number }) => item.amount === 40);
   expect(refund).toMatchObject({ amount: 40, fundsPosted: true });
@@ -101,19 +101,20 @@ test('customer refund posts to the funds ledger immediately and cannot be edited
   await page.getByRole('button', { name: '退款明细', exact: true }).click();
   await expect(dialog).toContainText('已退款·已入账');
   await expect(dialog).toContainText('待退款：110.00');
-  await expect(dialog.getByRole('button', { name: '删除退款', exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: '删除退款', exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(dialog).toBeVisible();
   await page.screenshot({ path: 'test-results/customer-refunds-mobile.png', fullPage: true });
   await dialog.getByRole('button', { name: '关闭', exact: true }).click();
-  // 已入账退款不能直接删除：服务端拒绝，业务账、镜像与分录都保持不变。
-  const rejectedDelete = await api.command({ type: 'refund.delete', data: { id: refund.id, version: refund.version } });
-  expect(rejectedDelete.status).toBe(400);
-  expect(rejectedDelete.body.error).toContain('已入账收付不可直接修改或删除');
-  expect((await api.request('/api/inventory')).body.refunds.find((item: { id: string }) => item.id === refund.id)).toBeDefined();
-  expect((await api.request('/api/state')).body.payload.payments.filter((item: { inventoryRefund?: boolean }) => item.inventoryRefund)).toHaveLength(1);
-  expect((await api.request(`/api/funds/ledger?accountId=${refundAccountId}`)).body.closingMinor).toBe(96000);
+  // 票 06：删除已入账退款时作废原资金分录，业务账、回款镜像与余额一起回退。
+  const deletedRefund = await api.command({ type: 'refund.delete', data: { id: refund.id, version: refund.version } });
+  expect(deletedRefund.status, JSON.stringify(deletedRefund.body)).toBe(200);
+  expect((await api.request('/api/inventory')).body.refunds.find((item: { id: string }) => item.id === refund.id)).toBeUndefined();
+  expect((await api.request('/api/state')).body.payload.payments.filter((item: { inventoryRefund?: boolean }) => item.inventoryRefund)).toHaveLength(0);
+  const ledgerAfterDelete = (await api.request(`/api/funds/ledger?accountId=${refundAccountId}`)).body;
+  expect(ledgerAfterDelete.entries).toHaveLength(0);
+  expect(ledgerAfterDelete.closingMinor).toBe(100000);
   await page.screenshot({ path: testInfo.outputPath('refund-posted.png'), fullPage: true });
   expect(errors).toEqual([]);
 });
@@ -148,10 +149,10 @@ test('customer refund rejects missing attachments and insufficient balance befor
   await dialog.getByLabel('退款方式', { exact: true }).selectOption(refundAccountId);
   await dialog.getByRole('button', { name: '保存退款', exact: true }).click();
   await expect(dialog).toContainText('已退款·已入账');
-  await expect(dialog).toContainText('待退款：50.00');
+  await expect(dialog).toContainText('待退款：90.00');
   const ledger = (await api.request(`/api/funds/ledger?accountId=${refundAccountId}`)).body;
-  expect(ledger.entries).toHaveLength(2);
-  expect(ledger.closingMinor).toBe(90000);
+  expect(ledger.entries).toHaveLength(1);
+  expect(ledger.closingMinor).toBe(94000);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(dialog).toBeVisible();

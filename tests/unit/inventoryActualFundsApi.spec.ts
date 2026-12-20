@@ -47,8 +47,17 @@ it('supplier refund and funds roll back together and concurrent retries receive 
     expect((await api.command(legacy)).status).toBe(400);
     const doc = saved.documents.find(item => item.id === returned.id);
     const deleted = await api.command({ type: 'supplierRefund.delete', data: { id: returned.id, version: doc.version, refundId: results[0].body.result.id } });
-    expect(deleted.status).toBe(400);
-    expect(deleted.body.error).toContain('已入账收付不可直接修改或删除');
-    expect((await api.request('/api/inventory')).body).toEqual(saved);
+    expect(deleted.status, JSON.stringify(deleted.body)).toBe(200);
+    const afterDelete = (await api.request('/api/inventory')).body;
+    expect(afterDelete.refunds).toHaveLength(0);
+    const afterDoc = afterDelete.documents.find((item: any) => item.id === returned.id);
+    expect(afterDoc.received).toBe(0);
+    const ledgerAfterDelete = (await api.request(`/api/funds/ledger?accountId=${encodeURIComponent(account.body.result.account.id)}`)).body;
+    expect(ledgerAfterDelete.entries).toHaveLength(0);
+    expect(ledgerAfterDelete.closingMinor).toBe(10000);
+    const events = (await api.readPersistedPayload()).funds.events;
+    expect(events.filter((event: any) => event.sourceType === 'supplierRefund')).toEqual(
+      expect.arrayContaining([expect.objectContaining({ sourceId: `refund:${results[0].body.result.id}`, voided: true })]),
+    );
   } finally { await api.close(); }
 }, 30000);

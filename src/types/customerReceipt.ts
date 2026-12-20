@@ -19,3 +19,6 @@ export type CustomerReceiptCommand = {
   };
   funds: { version: number; splits: { accountId: string; amountMinor: number }[] };
 };
+
+/** 票 06：已入账回款的删除请求。 */
+export type CustomerReceiptDeleteCommand = { operationId: string; action: 'delete'; paymentId: string };

@@ -22,6 +22,21 @@ function handleInventoryRoutes(req, res, pathname, deps) {
     sendUnauthorized(res);
     return;
   }
+  const attachmentsOf = (command, executed) => {
+    const result = executed.result;
+    if (['invoice.allocate', 'invoice.updateAllocated'].includes(command.type)) return result.invoice.attachments || [];
+    if (command.type === 'invoice.add') return result.attachments || [];
+    if (result.history && result.type) return result.data?.attachments || [];
+    if (['supplierPayment.add', 'supplierPayment.attach', 'supplierPayment.edit'].includes(command.type)) {
+      const paymentId = command.type === 'supplierPayment.edit' ? command.data.paymentId : command.operationId;
+      return result.supplierPayments?.find(payment => payment.id === paymentId)?.attachments || [];
+    }
+    if (['supplierRefund.save', 'supplierRefund.edit', 'refund.save', 'refund.edit', 'dailyExpense.pay', 'dailyExpense.save'].includes(command.type)) {
+      if (command.type === 'supplierRefund.edit') return command.data.attachments || [];
+      return result.attachments || [];
+    }
+    return [];
+  };
   const respond = async () => {
     try {
       if (pathname === '/api/daily-expense-payment' && req.method === 'GET') {
@@ -45,10 +60,7 @@ function handleInventoryRoutes(req, res, pathname, deps) {
         for (let attempt = 0; attempt < 20; attempt++) {
           const state = await readState();
           const executed = inventoryFundsCommand(state.payload, session.userId, command);
-          const paymentAttachments = ['invoice.allocate', 'invoice.updateAllocated'].includes(command.type) ? executed.result.invoice.attachments || [] : command.type === 'invoice.add' ? executed.result.attachments || [] : executed.result.history && executed.result.type
-            ? executed.result.data?.attachments || []
-            : ['supplierPayment.add', 'supplierPayment.attach'].includes(command.type)
-              ? executed.result.supplierPayments?.find(payment => payment.id === (command.type === 'supplierPayment.add' ? command.operationId : command.data.paymentId))?.attachments || [] : ['supplierRefund.save', 'refund.save', 'refund.edit', 'dailyExpense.pay', 'dailyExpense.save'].includes(command.type) ? executed.result.attachments || [] : [];
+          const paymentAttachments = attachmentsOf(command, executed);
           if (paymentAttachments.length && !executed.replay) {
             for (const attachment of paymentAttachments) {
               const pending = pendingUploads.get(attachment.id);
@@ -67,7 +79,7 @@ function handleInventoryRoutes(req, res, pathname, deps) {
       }
       send(res, 405, { error: "Method not allowed" });
     } catch (error) {
-      send(res, error.message === "FORBIDDEN" ? 403 : 400, { error: error.message });
+      send(res, error.message === "FORBIDDEN" ? 403 : error.status || 400, { error: error.message });
     }
   };
   respond().catch(() => send(res, 503, { error: 'Database unavailable' }));

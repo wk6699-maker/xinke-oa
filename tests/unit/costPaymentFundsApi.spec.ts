@@ -35,7 +35,8 @@ it('CAS saves a cost payment directly into the ledger, replays once and protects
     expect(ledger.body.closingMinor).toBe(100000);
     expect(snapshot.payload.costs.map(cost => cost.paymentRecords[0].paymentReview.status)).toEqual(['verified', 'verified']);
     expect((await api.request('/api/cost-payments', { ...command, amount: 999 })).status).toBe(400);
-    expect((await api.request('/api/cost-payments', { ...command, action: 'delete', paymentId: command.operationId })).status).toBe(400);
+    // 票 06：删除已入账付款必须带当前记录版本（expectedUpdatedAt），缺了被拒；旧断言「已入账不可删除」已作废。
+    expect((await api.request('/api/cost-payments', { ...command, operationId: 'delete-without-version', action: 'delete', paymentId: command.operationId })).status).toBe(409);
     const changed = structuredClone(snapshot.payload);
     changed.costs[0].paymentRecords = [];
     const generic = await api.request('/api/state', { payload: changed }, 'PUT', { 'if-match': String(snapshot.version) });

@@ -28,7 +28,7 @@ it('posts a purchase payment directly with rollback, concurrent replay and delet
     const concurrent = await Promise.all([api.command(command), api.command(command)]);
     for (const saved of concurrent) expect(saved.status, JSON.stringify(saved.body)).toBe(200);
     expect(concurrent.filter(saved => saved.body.replay)).toHaveLength(1);
-    let inventorySaved = (await api.request('/api/inventory')).body;
+    const inventorySaved = (await api.request('/api/inventory')).body;
     const doc = inventorySaved.documents.find(item => item.id === purchase.body.result.id);
     expect(doc.supplierPayments).toHaveLength(1);
     expect(doc.supplierPaidAmount).toBe(60);
@@ -50,15 +50,23 @@ it('posts a purchase payment directly with rollback, concurrent replay and delet
     expect(ledger.body.closingMinor).toBe(4000);
     expect((await api.command(command)).body.replay).toBe(true);
     const snapshot = (await api.request('/api/state')).body;
-    inventorySaved = (await api.request('/api/inventory')).body;
     expect((await api.command({ ...command, funds: { ...command.funds, splits: [{ accountId: account.body.result.account.id, amountMinor: 5000 }] } })).status).toBe(400);
     const { funds: _funds, ...legacy } = command;
     expect((await api.command(legacy)).status).toBe(400);
     const deleted = await api.command({ type: 'supplierPayment.delete', data: { id: doc.id, version: doc.version, paymentId: command.operationId } });
-    expect(deleted.status, JSON.stringify(deleted.body)).toBe(400);
-    expect(deleted.body.error).toContain('已入账收付不可直接修改或删除');
-    expect((await api.request('/api/state')).body).toEqual(snapshot);
-    expect((await api.request('/api/inventory')).body).toEqual(inventorySaved);
+    expect(deleted.status, JSON.stringify(deleted.body)).toBe(200);
+    const afterDelete = (await api.request('/api/inventory')).body;
+    const deletedDoc = afterDelete.documents.find(item => item.id === doc.id);
+    expect(deletedDoc.supplierPayments).toHaveLength(0);
+    expect(deletedDoc.supplierPaidAmount).toBe(0);
+    ledger = await api.request(`/api/funds/ledger?accountId=${encodeURIComponent(account.body.result.account.id)}`);
+    expect(ledger.body.entries).toHaveLength(0);
+    expect(ledger.body.closingMinor).toBe(10000);
+    const events = (await api.readPersistedPayload()).funds.events;
+    expect(events.filter((event: any) => event.sourceType === 'supplierPayment')).toEqual(
+      expect.arrayContaining([expect.objectContaining({ sourceId: `purchase:${doc.id}:${command.operationId}`, voided: true })]),
+    );
+    expect(snapshot.version).toBeLessThan((await api.request('/api/state')).body.version);
     const login = await api.request('/api/auth/login', { identifier: 'operator', password: api.password });
     const cookie = login.response.headers.get('set-cookie')!.split(';')[0];
     expect((await api.request('/api/inventory/commands', command, 'POST', { cookie })).status).toBe(403);

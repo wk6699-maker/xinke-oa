@@ -162,10 +162,10 @@ test('客户费用展开退货，跳转退货单并登记退款同步待退余�
   expect(state.payments.filter(item => item.docId === sale.feeDocId).reduce((sum, item) => sum + item.amount, 0)).toBe(0);
   expect((await api.request('/api/inventory')).body.settlements.find(item => item.docId === sale.feeDocId).refundable).toBe(0);
   await expect(modal.locator('tbody tr')).toHaveCount(2);
-  // 票 03：客户退款登记保存即入账，两笔都显示「已退款·已入账」，不再提供修改或删除。
+  // 票 06：已入账客户退款可以修改与删除。
   await expect(modal.locator('tbody tr').filter({ hasText: '已退款·已入账' })).toHaveCount(2);
-  await expect(modal.getByRole('button', { name: '删除退款', exact: true })).toHaveCount(0);
-  await expect(modal.getByRole('button', { name: '修改退款', exact: true })).toHaveCount(0);
+  await expect(modal.getByRole('button', { name: '删除退款', exact: true })).toHaveCount(2);
+  await expect(modal.getByRole('button', { name: '修改退款', exact: true })).toHaveCount(2);
   const ledger = (await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body;
   expect(ledger.entries).toHaveLength(2);
   // 期初 100000（1000.00），两笔退款 50.00 + 100.00 均登记即入账。

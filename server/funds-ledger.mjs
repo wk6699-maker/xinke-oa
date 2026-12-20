@@ -96,7 +96,7 @@ export function postFundsEvent(payload, userId, command, source) {
   const splits = command.splits;
   if (!Array.isArray(splits) || !splits.length || splits.some(split => !split || typeof split.accountId !== 'string') || new Set(splits.map(split => split.accountId)).size !== splits.length) fail('账户分配不正确或重复');
   if (splits.reduce((sum, split) => sum + BigInt(amount(split.amountMinor)), 0n) !== BigInt(total)) fail('账户分配金额与实际收付总额不一致');
-  const event = { id: randomUUID(), version: 1, sourceType: source.type, sourceId: source.id, sourceVersion: source.version, direction: source.direction, amountMinor: total, occurredOn, method: source.method, historical: source.historical === true, allocations: structuredClone(source.allocations), actorId: userId, at: transition.now };
+  const event = { id: randomUUID(), version: 1, sourceType: source.type, sourceId: source.id, sourceVersion: source.version, direction: source.direction, amountMinor: total, occurredOn, method: source.method, historical: source.historical === true, allocations: structuredClone(source.allocations), splits: structuredClone(splits), actorId: userId, at: transition.now };
   const entries = splits.map(split => {
     const account = requireFundsAccount(payload, userId, split.accountId, source.historical ? 'reconcile' : 'post');
     if (!source.historical && occurredOn < account.openingDate) fail('新增实际收付日期不能早于账户期初日期');

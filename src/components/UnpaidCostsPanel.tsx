@@ -166,7 +166,7 @@ export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, use
     openPayment(record.costIds);
     setEditingPayment(record); setSavedAttachments(record.attachments);
     setMethod(record.paymentReview ? record.method || '' : '');
-    setSplits([{ accountId: record.paymentReview?.accountId || '', amount: record.totalAmount.toFixed(2) }]);
+    setSplits([{ accountId: record.fundsAccountId || record.paymentReview?.accountId || '', amount: record.totalAmount.toFixed(2) }]);
     setPaymentDate(record.paymentDate); setPaymentAmount(record.totalAmount.toFixed(2));
   };
   const payableRef = useRef(payable);
@@ -330,11 +330,11 @@ export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, use
               <td>{(record.recordNumber || record.id).replace(/^FK-(\d{8})-0(\d{4})$/, 'FK$1$2')}</td>
               <td>{record.paymentDate || '-'}</td>
               <td>{formatMoney(record.totalAmount)}{record.costIds.length > 1 && <small>合并 {record.costIds.length} 笔</small>}</td>
-              <td>{isPostedReviewProjection(record.paymentReview) ? '—' : accounts?.accounts.find(account => account.id === record.paymentReview?.accountId)?.name || (record.paymentReview?.accountId && !accounts ? '正在加载账户' : '请选择账户')}</td>
+              <td>{accounts?.accounts.find(account => account.id === (record.fundsAccountId || record.paymentReview?.accountId))?.name || ((record.fundsAccountId || record.paymentReview?.accountId) && !accounts ? '正在加载账户' : '—')}</td>
               <td>{record.operatorName || '-'}</td>
               <td>{isPostedReviewProjection(record.paymentReview) ? '已入账' : record.paymentReview?.status === 'verified' ? '已入账' : record.paymentReview?.status === 'rejected' ? `已驳回：${record.paymentReview.rejectionReason}` : record.paymentReview ? '待补录' : '未选择账户'}</td>
               <td>{record.attachments.length ? <div className="cost-payment-history-attachments">{record.attachments.map(file => <a className="icon-btn" key={file.id} href={file.url} title={`打开付款凭证 ${file.name}`} aria-label={`打开付款凭证 ${file.name}`} target="_blank" rel="noreferrer"><Paperclip size={15} /></a>)}</div> : '-'}</td>
-              {(canEditPayment || canDeletePayment) && <td><div className="cost-payment-history-actions">{canEditPayment && <button type="button" className="icon-btn" disabled={formLocked || record.paymentReview?.status === 'verified'} title="修改付款记录" aria-label="修改付款记录" onClick={() => editPayment(record)}><Edit3 size={15} /></button>}{canDeletePayment && <button type="button" className="icon-btn danger" disabled={formLocked || !!record.paymentReview} title="删除付款记录" aria-label="删除付款记录" onClick={() => void deletePayment(record)}><Trash2 size={15} /></button>}</div></td>}
+              {(canEditPayment || canDeletePayment) && <td><div className="cost-payment-history-actions">{canEditPayment && <button type="button" className="icon-btn" disabled={formLocked} title="修改付款记录" aria-label="修改付款记录" onClick={() => editPayment(record)}><Edit3 size={15} /></button>}{canDeletePayment && <button type="button" className="icon-btn danger" disabled={formLocked} title="删除付款记录" aria-label="删除付款记录" onClick={() => void deletePayment(record)}><Trash2 size={15} /></button>}</div></td>}
             </tr>)}</tbody>
           </table></ScrollableRecords> : <span className="attachment-empty">暂无付款记录</span>}
         </div>
