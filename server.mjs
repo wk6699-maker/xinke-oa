@@ -15,8 +15,8 @@ import { receiveCustomerPaymentWithFunds } from './server/customer-receipt-funds
 import { protectReceiptReviews } from './server/customer-receipt-review.mjs';
 import { inventoryFundsCommand } from './server/inventory-funds-command.mjs';
 import { fundsAccountsView, saveFundsAccount } from './server/funds-accounts.mjs';
-import { fundsHistoryView, reconcileFundsHistory, revokeFundsReconciliation, protectReconciledFundsHistory, rejectSubmittedPayment } from './server/funds-history.mjs';
-import { deleteRejectedPayment } from './server/rejected-payment-delete.mjs';
+import { protectReconciledFundsHistory } from './server/funds-history.mjs';
+import { migrateLegacyFundsHistory } from './server/funds-history-migration.mjs';
 import { correctFundsTransfer, transferFunds } from './server/funds-ledger.mjs';
 import { fundsLedgerView, fundsTransfersView } from './server/funds-report.mjs';
 import { borrowersView, borrowingRecordsView, borrowingOptionsView, saveBorrower, removeBorrower, saveBorrowingRecord, removeBorrowingRecord } from './server/borrowing.mjs';
@@ -710,12 +710,7 @@ const router = createRouter({
   permits,
   fundsTransfersView,
   fundsLedgerView,
-  fundsHistoryView,
   fundsAccountsView,
-  reconcileFundsHistory,
-  revokeFundsReconciliation,
-  rejectSubmittedPayment,
-  deleteRejectedPayment,
   correctFundsTransfer,
   transferFunds,
   saveFundsAccount,
@@ -808,7 +803,7 @@ log.info(
 );
 
 initDatabase()
-  .then(() => {
+  .then(async () => {
     // 票 07：密钥缺失（或仍是那个随源码公开的兜底）时拒绝启动。
     // 位置刻意放在数据库初始化之后、监听之前：
     //   - 数据库连不上的既有失败路径保持原样（tests/unit/localDatabaseStartup.spec.ts
@@ -828,6 +823,20 @@ initDatabase()
       );
       void (pool?.end?.() ?? Promise.resolve()).finally(() => process.exit(1));
       return;
+    }
+    // 票 05：资金核实下线后的一次性历史迁移（已选账户且证据完整的待核实记录自动入账，
+    // 其余标「待补录」）。放在数据库就绪之后、监听之前：迁移完成前不接请求。
+    try {
+      const state = await readState();
+      if (state.payload) {
+        const migrated = migrateLegacyFundsHistory(state.payload);
+        if (migrated.changed && !(await writeState(state.version, migrated.payload))) {
+          throw new Error('资金历史迁移写入冲突');
+        }
+        if (migrated.changed) log.info({ event: 'funds_history_migrated', backfill: migrated.payload.funds?.historyBackfill?.pending || {} }, 'legacy funds history migrated');
+      }
+    } catch (error) {
+      log.error({ event: 'funds_history_migration_failed', message: error?.message || String(error) }, 'legacy funds history migration failed');
     }
     server.listen(port, "0.0.0.0", () => {
       const storageLabel =

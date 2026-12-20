@@ -1,7 +1,7 @@
 // 票 04：借款登记保存即入账，不再有待核实、已核实、已驳回与核实/驳回/撤销核实动作。
 import { expect, it } from 'vitest';
 import { saveBorrowingRecord } from '../../server/borrowing.mjs';
-import { fundsHistoryView, previewFundsHistory, protectReconciledFundsHistory, reconcileFundsHistory, rejectSubmittedPayment, revokeFundsReconciliation } from '../../server/funds-history.mjs';
+import { previewFundsHistory, protectReconciledFundsHistory } from '../../server/funds-history.mjs';
 import { fundsBalanceMinor } from '../../server/funds-ledger.mjs';
 
 function fixture() {
@@ -12,7 +12,7 @@ function fixture() {
       { id: 'viewer', role: '文员', status: '正常', permissionGroupId: 'viewer' },
     ],
     permissionGroups: [
-      { id: 'editor', permissions: ['borrowingView', 'borrowingEdit', 'fundsView', 'fundsPost', 'fundsHistoryView'] },
+      { id: 'editor', permissions: ['borrowingView', 'borrowingEdit', 'fundsView', 'fundsPost'] },
       { id: 'viewer', permissions: ['borrowingView'] },
     ],
     funds: {
@@ -53,9 +53,7 @@ it('posts a borrowing record on save as an outflow with balance change', () => {
   expect(next.funds.entries).toHaveLength(1);
   expect(next.funds.entries[0]).toMatchObject({ accountId: 'a1', occurredOn: '2026-11-20', amountMinor: -380000, kind: 'expense' });
   expect(fundsBalanceMinor(next, 'a1')).toBe(1000000 - 380000);
-  // 已入账借款不进待核实列表，也不再有核实/驳回/撤销核实入口。
-  expect(fundsHistoryView(next, 'editor').pending).toEqual([]);
-  expect(fundsHistoryView(next, 'editor').verified).toEqual([]);
+  // 已入账借款的证据完整（previewFundsHistory 的待核实预览里不再出现它）。
   expect(previewFundsHistory(next).pending).toEqual([]);
 });
 
@@ -73,7 +71,7 @@ it('posts inflow directions as income and rejects insufficient balance', () => {
   expect(payload.funds.events).toEqual([]);
 });
 
-it('rejects missing proof and blocks the legacy review actions for borrowing', () => {
+it('rejects missing proof and missing permissions without touching the payload', () => {
   const payload = fixture();
   expect(() => saveBorrowingRecord(payload, 'editor', command(payload, { attachments: [] }))).toThrow('请至少上传一份凭证');
   expect(() => saveBorrowingRecord(payload, 'viewer', command(payload))).toThrow(/FORBIDDEN|权限/);
@@ -81,18 +79,7 @@ it('rejects missing proof and blocks the legacy review actions for borrowing', (
   const noPost = fixture();
   noPost.permissionGroups[0].permissions = ['borrowingView', 'borrowingEdit', 'fundsView'];
   expect(() => saveBorrowingRecord(noPost, 'editor', command(noPost))).toThrow('无此资金账户操作权限');
-  const key = JSON.stringify(['borrowing', 'borrowing:rec1']);
-  const historical = fixture();
-  historical.funds.borrowingRecords = [{ id: 'rec1', recordNumber: 'JK-20261120-00001', type: '借出', borrowerId: 'b1', amountMinor: 380000, accountId: 'a1', occurredOn: '2026-11-20', externalDocNumber: '', note: '', attachments: [{ id: 'att1', name: '借条', url: '/uploads/att1' }], status: 'pending', version: 1, reviewVersion: 0, createdBy: 'editor', createdAt: '2026-11-20T03:00:00.000Z', updatedBy: 'editor', updatedAt: '2026-11-20T03:00:00.000Z' }];
-  expect(fundsHistoryView(historical, 'editor').pending).toEqual([]);
-  const item = previewFundsHistory(historical, { includePosted: true }).pending.find(value => value.key === key)!;
-  expect(item).toBeTruthy();
-  expect(() => reconcileFundsHistory(historical, 'admin', { type: 'funds.reconcile', key, fingerprint: item.fingerprint, version: 3, sourceVersion: 1 })).toThrow('该来源已登记即入账，无需资金核实');
-  expect(() => rejectSubmittedPayment(historical, 'editor', { type: 'funds.payment.reject', operationId: 'reject-1', key, version: 3 })).toThrow('已登记即入账');
-  // 已入账的借款事件也不允许撤销核实。
-  const posted = saveBorrowingRecord(fixture(), 'editor', command(fixture())).payload;
-  const event = posted.funds.events[0];
-  expect(() => revokeFundsReconciliation(posted, 'editor', { type: 'funds.reconcile.revoke', operationId: 'revoke-1', eventId: event.id, eventVersion: event.version, version: posted.funds.version, reason: '误核实' })).toThrow('该来源已登记即入账，不能撤销核实');
+  expect(payload.funds.events).toEqual([]);
 });
 
 it('locks posted borrowing records against direct modification', () => {

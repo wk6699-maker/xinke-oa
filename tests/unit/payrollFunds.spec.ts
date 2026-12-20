@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { payrollFundsCommand } from '../../server/payroll-funds-command.mjs';
 import { payrollPaymentView } from '../../server/payroll-payments.mjs';
-import { fundsHistoryView, protectReconciledFundsHistory } from '../../server/funds-history.mjs';
+import { protectReconciledFundsHistory } from '../../server/funds-history.mjs';
 
 const proof = [{ id: 'upload-abc123.png', name: 'proof.png', url: '/uploads/upload-abc123.png' }];
 
@@ -119,8 +119,6 @@ describe('payroll installment payments', () => {
     state = first.payload;
     expect(state.payroll.records[0].paymentRecords.map((payment: { status: string }) => payment.status)).toEqual(['verified']);
     expect(state.funds.entries).toEqual([expect.objectContaining({ accountId: 'cash', amountMinor: -6000 })]);
-    expect(fundsHistoryView(state, 'admin').pending.filter(row => row.sourceType === 'payrollPayment')).toEqual([]);
-    expect(fundsHistoryView(state, 'admin').verified.filter(row => row.sourceType === 'payrollPayment')).toEqual([]);
     // 登记第二笔：收付保护不得把登记判成篡改。
     const second = payrollFundsCommand(state, 'admin', register(state, { amount: 40, date: '2026-11-16' }));
     expect(second.payload.payroll.records[0].paymentRecords).toHaveLength(2);
@@ -169,8 +167,6 @@ describe('payroll installment payments', () => {
     expect(events.map((event: { sourceId: string }) => event.sourceId).sort()).toEqual(paymentIds.map((id: string) => `payroll:salary:${id}`).sort());
     expect(new Set(events.map((event: { evidenceFingerprint: string }) => event.evidenceFingerprint)).size).toBe(2);
     expect(state.funds.entries).toHaveLength(2);
-    expect(fundsHistoryView(state, 'admin').pending.filter(row => row.sourceType === 'payrollPayment')).toEqual([]);
-    expect(fundsHistoryView(state, 'admin').verified.filter(row => row.sourceType === 'payrollPayment')).toEqual([]);
   });
 
   it('keeps every posted installment evidence in the guard when a third installment is registered afterwards', () => {
@@ -185,7 +181,5 @@ describe('payroll installment payments', () => {
     expect(state.funds.entries).toHaveLength(3);
     // 保护区认可已入账的三笔：同一份状态再走一遍保护不抛错。
     expect(() => protectReconciledFundsHistory(state, structuredClone(state))).not.toThrow();
-    expect(fundsHistoryView(state, 'admin').pending.filter(row => row.sourceType === 'payrollPayment')).toEqual([]);
-    expect(fundsHistoryView(state, 'admin').verified.filter(row => row.sourceType === 'payrollPayment')).toEqual([]);
   });
 });

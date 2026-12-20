@@ -50,8 +50,9 @@ test('供应商结算逐笔付款并保留明细', async ({ page }, testInfo) =>
     await expect(payment.getByRole('link', { name, exact: true })).toBeVisible();
     await payment.getByRole('button', { name: '登记付款', exact: true }).click();
     await expect(payment).toHaveCount(0);
-    await expect(row.getByRole('cell').nth(3)).toHaveText(total.toFixed(2));
-    await expect(row.getByRole('cell').nth(5)).toHaveText((5000 - total).toFixed(2));
+    // 采购结算列：供应商 | 费用类型 | 费用单据 | 应付 | 已付款 | 退货冲抵 | 未付款（票 01 起多了「费用类型」列）。
+    await expect(row.getByRole('cell').nth(4)).toHaveText(total.toFixed(2));
+    await expect(row.getByRole('cell').nth(6)).toHaveText((5000 - total).toFixed(2));
   }
   await page.reload();
   await row.getByRole('button', { name: '付款明细', exact: true }).click();
@@ -68,7 +69,7 @@ test('供应商结算逐笔付款并保留明细', async ({ page }, testInfo) =>
   // 票 03：供应商付款登记即入账，已入账的付款不能再直接删除（删掉分录要等受控更正）。
   const deletion = await api.command({ type: 'supplierPayment.delete', data: { id: stored.id, version: stored.version, paymentId: stored.supplierPayments[0].id } });
   expect(deletion.status, JSON.stringify(deletion.body)).toBe(400);
-  expect(deletion.body.error).toContain('先撤销核实');
+  expect(deletion.body.error).toContain('已入账收付不可直接修改或删除');
   const returned = await confirm({ kind: 'supplierReturn', supplierId: supplier.id, date: '2026-10-17', lines: [{ productId: product.id, quantity: '1', unitPrice: '5000' }] });
   await page.reload();
   await openGroup('财务管理');

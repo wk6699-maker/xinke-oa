@@ -149,7 +149,7 @@ export default function BorrowingLedger({
         <ToolbarFilter>
           <select value={filters.status} aria-label="入账状态" onChange={event => onFilters({ ...filters, status: event.target.value as BorrowingRecordStatus | "all" })}>
             <option value="all">全部</option>
-            <option value="pending">待核实</option>
+            <option value="pending">待补录</option>
             <option value="verified">已入账</option>
             <option value="rejected">已驳回</option>
           </select>
@@ -221,7 +221,7 @@ export default function BorrowingLedger({
             </div>
           </div>
           {summary.pendingCount > 0 && (
-            <p className="borrowing-pending-note" role="status">有 {summary.pendingCount} 笔记录待核实，未计入统计。</p>
+            <p className="borrowing-pending-note" role="status">有 {summary.pendingCount} 笔记录待补录，未计入统计。</p>
           )}
           {loading ? (
             <p role="status">正在加载借款记录…</p>

@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { inventoryFixture } from '../inventory-fixture.mjs';
 
-// 票 04：借款、工资发放、日常费用付款登记即入账后，资金核实接口不再接受对这三类来源的
-// 核实、驳回、撤销核实请求（票 05 下线资金核实页签与弹窗）。这里直接从服务端验拒止。
+// 票 05：资金核实页签与弹窗下线后，服务端对全部来源都不再接受核实、驳回、撤销核实请求。
+// 这里直接从服务端验拒止。
 test('direct-posted borrowing, payroll and daily expense payments refuse reconciliation commands', async () => {
   const api = await inventoryFixture(19421);
   try {
@@ -15,7 +15,7 @@ test('direct-posted borrowing, payroll and daily expense payments refuse reconci
       const body = { type, operationId: `revoke-${type}`, version: await version(), sourceVersion: 1, key, eventId: 'e', eventVersion: 1, fingerprint: 'f', reason: '账户需要重新核对', splits: [] };
       const response = await api.request('/api/funds/commands', body);
       expect(response.status, JSON.stringify(response.body)).toBe(400);
-      if (type === 'funds.payment.reject') expect(response.body.error).toContain('不再支持核实、驳回或撤销核实');
+      expect(response.body.error).toContain('资金核实已下线');
     }
   } finally { await api.close(); }
 });

@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest';
 import { inventoryFundsCommand } from '../../server/inventory-funds-command.mjs';
-import { fundsHistoryView, reconcileFundsHistory } from '../../server/funds-history.mjs';
 
 const proof = [{ id: 'upload-1234-abcd.txt', name: 'refund.txt', url: '/uploads/upload-1234-abcd.txt' }];
 function fixture(): any {
@@ -24,15 +23,12 @@ it('supplier refund requires attachments and a valid matching account without mu
   expect(state).toEqual(before);
 });
 
-it('supplier refund posts straight into the chosen account and refuses verification actions', () => {
+it('supplier refund posts straight into the chosen account and replays idempotently', () => {
   const state = fixture();
   const input = command();
   const saved = inventoryFundsCommand(state, 'admin', input);
   expect(saved.result.accountId).toBe('cash');
   expect(saved.payload.funds.entries).toEqual([expect.objectContaining({ accountId: 'cash', amountMinor: 12025 })]);
   expect(saved.payload.funds.events.at(-1)).toMatchObject({ sourceType: 'supplierRefund', direction: 'in' });
-  expect(fundsHistoryView(saved.payload, 'admin').pending).toEqual([]);
-  expect(fundsHistoryView(saved.payload, 'admin').verified).toEqual([]);
   expect(inventoryFundsCommand(saved.payload, 'admin', input).replay).toBe(true);
-  expect(() => reconcileFundsHistory(saved.payload, 'admin', { type: 'funds.reconcile', operationId: crypto.randomUUID(), version: saved.payload.funds.version, sourceVersion: 1, key: JSON.stringify(['supplierRefund', `refund:${saved.result.id}`]), fingerprint: 'x', reason: 'Checked refund', splits: [{ accountId: 'cash', amountMinor: 12025 }] })).toThrow('无需资金核实');
 });

@@ -39,14 +39,12 @@ it('posts a purchase payment directly with rollback, concurrent replay and delet
     expect(ledger.status, JSON.stringify(ledger.body)).toBe(200);
     expect(ledger.body.entries).toHaveLength(1);
     expect(ledger.body.closingMinor).toBe(4000);
-    const history = await api.request('/api/funds/history');
-    expect(history.status, JSON.stringify(history.body)).toBe(200);
-    expect(history.body.pending.some(item => item.sourceType === 'supplierPayment')).toBe(false);
-    expect(history.body.verified.some(item => item.sourceType === 'supplierPayment')).toBe(false);
-    const verification = { type: 'funds.reconcile', operationId: 'verify-purchase-payment', version: history.body.version, sourceVersion: 1, key: JSON.stringify(['supplierPayment', `purchase:${doc.id}:${command.operationId}`]), fingerprint: 'stale', reason: '核对付款凭证', verificationAttachments: [upload.body.attachment], splits: command.funds.splits };
+    expect((await api.request('/api/funds/history')).status).toBe(404);
+    const fundsVersion = (await api.request('/api/funds/accounts')).body.version;
+    const verification = { type: 'funds.reconcile', operationId: 'verify-purchase-payment', version: fundsVersion, sourceVersion: 1, key: JSON.stringify(['supplierPayment', `purchase:${doc.id}:${command.operationId}`]), fingerprint: 'stale', reason: '核对付款凭证', verificationAttachments: [upload.body.attachment], splits: command.funds.splits };
     const verified = await api.request('/api/funds/commands', verification);
     expect(verified.status, JSON.stringify(verified.body)).toBe(400);
-    expect(verified.body.error).toContain('无需资金核实');
+    expect(verified.body.error).toContain('资金核实已下线');
     ledger = await api.request(`/api/funds/ledger?accountId=${encodeURIComponent(account.body.result.account.id)}`);
     expect(ledger.body.entries).toHaveLength(1);
     expect(ledger.body.closingMinor).toBe(4000);
@@ -58,7 +56,7 @@ it('posts a purchase payment directly with rollback, concurrent replay and delet
     expect((await api.command(legacy)).status).toBe(400);
     const deleted = await api.command({ type: 'supplierPayment.delete', data: { id: doc.id, version: doc.version, paymentId: command.operationId } });
     expect(deleted.status, JSON.stringify(deleted.body)).toBe(400);
-    expect(deleted.body.error).toContain('先撤销核实');
+    expect(deleted.body.error).toContain('已入账收付不可直接修改或删除');
     expect((await api.request('/api/state')).body).toEqual(snapshot);
     expect((await api.request('/api/inventory')).body).toEqual(inventorySaved);
     const login = await api.request('/api/auth/login', { identifier: 'operator', password: api.password });

@@ -20,7 +20,7 @@ export function payrollUnpaidMinor(record: PayrollRecord): number {
 
 // 批次状态文案：明细是唯一的状态来源，记录级三态由它们重算。
 export const payrollPaymentStatusLabels: Record<PayrollPayment['status'], string> = {
-  pending: '待核实', verified: '已入账', rejected: '已驳回',
+  pending: '待补录', verified: '已入账', rejected: '已驳回',
 };
 
 // 记录级三态文案：列表、详情与工资条打印共用这一份，不再各自硬编码。

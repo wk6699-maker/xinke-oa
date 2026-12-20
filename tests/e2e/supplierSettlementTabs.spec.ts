@@ -436,15 +436,11 @@ test('采购与退货结算独立显示、保留筛选并支持统计跳转', as
   await expect(refundDialog).toBeHidden();
   const savedRefund = (await api.request('/api/inventory')).body.refunds.find(item => item.sourceId === returnId);
   expect(savedRefund).toBeDefined();
-  // 票 03：供应商退款登记保存即入账，不再进入资金核实。
-  const refundHistory = (await api.request('/api/funds/history')).body;
-  expect(refundHistory.pending.some(item => item.sourceType === 'supplierRefund')).toBe(false);
-  expect(refundHistory.verified.some(item => item.sourceType === 'supplierRefund')).toBe(false);
   const refundLedger = (await api.request(`/api/funds/ledger?accountId=${refundAccountId}`)).body;
   expect(refundLedger.entries).toHaveLength(1);
   expect(refundLedger.closingMinor).toBe(250000);
   await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
-  await expect(page.locator('.funds-history-table tbody tr').filter({ hasText: supplier.name })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: '资金核实', exact: true })).toHaveCount(0);
   await sidebar.getByRole('button', { name: '退款管理', exact: true }).click();
   await page.getByRole('tab', { name: '供应商退款管理', exact: true }).click();
   await returnRow.getByRole('button', { name: '退款明细', exact: true }).click();

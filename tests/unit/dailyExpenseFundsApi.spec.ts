@@ -35,10 +35,8 @@ it('daily expense payments post immediately on registration and keep the guard s
     // 重放不重复扣款。
     expect((await api.request(ledger)).body).toMatchObject({ closingMinor: 4000 });
     expect((await api.request(ledger)).body.entries).toHaveLength(1);
-    // 已入账的日常费用付款不再出现在资金核实的待核实或已核实清单里。
-    const history = (await api.request('/api/funds/history')).body;
-    expect(history.pending.filter((item: any) => item.sourceType === 'dailyExpensePayment')).toEqual([]);
-    expect(history.verified.filter((item: any) => item.sourceType === 'dailyExpensePayment')).toEqual([]);
+    // 资金核实页签与接口已下线（票 05）。
+    expect((await api.request('/api/funds/history')).status).toBe(404);
     // 客户端不得自行带资金字段绕过入账路径。
     const fresh = (await api.request('/api/daily-expense-payment?id=daily')).body;
     const forged = { ...command, operationId: 'daily-forged', data: { ...command.data, fingerprint: fresh.fingerprint, amount: '40' }, funds: { version: (await api.request('/api/funds/accounts')).body.version, splits: [{ accountId, amountMinor: 4000 }] } };

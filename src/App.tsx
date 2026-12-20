@@ -1824,7 +1824,7 @@ function AppContent() {
         clientsExpanded={clientsExpanded} companyExpensesExpanded={companyExpensesExpanded} clientGroups={clientGroups}
         hasFilteredClients={filteredClients.length > 0} renderClientGroup={renderClientGroup}
         onDashboard={() => { setActive("dashboard"); setMobileNavOpen(false); }}
-        canViewInventoryPage={key => canAccess(key as PermissionKey)} canViewSupplierAccounting={canAccess('financialSupplierAccounting')} canViewSupplierPurchases={canAccess('supplierPurchaseView')} financialView={financialView} canViewRefundManagement={refundManagementVisible} canViewFunds={(canAccess('fundsView') || canAccess('fundsHistoryView'))} canViewInvoices={canAccess('invoiceLedgerView')} canViewFinancial={(canAccess('fundsView') || canAccess('fundsHistoryView')) || refundManagementVisible || canAccess('financial') || canViewCostPaymentStatistics || canAccess('supplierPurchaseView') || canAccess('borrowingView') || expensePaymentsVisible} canViewExpensePayments={expensePaymentsVisible} canViewReminders={canAccess('financialCustomerReminders')} canViewClientProfitAnalysis={canViewClientProfitAnalysis}
+        canViewInventoryPage={key => canAccess(key as PermissionKey)} canViewSupplierAccounting={canAccess('financialSupplierAccounting')} canViewSupplierPurchases={canAccess('supplierPurchaseView')} financialView={financialView} canViewRefundManagement={refundManagementVisible} canViewFunds={canAccess('fundsView')} canViewInvoices={canAccess('invoiceLedgerView')} canViewFinancial={canAccess('fundsView') || refundManagementVisible || canAccess('financial') || canViewCostPaymentStatistics || canAccess('supplierPurchaseView') || canAccess('borrowingView') || expensePaymentsVisible} canViewExpensePayments={expensePaymentsVisible} canViewReminders={canAccess('financialCustomerReminders')} canViewClientProfitAnalysis={canViewClientProfitAnalysis}
         onFinancial={view => { setFinancialView(view); setInventorySourceId(undefined); setActive('financial'); setMobileNavOpen(false); }}
         inventoryView={inventoryView} inventoryExpanded={inventoryExpanded} canViewInventoryCost={session?.role === '管理员' || Boolean(sessionPermissionGroup?.permissions.includes('inventoryCost'))}
         onInventoryView={view => { setInventorySourceId(undefined); setInventoryView(view); setActive('inventory'); setMobileNavOpen(false); }}
@@ -1874,7 +1874,7 @@ function AppContent() {
         />
         {pages}
 
-        {active === 'financial' && financialView === 'funds' && (canAccess('fundsView') || canAccess('fundsHistoryView')) && session && <FundsLedgerView session={session} users={users} permissions={sessionPermissionGroup?.permissions || []} onOpenSource={fundsHandlers.openSource} />}
+        {active === 'financial' && financialView === 'funds' && canAccess('fundsView') && session && <FundsLedgerView session={session} users={users} permissions={sessionPermissionGroup?.permissions || []} onOpenSource={fundsHandlers.openSource} />}
         {active === "financial" && financialView === 'reminders' && canAccess('financialCustomerReminders') && <RemindersView
           collapsed={remindersCollapsed}
           onToggle={() => setRemindersCollapsed((current) => !current)}

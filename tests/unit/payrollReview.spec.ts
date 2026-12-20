@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { payrollFundsCommand } from '../../server/payroll-funds-command.mjs';
 import { payrollPaymentView } from '../../server/payroll-payments.mjs';
 import { salaryFields } from '../../server/payroll.mjs';
-import { fundsHistoryView, protectReconciledFundsHistory, rejectSubmittedPayment, reconcileFundsHistory } from '../../server/funds-history.mjs';
+import { protectReconciledFundsHistory } from '../../server/funds-history.mjs';
 
 function fixture(): any {
   return { users: [{ id: 'admin', name: 'Admin', role: '管理员', status: '正常' }], employees: ['Admin'],
@@ -22,7 +22,6 @@ it('saving wages never produces a payment installment or a verification item', (
   const saved = payrollFundsCommand(state, 'admin', { type: 'save', data: salary() });
   expect(saved.result).toMatchObject({ status: 'draft', paymentRecords: [] });
   expect(saved.payload.funds).toEqual(before.funds);
-  expect(fundsHistoryView(saved.payload, 'admin').pending).toEqual([]);
   // 记录上的资金字段与旧审批入口都不存在了。
   for (const type of ['submit', 'approve', 'reject', 'pay']) expect(() => payrollFundsCommand(state, 'admin', { type })).toThrow('FORBIDDEN');
   expect(state).toEqual(before);
@@ -37,22 +36,7 @@ it('registering an installment posts it immediately and leaves nothing in the re
   // 票 04：登记保存即入账，资金分录当场出现，余额当场减少。
   expect(registered.payload.funds.entries).toEqual([expect.objectContaining({ accountId: 'cash', kind: 'expense', amountMinor: -350000 })]);
   expect(registered.payload.funds.events).toEqual([expect.objectContaining({ sourceType: 'payrollPayment', direction: 'out', amountMinor: 350000, evidenceFingerprint: expect.any(String) })]);
-  expect(fundsHistoryView(registered.payload, 'admin').pending).toEqual([]);
-  expect(fundsHistoryView(registered.payload, 'admin').verified).toEqual([]);
   expect(() => protectReconciledFundsHistory(registered.payload, structuredClone(registered.payload))).not.toThrow();
-});
-
-it('refuses reconciliation and rejection of a posted salary payment and keeps the guard satisfied', () => {
-  const saved = payrollFundsCommand(fixture(), 'admin', { type: 'save', data: salary() });
-  const registered = payrollFundsCommand(saved.payload, 'admin', register(saved.payload, saved.result.id));
-  const sourceId = `payroll:${saved.result.id}:${registered.result.id}`;
-  const item = fundsHistoryView(registered.payload, 'admin').pending.find(row => row.sourceId === sourceId);
-  // 已入账的工资付款不再进入核实清单，所以核实/驳回都无从发起。
-  expect(item).toBeUndefined();
-  const command = { type: 'funds.reconcile', operationId: 'salary-review', version: registered.payload.funds.version, sourceVersion: 1, key: JSON.stringify(['payrollPayment', sourceId]), fingerprint: 'x', reason: 'Checked salary', verificationAttachments: proof, splits: [{ accountId: 'cash', amountMinor: 350000 }] };
-  expect(() => reconcileFundsHistory(registered.payload, 'admin', command)).toThrow('已登记即入账');
-  expect(() => rejectSubmittedPayment(registered.payload, 'admin', { ...command, type: 'funds.payment.reject', reviewVersion: 1 })).toThrow('不再支持核实、驳回或撤销核实');
-  expect(() => protectReconciledFundsHistory(registered.payload, registered.payload)).not.toThrow();
 });
 
 it('refuses to edit a salary that already has a posted installment', () => {
@@ -70,6 +54,5 @@ it('legacy pending and approved salaries register installments without the old a
     expect(registered.payload.payroll.records[0]).toMatchObject({ status: 'paid', version: 2 });
     expect(registered.payload.payroll.records[0].paymentRecords).toHaveLength(1);
     expect(registered.payload.funds.entries).toHaveLength(1);
-    expect(fundsHistoryView(registered.payload, 'admin').pending).toHaveLength(0);
   }
 });

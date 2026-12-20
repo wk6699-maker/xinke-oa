@@ -86,10 +86,8 @@ describe('GET /api/payroll 读路径补归一化', () => {
   });
 });
 
-// 待核实清单（/api/funds/history）与工资视图是两条独立的读路径。
-// 旧模型记录没有笔级明细，清单按笔展开，不归一化就整条消失——
-// 用户在「资金核实」里看不到自己提交过的工资付款凭证。
-describe('GET /api/funds/history 读路径补归一化', () => {
+// 资金核实页签与 /api/funds/history 已下线（票 05）；工资读路径补归一化仍然保留。
+describe('工资读路径补归一化（资金核实接口已下线）', () => {
   let api: Awaited<ReturnType<typeof inventoryFixture>>;
   beforeAll(async () => {
     api = await inventoryFixture(18982, {
@@ -97,7 +95,6 @@ describe('GET /api/funds/history 读路径补归一化', () => {
         payload.employees = ['测试管理员'];
         payload.payroll = {
           records: [
-            // 已选好账户、填好日期、提交资金核实，但记录上没有笔级明细。
             {
               id: 'submitted-salary', status: 'pending', version: 3, net: 600, gross: 800, deduction: 200,
               base: 800, performance: 0, allowance: 0, bonus: 0, other: 0,
@@ -107,7 +104,6 @@ describe('GET /api/funds/history 读路径补归一化', () => {
               operatorId: 'admin', operatorName: '测试管理员',
               createdAt: '2026-10-31T02:00:00.000Z', updatedAt: '2026-11-05T06:00:00.000Z',
             },
-            // 草稿：还没有任何付款着落，不该被补出明细。
             {
               id: 'draft-salary', status: 'draft', version: 1, net: 300, gross: 300, deduction: 0,
               base: 300, performance: 0, allowance: 0, bonus: 0, other: 0,
@@ -128,30 +124,23 @@ describe('GET /api/funds/history 读路径补归一化', () => {
   }, 20000);
   afterAll(async () => { await api?.close(); });
 
-  it('已提交核实的旧记录仍补出待核实明细，但票 04 后不再进入资金核实清单', async () => {
-    const history = (await api.request('/api/funds/history')).body;
-    // 工资付款登记即入账，待核实/已核实清单里都不再有工资来源。
-    expect(history.pending.filter((item: any) => item.sourceType === 'payrollPayment')).toEqual([]);
-    expect(history.verified.filter((item: any) => item.sourceType === 'payrollPayment')).toEqual([]);
-    // 明细本身仍被补出来（钱没被确认过），金额与待核实形状保留。
+  it('旧记录仍补出明细，但资金核实接口已下线', async () => {
+    expect((await api.request('/api/funds/history')).status).toBe(404);
     const records = (await api.request('/api/payroll')).body.records;
     const submitted = records.find((item: any) => item.id === 'submitted-salary');
     expect(submitted.paymentRecords).toHaveLength(1);
     expect(submitted.paymentRecords[0]).toMatchObject({ id: 'legacy', amount: 600, status: 'pending', version: 1 });
   });
 
-  it('草稿不补明细，清单里也不出现', async () => {
-    const history = (await api.request('/api/funds/history')).body;
-    expect(history.pending.some((item: any) => item.sourceId.includes('draft-salary'))).toBe(false);
+  it('草稿不补明细', async () => {
     const records = (await api.request('/api/payroll')).body.records;
-    // 草稿原样返回，不会被补出明细。
     expect(records.find((item: any) => item.id === 'draft-salary').paymentRecords ?? []).toEqual([]);
   });
 
   it('读路径只改内存副本，不推进状态版本', async () => {
     const before = (await api.request('/api/state')).body.version;
-    await api.request('/api/funds/history');
-    await api.request('/api/funds/history');
+    await api.request('/api/payroll');
+    await api.request('/api/payroll');
     expect((await api.request('/api/state')).body.version).toBe(before);
   });
 });

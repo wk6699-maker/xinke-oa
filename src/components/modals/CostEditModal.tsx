@@ -86,7 +86,7 @@ export function CostEditModal({
   if (!costModal) return null;
   const company = selected?.company ?? clients.find((item) => item.id === formCost.clientId)?.company ?? "";
   const feedback = saveFeedback(costSaving, "");
-  const idleLabel = rejectedCostPayment ? "重新提交核实" : "保存成本费用";
+  const idleLabel = rejectedCostPayment ? "保存成本费用" : "保存成本费用";
   return (
     <Modal
       title={`${costModal === "new" ? "添加成本费用" : "修改成本费用"} · ${company}`}
@@ -236,7 +236,7 @@ export function CostEditModal({
         {costModal !== 'new' && canCreateCostPayment && !costModal.sourceId && costPaymentStatus(costModal) === 'unpaid' && costRemainingAmount(costModal) > 0 && <div className="full"><button type="button" className="secondary-btn" disabled={costSaving || pendingCostAttachments.length > 0} onClick={() => { const id = costModal.id; closeCostModal(); setDirectCostPaymentId(id); }}><Plus size={16} />登记成本付款</button></div>}
         {costModal !== "new" && costModal.paymentRecords?.map(record => <div className="full unpaid-cost-payment-record" key={record.id}>
           <strong>付款记录：{record.paymentDate} · {money(record.amount)} · {record.operatorName}</strong>
-          <span>{isPostedReviewProjection(record.paymentReview) ? '已入账' : record.paymentReview?.status === 'verified' ? '已核实入账' : record.paymentReview?.status === 'rejected' ? `已驳回：${record.paymentReview.rejectionReason}` : record.paymentReview ? '待核实' : '未选择账户'}</span>
+          <span>{isPostedReviewProjection(record.paymentReview) ? '已入账' : record.paymentReview?.status === 'verified' ? '已入账' : record.paymentReview?.status === 'rejected' ? `已驳回：${record.paymentReview.rejectionReason}` : record.paymentReview ? '待补录' : '未选择账户'}</span>
           {record.attachments.map(file => <a key={file.id} href={file.url} target="_blank" rel="noreferrer">{file.name}</a>)}
         </div>)}
       </fieldset>

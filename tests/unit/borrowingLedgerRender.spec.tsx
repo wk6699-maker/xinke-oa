@@ -53,7 +53,7 @@ it('renders the fixed column order, summary and pending hint', () => {
   expect(positions.every((position, index) => position > -1 && (index === 0 || position > positions[index - 1]))).toBe(true);
   expect(html).toContain('借出未收回');
   expect(html).toContain('3800.00 元');
-  expect(html).toContain('有 2 笔记录待核实');
+  expect(html).toContain('有 2 笔记录待补录');
   expect(html).toContain('张三');
   expect(html).toContain('JK-20261120-00001');
   expect(html).toContain('登记记录');

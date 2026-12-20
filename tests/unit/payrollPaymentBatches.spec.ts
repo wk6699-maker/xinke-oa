@@ -96,7 +96,7 @@ describe('工资导出按批次展开', () => {
     expect(lines[0].split(',')[0]).toBe('"记录编号"');
     expect(lines).toHaveLength(2);
     expect(lines[1]).toContain('"\'=1+1"');
-    expect(lines[1]).toContain('"待核实"');
+    expect(lines[1]).toContain('"待补录"');
   });
 });
 

@@ -65,7 +65,7 @@ it('lists each payment with its own date, amount, method, vouchers and reject ve
   expect(html).toContain('报销');
   expect(html).toContain('href="/uploads/upload-aaaa1111bbbb.png"');
   expect(html).toContain('Admin');
-  expect(html).toContain('待核实');
+  expect(html).toContain('待补录');
   const rejected = render({ history: [{ ...payment, status: 'rejected' as const }] });
   expect(rejected).toContain('已驳回');
   expect(rejected).toContain('funds-rejected-status');

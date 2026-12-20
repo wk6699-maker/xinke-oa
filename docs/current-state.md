@@ -6,7 +6,9 @@
 
 ## 基线数字
 
-**采集日期：2026-12-20（票 04 借款、工资发放、日常费用付款登记即入账，已含票 01、02、03）。** 下表数字来自 232 上当日 `npm run gate` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`~/t04-direct`**（本机工作树 `rsync` 同步；`node_modules` 软链到 `~/xinke-oa/node_modules`），Node v22.13.0（`export PATH=/home/wangke/.local/node-v22.13.0-linux-x64/bin:$PATH`），`TMPDIR=$HOME/tmp-e2e`。
+**采集日期：2026-12-20（票 05 资金核实页签下线与历史记录迁移，已含票 01–04）。** 下表数字来自 232 上当日 `npm run gate` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`~/t05`**（本机工作树 `.agents/worktrees/t05-history-migration` `rsync` 同步；`node_modules` 软链到 `~/xinke-oa/node_modules`），Node v22.13.0（`export PATH=/home/wangke/.local/node-v22.13.0-linux-x64/bin:$PATH`），`TMPDIR=$HOME/tmp-e2e`。
+
+**本批改动（票 05：资金核实页签下线与历史记录迁移，2026-12-20）**：资金账户管理去掉「资金核实」页签（`shared/funds-permissions.mjs` 的 `fundsSections` 三项，`FundsAccounts` 默认 `ledger`，删 `src/components/FundsHistory.tsx`）；服务端删除 `/api/funds/history`、`reconcileFundsHistory`/`revokeFundsReconciliation`/`rejectSubmittedPayment`/`deleteRejectedPayment` 与 `server/rejected-payment-delete.mjs`，`/api/funds/commands` 对 `funds.reconcile`、`funds.reconcile.revoke`、`funds.payment.reject`、`funds.payment.delete`、`funds.receipt.reject`、`funds.receipt.delete`、`funds.cost.reject` 统一 400「资金核实已下线，收付款登记后直接入账」；`server/funds-history.mjs` 只留 `previewFundsHistory`/`protectReconciledFundsHistory`/`evidenceFingerprint`/`payrollPaymentEvidence`/`activeFundsEvent`。新增 `server/funds-history-migration.mjs`（`migrateLegacyFundsHistory`：已选账户且证据完整的待核实记录自动入账并写 `verified`，未选账户或信息不全的记 `funds.historyBackfill.pending`「待补录」不出分录，已驳回原样保留；幂等 `funds.historyBackfill.version=1`），在 `server.mjs` 启动链 `initDatabase` 之后、`server.listen` 之前执行一次。`server/customer-receipt-funds.mjs` 允许历史未入账回款在来源页修改后重新保存即直接入账（`reviewVersion` 校验 + 写 `verified`）。前端旧核实文案统一改「待补录 / 已入账」（`ModulePages`、`CostEditModal`、`UnpaidCostsPanel`、`BorrowingLedger`、`CustomerRefundManagement`、`FundsLedger`、`fundEntity`、`payrollPayments`、`dailyExpensePayment`、`borrowingQuery`、`fundsHistoryPresentation`）。单测与 e2e 重写去核实环节（删 `tests/unit/rejectedPaymentDelete.spec.ts`，新增 `tests/unit/fundsHistoryMigration.spec.ts` 6 例，`tests/e2e/company-expense-payments.spec.ts` 两个来源跳转改走账户流水，`docs/tests-registry.md` 计数 225 / 46）。232 `npm run gate` 退出码 0：**225 文件 / 1622 通过 + 1 跳过（共 1623 项）**，check-size **357**、check-boundaries **333**、check-ui 通过、check-registry **271**（unit 225 / e2e 46）。差异：工资/日常费用/借款等历史已驳回记录在来源页修改后直接入账的完整改删能力归票 07，本票只做迁移与客户回款重提路径；生产数据迁移上线不执行。
 
 **本批改动（票 04：借款、工资发放、日常费用付款 3 类来源登记保存即入账，2026-12-20）**：服务端 `server/funds-history.mjs` 的 `directPostingSources` 由 5 类扩到 8 类（加 `payrollPayment`、`dailyExpensePayment`、`borrowing`），`rejectSubmittedPayment` / `reconcileFundsHistory` 对这三类按 key 前缀拒止（不再支持核实、驳回或撤销核实）；`server/payroll-funds-command.mjs` 登记工资付款后明细直接 `status:'verified'`、记录状态按已付金额重算、内部以 `payroll-payment:<id>` 入账；`server/inventory-funds-command.mjs` 的 `dailyExpense.save` / `dailyExpense.pay` 首笔登记后内部以 `daily-expense-payment:<id>` 入账；`server/borrowing.mjs` 的 `saveBorrowingRecord` 保存即 `verified` 并入账，方式按账户类型映射；`shared/payment-status.mjs` 状态文案改「已入账」。前端 `src/services/fundEntity.ts` 借款列表状态与筛选/CSV 同口径「已入账」，`payrollPayments.ts` / `dailyExpensePayment.ts` / `borrowingQuery.ts` 状态标签与 `CompanyPayrollSummary` / `DailyExpensePayment` / `PayrollPanel` / `BorrowingLedger` 的统计与文案同步去核实。232 `npm run gate` 退出码 0：**225 文件 / 1626 通过 + 1 跳过（共 1627 项）**，check-size **358**、check-boundaries **334**、check-ui 通过、check-registry **271**（unit 225 / e2e 46）。差异：工资审批模块 `server/finance-approvals.mjs` 已在本票之前删除，`financeWorkflow.enabled` 只剩死分支，验收③「审批前不入账、出纳执行后入账」无真实审批可验，票面如实记录。
 
@@ -112,11 +114,11 @@
 | ESLint | 0 error / **0 warning**（票 07 遗留的 `src/services/telemetry/install.ts:40` 未使用导入已由 `473691b` 清掉，2026-12-09 232 实测 `LINT_EXIT=0` 且无任何输出行） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 225 文件 / 1626 项通过 + 1 跳过（共 1627 项，2026-12-20 票 04 采集）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
-| 规模检查 | 扫描 358 个文件，豁免 0 个（2026-12-20 票 04） | `npm run check:size` |
-| import 边界 | 扫描 334 个文件，src 根仅 App/main（2026-12-20 票 04） | `npm run check:boundaries` |
+| 单元测试 | 225 文件 / 1622 项通过 + 1 跳过（共 1623 项，2026-12-20 票 05 采集）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
+| 规模检查 | 扫描 357 个文件，豁免 0 个（2026-12-20 票 05） | `npm run check:size` |
+| import 边界 | 扫描 333 个文件，src 根仅 App/main（2026-12-20 票 05） | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
-| 用例登记 | 271 个用例（单元 225 / E2E 46）全部已登记，计数行与实测一致（2026-12-20 票 04） | `npm run check:registry` |
+| 用例登记 | 271 个用例（单元 225 / E2E 46）全部已登记，计数行与实测一致（2026-12-20 票 05） | `npm run check:registry` |
 | 构建 | 主 chunk 512340 字节 / gzip 145.54KB（`dist/assets/index-Dcrpc9zO.js`，2026-12-19 费用明细分页改动后采集） | `npm run build` |
 | 主 CSS | 191668 字节 / gzip 31.51KB（`dist/assets/index-tDL-IrgT.css`，2026-12-19） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |

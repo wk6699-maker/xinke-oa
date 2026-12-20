@@ -196,29 +196,23 @@ test('工资登记付款页签保留六列并能登记付款，保存后表单�
   await expect(panel.locator('.profit-summary-grid')).toContainText('已发放工资¥300.00');
 });
 
-// 票 06：资金核实页点来源编号，要落到能处理它的地方，而不是只能看的旧页面。
-// 伪造一份资金核实预览，只留一条待核实记录，让 openSource 直接取到唯一业务记录而不弹「选择来源业务」。
-function pendingSource(sourceType: string, sourceId: string, recordId: string, documentNumber: string) {
+// 票 05：资金核实页签下线后，来源编号改从账户流水点进去：落到公司费用付款管理的对应页签并定位到那一条。
+function ledgerSource(sourceType: string, sourceId: string, recordId: string, documentNumber: string, label: string) {
   return {
-    key: `${sourceType}-source`,
-    sourceType,
-    sourceId,
-    documentNumber,
-    source: { type: sourceType, id: sourceId, records: [{ id: recordId, documentId: recordId, paymentId: sourceId }] },
-    fingerprint: 'test',
-    amountMinor: 30000,
-    occurredOn: '2026-11-25',
-    method: '银行转账',
-    issues: [],
+    version: 1, from: '', to: null, openingMinor: 0, incomeMinor: 0, expenseMinor: 30000, transferInMinor: 0, transferOutMinor: 0,
+    reversalMinor: 0, netMinor: -30000, closingMinor: -30000, negativeBalance: false,
+    entries: [{ id: 'source-entry', eventId: 'source-event', accountId, accountName: '工资付款账户', occurredOn: '2026-11-25', amountMinor: -30000, kind: 'expense', category: null, counterpartyName: '来源对照', note: '来源跳转', source: { type: sourceType, id: sourceId, label, records: [{ id: recordId, documentId: recordId, paymentId: sourceId, sourceNumber: documentNumber }] } }],
   };
 }
 
-test('工资付款的来源编号落到公司费用付款管理的工资登记付款页签并定位到那一条', async ({ page }) => {
+test('工资付款的来源编号从账户流水落到公司费用付款管理的工资登记付款页签并定位到那一条', async ({ page }) => {
   test.setTimeout(120000);
-  await page.route('**/api/funds/history', route => route.fulfill({ json: { version: 1, pending: [pendingSource('payrollPayment', 'test-payroll-payment', payrollRecordId, payrollRecordId)], verified: [], excluded: [] } }));
+  await page.route('**/api/funds/ledger?*', route => route.fulfill({ json: ledgerSource('payrollPayment', `payroll:${payrollRecordId}:payroll-payment`, payrollRecordId, payrollRecordId, '工资发放') }));
   await signIn(page);
   await openSub(page, '财务管理', '资金账户管理');
-  await page.locator('.funds-history-source-link').getByText(payrollRecordId, { exact: true }).click();
+  await expect(page.getByRole('tab', { name: '资金核实', exact: true })).toHaveCount(0);
+  await page.getByRole('tab', { name: '账户流水', exact: true }).click();
+  await page.locator('.funds-ledger-table').getByRole('button', { name: payrollRecordId, exact: true }).click();
 
   // 落点是公司费用付款管理，且停在工资登记付款页签，不是工资管理页。
   await expect(page.locator('main h2')).toHaveText('公司费用付款管理');
@@ -244,12 +238,14 @@ test('工资付款的来源编号落到公司费用付款管理的工资登记�
   await expect(boardToolbar.getByRole('button', { name: '清除来源筛选', exact: true })).toHaveCount(0);
 });
 
-test('日常费用付款的来源编号落到公司费用付款管理的日常费用登记付款页签并定位到那一条', async ({ page }) => {
+test('日常费用付款的来源编号从账户流水落到公司费用付款管理的日常费用登记付款页签并定位到那一条', async ({ page }) => {
   test.setTimeout(120000);
-  await page.route('**/api/funds/history', route => route.fulfill({ json: { version: 1, pending: [pendingSource('dailyExpensePayment', 'test-daily-payment', dailyExpenseId, dailyDocId)], verified: [], excluded: [] } }));
+  await page.route('**/api/funds/ledger?*', route => route.fulfill({ json: ledgerSource('dailyExpensePayment', `expense:${dailyExpenseId}:daily-payment`, dailyExpenseId, dailyDocId, '日常费用付款') }));
   await signIn(page);
   await openSub(page, '财务管理', '资金账户管理');
-  await page.locator('.funds-history-source-link').getByText(dailyDocId, { exact: true }).click();
+  await expect(page.getByRole('tab', { name: '资金核实', exact: true })).toHaveCount(0);
+  await page.getByRole('tab', { name: '账户流水', exact: true }).click();
+  await page.locator('.funds-ledger-table').getByRole('button', { name: dailyDocId, exact: true }).click();
 
   await expect(page.locator('main h2')).toHaveText('公司费用付款管理');
   const tabs = page.getByRole('tablist', { name: '公司费用付款管理页面' });

@@ -40,18 +40,14 @@ it('posts a borrowing on save with CAS, replay and duplicate-operation rejection
     // 已入账借款受保护：整包候选把借款记录删掉/改金额必须被拒（资金域不在公共 state 里，直接验保护函数）。
     expect(() => protectReconciledFundsHistory(payload, { ...payload, funds: { ...payload.funds, borrowingRecords: [] } })).toThrow('直接修改或删除');
     expect(() => protectReconciledFundsHistory(payload, { ...payload, funds: { ...payload.funds, borrowingRecords: [{ ...payload.funds.borrowingRecords[0], amountMinor: 999 }] } })).toThrow('直接修改或删除');
-    // 不再提供核实/驳回/撤销核实：借款不出现在资金核实清单里。
-    const history = await api.request('/api/funds/history');
-    expect(history.status).toBe(200);
-    expect(history.body.pending.filter((value: any) => value.sourceType === 'borrowing')).toEqual([]);
-    expect(history.body.verified.filter((value: any) => value.sourceType === 'borrowing')).toEqual([]);
+    // 资金核实接口已下线（票 05），路径不再存在。
+    expect((await api.request('/api/funds/history')).status).toBe(404);
+    expect((await api.request('/api/funds/history', undefined, 'GET', { cookie: '' })).status).toBe(404);
     const login = await api.request('/api/auth/login', { identifier: 'operator', password: api.password });
     const cookie = login.response.headers.get('set-cookie')!.split(';')[0];
-    expect((await api.request('/api/funds/history', undefined, 'GET', { cookie })).status).toBe(403);
     const denied = await api.request('/api/borrowing/commands', { ...command, operationId: 'borrow-operator' }, 'POST', { cookie });
     expect([400, 403]).toContain(denied.status);
     expect((await api.request('/api/borrowing/records')).body.records).toHaveLength(1);
-    expect((await api.request('/api/funds/history', undefined, 'GET', { cookie: '' })).status).toBe(401);
   } finally { await api.close(); }
 }, 30000);
 

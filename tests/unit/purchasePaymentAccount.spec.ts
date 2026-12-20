@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { inventoryFundsCommand } from '../../server/inventory-funds-command.mjs';
 import { inventoryView } from '../../server/inventory.mjs';
-import { fundsHistoryView, previewFundsHistory, reconcileFundsHistory, protectReconciledFundsHistory } from '../../server/funds-history.mjs';
+import { previewFundsHistory, protectReconciledFundsHistory } from '../../server/funds-history.mjs';
 import { fundsBalanceMinor } from '../../server/funds-ledger.mjs';
 
 function fixture() {
@@ -43,8 +43,6 @@ it('exposes the confirmed paid purchase with its actual amount, date and account
   expect(f.state().funds.entries).toHaveLength(1);
   expect(f.state().funds.events[0]).toMatchObject({ sourceType: 'supplierPayment', direction: 'out', amountMinor: 10000 });
   expect(confirmed.supplierPaidAmount).toBe(100);
-  expect(fundsHistoryView(f.state(), 'admin').pending).toEqual([]);
-  expect(fundsHistoryView(f.state(), 'admin').verified).toEqual([]);
   expect(posted[0].source).toBeUndefined();
 });
 
@@ -66,7 +64,6 @@ it('recovers previously confirmed explicit accounts read-only without guessing l
 it('does not submit drafts or unpaid purchases, and does not duplicate confirmed payments on replay', () => {
   const f = fixture();
   const draft = f.save([{ ...f.line, supplierPaymentStatus: 'onAccount' }]);
-  expect(fundsHistoryView(f.state(), 'admin').pending).toEqual([]);
   f.command('document.confirm', { id: draft.id, version: draft.version });
   expect(f.state().funds.entries).toEqual([]);
   const paid = f.save();
@@ -75,7 +72,6 @@ it('does not submit drafts or unpaid purchases, and does not duplicate confirmed
   const replay = inventoryFundsCommand(saved.payload, 'admin', request);
   expect(replay.replay).toBe(true);
   expect(replay.payload.funds.entries).toHaveLength(1);
-  expect(fundsHistoryView(replay.payload, 'admin').pending).toEqual([]);
 });
 
 it('keeps mixed paid and unpaid lines separate and refuses account edits after posting', () => {
@@ -90,18 +86,15 @@ it('keeps mixed paid and unpaid lines separate and refuses account edits after p
   expect(() => f.command('purchasePayment.account', { id: confirmed.id, version: confirmed.version, lineId: confirmed.lines[0].id, accountId: 'other' })).toThrow('已入账的付款不能修改付款账户');
 });
 
-it('posts on confirmation, exposes no verification action and preserves the posted record without duplicates', () => {
+it('posts on confirmation and preserves the posted record without duplicates', () => {
   const f = fixture();
   const draft = f.save();
   f.command('document.confirm', { id: draft.id, version: draft.version });
   expect(f.state().funds.entries).toHaveLength(1);
   expect(f.state().funds.entries[0].amountMinor).toBe(-10000);
   expect(fundsBalanceMinor(f.state(), 'cash')).toBe(10000);
-  expect(fundsHistoryView(f.state(), 'admin').pending).toEqual([]);
-  expect(fundsHistoryView(f.state(), 'admin').verified).toEqual([]);
   const item = previewFundsHistory(f.state(), { includePosted: true }).pending[0];
-  const request = { type: 'funds.reconcile', operationId: 'verify', version: f.state().funds.version, sourceVersion: 1, key: item.key, fingerprint: item.fingerprint, reason: '核对采购付款', splits: [{ accountId: 'cash', amountMinor: 10000 }] };
-  expect(() => reconcileFundsHistory(f.state(), 'admin', request)).toThrow('无需资金核实');
+  expect(item.issues).toEqual([]);
   expect(() => protectReconciledFundsHistory(f.state(), f.state())).not.toThrow();
 });
 

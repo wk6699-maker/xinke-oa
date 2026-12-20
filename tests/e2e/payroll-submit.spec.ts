@@ -32,7 +32,7 @@ test.afterAll(async () => {
 // Modal 组件没有 role="dialog"，只能按标题过滤 .modal。
 const paymentDialog = (page: Page) => page.locator('.modal').filter({ has: page.getByRole('heading', { name: '登记工资付款', exact: true }) });
 
-// 侧栏父级按钮是 toggle：这条链路里来回切换台账页与资金核实页，直接点父级会把已展开的子项折叠掉，
+// 侧栏父级按钮是 toggle：这条链路里来回切换台账页与资金账户管理页，直接点父级会把已展开的子项折叠掉，
 // 所以按 aria-expanded 判一次再点，写成幂等的 openSub（与 payroll-payments.spec.ts 同口径）。
 async function openSub(page: Page, parent: string, child: string) {
   const sidebar = page.locator('.app-sidebar');
@@ -73,12 +73,9 @@ test('saving wages keeps the record a draft and registering a payment posts imme
   const saved = (await api.request('/api/payroll')).body.records.find((item: { employeeName: string }) => item.employeeName === '仓管');
   expect(saved.month).toBe(MONTH);
   expect(saved.paymentRecords).toEqual([]);
-  const historyBefore = await api.request('/api/funds/history');
-  expect(historyBefore.status, JSON.stringify(historyBefore.body)).toBe(200);
-  expect(historyBefore.body.pending.filter((item: { sourceType: string }) => item.sourceType === 'payrollPayment')).toEqual([]);
 
   // 登记一笔付款要走财务组「公司费用付款管理」的「工资登记付款」页签，登记后记录才变「未付清」，
-  // 此时资金核实列表出现一条待核实证据。弹窗是三段式：明细表 + 默认收起的表单。
+  // 弹窗是三段式：明细表 + 默认收起的表单。
   await openSub(page, '财务管理', '公司费用付款管理');
   await page.getByRole('tab', { name: '工资登记付款', exact: true }).click();
   const boardPanel = page.locator('#expense-payment-panel-payroll');
@@ -99,11 +96,8 @@ test('saving wages keeps the record a draft and registering a payment posts imme
   await expect(payment).toHaveCount(0);
   // 票 04：登记即入账——金额登记完记录当场就是已发放，不再有待核实这一步。
   await expect(boardRow.locator('[data-label="状态"]')).toHaveText('已发放');
-  const history = await api.request('/api/funds/history');
-  expect(history.status, JSON.stringify(history.body)).toBe(200);
-  // 资金核实列表不再有工资来源的待核实或已核实记录。
-  expect(history.body.pending.filter((item: { sourceType: string }) => item.sourceType === 'payrollPayment')).toEqual([]);
-  expect(history.body.verified.filter((item: { sourceType: string }) => item.sourceType === 'payrollPayment')).toEqual([]);
+  // 资金核实接口已随页签下线。
+  expect((await api.request('/api/funds/history')).status).toBe(404);
   // 账户流水立刻出现这一笔分录，余额当场减少。
   const accounts = (await api.request('/api/funds/accounts')).body;
   const accountId = accounts.accounts.find((item: { name: string }) => item.name === '工资付款账户').id;

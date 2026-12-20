@@ -1,6 +1,6 @@
 export const fundsSectionMarker = 'fundsSectionPermissions';
+// 票 05：资金核实页签下线，资金账户管理只剩账户流水、资金划转、账户管理三个板块。
 export const fundsSections = [
-  { key: 'fundsHistoryView', label: '资金核实', view: 'history' },
   { key: 'fundsLedgerView', label: '账户流水', view: 'ledger' },
   { key: 'fundsTransfersView', label: '资金划转', view: 'transfers' },
   { key: 'fundsAccountsView', label: '账户管理', view: 'accounts' },
@@ -9,15 +9,12 @@ export const fundsSections = [
 export function hasFundsPermission(permissions, key) {
   const configured = permissions.includes(fundsSectionMarker) || fundsSections.some(section => permissions.includes(section.key));
   const section = fundsSections.find(section => section.key === key);
-  if (key === 'fundsHistoryView' || key === 'fundsReconcile') return configured
-    ? permissions.includes('fundsHistoryView')
-    : permissions.includes('fundsView') && permissions.includes('fundsReconcile');
   if (section) return permissions.includes('fundsView') && (configured
     ? permissions.includes(key)
-    : key !== 'fundsHistoryView' || permissions.includes('fundsReconcile'));
+    : true);
   if (!configured) return permissions.includes(key);
   const sections = {
-    fundsReconcile: ['fundsHistoryView'], fundsTransfer: ['fundsTransfersView'],
+    fundsTransfer: ['fundsTransfersView'],
     fundsCorrect: ['fundsLedgerView', 'fundsTransfersView'],
     fundsExport: fundsSections.map(section => section.key),
   };

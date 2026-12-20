@@ -1,9 +1,6 @@
-import { existsSync } from "node:fs";
 import { send, sendUnauthorized, readJsonBody } from "../http.mjs";
 import { currentSession } from "../session.mjs";
-import { attachmentPermission } from "../uploads.mjs";
 import { STATE_MAX_BYTES } from "../config.mjs";
-import { backfillLegacyPayrollPayments } from "../payroll-legacy-backfill.mjs";
 
 function handleFundsRoutes(req, res, pathname, deps) {
   const {
@@ -11,17 +8,10 @@ function handleFundsRoutes(req, res, pathname, deps) {
     writeState,
     fundsTransfersView,
     fundsLedgerView,
-    fundsHistoryView,
     fundsAccountsView,
-    reconcileFundsHistory,
-    revokeFundsReconciliation,
-    rejectSubmittedPayment,
-    deleteRejectedPayment,
     correctFundsTransfer,
     transferFunds,
     saveFundsAccount,
-    pendingUploads,
-    uploadFilePath,
   } = deps;
   const session = currentSession(req, res);
   if (!session) {
@@ -41,15 +31,6 @@ function handleFundsRoutes(req, res, pathname, deps) {
         send(res, 200, fundsLedgerView(state.payload, session.userId, query, query.export === 'true' ? 'export' : 'view'));
         return;
       }
-      if (pathname === '/api/funds/history' && req.method === 'GET') {
-        const state = await readState();
-        // 读路径也要归一化，理由与 /api/payroll 同：待核实清单按笔展开工资付款，
-        // 老模型记录没有笔级明细就会整条从清单里消失。纯读页面（资金核实）用户可能
-        // 永远不触发工资写命令，只靠命令入口归一化，清单就一直是空的。
-        // 只改内存副本，不回写状态——归一化落库仍由命令入口负责。
-        send(res, 200, fundsHistoryView(backfillLegacyPayrollPayments(state.payload), session.userId));
-        return;
-      }
       if (pathname === '/api/funds/accounts' && req.method === 'GET') {
         const state = await readState();
         send(res, 200, fundsAccountsView(state.payload, session.userId));
@@ -59,30 +40,16 @@ function handleFundsRoutes(req, res, pathname, deps) {
         const command = await readJsonBody(req, STATE_MAX_BYTES);
         for (let attempt = 0; attempt < 20; attempt++) {
           const state = await readState();
-          const executed = command?.type === 'funds.reconcile'
-            ? reconcileFundsHistory(state.payload, session.userId, command)
-            : command?.type === 'funds.reconcile.revoke'
-            ? revokeFundsReconciliation(state.payload, session.userId, command)
-            // 票 03：这五类来源登记即入账，不再有驳回/撤销核实动作；旧的收入类驳回/删除编号一律拒绝。
-            : ['funds.receipt.reject', 'funds.receipt.delete', 'funds.cost.reject'].includes(command?.type)
-            ? (() => { throw Object.assign(new Error('该类来源已登记即入账，不再支持核实、驳回或撤销核实'), { status: 400 }); })()
-            : command?.type === 'funds.payment.reject'
-            ? rejectSubmittedPayment(state.payload, session.userId, command)
-            : command?.type === 'funds.payment.delete'
-            ? deleteRejectedPayment(state.payload, session.userId, command)
-            : command?.type === 'funds.transfer.correct'
+          // 票 05：核实、驳回、撤销核实入口全部下线，旧的核实类命令编号一律拒绝。
+          if (command?.type === 'funds.reconcile' || command?.type === 'funds.reconcile.revoke' || command?.type === 'funds.payment.reject' || command?.type === 'funds.payment.delete' || ['funds.receipt.reject', 'funds.receipt.delete', 'funds.cost.reject'].includes(command?.type)) {
+            throw Object.assign(new Error('资金核实已下线，收付款登记后直接入账'), { status: 400 });
+          }
+          const executed = command?.type === 'funds.transfer.correct'
             ? correctFundsTransfer(state.payload, session.userId, command)
             : command?.type === 'funds.transfer'
             ? transferFunds(state.payload, session.userId, command)
             : saveFundsAccount(state.payload, session.userId, command);
-          if (!executed.replay && command.type === 'funds.reconcile') {
-            for (const attachment of command.verificationAttachments || []) {
-              const pending = pendingUploads.get(attachment.id);
-              if (!existsSync(uploadFilePath(attachment.id)) || !((pending?.userId === session.userId && pending.expiresAt > Date.now()) || attachmentPermission(state.payload, session.userId, attachment.id))) throw new Error('核实附件不存在或无权使用，请重新上传');
-            }
-          }
           if (executed.replay || await writeState(state.version, executed.payload, null)) {
-            for (const attachment of command.verificationAttachments || []) pendingUploads.delete(attachment.id);
             send(res, 200, { result: executed.result, replay: executed.replay });
             return;
           }

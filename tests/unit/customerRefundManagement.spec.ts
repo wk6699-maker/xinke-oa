@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { customerRefundView, inventoryCommand } from '../../server/inventory.mjs';
 import { inventoryFundsCommand } from '../../server/inventory-funds-command.mjs';
-import { fundsHistoryView, reconcileFundsHistory } from '../../server/funds-history.mjs';
 import { fundsBalanceMinor } from '../../server/funds-ledger.mjs';
 import { updatePermissionSelection, type PermissionHierarchy } from '../../src/services/permissions';
 
@@ -48,18 +47,14 @@ describe('客户退款管理', () => {
     expect(saved.payload.funds.events).toHaveLength(1);
     expect(saved.payload.funds.events[0]).toMatchObject({ sourceType: 'customerRefund', direction: 'out', amountMinor: 4000 });
     expect(fundsBalanceMinor(saved.payload, 'cash')).toBe(96000);
-    expect(fundsHistoryView(saved.payload, 'admin').pending).toEqual([]);
     expect(inventoryFundsCommand(saved.payload, 'admin', command).replay).toBe(true);
     expect(saved.payload.funds.entries).toHaveLength(1);
-    const item = { key: JSON.stringify(['customerRefund', `refund:${saved.result.id}`]), fingerprint: 'x' };
-    expect(() => reconcileFundsHistory(saved.payload, 'admin', { type: 'funds.reconcile', operationId: crypto.randomUUID(), version: saved.payload.funds.version, sourceVersion: 1, key: item.key, fingerprint: item.fingerprint, reason: '核对退款凭证', splits: [{ accountId: 'cash', amountMinor: 4000 }] })).toThrow('无需资金核实');
   });
   it('历史退款未指定账户时不能被重新解释为入账', () => {
     const f = fixture();
     const refund = f.run('refund.save', f.values, 'admin');
     f.state().funds = { schemaVersion: 1, version: 1, accounts: [{ id: 'cash', name: '现金', kind: 'cash', enabled: true, version: 1, openingDate: '2026-01-01', openingBalanceMinor: 100000, grants: [] }], events: [], entries: [], audit: [], operations: {} };
     expect(f.state().funds.entries).toEqual([]);
-    expect(fundsHistoryView(f.state(), 'admin').pending).toEqual([]);
     expect(refund.id).toBeTruthy();
   });
   it('以真实资金来源标记已入账退款，不凭金额或状态推断', () => {

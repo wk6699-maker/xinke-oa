@@ -25,10 +25,8 @@ it('a daily expense paid in two installments posts each installment immediately'
     expect((await api.request(`/api/daily-expense-payment?id=${expenseId}`)).body).toMatchObject({ paidMinor: 6000, remainingMinor: 4000, status: 'partial' });
     expect((await api.request(ledger)).body).toMatchObject({ closingMinor: 94000 });
     expect((await api.request(ledger)).body.entries).toHaveLength(1);
-    // 首笔不再出现在资金核实清单里。
-    const firstHistory = (await api.request('/api/funds/history')).body;
-    expect(firstHistory.pending.filter((row: any) => row.sourceType === 'dailyExpensePayment')).toEqual([]);
-    expect(firstHistory.verified.filter((row: any) => row.sourceType === 'dailyExpensePayment')).toEqual([]);
+    // 资金核实接口已下线（票 05）。
+    expect((await api.request('/api/funds/history')).status).toBe(404);
 
     // 再登记第二笔 30 元：同样当场入账，余额从 940 减到 910，状态仍是未付清（还差 10）。
     const context = (await api.request(`/api/daily-expense-payment?id=${expenseId}`)).body;
@@ -39,17 +37,14 @@ it('a daily expense paid in two installments posts each installment immediately'
     expect((await api.request(`/api/daily-expense-payment?id=${expenseId}`)).body).toMatchObject({ paidMinor: 9000, remainingMinor: 1000, status: 'partial' });
 
     // 已入账的两笔都不再提供核实或撤销核实入口：命令一律拒止，余额不变。
-    const history = (await api.request('/api/funds/history')).body;
-    expect(history.pending.filter((row: any) => row.sourceType === 'dailyExpensePayment')).toEqual([]);
-    expect(history.verified.filter((row: any) => row.sourceType === 'dailyExpensePayment')).toEqual([]);
     const accounts = (await api.request('/api/funds/accounts')).body;
     const sourceKey = JSON.stringify(['dailyExpensePayment', `expense:${expenseId}:${saved.body.result.paymentRecords[0].id}`]);
     const reconcile = await api.request('/api/funds/commands', { type: 'funds.reconcile', operationId: 'chain-verify-first', version: accounts.version, sourceVersion: 1, key: sourceKey, fingerprint: 'x', reviewVersion: 1, reason: '核对无误', splits: [{ accountId, amountMinor: 6000 }], verificationAttachments: [attachment] });
     expect(reconcile.status).toBe(400);
-    expect(reconcile.body.error).toContain('已登记即入账');
+    expect(reconcile.body.error).toContain('资金核实已下线');
     const reject = await api.request('/api/funds/commands', { type: 'funds.payment.reject', operationId: 'chain-reject-first', version: accounts.version, key: sourceKey, fingerprint: 'x', reviewVersion: 1, reason: '账户有误' });
     expect(reject.status).toBe(400);
-    expect(reject.body.error).toContain('已登记即入账');
+    expect(reject.body.error).toContain('资金核实已下线');
     // 撤销核实入口查的是资金事件；已入账的日常费用付款没有可撤销的核实事件。
     const revoke = await api.request('/api/funds/commands', { type: 'funds.reconcile.revoke', operationId: 'chain-revoke-first', eventId: 'missing-event', eventVersion: 1, version: accounts.version, reason: '第一笔金额登记错了' });
     expect(revoke.status).toBe(400);

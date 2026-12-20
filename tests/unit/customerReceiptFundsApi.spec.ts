@@ -44,13 +44,12 @@ it('CAS posts receipts directly into the ledger, prevents overcollection and rep
     const raceLedger = await api.request(`/api/funds/ledger?accountId=${encodeURIComponent(account.body.result.account.id)}`);
     expect(raceLedger.body.entries).toHaveLength(2);
     expect(raceLedger.body.closingMinor).toBe(95000);
-    const history = (await api.request('/api/funds/history')).body;
-    expect(history.pending.some((value: { sourceId: string }) => value.sourceId === 'payment:receipt')).toBe(false);
-    expect(history.verified.some((value: { sourceType: string }) => value.sourceType === 'customerReceipt')).toBe(false);
-    const approval = { type: 'funds.reconcile', operationId: 'approve', version: history.version, sourceVersion: 1, key: JSON.stringify(['customerReceipt', 'payment:receipt']), fingerprint: 'stale', reason: 'Checked receipt', reviewVersion: 1, verificationAttachments: [upload.body.attachment], splits: command.funds.splits };
+    expect((await api.request('/api/funds/history')).status).toBe(404);
+    const accounts = (await api.request('/api/funds/accounts')).body;
+    const approval = { type: 'funds.reconcile', operationId: 'approve', version: accounts.version, sourceVersion: 1, key: JSON.stringify(['customerReceipt', 'payment:receipt']), fingerprint: 'stale', reason: 'Checked receipt', reviewVersion: 1, verificationAttachments: [upload.body.attachment], splits: command.funds.splits };
     const verified = await api.request('/api/funds/commands', approval);
     expect(verified.status, JSON.stringify(verified.body)).toBe(400);
-    expect(verified.body.error).toContain('无需资金核实');
+    expect(verified.body.error).toContain('资金核实已下线');
     const posted = (await api.request(`/api/funds/ledger?accountId=${encodeURIComponent(account.body.result.account.id)}`)).body;
     expect(posted.entries).toHaveLength(2);
     expect(posted.closingMinor).toBe(95000);
