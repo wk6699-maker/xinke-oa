@@ -38,7 +38,7 @@ export default function CompanyExpensePage({
   dailyContent?: ReactNode;
   /** 工资管理页签的内容：由外层传入懒加载的工资管理面板，与独立「工资管理」页同法装配。 */
   payrollManagementContent?: ReactNode;
-  /** 当前页签；不传则组件自管（默认日常费用）。受控形态让资金核实的来源编号能指定落在哪个页签。 */
+  /** 当前页签；不传则组件自管（默认日常费用）。受控形态让账户流水页的来源编号能指定落在哪个页签。 */
   tab?: ExpenseTab;
   onTabChange?: (next: ExpenseTab) => void;
 }) {

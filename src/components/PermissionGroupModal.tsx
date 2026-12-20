@@ -25,9 +25,8 @@ export function buildPermissionHierarchy(hierarchy: {
     { parent: "supplierReturnView", children: ["supplierRefundCreate", "supplierRefundDelete"] },
     { parent: "dashboard", children: ["financialCustomerReminders", "clientProfitAnalysis", "financialSupplierAccounting"] },
     { parent: "financial", children: ["fundsView", "customerRefunds", "supplierPurchaseView", "supplierReturnView", "costPaymentStatistics", "borrowingView"] },
-    // 资金核实与其他三个板块一样是资金账户管理的子项：父项勾选连带授予、全选判定也算它，
-    // 两处选择始终一致。服务端仍保留「只有 fundsHistoryView 也能核实」的兼容分支，
-    // 供历史数据与直接授予使用，不体现在这棵树上。
+    // 资金账户管理的各子板块（账户流水 / 资金划转 / 账户管理）都是 fundsView 的子项：
+    // 父项勾选连带授予、全选判定也算它们，两处选择始终一致。资金核实页签已下线（票 05）。
     { parent: 'fundsView', children: fundsSections.map(item => item.key) },
     { parent: 'invoiceLedgerView', children: ['invoiceLedgerCreate', 'invoiceLedgerEdit', 'invoiceLedgerVoid', 'invoiceLedgerDelete'] },
     { parent: "customerRefunds", children: ["customerRefundCreate", "customerRefundEdit", "customerRefundDelete"] },

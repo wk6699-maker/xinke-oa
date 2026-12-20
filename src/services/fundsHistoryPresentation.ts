@@ -35,7 +35,7 @@ export function sourceTypeLabel(item: { sourceType: string; source?: { label?: s
 }
 
 /**
- * 资金核实工具栏「类型」下拉的选项：一律取自类型字段（sourceType），
+ * 账户流水工具栏「类型」下拉的选项：一律取自类型字段（sourceType），
  * 而不是问题清单。空串代表「全部类型」。
  */
 export function sourceTypeOptions(): { value: string; label: string }[] {

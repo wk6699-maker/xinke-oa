@@ -194,7 +194,7 @@ function canStayOnFinancialView(
 
 /**
  * 当前页面不可停留时，应切换到的页面；可停留时返回 null。
- * 顺序与 App 既有行为一致：先到资金核实，再到客户回款，最后落到默认页。
+ * 顺序与 App 既有行为一致：先到资金账户管理（账户流水），再到客户回款，最后落到默认页。
  */
 export function resolvePageFallback(
   page: AppPage,

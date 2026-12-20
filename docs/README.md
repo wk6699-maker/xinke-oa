@@ -17,7 +17,7 @@
 
 ## 决策记录
 
-[adr/](adr/) 保存已生效的决策（0001–0007）：库存单据链接费用单据、移动加权成本、库存确认与冲销、出库采购来源成本；0005 是 UI 契约基准（现状最佳实践、2px 间距、一个 Modal）；0006 是公司费用付款的形态（付款状态由明细派生、入口归拢到公司费用付款管理、日常费用与工资共用一套明细与核实流程）；0007 是公司台账组的容器形态（`companyExpenses` 容器 + 子视图、删两个旧侧栏入口、退款两页签各判权限、工资管理与工资记录各留一个页签）。
+[adr/](adr/) 保存已生效的决策（0001–0007）：库存单据链接费用单据、移动加权成本、库存确认与冲销、出库采购来源成本；0005 是 UI 契约基准（现状最佳实践、2px 间距、一个 Modal）；0006 是公司费用付款的形态（付款状态由明细派生、入口归拢到公司费用付款管理、日常费用与工资共用一套明细流程；文中「核实流程」已被 2026-12-19 起的登记即入账取代）；0007 是公司台账组的容器形态（`companyExpenses` 容器 + 子视图、删两个旧侧栏入口、退款两页签各判权限、工资管理与工资记录各留一个页签）。
 
 ## 业务规则与规格
 
@@ -29,7 +29,7 @@
 | [inventory-purchase-sources.md](inventory-purchase-sources.md) | 采购来源与成本口径。 |
 | [invoice-model-foundation.md](invoice-model-foundation.md) | 发票模型基础。 |
 | [business-record-numbering.md](business-record-numbering.md) | 业务单据编号规则。 |
-| [finance-approvals.md](finance-approvals.md) | 财务审批规则。 |
+| [finance-approvals.md](finance-approvals.md) | 财务审批规则（**已失效**：审批模块已于 `bd37165` 删除，仅剩 `financeWorkflow.enabled` 开关与守卫；现行流程见 GLOSSARY「资金核实」词条）。 |
 | [customer-deletion-spec.md](customer-deletion-spec.md) | 客户删除/归档的业务命令边界。 |
 
 ## 实现与验收记录（仍有效）
@@ -41,8 +41,8 @@
 | [customer-deletion-acceptance.md](customer-deletion-acceptance.md) | 客户删除验收。 |
 | [customer-deletion-review.md](customer-deletion-review.md) | 客户删除评审意见。 |
 | [customer-deletion-tickets-draft.md](customer-deletion-tickets-draft.md) | 客户删除拆分票草稿。 |
-| [cost-payment-verification.md](cost-payment-verification.md) | 成本付款核实口径与遗留问题。 |
-| [supplier-payment-verification.md](supplier-payment-verification.md) | 供应商付款核实口径与遗留问题。 |
+| [cost-payment-verification.md](cost-payment-verification.md) | 成本付款核实口径与遗留问题（**旧流程记录，已被取代**：现行登记即入账、已入账可改可删）。 |
+| [supplier-payment-verification.md](supplier-payment-verification.md) | 供应商付款核实口径与遗留问题（**旧流程记录，已被取代**：现行登记即入账、已入账可改可删）。 |
 | [site-test-acceptance.md](site-test-acceptance.md) | 全站测试验收。 |
 | [site-test-review.md](site-test-review.md) | 全站测试评审。 |
 | [database-environment-alignment.md](database-environment-alignment.md) | 数据库环境对齐记录。 |

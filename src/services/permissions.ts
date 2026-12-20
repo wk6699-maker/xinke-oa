@@ -130,8 +130,8 @@ export function updatePermissionSelection(
   const fundsKeys: PermissionKey[] = [...fundsPermissions.map(item => item.key), ...fundsSectionKeys, fundsSectionMarker];
   if (fundsKeys.includes(permission)) {
     current = upgradeFundsPermissions(current) as PermissionKey[];
-    // 四个板块（含资金核实）都是「资金账户管理」的普通子项，与树上的复选框一一对应：
-    // 勾父项连带四个子项，勾任一子项带上父项，取消最后一个子项时父项一并取消，
+    // 三个板块（账户流水 / 资金划转 / 账户管理；资金核实已下线）都是「资金账户管理」的普通子项，与树上的复选框一一对应：
+    // 勾父项连带三个子项，勾任一子项带上父项，取消最后一个子项时父项一并取消，
     // 避免出现「父项未勾、权限里却还留着 fundsView」这种前后不一致的状态。
     if (permission === 'fundsView') {
       const next = setGroup('fundsView', fundsKeys.filter(key => key !== 'fundsView'));
