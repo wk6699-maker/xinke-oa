@@ -160,7 +160,7 @@ it('hides the add button on the roster tab for viewers', () => {
   expect(html).not.toContain('登记记录');
 });
 
-it('offers edit and delete on rejected records only', () => {
+it('offers edit and delete on rejected records', () => {
   const rejected: BorrowingRecord[] = [{ ...records[0], id: 'r2', version: 2, status: 'rejected', recordNumber: 'JK-20261120-00002' }];
   const html = renderToStaticMarkup(
     <BorrowingLedger
@@ -177,14 +177,15 @@ it('offers edit and delete on rejected records only', () => {
   expect(html).toContain('删除借款记录 JK-20261120-00002');
 });
 
-it('shows no record actions for a verified row or a viewer', () => {
+it('offers edit and delete on posted records too, and hides them from a viewer', () => {
   const verified = renderToStaticMarkup(
     <BorrowingLedger {...baseProps} records={records} totalCount={1} page={1} pageCount={1} summary={borrowingSummary(records)} canEdit />,
   );
-  expect(verified).not.toContain('编辑借款记录');
-  expect(verified).not.toContain('删除借款记录');
+  expect(verified).toContain('编辑借款记录');
+  expect(verified).toContain('删除借款记录');
   const viewer = renderToStaticMarkup(
     <BorrowingLedger {...baseProps} records={records} totalCount={1} page={1} pageCount={1} summary={borrowingSummary(records)} canEdit={false} />,
   );
   expect(viewer).not.toContain('编辑借款记录');
+  expect(viewer).not.toContain('删除借款记录');
 });

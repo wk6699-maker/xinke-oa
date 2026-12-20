@@ -88,5 +88,38 @@ it('salary installments register, post immediately and stay atomic and idempoten
     const login = await api.request('/api/auth/login', { identifier: 'operator', password: api.password });
     const cookie = login.response.headers.get('set-cookie')!.split(';')[0];
     expect((await api.request('/api/payroll/commands', await register(10, 'forbidden'), 'POST', { cookie })).status).toBe(403);
+
+    // 票 07：已入账的工资付款可以修改与删除，作废原分录、按新值补记并重算余额与状态。
+    // 此时有三笔（20/40/40，余额 0，记录已发放）：先删掉两笔，只留第一笔 20 元来改。
+    const rows = (await api.request('/api/payroll')).body.records[0].paymentRecords;
+    const contextNow = async () => (await api.request(`/api/payroll/payment?id=${recordId}`)).body;
+    for (const [index, row] of rows.slice(1).entries()) {
+      const deleted = await api.request('/api/payroll/commands', { type: 'payroll.payment.delete', operationId: `payroll-delete-${index}`, data: { id: recordId, paymentId: row.id, fingerprint: (await contextNow()).fingerprint } });
+      expect(deleted.status, JSON.stringify(deleted.body)).toBe(200);
+    }
+    expect((await api.request(`/api/payroll/payment?id=${recordId}`)).body).toMatchObject({ paidMinor: 2000, remainingMinor: 8000 });
+    expect((await api.request(ledgerUrl)).body).toMatchObject({ closingMinor: 8000 });
+    const onlyRow = (await api.request(`/api/payroll/payment?id=${recordId}`)).body.history[0];
+    expect(onlyRow).toMatchObject({ amount: 20, accountId, date: '2026-11-15' });
+    // 修改：20 → 50 元、日期 → 2026-11-20、备注改一下；余额 100−50=50 元。
+    const editCommand = { type: 'payroll.payment.edit', operationId: 'payroll-edit-1', data: { id: recordId, paymentId: onlyRow.id, fingerprint: (await contextNow()).fingerprint, amount: 50, date: '2026-11-20', method: '现金', accountId, note: '改过', attachments: [attachment] } };
+    const edited = await api.request('/api/payroll/commands', editCommand);
+    expect(edited.status, JSON.stringify(edited.body)).toBe(200);
+    expect((await api.request(`/api/payroll/payment?id=${recordId}`)).body).toMatchObject({ paidMinor: 5000, remainingMinor: 5000 });
+    expect((await api.request('/api/payroll')).body.records[0].paymentRecords[0]).toMatchObject({ amount: 50, date: '2026-11-20', note: '改过', status: 'verified' });
+    const afterEdit = (await api.request(ledgerUrl)).body;
+    expect(afterEdit.closingMinor).toBe(5000);
+    expect(afterEdit.entries).toHaveLength(1);
+    expect(afterEdit.entries[0]).toMatchObject({ amountMinor: -5000, occurredOn: '2026-11-20' });
+    // 重放同一修改命令返回 replay，不重复作废与补记。
+    const replayEdit = await api.request('/api/payroll/commands', editCommand);
+    expect(replayEdit.status, JSON.stringify(replayEdit.body)).toBe(200);
+    expect(replayEdit.body.replay).toBe(true);
+    expect((await api.request(ledgerUrl)).body.entries).toHaveLength(1);
+    // 删掉这一笔：余额恢复 100 元，记录回草稿。
+    const deleteLast = await api.request('/api/payroll/commands', { type: 'payroll.payment.delete', operationId: 'payroll-delete-last', data: { id: recordId, paymentId: onlyRow.id, fingerprint: (await contextNow()).fingerprint } });
+    expect(deleteLast.status, JSON.stringify(deleteLast.body)).toBe(200);
+    expect((await api.request('/api/payroll')).body.records[0]).toMatchObject({ status: 'draft', paymentRecords: [] });
+    expect((await api.request(ledgerUrl)).body).toMatchObject({ closingMinor: 10000, entries: [] });
   } finally { await api.close(); }
 }, 30000);

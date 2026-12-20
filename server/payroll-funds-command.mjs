@@ -4,13 +4,20 @@ import { protectReconciledFundsHistory, previewFundsHistory } from './funds-hist
 import { fundsAccountState } from './funds-accounts.mjs';
 import { postFundsEvent } from './funds-ledger.mjs';
 import { backfillLegacyPayrollPayments } from './payroll-legacy-backfill.mjs';
+import { correctPayrollPayment } from './payroll-payment-correction.mjs';
 
-// 工资域的写入入口只有两类：改工资数据，和登记一笔付款。
+// 工资域的写入入口：改工资数据、登记一笔付款、修改/删除已入账的付款。
 // 票 04：付款明细登记保存即入账；改工资数据不动资金账。
+// 票 07：付款明细的修改与删除走 correctPayrollPayment（作废原事件，改则按新值补记）。
 export function payrollFundsCommand(payload, userId, command) {
   // 归一化排在最前面：历史已发放记录必须先补成笔级形状，后面的校验、未付金额、
   // 记录级状态才按新模型算。晚于任何校验都会让旧记录被当成草稿处理。
   const healed = backfillLegacyPayrollPayments(payload);
+  if (command?.type === 'payroll.payment.edit' || command?.type === 'payroll.payment.delete') {
+    const executed = correctPayrollPayment(healed, userId, command);
+    protectReconciledFundsHistory(payload, executed.payload);
+    return executed;
+  }
   if (command?.type === 'payroll.payment.register') {
     const executed = registerPayrollPayment(healed, userId, command);
     const posted = executed.replay ? executed : postPayrollPayment(executed, userId, command);

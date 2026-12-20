@@ -3,6 +3,8 @@ import { hasAnyPermission, requireAnyPermission } from './access.mjs';
 import { fundsAccountState } from './funds-accounts.mjs';
 import { previewFundsHistory, protectReconciledFundsHistory } from './funds-history.mjs';
 import { postFundsEvent } from './funds-ledger.mjs';
+import { activeFundsEvent } from './funds-active-event.mjs';
+import { voidSourceFunds } from './funds-correction.mjs';
 
 const fingerprint = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const forbidden = message => Object.assign(new Error(message), { status: 403 });
@@ -229,7 +231,7 @@ export function saveBorrowingRecord(payload, userId, command) {
   const before = command.data.id ? records.find(item => item.id === command.data.id) : null;
   if (command.data.id && !before) throw new Error('借款记录不存在');
   if (before && (command.data.version !== before.version || before.version === Number.MAX_SAFE_INTEGER)) throw new Error('借款记录版本已变化，请刷新后重试');
-  if (before && before.status === 'verified') throw new Error('已入账的借款记录不能直接修改');
+  // 票 07：已入账的借款记录可以修改——先作废原资金事件（余额变负则拒绝），再按新值补记。
   if (!before && command.data.version != null) throw new Error('新增借款记录不能指定版本');
   const now = new Date().toISOString();
   const record = {
@@ -250,7 +252,12 @@ export function saveBorrowingRecord(payload, userId, command) {
   next.audit = Array.isArray(next.audit) ? next.audit : [];
   next.audit.push({ id: randomUUID(), kind: 'borrowing.record.save', actorId: userId, at: now, before: before ? structuredClone(before) : null, after: structuredClone(record) });
   next.version = current.version + 1;
-  const posted = postBorrowingRecord({ ...payload, funds: next }, userId, record);
+  const fundsPayload = { ...payload, funds: next };
+  const previousEvent = before ? activeFundsEvent(payload, 'borrowing', `borrowing:${before.id}`) : null;
+  if (previousEvent) voidSourceFunds(fundsPayload, userId, { sourceType: 'borrowing', sourceId: `borrowing:${before.id}`, reason: '修改借款记录' });
+  const posted = postBorrowingRecord(fundsPayload, userId, record, previousEvent
+    ? { operationId: `borrowing:${record.id}:${command.operationId}`, sourceVersion: previousEvent.sourceVersion + 1 }
+    : {});
   protectReconciledFundsHistory(payload, posted.payload);
   return { ...posted, result: { version: posted.payload.funds.version, record: structuredClone(record) } };
 }
@@ -259,7 +266,9 @@ const methodByKind = { bank: '银行转账', cash: '现金', wechat: '微信支�
 
 // 票 04：借款记录登记保存即入账。借款证据只收记录自己的稳定事实，
 // 方向按类型判定，付款方式由账户种类决定。
-function postBorrowingRecord(payload, userId, record) {
+// 票 07：修改已入账记录时带上新的资金操作编号与递增后的来源版本；新登记走默认值。
+function postBorrowingRecord(payload, userId, record, options = /** @type {{ operationId?: string, sourceVersion?: number }} */ ({})) {
+  const { operationId, sourceVersion } = options;
   const account = fundsAccountState(payload).accounts.find(item => item.id === record.accountId);
   const direction = ['收回', '借入'].includes(record.type) ? 'in' : 'out';
   const sourceId = `borrowing:${record.id}`;
@@ -270,10 +279,10 @@ function postBorrowingRecord(payload, userId, record) {
   if (!evidence) throw new Error('借款证据不完整，未执行资金入账');
   const amountMinor = record.amountMinor;
   const posted = postFundsEvent(payload, userId, {
-    type: 'funds.post', operationId: `borrowing:${record.id}`, version: fundsAccountState(payload).version,
-    sourceVersion: 1, splits: [{ accountId: record.accountId, amountMinor }],
+    type: 'funds.post', operationId: operationId || `borrowing:${record.id}`, version: fundsAccountState(payload).version,
+    sourceVersion: sourceVersion || 1, splits: [{ accountId: record.accountId, amountMinor }],
   }, {
-    type: 'borrowing', id: sourceId, version: 1, direction, amountMinor,
+    type: 'borrowing', id: sourceId, version: sourceVersion || 1, direction, amountMinor,
     occurredOn: record.occurredOn, method: methodByKind[account.kind], permissions: ['borrowingEdit'],
     allocations: [{ sourceId: record.id, amountMinor }], evidenceFingerprint: evidence.fingerprint,
   });
@@ -298,7 +307,7 @@ export function removeBorrowingRecord(payload, userId, command) {
   const before = records.find(item => item.id === command.recordId);
   if (!before) throw new Error('借款记录不存在');
   if (command.recordVersion !== before.version) throw new Error('借款记录版本已变化，请刷新后重试');
-  if (before.status !== 'rejected') throw new Error('只有已驳回的借款记录可以删除，已核实的记录请先撤销核实');
+  // 票 07：已入账的借款记录可以删除——先作废原资金事件（余额变负则拒绝），再删记录。
   const now = new Date().toISOString();
   const next = structuredClone(current);
   next.borrowingRecords = next.borrowingRecords.filter(item => item.id !== before.id);
@@ -306,5 +315,8 @@ export function removeBorrowingRecord(payload, userId, command) {
   next.audit = Array.isArray(next.audit) ? next.audit : [];
   next.audit.push({ id: randomUUID(), kind: 'borrowing.record.delete', actorId: userId, at: now, before: structuredClone(before), after: null });
   next.version = current.version + 1;
-  return { payload: { ...payload, funds: next }, result: { version: next.version, recordId: before.id }, replay: false };
+  const fundsPayload = { ...payload, funds: next };
+  voidSourceFunds(fundsPayload, userId, { sourceType: 'borrowing', sourceId: `borrowing:${before.id}`, reason: '删除借款记录' });
+  protectReconciledFundsHistory(payload, fundsPayload);
+  return { payload: fundsPayload, result: { version: next.version, recordId: before.id }, replay: false };
 }

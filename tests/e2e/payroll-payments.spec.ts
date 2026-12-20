@@ -243,3 +243,60 @@ test('两笔登记即入账，余额逐笔减少，全部付清后变已发放',
   await expect(row.locator('.payroll-paid-date')).toHaveCount(0);
   expect((await payrollRecord('仓管')).paymentRecords).toHaveLength(2);
 });
+
+test('已入账工资付款可修改与删除：原分录作废、新值补记、余额与状态重算', async ({ page }) => {
+  test.setTimeout(180000);
+  // 前面的用例已经把张三与仓管的当月工资建好并付过款，这里新建一名员工，链路从零开始。
+  await api.request('/api/payroll/commands', { type: 'employeeCreate', name: '改删员工' });
+  await saveSalary('改删员工', '改删链路');
+  const freshFunds = await api.request('/api/funds/accounts');
+  const freshAccount = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'payroll-payments-account-edit', version: freshFunds.body.version, data: { name: '工资改删账户', kind: 'bank', ownership: 'corporate', custodian: 'Fixture', institution: 'Bank', last4: '0002', currency: 'CNY', openingDate: '2026-01-01', openingBalanceMinor: 100000, enabled: true, grants: [{ userId: 'admin', rights: ['view', 'post', 'reconcile', 'export'] }] } });
+  expect(freshAccount.status, JSON.stringify(freshAccount.body)).toBe(200);
+  accountId = freshAccount.body.result.account.id;
+  const recordId = (await payrollRecord('改删员工')).id;
+  const ledger = async () => (await api.request(`/api/funds/ledger?accountId=${accountId}`)).body;
+  // 先经接口登记一笔 600 元（凭证已上传）。
+  const proof = await api.request('/api/uploads', { name: 'payroll-edit.txt', mime: 'text/plain', dataUrl: 'data:text/plain;base64,cHJvb2Y=' });
+  const firstContext = (await api.request(`/api/payroll/payment?id=${recordId}`)).body;
+  const first = await api.request('/api/payroll/commands', { type: 'payroll.payment.register', operationId: 'payroll-edit-first', data: { id: recordId, fingerprint: firstContext.fingerprint, amount: 600, date: '2026-11-15', method: '银行转账', accountId, note: '第一笔', attachments: [proof.body.attachment] } });
+  expect(first.status, JSON.stringify(first.body)).toBe(200);
+  expect(await ledger()).toMatchObject({ closingMinor: 40000 });
+  expect(await ledger()).toMatchObject({ entries: [expect.objectContaining({ amountMinor: -60000 })] });
+
+  await signIn(page);
+  await openBoardPayroll(page);
+  await boardRow(page, '改删员工').getByRole('button', { name: '登记付款', exact: true }).click();
+  const dialog = page.locator('.modal.payroll-modal');
+  // 明细行有修改与删除按钮。
+  await expect(dialog.getByRole('button', { name: '修改工资付款 2026-11-15', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '删除工资付款 2026-11-15', exact: true })).toBeVisible();
+  // 改金额 600 → 400、改日期 → 2026-11-20。
+  await dialog.getByRole('button', { name: '修改工资付款 2026-11-15', exact: true }).click();
+  // 弹窗标题从「登记工资付款」变成「修改工资付款」，按标题过滤的 paymentDialog 会失配，改用稳定的类名。
+  await expect(page.locator('.modal.payroll-modal').getByRole('heading', { name: '修改工资付款', exact: true })).toBeVisible();
+  await expect(dialog.getByLabel('工资付款金额', { exact: true })).toHaveValue('600.00');
+  await expect(dialog.getByLabel('工资付款日期', { exact: true })).toHaveValue('2026-11-15');
+  // 修改时上限是「未登记 + 原金额」= 400 + 600 = 1000。
+  await expect(dialog.getByLabel('工资付款金额', { exact: true })).toHaveAttribute('max', '1000');
+  await dialog.getByLabel('工资付款金额', { exact: true }).fill('400');
+  await dialog.getByLabel('工资付款日期', { exact: true }).fill('2026-11-20');
+  await dialog.locator('form').getByRole('button', { name: '保存修改', exact: true }).click();
+  await expect(dialog.locator('.payroll-payment-list tbody tr')).toHaveCount(1);
+  await expect(dialog.locator('.payroll-payment-list')).toContainText('400.00');
+  await expect(dialog.locator('.payroll-payment-list')).toContainText('2026-11-20');
+  // 余额从 1000 扣 400 = 600；原 600 元分录作废、新 400 元分录生效。
+  const afterEdit = await ledger();
+  expect(afterEdit.closingMinor).toBe(60000);
+  expect(afterEdit.entries).toHaveLength(1);
+  expect(afterEdit.entries[0]).toMatchObject({ amountMinor: -40000, occurredOn: '2026-11-20' });
+  expect((await payrollRecord('改删员工')).paymentRecords[0]).toMatchObject({ amount: 400, date: '2026-11-20', status: 'verified' });
+  // 删掉这一笔：余额恢复 1000，记录回草稿，明细清空。
+  page.once('dialog', confirm => confirm.accept());
+  await dialog.getByRole('button', { name: '删除工资付款 2026-11-20', exact: true }).click();
+  // 明细清空后表格仍保留一行空状态（暂无付款记录），所以断言文本而不是行数。
+  await expect(dialog.locator('.payroll-payment-list')).toContainText('暂无付款记录');
+  expect((await ledger()).closingMinor).toBe(100000);
+  expect((await ledger()).entries).toHaveLength(0);
+  expect((await payrollRecord('改删员工')).paymentRecords).toEqual([]);
+  await expect(dialog.locator('.payroll-payment-add')).toBeVisible();
+});

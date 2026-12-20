@@ -54,6 +54,8 @@ export function payrollPaymentView(payload, userId, id) {
   // 明细与汇总必须来自同一次读取，否则登记后刷新会出现汇总已变、明细还旧的半截状态。
   const history = (Array.isArray(record.paymentRecords) ? record.paymentRecords : []).map(payment => ({
     id: payment.id, date: payment.date, amount: payment.amount, method: payment.method, note: payment.note || '',
+    // 票 07：明细行带上账户与版本，编辑表单要按原账户回填、按当前版本提交。
+    accountId: payment.accountId || '', version: payment.version || 1,
     attachments: Array.isArray(payment.attachments) ? payment.attachments : [],
     operatorId: payment.operatorId || '', operatorName: payment.operatorName || '', status: payment.status,
     recordNumber: payment.recordNumber || '',

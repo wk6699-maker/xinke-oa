@@ -8,6 +8,7 @@ import { protectReconciledFundsHistory, activeFundsEvent, previewFundsHistory } 
 import { actualFundsTypes, actualFundsCorrectionTypes, actualFundsOperation, inventoryActualFunds } from './inventory-actual-funds.mjs';
 import { postFundsEvent } from './funds-ledger.mjs';
 import { voidSourceFunds } from './funds-correction.mjs';
+import { correctDailyExpensePayment } from './daily-expense-payment-correction.mjs';
 
 const methodByKind = { bank: '银行转账', cash: '现金', wechat: '微信支付', alipay: '支付宝' };
 
@@ -49,6 +50,12 @@ export function inventoryFundsCommand(payload, userId, command) {
   }
   if (Object.hasOwn(command, 'funds') && !['supplierPayment.add', 'supplierPayment.edit'].includes(command.type) && !actualFundsTypes.includes(command.type)) {
     throw new Error('此操作尚不支持资金分配，请勿提交资金字段');
+  }
+  // 票 07：日常费用付款明细的修改与删除（作废原事件，改则按新值补记）。
+  if (command.type === 'dailyExpense.payment.edit' || command.type === 'dailyExpense.payment.delete') {
+    const corrected = correctDailyExpensePayment(payload, userId, command, { permits, paymentAttachments });
+    protectReconciledFundsHistory(payload, corrected.payload);
+    return corrected;
   }
   // 票 03：退款表单只提交账户（accountId）与金额、方式，登记保存即入账。
   // 这里把账户与退款金额合成资金分摊，交给 inventoryActualFunds 的统一入账入口。

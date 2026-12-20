@@ -31,6 +31,7 @@ function handleInventoryRoutes(req, res, pathname, deps) {
       const paymentId = command.type === 'supplierPayment.edit' ? command.data.paymentId : command.operationId;
       return result.supplierPayments?.find(payment => payment.id === paymentId)?.attachments || [];
     }
+    if (command.type === 'dailyExpense.payment.edit') return command.data?.attachments || [];
     if (['supplierRefund.save', 'supplierRefund.edit', 'refund.save', 'refund.edit', 'dailyExpense.pay', 'dailyExpense.save'].includes(command.type)) {
       if (command.type === 'supplierRefund.edit') return command.data.attachments || [];
       return result.attachments || [];
