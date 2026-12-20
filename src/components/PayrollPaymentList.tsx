@@ -1,6 +1,6 @@
 /**
  * 付款明细单号展示：列表列与工资条弹窗共用。
- * 一笔工资可以有多笔付款，单号是资金核实页与工资页之间唯一的对账凭据，必须逐笔列出。
+ * 一笔工资可以有多笔付款，单号是账户流水页与工资页之间唯一的对账凭据，必须逐笔列出。
  */
 import { payrollPaymentStatusLabels, sortPayrollPayments } from '../services/payrollPayments';
 import type { PayrollPayment } from '../types/payroll';

@@ -21,7 +21,7 @@ const statusLabels = payrollStatusLabels;
 type PayrollFilters = { startMonth: string; endMonth: string; status: string };
 
 /**
- * 来源定位：从资金核实页点来源编号过来时只留那一条工资记录。
+ * 来源定位：从账户流水页点来源编号过来时只留那一条工资记录。
  * 与日常费用侧的 `fundsSourceFocus` 同一口径——定位标识是业务记录 id，不是付款明细 id。
  */
 export function payrollRecordsForSource(
@@ -82,7 +82,7 @@ export function CompanyPayrollSummary({
   onPay?: (record: PayrollRecord) => void;
   /** 变化即重新拉取工资记录：登记完一笔付款后由外层递增。 */
   reloadToken?: number;
-  /** 从资金核实页带来的定位记录 id：只显示这一条。 */
+  /** 从账户流水页带来的定位记录 id：只显示这一条。 */
   sourceId?: string;
   /** 清除来源筛选，回到该页签的常规列表。 */
   onClearSource?: () => void;
