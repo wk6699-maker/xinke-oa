@@ -42,8 +42,8 @@ it('CAS saves a cost payment directly into the ledger, replays once and protects
     expect(generic.status, JSON.stringify(generic.body)).toBe(400);
     expect(generic.body.error).toBeTruthy();
     expect((await api.request('/api/state')).body.version).toBe(snapshot.version);
-    const history = await api.request('/api/funds/history');
-    expect([...history.body.pending, ...history.body.verified].some(value => value.sourceId === 'cost:grouped-cost')).toBe(false);
+    expect((await api.request('/api/funds/history')).status).toBe(404);
+    expect((await api.request('/api/funds/commands', { type: 'funds.reconcile', operationId: 'cost-verify', version: snapshot.version, sourceVersion: 1, key: JSON.stringify(['costPayment', 'cost:grouped-cost']), fingerprint: 'x', splits: [] })).status).toBe(400);
     const draft = { id: 'paid-cost-draft', clientId: 'client', docId: 'fee', amount: 50, supplier: 'Supplier', reimburser: 'Admin', costType: 'Hardware', paymentStatus: 'paid', note: 'Atomic paid cost', createdAt: '2026-11-02T00:00:00.000Z', attachments: [upload.body.attachment] };
     const createPaid = { operationId: 'paid-draft-payment', cost: draft, costIds: [draft.id], amount: 50, paymentDate: '2026-11-02', attachments: draft.attachments, funds: { version: (await api.request('/api/funds/accounts')).body.version, method: '现金', splits: [{ accountId: account.body.result.account.id, amountMinor: 5000 }] } };
     const createdPaid = await api.request('/api/cost-payments', createPaid);

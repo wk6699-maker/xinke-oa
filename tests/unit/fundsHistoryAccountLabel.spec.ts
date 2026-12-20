@@ -14,7 +14,7 @@ it('does not guess accounts and handles unavailable or multiple accounts', () =>
   expect(historyAccountLabel({ accountIds: ['bank', 'cash'], method: '现金' }, [bank, cash])).toBe('公司基本户；现金账户');
   expect(historyAccountLabel({ accountIds: ['private'], method: '银行转账' }, [bank])).toBe('账户不可查看');
   expect(historyAccountLabel({ method: '银行转账' }, [bank])).toBe('银行转账');
-  expect(historyAccountLabel({ method: null }, [bank])).toBe('待核实');
+  expect(historyAccountLabel({ method: null }, [bank])).toBe('待补录');
 });
 
 it('uses the receipt number without changing other source document numbers', () => {

@@ -108,7 +108,7 @@ it('lays out the three sections of the daily-expense payment dialog: summary, hi
   expect(closed).toContain('2026-11-20');
   expect(closed).toContain('3000.00');
   expect(closed).toContain('第一期');
-  expect(closed).toContain('待核实');
+  expect(closed).toContain('待补录');
   // 表单收起时只剩「登记付款」入口，付款字段一概不渲染。
   expect(closed).toContain('登记付款');
   expect(closed).not.toContain('付款金额');

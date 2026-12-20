@@ -27,7 +27,7 @@ describe("fundEntity", () => {
     expect(entity.sourceLabel).toBe("借出");
     expect(entity.counterparty).toBe("王科");
     expect(entity.status).toBe("pending");
-    expect(entity.statusLabel).toBe("待核实");
+    expect(entity.statusLabel).toBe("待补录");
     expect(fundEntityAmountLabel(entity.amountMinor)).toBe("1200.00");
   });
 
@@ -75,16 +75,16 @@ describe("fundEntity", () => {
   });
 
   it("treats a null amount as pending verification instead of an empty cell", () => {
-    expect(fundEntityAmountLabel(null)).toBe("待核实");
+    expect(fundEntityAmountLabel(null)).toBe("待补录");
     expect(fundEntityAmountLabel(0)).toBe("0.00");
   });
 
   it("ranks status text as verified > rejected > pending > problem list", () => {
     expect(evidenceStatusText({ status: "verified", issues: ["amountEvidenceMissing"] })).toBe("已核实");
     expect(evidenceStatusText({ receiptReview: { status: "rejected" }, issues: [] })).toBe("已驳回");
-    expect(evidenceStatusText({ receiptReview: { status: "pending" }, issues: [] })).toBe("待核实");
+    expect(evidenceStatusText({ receiptReview: { status: "pending" }, issues: [] })).toBe("待补录");
     expect(evidenceStatusText({ issues: ["duplicateSourceIdentity"] })).toBe("来源编号重复");
-    expect(evidenceStatusText({ issues: [] })).toBe("待核实");
+    expect(evidenceStatusText({ issues: [] })).toBe("待补录");
   });
 
   it("labels unknown states without inventing a status", () => {

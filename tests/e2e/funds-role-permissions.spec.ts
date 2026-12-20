@@ -42,7 +42,8 @@ test('global account permissions save, restore and apply to every account', asyn
   await modal.getByRole('button', { name: '编辑仓管', exact: true }).click();
   await modal.getByRole('button', { name: '展开财务管理' }).click();
   const funds = modal.locator('.permission-group-fundsView');
-  for (const name of ['资金核实', '账户流水', '资金划转', '账户管理']) await expect(funds.getByLabel(name, { exact: true })).toBeVisible();
+  for (const name of ['账户流水', '资金划转', '账户管理']) await expect(funds.getByLabel(name, { exact: true })).toBeVisible();
+  await expect(funds.getByLabel('资金核实', { exact: true })).toHaveCount(0);
   await expect(funds.getByText('账户人员授权', { exact: true })).toHaveCount(0);
   await expect(funds.getByText('角色授权账户甲', { exact: true })).toHaveCount(0);
   await funds.getByLabel('账户流水', { exact: true }).check();

@@ -35,7 +35,7 @@ describe("canStayOnPage", () => {
   });
 
   it("财务页按具体视图的权限键判定", () => {
-    const funds = context({ canAccess: (key) => key === "fundsHistoryView" });
+    const funds = context({ canAccess: (key) => key === "fundsView" });
     expect(canStayOnPage("financial", "funds", funds)).toBe(true);
     // 票 03：发票台账已移出台账组，财务组里不再有 invoices 分页；判定走容器子视图。
     const invoices = context({ canAccess: (key) => key === "invoiceLedgerView" });

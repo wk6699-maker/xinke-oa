@@ -16,7 +16,6 @@ describe('permission group migration for finance entries', () => {
     for (const key of [
       'fundsView',
       'fundsReconcile',
-      'fundsHistoryView',
       'fundsLedgerView',
       'fundsTransfersView',
       'fundsAccountsView',

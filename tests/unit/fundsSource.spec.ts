@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
 import { fundsSourceIndex } from '../../server/funds-source.mjs';
 import { fundsLedgerView } from '../../server/funds-report.mjs';
-import { fundsHistoryView } from '../../server/funds-history.mjs';
 
 function fixture() {
   return {
@@ -27,10 +26,7 @@ it('uses employees and reimbursers consistently in source index and account ledg
   });
   Object.assign(payload.dailyExpenses[0], { reimburser: '费用报销人', amount: 5000 });
   Object.assign(payload.dailyExpenses[0].paymentRecords[0], { amount: 5000, method: '现金', accountId: 'cash', fundsSubmitted: true, status: 'verified', version: 1 });
-  // 票 04：工资与日常费用付款登记即入账，不再进资金核实的待核实清单；
-  // 来源索引（业务身份）与账户流水仍然要取到员工与报销人姓名。
-  const history = fundsHistoryView(payload, 'admin');
-  expect(history.pending.filter(item => item.sourceType === 'payrollPayment' || item.sourceType === 'dailyExpensePayment')).toEqual([]);
+  // 来源索引（业务身份）与账户流水要取到员工与报销人姓名。
   const sources = fundsSourceIndex(payload, 'admin');
   expect(sources.get(key('payrollPayment', 'payroll:salary:part'))?.counterpartyName).toBe('工资员工');
   expect(sources.get(key('dailyExpensePayment', 'expense:expense:part'))?.counterpartyName).toBe('费用报销人');
@@ -47,9 +43,6 @@ it('uses the same authorized supplier and note metadata in the ledger view', () 
   const sources = fundsSourceIndex(payload, 'admin');
   const item = sources.get(key('supplierRefund', 'refund:refund'));
   expect(item).toMatchObject({ label: '供应商退款', counterpartyName: '退款供应商', note: '退款说明' });
-  // 票 03：退款登记即入账，历史核实列表不再出现供应商退款。
-  const result = fundsHistoryView(payload, 'admin');
-  expect(result.pending.find((row: { sourceId: string }) => row.sourceId === 'refund:refund')).toBeUndefined();
 });
 
 it('projects exact authorized business identities without copying business payloads', () => {

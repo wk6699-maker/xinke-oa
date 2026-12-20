@@ -41,7 +41,7 @@ async function signIn(page: Page) {
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
 }
-// 侧栏父级按钮是 toggle：用例会在同一条链路里来回切换工资页与资金核实页，
+// 侧栏父级按钮是 toggle：用例会在同一条链路里来回切换工资页与资金账户管理，
 // 直接点父级会把已展开的子项折叠掉，所以按 aria-expanded 判一次再点，做成幂等。
 async function openSub(page: Page, parent: string, child: string) {
   const sidebar = page.locator('.app-sidebar');
@@ -232,12 +232,10 @@ test('两笔登记即入账，余额逐笔减少，全部付清后变已发放',
   expect((await payrollRecord('仓管')).paymentRecords).toHaveLength(2);
   expect(await ledgerMinor()).toBe(0);
 
-  // 资金核实页不再出现这两笔工资付款：既不在待核实，也不在已核实。
+  // 资金核实页签已下线，只保留账户流水等三个板块。
   await openSub(page, '财务管理', '资金账户管理');
-  await page.getByRole('tab', { name: '资金核实', exact: true }).click();
-  const history = page.getByRole('tabpanel', { name: '资金核实', exact: true });
-  await expect(history.locator('.funds-history-table tbody tr').filter({ hasText: '800.00' })).toHaveCount(0);
-  await expect(history.locator('.funds-history-table tbody tr').filter({ hasText: '200.00' })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: '资金核实', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('tablist', { name: '资金账户页面' }).getByRole('tab')).toHaveText(['账户流水', '资金划转', '账户管理']);
 
   // 回工资管理页：两笔都已入账，记录级状态是已发放；列表不展示发放日期与笔数。
   await openPayroll(page);

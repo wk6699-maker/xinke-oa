@@ -18,7 +18,7 @@ it('salary installments register, post immediately and stay atomic and idempoten
     const ledgerUrl = `/api/funds/ledger?accountId=${accountId}`;
     expect((await api.request(ledgerUrl)).body.entries).toHaveLength(0);
     expect((await api.request('/api/payroll')).body.records[0].status).toBe('draft');
-    expect((await api.request('/api/funds/history')).body.pending).toHaveLength(0);
+    expect((await api.request('/api/funds/history')).status).toBe(404);
 
     const proof = await api.request('/api/uploads', { name: 'salary.txt', mime: 'text/plain', dataUrl: 'data:text/plain;base64,dGVzdA==' });
     expect(proof.status).toBe(201);
@@ -74,10 +74,8 @@ it('salary installments register, post immediately and stay atomic and idempoten
     expect((await api.request(ledgerUrl)).body).toMatchObject({ closingMinor: 4000 });
     expect((await api.request(ledgerUrl)).body.entries).toHaveLength(2);
 
-    // 已入账的工资付款不再出现在资金核实的待核实或已核实清单里。
-    const history = (await api.request('/api/funds/history')).body;
-    expect(history.pending.filter((row: { sourceType: string }) => row.sourceType === 'payrollPayment')).toHaveLength(0);
-    expect(history.verified.filter((row: { sourceType: string }) => row.sourceType === 'payrollPayment')).toHaveLength(0);
+    // 资金核实接口已下线（票 05）。
+    expect((await api.request('/api/funds/history')).status).toBe(404);
 
     // 登记第三笔仍然放行，收付保护不把登记判成篡改；付清后业务状态变为已付。
     const third = await api.request('/api/payroll/commands', await register(40, 'installment-3', { date: '2026-11-17' }));
@@ -85,8 +83,6 @@ it('salary installments register, post immediately and stay atomic and idempoten
     expect((await api.request('/api/payroll')).body.records[0].status).toBe('paid');
     expect((await api.request(ledgerUrl)).body).toMatchObject({ closingMinor: 0 });
     expect((await api.request(ledgerUrl)).body.entries).toHaveLength(3);
-    const finalHistory = (await api.request('/api/funds/history')).body;
-    expect(finalHistory.pending.filter((row: { sourceType: string }) => row.sourceType === 'payrollPayment')).toHaveLength(0);
 
     // 没有工资付款权限的普通员工不能登记。
     const login = await api.request('/api/auth/login', { identifier: 'operator', password: api.password });

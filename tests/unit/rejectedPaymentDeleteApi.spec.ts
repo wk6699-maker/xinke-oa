@@ -25,17 +25,17 @@ it('posts a cost payment directly through the API and no longer offers rejection
     expect(state.costs[0].paymentRecords).toHaveLength(1);
     expect(state.costs[0].paymentRecords[0].id).toBe('cost-pay');
 
-    const history = (await api.request('/api/funds/history')).body;
-    expect(history.pending.some((value: { sourceType: string }) => value.sourceType === 'costPayment')).toBe(false);
-    expect(history.verified.some((value: { sourceType: string }) => value.sourceType === 'costPayment')).toBe(false);
-    const reject = await api.request('/api/funds/commands', { type: 'funds.cost.reject', operationId: 'cost-reject', version: history.version, key: JSON.stringify(['costPayment', 'cost:cost-pay']), fingerprint: 'x', paymentId: 'cost-pay', reviewVersion: 1, reason: '账户有误', splits: [] });
+    expect((await api.request('/api/funds/history')).status).toBe(404);
+    const fundsVersion = (await api.request('/api/funds/accounts')).body.version;
+    const reject = await api.request('/api/funds/commands', { type: 'funds.cost.reject', operationId: 'cost-reject', version: fundsVersion, key: JSON.stringify(['costPayment', 'cost:cost-pay']), fingerprint: 'x', paymentId: 'cost-pay', reviewVersion: 1, reason: '账户有误', splits: [] });
     expect(reject.status, JSON.stringify(reject.body)).toBe(400);
-    expect(reject.body.error).toContain('已登记即入账');
-    const reconcile = await api.request('/api/funds/commands', { type: 'funds.reconcile', operationId: 'cost-verify', version: history.version, sourceVersion: 1, key: JSON.stringify(['costPayment', 'cost:cost-pay']), fingerprint: 'x', reason: '核对', reviewVersion: 1, verificationAttachments: [], splits: [] });
+    expect(reject.body.error).toContain('资金核实已下线');
+    const reconcile = await api.request('/api/funds/commands', { type: 'funds.reconcile', operationId: 'cost-verify', version: fundsVersion, sourceVersion: 1, key: JSON.stringify(['costPayment', 'cost:cost-pay']), fingerprint: 'x', reason: '核对', reviewVersion: 1, verificationAttachments: [], splits: [] });
     expect(reconcile.status, JSON.stringify(reconcile.body)).toBe(400);
-    expect(reconcile.body.error).toContain('无需资金核实');
-    const remove = await api.request('/api/funds/commands', { type: 'funds.payment.delete', operationId: 'cost-delete', version: history.version, sourceVersion: 1, key: JSON.stringify(['costPayment', 'cost:cost-pay']), fingerprint: 'x', sourceType: 'costPayment', sourceId: 'cost:cost-pay', reviewVersion: 1, reason: '', splits: [] });
+    expect(reconcile.body.error).toContain('资金核实已下线');
+    const remove = await api.request('/api/funds/commands', { type: 'funds.payment.delete', operationId: 'cost-delete', version: fundsVersion, sourceVersion: 1, key: JSON.stringify(['costPayment', 'cost:cost-pay']), fingerprint: 'x', sourceType: 'costPayment', sourceId: 'cost:cost-pay', reviewVersion: 1, reason: '', splits: [] });
     expect(remove.status, JSON.stringify(remove.body)).toBe(400);
+    expect(remove.body.error).toContain('资金核实已下线');
     const after = (await api.request('/api/state')).body.payload;
     expect(after.costs[0]).toMatchObject({ paymentStatus: 'paid' });
     expect(after.costs[0].paymentRecords).toHaveLength(1);

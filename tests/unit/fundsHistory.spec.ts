@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { fundsHistoryView, previewFundsHistory } from '../../server/funds-history.mjs';
+import { previewFundsHistory } from '../../server/funds-history.mjs';
 
 it('omits incomplete historical evidence from verification until the original payments are corrected', () => {
   const payload = {
@@ -15,31 +15,24 @@ it('omits incomplete historical evidence from verification until the original pa
   };
   const before = structuredClone(payload);
   expect(previewFundsHistory(payload).pending).toHaveLength(5);
-  expect(fundsHistoryView(payload, 'admin').pending).toEqual([]);
   expect(payload).toEqual(before);
   payload.dailyExpenses[0].paymentRecords = [{ id: 'actual', amount: 100, date: '2026-11-26', method: '实际账户' }];
   payload.inventory.documents[0].supplierPayments = [{ id: 'actual', amount: 50, date: '2026-11-26', method: '实际账户' }];
   payload.payroll.records[0].paymentRecords[0].date = '2026-11-26';
   payload.payroll.records[1].paymentRecords[0].method = '实际账户';
-  // 票 04：日常费用付款与工资付款登记即入账，不再进入资金核实列表；
-  // 证据预览仍按旧口径把「字段补全后的历史明细」列出来，但 fundsHistoryView 不再给核实入口。
+  // 证据预览仍按旧口径把「字段补全后的历史明细」列出来，供一次性历史迁移判定用。
   expect(previewFundsHistory(payload).pending.filter(item => item.sourceType === 'dailyExpensePayment' || item.sourceType === 'payrollPayment')).toHaveLength(3);
-  expect(fundsHistoryView(payload, 'admin').pending.filter(item => item.sourceType === 'dailyExpensePayment' || item.sourceType === 'payrollPayment')).toEqual([]);
-  expect(fundsHistoryView(payload, 'admin').verified).toEqual([]);
 });
 
-it('keeps a verified historical payroll payment out of the verification lists after the direct-posting switch', () => {
-  // 票 03：客户回款已登记即入账，不再出现在核实列表；票 04：工资明细同样登记即入账。
+it('keeps a verified historical payroll payment as complete evidence after the direct-posting switch', () => {
+  // 票 05：资金核实视图已下线，这里只验证证据预览仍能识别已核实的历史工资明细。
   const payload = {
     users: [{ id: 'admin', role: '管理员', status: '正常' }],
     payroll: { records: [{ id: 'legacy', status: 'paid', net: 500, paymentRecords: [{ id: 'p', amount: 500, method: '银行转账', status: 'verified' }] }] },
     funds: { schemaVersion: 1, version: 1, accounts: [], entries: [], audit: [], operations: {}, events: [] },
   };
   const before = structuredClone(payload);
-  const view = fundsHistoryView(payload, 'admin');
-  expect(view.pending).toEqual([]);
-  expect(view.verified).toEqual([]);
-  // 证据预览仍能按旧口径列出这条已核实的工资明细，说明过滤只发生在核实清单视图层。
+  // 证据预览仍能按旧口径列出这条已核实的工资明细。
   expect(previewFundsHistory(payload, { includePosted: true }).pending).toContainEqual(expect.objectContaining({ sourceId: 'payroll:legacy:p' }));
   expect(payload).toEqual(before);
 });

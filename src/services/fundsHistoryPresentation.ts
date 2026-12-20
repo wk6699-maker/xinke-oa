@@ -21,7 +21,7 @@ export const fundsIssueLabels: Record<string, string> = {
   amountEvidenceMissing: '缺少实际金额',
   dateEvidenceMissing: '缺少实际日期',
   methodEvidenceMissing: '缺少收付方式',
-  baseReceiptDateUnverified: '初始收款日期待核实',
+  baseReceiptDateUnverified: '初始收款日期待补录',
   paymentEvidenceMissing: '缺少实际付款依据',
   costAllocationsInconsistent: '合并付款分配不一致',
   cumulativePaymentNeedsEvidence: '累计付款缺少逐笔依据',
@@ -49,7 +49,7 @@ export function filterBySourceType<T extends { sourceType: string }>(items: read
 
 export function historyAccountLabel(item: { accountIds?: string[]; receiptReview?: Pick<ReceiptReview, 'accountId'>; method: string | null }, accounts: FundsAccount[]) {
   const ids = item.accountIds?.length ? item.accountIds : item.receiptReview?.accountId ? [item.receiptReview.accountId] : [];
-  if (!ids.length) return item.method || '待核实';
+  if (!ids.length) return item.method || '待补录';
   return ids.map(id => {
     const account = accounts.find(value => value.id === id);
     return account ? account.name : '账户不可查看';

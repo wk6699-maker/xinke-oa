@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fundsHistoryView, reconcileFundsHistory, rejectSubmittedPayment, revokeFundsReconciliation } from '../../server/funds-history.mjs';
 import { fundsBalanceMinor } from '../../server/funds-ledger.mjs';
+import { protectReconciledFundsHistory } from '../../server/funds-history.mjs';
 import { inventoryFundsCommand } from '../../server/inventory-funds-command.mjs';
 import { dailyExpensePaymentView } from '../../server/daily-expense-payments.mjs';
 import { dailyExpensePaymentTotals } from '../../shared/payment-status.mjs';
@@ -26,9 +26,8 @@ const pay = (payload: any, amount: string, operationId: string, date = '2026-11-
 });
 
 const paymentOf = (payload: any, paymentId: string) => payload.dailyExpenses[0].paymentRecords.find((payment: any) => payment.id === paymentId);
-const dailyRows = (rows: any[]) => rows.filter((row: any) => row.sourceType === 'dailyExpensePayment');
 
-describe('daily expense payments post on registration and refuse the retired reconciliation actions', () => {
+describe('daily expense payments post on registration and stay protected', () => {
   it('posts each installment immediately and recomputes the expense status from the posted installments', () => {
     let state = fixture();
     state = pay(state, '70', 'pay-first').payload;
@@ -40,33 +39,27 @@ describe('daily expense payments post on registration and refuse the retired rec
     expect(paymentOf(state, 'pay-second')).toMatchObject({ status: 'verified', amount: 30, version: 1 });
     expect(dailyExpensePaymentTotals(state.dailyExpenses[0])).toMatchObject({ paidMinor: 10000, remainingMinor: 0, status: 'paid' });
     expect(dailyExpensePaymentView(state, 'admin', 'expense')).toMatchObject({ paidMinor: 10000, remainingMinor: 0, status: 'paid' });
-    // 两笔都不进资金核实清单。
-    const view = fundsHistoryView(state, 'admin');
-    expect(dailyRows(view.pending)).toEqual([]);
-    expect(dailyRows(view.verified)).toEqual([]);
   });
 
-  it('refuses reconcile, reject and revoke for a posted daily expense payment and leaves the ledger untouched', () => {
-    let state = fixture();
-    state = pay(state, '70', 'pay-first').payload;
+  it('keeps the posted daily expense payment protected from tampering', () => {
+    const initial = fixture();
+    const command = {
+      type: 'dailyExpense.pay', operationId: 'pay-first',
+      data: { id: 'expense', fingerprint: dailyExpensePaymentView(initial, 'admin', 'expense').fingerprint, amount: '70', date: '2026-11-15', method: '现金', accountId: 'cash', attachments: proof },
+    };
+    const state = inventoryFundsCommand(initial, 'admin', command).payload;
     const event = state.funds.events.find((item: any) => item.sourceType === 'dailyExpensePayment');
     expect(event).toMatchObject({ sourceId: 'expense:expense:pay-first', amountMinor: 7000, direction: 'out', method: '现金' });
     const before = structuredClone(state);
-    const key = JSON.stringify(['dailyExpensePayment', 'expense:expense:pay-first']);
-    const reconcile = {
-      type: 'funds.reconcile', operationId: 'verify-first', version: state.funds.version, sourceVersion: 1,
-      key, fingerprint: 'x', reason: '核对无误', verificationAttachments: proof, splits: [{ accountId: 'cash', amountMinor: 7000 }],
-    };
-    expect(() => reconcileFundsHistory(state, 'admin', reconcile)).toThrow('已登记即入账，无需资金核实');
-    expect(() => rejectSubmittedPayment(state, 'admin', { ...reconcile, type: 'funds.payment.reject', reviewVersion: 1, reason: '账户有误' })).toThrow('不再支持核实、驳回或撤销核实');
-    expect(() => revokeFundsReconciliation(state, 'admin', {
-      type: 'funds.reconcile.revoke', operationId: 'revoke-first', version: state.funds.version,
-      eventId: event.id, eventVersion: event.version, reason: '核错了',
-    })).toThrow('已登记即入账，不能撤销核实');
-    // 三条被拒的命令一个字节都不改状态。
+    // 重放同一请求不重复扣款。
+    expect(inventoryFundsCommand(state, 'admin', command).replay).toBe(true);
     expect(state).toEqual(before);
     expect(fundsBalanceMinor(state, 'cash')).toBe(100000 - 7000);
     expect(state.funds.entries).toHaveLength(1);
+    // 已入账收付受保护：来源业务被改动（金额）时整包保存被拒。
+    const tampered = structuredClone(state);
+    tampered.dailyExpenses[0].paymentRecords[0].amount = 1;
+    expect(() => protectReconciledFundsHistory(state, tampered)).toThrow('不可直接修改或删除');
   });
 
   it('leaves the payroll domain untouched so both domains stay independent', () => {

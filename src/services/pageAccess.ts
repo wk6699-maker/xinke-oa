@@ -174,7 +174,7 @@ function canStayOnFinancialView(
   context: PageAccessContext,
 ): boolean {
   if (financialView === "funds") {
-    return context.canAccess("fundsView") || context.canAccess("fundsHistoryView");
+    return context.canAccess("fundsView");
   }
   if (financialView === "reminders") return context.canAccess("financialCustomerReminders");
   // 借款还款管理已从一级页面迁入财务管理组的二级视图。
@@ -204,7 +204,7 @@ export function resolvePageFallback(
   expensePaymentTab?: unknown,
 ): PageFallback | null {
   if (canStayOnPage(page, financialView, context, companyExpenseView)) return null;
-  if (context.canAccess("fundsView") || context.canAccess("fundsHistoryView")) {
+  if (context.canAccess("fundsView")) {
     return { page: "financial", financialView: "funds" };
   }
   if (canViewRefundManagement(context) && !context.canViewDashboard && !context.canViewClients) {

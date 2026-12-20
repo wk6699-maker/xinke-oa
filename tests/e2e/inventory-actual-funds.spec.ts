@@ -68,7 +68,7 @@ test('customer refund records the refund and mirrored receipt without a funds co
   await expect(history.getByRole('button', { name: '删除退款', exact: true })).toHaveCount(0);
   const rejectedDelete = await api.command({ type: 'refund.delete', data: { id: refund.id, version: refund.version } });
   expect(rejectedDelete.status).toBe(400);
-  expect(rejectedDelete.body.error).toContain('先撤销核实');
+  expect(rejectedDelete.body.error).toContain('已入账收付不可直接修改或删除');
   const after = (await api.request('/api/inventory')).body;
   expect(after.refunds.find((item: { id: string }) => item.id === refund.id)).toBeDefined();
   expect((await api.request('/api/state')).body.payload.payments.filter((item: { inventoryRefund?: boolean }) => item.inventoryRefund)).toHaveLength(1);
@@ -132,9 +132,6 @@ test('daily expense payment posts immediately once and survives a retry', async 
   expect(ledgerBody.entries[0]).toMatchObject({ amountMinor: -6000, kind: 'expense' });
   expect(ledgerBody.closingMinor).toBe(4000);
   expect((await api.request('/api/daily-expense-payment?id=browser-daily')).body).toMatchObject({ paidMinor: 6000, remainingMinor: 4000, status: 'partial' });
-  // 已入账的日常费用付款不再出现在资金核实清单里。
-  const history = (await api.request('/api/funds/history')).body;
-  expect(history.pending.filter((item: { sourceType: string }) => item.sourceType === 'dailyExpensePayment')).toEqual([]);
 });
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(150000);
@@ -236,7 +233,6 @@ test('salary payment registration posts once even when the response is lost', as
   expect(saved.status, JSON.stringify(saved.body)).toBe(200);
   // 保存只产出草稿：没有付款明细，也没有资金证据。
   expect(saved.body.result.paymentRecords).toEqual([]);
-  expect((await api.request('/api/funds/history')).body.pending.filter((item: { sourceType: string }) => item.sourceType === 'payrollPayment')).toEqual([]);
 
   await page.goto('http://127.0.0.1:5307');
   await page.getByLabel(/用户名|账号/).fill('admin');
@@ -289,8 +285,4 @@ test('salary payment registration posts once even when the response is lost', as
   const ledger = (await api.request(`/api/funds/ledger?accountId=${account.id}`)).body;
   expect(ledger.closingMinor).toBe(4000);
   expect(ledger.entries.filter((entry: { amountMinor: number }) => entry.amountMinor < 0)).toHaveLength(1);
-  // 资金核实清单里不再有这笔工资付款。
-  const history = (await api.request('/api/funds/history')).body;
-  expect(history.pending.filter((item: { sourceType: string }) => item.sourceType === 'payrollPayment')).toEqual([]);
-  expect(history.verified.filter((item: { sourceType: string }) => item.sourceType === 'payrollPayment')).toEqual([]);
 });

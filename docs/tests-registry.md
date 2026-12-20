@@ -85,6 +85,7 @@
 - `tests/unit/fundsAccountsApi.spec.ts`
 - `tests/unit/fundsHistory.spec.ts`
 - `tests/unit/fundsHistoryAccountLabel.spec.ts`
+- `tests/unit/fundsHistoryMigration.spec.ts`
 - `tests/unit/fundsHistoryReconcile.spec.ts`
 - `tests/unit/fundsHistoryTypeFilter.spec.ts`
 - `tests/unit/fundsLedger.spec.ts`
@@ -194,7 +195,6 @@
 - `tests/unit/recordNumberingApi.spec.ts`
 - `tests/unit/recordOperators.spec.ts`
 - `tests/unit/recordSyncLifecycle.spec.ts` —— 守「新增费用先落盘再关窗」：无待删附件时也要等过 450ms 防抖写一次，成功才返回 true 并关窗；失败不关窗、给专门的失败文案；有待确认操作时不被写回短路挡掉。
-- `tests/unit/rejectedPaymentDelete.spec.ts`
 - `tests/unit/rejectedPaymentDeleteApi.spec.ts`
 - `tests/unit/reversedCostRecords.spec.tsx`
 - `tests/unit/reversedFeeRow.spec.tsx`

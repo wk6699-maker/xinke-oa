@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { payCustomerCostsWithFunds } from '../../server/cost-payment-funds.mjs';
-import { fundsHistoryView, previewFundsHistory, protectReconciledFundsHistory, reconcileFundsHistory, revokeFundsReconciliation } from '../../server/funds-history.mjs';
+import { previewFundsHistory, protectReconciledFundsHistory } from '../../server/funds-history.mjs';
 import { fundsLedgerView } from '../../server/funds-report.mjs';
 import { fundsBalanceMinor } from '../../server/funds-ledger.mjs';
 import { inventoryFundsCommand } from '../../server/inventory-funds-command.mjs';
@@ -25,19 +25,18 @@ describe('posted customer receipts and cost payments are immutable', () => {
     const saved = payCustomerCostsWithFunds(costFixture(), 'admin', costCommand(), allow).payload;
     expect(saved.funds.events).toHaveLength(1);
     expect(saved.costs[0].paymentStatus).toBe('paid');
-    const event = saved.funds.events[0];
-    expect(() => reconcileFundsHistory(saved, 'admin', { type: 'funds.reconcile', operationId: 'verify', key: event.key ?? JSON.stringify(['costPayment', 'cost:payment']), fingerprint: 'x', version: saved.funds.version, sourceVersion: 1 })).toThrow('无需资金核实');
-    expect(() => revokeFundsReconciliation(saved, 'admin', { type: 'funds.reconcile.revoke', operationId: 'revoke', version: saved.funds.version, eventId: event.id, eventVersion: event.version, reason: '核对' })).toThrow('不能撤销核实');
     const changed = structuredClone(saved);
     changed.costs[0].paymentRecords = [];
     expect(() => protectReconciledFundsHistory(saved, changed)).toThrow('不可直接修改或删除');
   });
-  it('refuses verification actions for a posted cost payment', () => {
+  it('keeps the posted cost payment evidence complete and unchanged on replay', () => {
     const saved = payCustomerCostsWithFunds(costFixture(), 'admin', costCommand(), allow).payload;
     const item = previewFundsHistory(saved, { includePosted: true }).pending.find(row => row.sourceType === 'costPayment')!;
     expect(item).toBeTruthy();
-    expect(fundsHistoryView(saved, 'admin').pending).toEqual([]);
-    expect(() => reconcileFundsHistory(saved, 'admin', { type: 'funds.reconcile', operationId: 'verify-cost', version: saved.funds.version, sourceVersion: 1, key: item.key, fingerprint: item.fingerprint, reason: '核对现金', verificationAttachments: [proof], splits: [{ accountId: 'a', amountMinor: 3000 }] })).toThrow('无需资金核实');
+    expect(item.issues).toEqual([]);
+    const replay = payCustomerCostsWithFunds(saved, 'admin', costCommand(), allow);
+    expect(replay.replay).toBe(true);
+    expect(replay.payload.funds.events).toHaveLength(1);
   });
   it('keeps the ledger entries visible and refuses deleting the posted cost installment', () => {
     const saved = payCustomerCostsWithFunds(costFixture(), 'admin', costCommand(), allow).payload;

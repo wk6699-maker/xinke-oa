@@ -96,13 +96,10 @@ test('purchase payment retains its original request after a lost response and mo
   // 票 03：供应商付款登记保存即入账，不再有待核实环节。
   expect(ledger.entries).toHaveLength(1);
   expect(ledger.closingMinor).toBe(4000);
-  const history = (await api.request('/api/funds/history')).body;
-  expect(history.pending.some(item => item.sourceType === 'supplierPayment')).toBe(false);
-  expect(history.verified.some(item => item.sourceType === 'supplierPayment')).toBe(false);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.reload();
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
   await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
-  await expect(page.locator('.funds-history-table tbody tr').filter({ hasText: purchase.body.result.id })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: '资金核实', exact: true })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('purchase-payment-posted.png'), fullPage: true });
 });

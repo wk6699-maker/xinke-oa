@@ -19,17 +19,17 @@ it('a saved daily expense payment posts at once and refuses reject and reconcile
     expect(ledger.entries).toHaveLength(1);
     expect(ledger.entries[0]).toMatchObject({ amountMinor: -500000, kind: 'expense', source: expect.objectContaining({ type: 'dailyExpensePayment' }) });
     expect(ledger.closingMinor).toBe(500000);
-    // 不再有待核实清单项。
-    const history = (await api.request('/api/funds/history')).body;
-    expect(history.pending.filter((value: any) => value.sourceType === 'dailyExpensePayment')).toEqual([]);
-    expect(history.verified.filter((value: any) => value.sourceType === 'dailyExpensePayment')).toEqual([]);
+    // 资金核实接口已下线（票 05）。
+    expect((await api.request('/api/funds/history')).status).toBe(404);
     // 驳回与核实命令对已入账的日常费用付款一律拒止。
     const key = JSON.stringify(['dailyExpensePayment', `expense:${saved.body.result.id}:${saved.body.result.paymentRecords[0].id}`]);
-    const reject = await api.request('/api/funds/commands', { type: 'funds.payment.reject', operationId: 'daily-reject', version: history.version, key, fingerprint: 'x', reviewVersion: 1, reason: '请更正金额', splits: [] });
+    const fundsVersion = (await api.request('/api/funds/accounts')).body.version;
+    const reject = await api.request('/api/funds/commands', { type: 'funds.payment.reject', operationId: 'daily-reject', version: fundsVersion, key, fingerprint: 'x', reviewVersion: 1, reason: '请更正金额', splits: [] });
     expect(reject.status).toBe(400);
-    expect(reject.body.error).toContain('已登记即入账');
-    const reconcile = await api.request('/api/funds/commands', { type: 'funds.reconcile', operationId: 'daily-verify', version: history.version, sourceVersion: 1, key, fingerprint: 'x', reason: '核实无误', splits: [{ accountId: data.accountId, amountMinor: 500000 }], verificationAttachments: data.attachments });
+    expect(reject.body.error).toContain('资金核实已下线');
+    const reconcile = await api.request('/api/funds/commands', { type: 'funds.reconcile', operationId: 'daily-verify', version: fundsVersion, sourceVersion: 1, key, fingerprint: 'x', reason: '核实无误', splits: [{ accountId: data.accountId, amountMinor: 500000 }], verificationAttachments: data.attachments });
     expect(reconcile.status).toBe(400);
+    expect(reconcile.body.error).toContain('资金核实已下线');
     expect((await api.request('/api/funds/ledger')).body.entries).toHaveLength(1);
     // 已入账后不能再直接改费用：保存入口拒绝。
     const expense = (await api.request('/api/state')).body.payload.dailyExpenses[0];

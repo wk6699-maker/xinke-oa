@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest';
 import { inventoryFundsCommand } from '../../server/inventory-funds-command.mjs';
-import { fundsHistoryView } from '../../server/funds-history.mjs';
 import { fundsBalanceMinor } from '../../server/funds-ledger.mjs';
 
 it('paid inventory sales post straight into the chosen account without a receipt review', () => {
@@ -31,8 +30,6 @@ it('paid inventory sales post straight into the chosen account without a receipt
   expect(state.funds.events[0]).toMatchObject({ sourceType: 'customerReceipt', sourceId: `payment:${payment.id}`, direction: 'in', amountMinor: 15000 });
   expect(fundsBalanceMinor(state, 'cash')).toBe(15000);
   expect(state.funds.receiptReviews).toBeUndefined();
-  expect(fundsHistoryView(state, 'admin').pending).toEqual([]);
-  expect(fundsHistoryView(state, 'admin').verified).toEqual([]);
   // 重放同一确认请求不重复入账。
   command('document.confirm', data, 'confirm-sale');
   expect(state.payments).toHaveLength(1);

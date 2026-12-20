@@ -89,8 +89,8 @@ test('customer refund posts to the funds ledger immediately and cannot be edited
   const ledger = (await api.request(`/api/funds/ledger?accountId=${refundAccountId}`)).body;
   expect(ledger.entries).toHaveLength(1);
   expect(ledger.closingMinor).toBe(96000);
-  // 登记即入账的来源不再进入资金核实的待核实列表。
-  expect((await api.request('/api/funds/history')).body.pending.some((item: { sourceType: string }) => item.sourceType === 'customerRefund')).toBe(false);
+  // 资金核实页签与历史接口已下线。
+  expect((await api.request('/api/funds/history')).status).toBe(404);
   await page.screenshot({ path: 'test-results/customer-refunds-desktop.png', fullPage: true });
   await dialog.getByRole('button', { name: '关闭', exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -110,7 +110,7 @@ test('customer refund posts to the funds ledger immediately and cannot be edited
   // 已入账退款不能直接删除：服务端拒绝，业务账、镜像与分录都保持不变。
   const rejectedDelete = await api.command({ type: 'refund.delete', data: { id: refund.id, version: refund.version } });
   expect(rejectedDelete.status).toBe(400);
-  expect(rejectedDelete.body.error).toContain('先撤销核实');
+  expect(rejectedDelete.body.error).toContain('已入账收付不可直接修改或删除');
   expect((await api.request('/api/inventory')).body.refunds.find((item: { id: string }) => item.id === refund.id)).toBeDefined();
   expect((await api.request('/api/state')).body.payload.payments.filter((item: { inventoryRefund?: boolean }) => item.inventoryRefund)).toHaveLength(1);
   expect((await api.request(`/api/funds/ledger?accountId=${refundAccountId}`)).body.closingMinor).toBe(96000);

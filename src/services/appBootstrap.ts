@@ -481,7 +481,6 @@ export function migratePermissionGroup(group: PermissionGroup): PermissionGroup 
     const fundsEntryPermissions: PermissionKey[] = [
       "fundsView",
       "fundsReconcile",
-      "fundsHistoryView",
       "fundsLedgerView",
       "fundsTransfersView",
       "fundsAccountsView",
@@ -521,7 +520,10 @@ export function migratePermissionGroup(group: PermissionGroup): PermissionGroup 
   if (permissions.has("payrollEdit")) permissions.add("payrollPay");
   // 借款入口：资金对账/资金流水的角色默认可查看，能对账的默认可编辑。
   // 放在财务补齐之后执行，确保首次迁移与新数据库保持同一结果（幂等）。
-  if (permissions.has("fundsReconcile") || permissions.has("fundsHistoryView")) {
+  // 票 05 下线资金核实页签：旧数据里仍可能留着 fundsHistoryView（已不再是权限键），
+  // 只按字符串兼容，保证这类老角色升级后仍保留借款查看权限。
+  const legacyPermissions = permissions as Set<string>;
+  if (legacyPermissions.has("fundsReconcile") || legacyPermissions.has("fundsHistoryView")) {
     permissions.add("borrowingView");
     if (permissions.has("fundsReconcile")) permissions.add("borrowingEdit");
   }

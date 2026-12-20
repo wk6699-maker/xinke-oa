@@ -25,6 +25,7 @@ function remember(payload, userId, command) {
 // 票 03：成本付款登记即入账。业务记录与资金分录在同一个候选载荷里交给调用方做一次 CAS；
 // 入账证据、余额非负和账户权限仍走 postFundsEvent 的既有校验。修改/删除已入账付款属于票 06，本票不做。
 export function payCustomerCostsWithFunds(payload, userId, command, requirePermission) {
+  if (command?.paymentId && !command.action && command.reviewVersion !== undefined) return resubmitRejectedCostPayment(payload, userId, command, requirePermission);
   requirePermission(payload, userId, [command?.action === 'edit' ? 'costPaymentEdit' : command?.action === 'delete' ? 'costPaymentDelete' : 'costPaymentCreate']);
   if (replayOf(payload, userId, command)) {
     for (const split of command.funds?.splits || []) requireFundsAccount(payload, userId, split.accountId, 'post');
@@ -78,4 +79,56 @@ export function savePaidCostWithFunds(payload, userId, command, requirePermissio
   const executed = payCustomerCostsWithFunds(candidate, userId, { operationId: command.operationId, costIds: [cost.id], amount: cost.amount, paymentDate: command.paymentDate, attachments: command.attachments, funds: command.funds }, requirePermission);
   executed.payload.funds.costDraftOperations = { ...executed.payload.funds.costDraftOperations, [command.operationId]: hash(userId, command) };
   return executed;
+}
+
+
+// 票 05：历史已驳回的成本付款在来源页修改后重新保存即直接入账。
+// 前端带 paymentId + reviewVersion（旧核实版本）；新值沿用原付款记录编号，
+// 原驳回记录改记 verified，再按新值补记一条资金分录。
+function resubmitRejectedCostPayment(payload, userId, command, requirePermission) {
+  requirePermission(payload, userId, ['costPaymentEdit']);
+  if (Object.keys(command).some(key => !['operationId', 'costIds', 'amount', 'paymentDate', 'attachments', 'funds', 'cost', 'expectedCost', 'paymentId', 'reviewVersion'].includes(key))) fail('付款请求字段不正确');
+  if (replayOf(payload, userId, command)) {
+    for (const split of command.funds?.splits || []) requireFundsAccount(payload, userId, split.accountId, 'post');
+    return { payload, costs: (payload.costs || []).filter(cost => command.costIds?.includes(cost.id)), replay: true };
+  }
+  const funds = command.funds;
+  if (!funds || typeof funds !== 'object' || Array.isArray(funds) || Object.keys(funds).some(key => !['version', 'method', 'splits'].includes(key)) || !Array.isArray(funds.splits) || !funds.splits.length) fail('付款资金分配格式不正确');
+  if (!['银行转账', '微信支付', '支付宝', '现金'].includes(funds.method)) fail('请选择实际付款方式');
+  for (const split of funds.splits) requireFundsAccount(payload, userId, split.accountId, 'post');
+  const review = own(payload.funds?.costPaymentReviews, command.paymentId);
+  if (!review || review.status !== 'rejected' || review.version !== command.reviewVersion) fail('付款核实状态已变化，请刷新后修改');
+  if ((payload.funds?.events || []).some(event => event.sourceType === 'costPayment' && event.sourceId === `cost:${command.paymentId}`)) fail('已入账付款不可直接修改或删除');
+  const affected = (payload.costs || []).filter(cost => cost.paymentRecords?.some(record => record.id === command.paymentId));
+  if (!affected.length) fail('付款记录不存在，请刷新后重试', 409);
+  const original = affected[0].paymentRecords.find(record => record.id === command.paymentId);
+  let base = payload;
+  if (command.cost || command.expectedCost) {
+    requirePermission(payload, userId, ['costEdit']);
+    const before = (payload.costs || []).find(cost => cost.id === command.cost?.id);
+    if (!before || !isDeepStrictEqual(before, command.expectedCost)) fail('成本记录已变更，请刷新后保存', 409);
+    const updated = { ...before, ...command.cost, paymentRecords: before.paymentRecords, paymentStatus: before.paymentStatus };
+    base = { ...payload, costs: payload.costs.map(cost => cost.id === before.id ? updated : cost) };
+  }
+  const edited = payCustomerCosts(base, userId, {
+    action: 'edit', paymentId: command.paymentId, expectedUpdatedAt: original.updatedAt || original.createdAt,
+    costIds: command.costIds, amount: command.amount, paymentDate: command.paymentDate, attachments: command.attachments,
+    operationId: command.paymentId,
+  }, requirePermission);
+  const next = structuredClone(edited.payload);
+  next.costs = next.costs.map(cost => ({ ...cost, ...(cost.paymentRecords ? { paymentRecords: cost.paymentRecords.map(payment => payment.id === command.paymentId ? { ...payment, method: funds.method } : payment) } : {}) }));
+  const evidence = previewFundsHistory(next, { includePosted: true, omitRecordNumbers: true }).pending.find(item => item.sourceType === 'costPayment' && item.sourceId === `cost:${command.paymentId}`);
+  if (!evidence || evidence.issues.length) fail('付款分摊证据不完整，未执行资金入账');
+  const allocations = next.costs.flatMap(cost => (cost.paymentRecords || []).filter(record => record.id === command.paymentId).map(record => ({ sourceId: cost.id, amountMinor: Math.round(record.amount * 100) })));
+  next.funds = { ...next.funds, costPaymentReviews: { ...next.funds.costPaymentReviews, [command.paymentId]: { ...review, status: 'verified', version: (review.version || 0) + 1, verifiedBy: userId, verifiedAt: new Date().toISOString() } } };
+  const result = postFundsEvent(next, userId, {
+    type: 'funds.post', operationId: `cost-payment:${command.paymentId}`, version: funds.version, sourceVersion: 1, splits: funds.splits,
+  }, {
+    type: 'costPayment', id: `cost:${command.paymentId}`, version: 1, direction: 'out', amountMinor: evidence.amountMinor,
+    occurredOn: evidence.occurredOn, method: funds.method, permissions: ['costPaymentEdit'], allocations,
+    evidenceFingerprint: evidence.fingerprint, requestFingerprint: fingerprint(command),
+  });
+  if (!result.replay) result.payload.funds.events.at(-1).evidenceFingerprint = evidence.fingerprint;
+  remember(result.payload, userId, command);
+  return { payload: result.payload, costs: (result.payload.costs || []).filter(cost => allocations.some(item => item.sourceId === cost.id)), replay: result.replay };
 }

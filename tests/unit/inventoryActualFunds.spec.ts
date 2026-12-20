@@ -47,10 +47,10 @@ describe('inventory actual funds boundary', () => {
     expect(() => protectReconciledFundsHistory(f.state, structuredClone(f.state))).not.toThrow();
     const deleted = structuredClone(f.state);
     deleted.inventory.refunds = [];
-    expect(() => protectReconciledFundsHistory(f.state, deleted)).toThrow('先撤销核实');
+    expect(() => protectReconciledFundsHistory(f.state, deleted)).toThrow('已入账收付不可直接修改或删除');
     const changed = structuredClone(f.state);
     changed.inventory.refunds[0].amount = 61;
-    expect(() => protectReconciledFundsHistory(f.state, changed)).toThrow('先撤销核实');
+    expect(() => protectReconciledFundsHistory(f.state, changed)).toThrow('已入账收付不可直接修改或删除');
   });
   it('does not post funds twice when paid procurement becomes a linked customer cost', () => {
     const f = fixture();
@@ -77,7 +77,7 @@ describe('inventory actual funds boundary', () => {
     expect(f.state.payments.filter((item: any) => item.inventoryRefund)).toHaveLength(1);
     expect(f.run('refund.save', data, 'admin', 'refund', funds()).replay).toBe(true);
     expect(() => f.run('refund.save', data, 'admin', 'refund')).toThrow('原资金请求');
-    expect(() => f.run('refund.delete', { id: result.result.id, version: result.result.version })).toThrow('先撤销核实');
+    expect(() => f.run('refund.delete', { id: result.result.id, version: result.result.version })).toThrow('已入账收付不可直接修改或删除');
   });
 
   it('supplier refund is an income, never a payment or duplicate on replay', () => {

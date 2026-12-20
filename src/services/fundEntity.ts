@@ -26,7 +26,7 @@ export type FundEntity = {
 };
 
 export const FUND_ENTITY_STATUS_LABELS: Record<FundEntityStatus, string> = {
-  pending: '待核实',
+  pending: '待补录',
   verified: '已核实',
   rejected: '已驳回',
 };
@@ -35,9 +35,9 @@ export function fundEntityStatusLabel(status: FundEntityStatus | null | undefine
   return status ? FUND_ENTITY_STATUS_LABELS[status] || status : '—';
 }
 
-/** 金额统一按元展示，缺金额时写明"待核实"而不是留空。 */
+/** 金额统一按元展示，缺金额时写明"待补录"而不是留空。 */
 export function fundEntityAmountLabel(amountMinor: number | null): string {
-  if (amountMinor === null) return '待核实';
+  if (amountMinor === null) return '待补录';
   return (amountMinor / 100).toFixed(2);
 }
 
@@ -97,9 +97,9 @@ export function borrowingRecordToEntity(record: BorrowingRecordLike): FundEntity
   };
 }
 
-/** 问题清单的统一文案：没有已知问题时落到"待核实"。 */
+/** 问题清单的统一文案：没有已知问题时落到"待补录"。 */
 export function fundIssueText(problemList: readonly string[]): string {
-  return problemList.map(issue => fundsIssueLabels[issue] || issue).join('；') || '待核实';
+  return problemList.map(issue => fundsIssueLabels[issue] || issue).join('；') || '待补录';
 }
 
 export type EvidenceStatusLike = {
@@ -109,12 +109,12 @@ export type EvidenceStatusLike = {
 };
 
 /**
- * 资金核实条目的状态文案：已核实 > 已驳回 > 待核实 > 问题清单。
+ * 资金核实条目的状态文案：已核实 > 已驳回 > 待补录 > 问题清单。
  * 搜索、排序、导出、表格单元格都必须走这里，否则同一行在不同位置会显示不同状态。
  */
 export function evidenceStatusText(item: EvidenceStatusLike): string {
   if (item.status === 'verified') return '已核实';
   if (item.receiptReview?.status === 'rejected') return '已驳回';
-  if (item.receiptReview) return '待核实';
+  if (item.receiptReview) return '待补录';
   return fundIssueText(item.issues);
 }

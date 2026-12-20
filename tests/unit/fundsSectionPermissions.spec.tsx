@@ -5,14 +5,14 @@ import { fundsSections, fundsSectionMarker, hasFundsPermission, upgradeFundsPerm
 import { FundsAccounts } from '../../src/components/FundsAccounts';
 import type { PermissionKey, User } from '../../src/types/domain';
 import { fundsLedgerView, fundsTransfersView } from '../../server/funds-report.mjs';
-import { fundsHistoryView, previewFundsHistory, reconcileFundsHistory } from '../../server/funds-history.mjs';
+import { previewFundsHistory } from '../../server/funds-history.mjs';
 import { correctFundsTransfer } from '../../server/funds-ledger.mjs';
 
 const hierarchy: PermissionHierarchy = { clientSubPermissions: [], feeSubPermissions: [], paymentSubPermissions: [], costSubPermissions: [], infoSubPermissions: [], companyExpensePermissions: [], dailyExpenseSubPermissions: [], companyInfoSubPermissions: [] };
 const toggle = (selected: PermissionKey[], key: PermissionKey, enabled: boolean) => updatePermissionSelection(selected, key, enabled, hierarchy);
 const user = { id: 'clerk', role: '会计', status: '正常', permissionGroupId: 'cashier' } as User;
 
-describe('four funds sections', () => {
+describe('three funds sections', () => {
   it('selects and clears every section through either ancestor', () => {
     for (const parent of ['fundsView', 'financial'] as const) {
       const selected = toggle(['clients'], parent, true);
@@ -36,11 +36,13 @@ describe('four funds sections', () => {
     }
   });
   it('keeps remaining sections and does not revive legacy grants', () => {
+    expect(fundsSections.map(section => section.view)).toEqual(['ledger', 'transfers', 'accounts']);
     const selected = toggle([], 'fundsView', true);
-    const cleared = toggle(selected, 'fundsHistoryView', false);
-    expect(hasFundsPermission(cleared, 'fundsReconcile')).toBe(false);
-    expect(hasFundsPermission(cleared, 'fundsTransfersView')).toBe(true);
-    for (const key of ['fundsReconcile', 'fundsTransfer']) expect(hasFundsPermission(['fundsView', fundsSectionMarker, key], key)).toBe(false);
+    const cleared = toggle(selected, 'fundsTransfersView', false);
+    expect(hasFundsPermission(cleared, 'fundsLedgerView')).toBe(true);
+    // 旧权限键 fundsReconcile 仍按原样保留（不再影响任何页面），fundsTransfer 等衍生键由板块决定。
+    expect(hasFundsPermission(['fundsView', fundsSectionMarker, 'fundsTransfer'], 'fundsTransfer')).toBe(false);
+    expect(hasFundsPermission(['fundsView', fundsSectionMarker, 'fundsReconcile'], 'fundsReconcile')).toBe(true);
   });
   it('upgrades legacy groups without mutating stored permissions', () => {
     const legacy: PermissionKey[] = ['fundsView', 'fundsReconcile'];
@@ -48,11 +50,8 @@ describe('four funds sections', () => {
     expect(legacy).toEqual(['fundsView', 'fundsReconcile']);
     expect(upgradeFundsPermissions(['fundsView'])).not.toContain('fundsHistoryView');
     expect(permissionGroupSelection({ id: 'cashier', name: '会计', permissions: legacy }, [], [])).toContain('financial');
-    // 只存了资金核实的老角色，编辑时父项也要在位，否则树上会出现「子项勾着、父项不在」的悬空态。
-    expect(permissionGroupSelection({ id: 'cashier', name: '会计', permissions: ['fundsHistoryView'] }, [], []))
-      .toEqual(['fundsHistoryView', 'financial', 'fundsView']);
   });
-  it('renders only the authorized tab and falls back from the history default', () => {
+  it('renders only the authorized tab and defaults to the ledger view', () => {
     for (const section of fundsSections) {
       const html = renderToStaticMarkup(<FundsAccounts session={user} users={[]} permissions={['fundsView', fundsSectionMarker, section.key]} />);
       for (const other of fundsSections) expect(html.includes(`id="funds-tab-${other.view}"`)).toBe(other === section);
@@ -60,23 +59,22 @@ describe('four funds sections', () => {
     }
     const html = renderToStaticMarkup(<FundsAccounts session={user} users={[]} permissions={['fundsView', fundsSectionMarker]} />);
     expect(html).not.toContain('role="tabpanel"');
+    expect(html).not.toContain('id="funds-tab-history"');
   });
-  it('keeps history linked to the funds group while still rendering for legacy grants', () => {
-    // 树上资金核实是普通子项：勾它带父项，取消父项也一并清掉它，两处始终一致。
-    const selected = toggle([], 'fundsHistoryView', true);
-    expect(selected).toEqual(expect.arrayContaining(['fundsView', 'fundsHistoryView']));
-    expect(toggle(selected, 'fundsView', false)).not.toContain('fundsHistoryView');
-    expect(toggle([], 'fundsView', true)).toContain('fundsHistoryView');
-    // 历史数据里只有 fundsHistoryView 的角色仍按原样渲染，服务端兼容分支保留。
+  it('no longer renders a history tab for legacy fundsHistoryView grants', () => {
     const html = renderToStaticMarkup(<FundsAccounts session={user} users={[]} permissions={['fundsHistoryView']} />);
-    expect(html).toContain('id="funds-tab-history"');
-    for (const section of fundsSections.filter(item => item.key !== 'fundsHistoryView')) expect(html).not.toContain(`id="funds-tab-${section.view}"`);
+    expect(html).not.toContain('id="funds-tab-history"');
+    for (const section of fundsSections) expect(html).not.toContain(`id="funds-tab-${section.view}"`);
+    // 老角色若同时有 fundsView 与 fundsHistoryView，只按普通三板块渲染，资金核实页签不再出现。
+    const withFunds = renderToStaticMarkup(<FundsAccounts session={user} users={[]} permissions={['fundsView', 'fundsHistoryView']} />);
+    expect(withFunds).not.toContain('id="funds-tab-history"');
+    for (const section of fundsSections) expect(withFunds).toContain(`id="funds-tab-${section.view}"`);
   });
   it('enforces report isolation server-side even without accounts', () => {
     for (const section of fundsSections) {
       const payload = { users: [user], permissionGroups: [{ id: 'cashier', permissions: ['fundsView', fundsSectionMarker, section.key] }] };
       for (const [key, read] of [
-        ['fundsHistoryView', fundsHistoryView], ['fundsLedgerView', fundsLedgerView], ['fundsTransfersView', fundsTransfersView],
+        ['fundsLedgerView', fundsLedgerView], ['fundsTransfersView', fundsTransfersView],
       ] as const) {
         if (section.key === key) expect(() => read(payload, user.id)).not.toThrow();
         else expect(() => read(payload, user.id)).toThrow('权限');
@@ -87,6 +85,7 @@ describe('four funds sections', () => {
   it('administrators retain all tabs', () => {
     const html = renderToStaticMarkup(<FundsAccounts session={{ ...user, role: '管理员' }} users={[]} permissions={[]} />);
     for (const section of fundsSections) expect(html).toContain(`id="funds-tab-${section.view}"`);
+    expect(html).not.toContain('id="funds-tab-history"');
   });
   it('shows account creation only for the account management section', () => {
     for (const section of fundsSections) {
@@ -94,23 +93,15 @@ describe('four funds sections', () => {
       expect(html.includes('新增账户')).toBe(section.key === 'fundsAccountsView');
     }
   });
-  it.each([
-    ['payrollPayment', ['payroll', 'payrollPay']],
-    ['dailyExpensePayment', ['dailyExpenses', 'dailyExpenseEdit']],
-  ])('no longer offers %s in the verification lists after direct posting', (sourceType) => {
-    // 票 04：工资发放与日常费用付款登记即入账，不再进入待核实/已核实清单，
-    // 因此也不再有「独立 history 权限可核实」这条路径；核验命令直接拒止。
-    const sectionPermissions = ['fundsHistoryView'];
+  it.each(['payrollPayment', 'dailyExpensePayment'])('keeps %s evidence previewable after verification is removed', (sourceType) => {
     const payload = {
-      users: [user], permissionGroups: [{ id: 'cashier', permissions: [...sectionPermissions] }],
+      users: [user], permissionGroups: [{ id: 'cashier', permissions: ['fundsView'] }],
       payroll: { records: [{ id: 'salary', status: 'unpaid', net: 20, paymentRecords: [{ id: 'payroll-payment', amount: 20, date: '2026-11-26', method: '现金' }] }] },
       dailyExpenses: [{ id: 'expense', paymentRecords: [{ id: 'expense-payment', amount: 20, date: '2026-11-26', method: '现金' }] }],
       funds: { schemaVersion: 1, version: 1, accounts: [], entries: [], audit: [], operations: {} },
     };
     const item = previewFundsHistory(payload).pending.find(value => value.sourceType === sourceType);
     expect(item).toBeDefined();
-    expect(fundsHistoryView(payload, user.id).pending.some(value => value.sourceType === sourceType)).toBe(false);
-    const command = { type: 'funds.reconcile', key: item!.key, fingerprint: item!.fingerprint };
-    expect(() => reconcileFundsHistory(payload, user.id, command)).toThrow('已登记即入账，无需资金核实');
+    expect(item!.issues).toEqual([]);
   });
 });

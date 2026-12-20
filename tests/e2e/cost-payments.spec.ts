@@ -16,12 +16,12 @@ test('客户成本已付款保存后直接入账，已入账付款不可直接�
   const ledger = (await api.request(`/api/funds/ledger?accountId=${fundsAccountId}`)).body;
   expect(ledger.entries).toHaveLength(1);
   expect(ledger.closingMinor).toBe(98000);
-  const history = (await api.request('/api/funds/history')).body;
-  expect([...history.pending, ...history.verified, ...history.excluded].some(item => item.sourceId === 'cost:direct-payment')).toBe(false);
+  // 资金核实接口已下线：历史接口 404，驳回命令 400。
+  expect((await api.request('/api/funds/history')).status).toBe(404);
   // 已入账的成本付款不接受驳回、修改或删除，状态与分录保持不变。
   const rejected = await api.request('/api/funds/commands', { type: 'funds.cost.reject', operationId: 'reject-direct', paymentId: 'direct-payment', reviewVersion: 1, version: (await api.request('/api/funds/accounts')).body.version, reason: '账户错误' });
   expect(rejected.status, JSON.stringify(rejected.body)).toBe(400);
-  expect(rejected.body.error).toContain('不再支持核实、驳回或撤销核实');
+  expect(rejected.body.error).toContain('资金核实已下线');
   const state = (await api.request('/api/state')).body;
   const original = state.payload.costs.find(item => item.id === 'direct-post-0').paymentRecords[0];
   const edit = { operationId: 'edit-direct', costIds: ['direct-post-0'], action: 'edit', paymentId: original.id, expectedUpdatedAt: original.createdAt, reviewVersion: 1, amount: 10, paymentDate: '2026-11-26', attachments: [attachment], funds: { version: (await api.request('/api/funds/accounts')).body.version, method: '现金', splits: [{ accountId: fundsAccountId, amountMinor: 1000 }] } };

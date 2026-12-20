@@ -26,7 +26,7 @@ export const dailyExpenseStatusLabels: Record<DailyExpensePaymentStatus, string>
 export function dailyExpensePaymentRecordStatusLabel(status?: string): string {
   if (status === 'verified') return '已入账';
   if (status === 'rejected') return '已驳回';
-  if (status === 'pending') return '待核实';
+  if (status === 'pending') return '待补录';
   return '已付款';
 }
 

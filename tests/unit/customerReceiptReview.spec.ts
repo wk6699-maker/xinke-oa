@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { receiptReviewView, protectReceiptReviews } from '../../server/customer-receipt-review.mjs';
 import { receiveCustomerPaymentWithFunds } from '../../server/customer-receipt-funds.mjs';
-import { fundsHistoryView, previewFundsHistory, reconcileFundsHistory } from '../../server/funds-history.mjs';
+import { previewFundsHistory } from '../../server/funds-history.mjs';
 import { fundsBalanceMinor } from '../../server/funds-ledger.mjs';
 import { publicPayload } from '../../server/access.mjs';
 
@@ -14,11 +14,6 @@ const fixture = () => ({
 const command = () => ({ operationId: 'receipt', payment: { id: 'receipt', clientId: 'client', docId: 'doc', amount: 60, paymentDate: '2026-11-02', method: '现金', note: 'receipt', attachments: [attachment] }, funds: { version: 1, splits: [{ accountId: 'a', amountMinor: 6000 }] } });
 const allow = () => {};
 const submit = (payload = fixture(), cmd = command()) => receiveCustomerPaymentWithFunds(payload, 'admin', cmd, allow);
-function reconcileCommand(payload: any) {
-  const item = previewFundsHistory(payload, { includePosted: true }).pending.find(value => value.sourceId === 'payment:receipt');
-  return { type: 'funds.reconcile', operationId: 'approve', version: payload.funds.version, sourceVersion: 1, key: item.key, fingerprint: item.fingerprint, reason: '凭证已核对', reviewVersion: 1, verificationAttachments: [attachment], splits: [{ accountId: 'a', amountMinor: 6000 }] };
-}
-
 describe('customer receipt direct posting', () => {
   it('accepts receipts without attachments and posts straight into the ledger', () => {
     const cmd = command();
@@ -30,15 +25,21 @@ describe('customer receipt direct posting', () => {
     expect(saved.payload.funds.events[0]).toMatchObject({ sourceType: 'customerReceipt', sourceId: 'payment:receipt', direction: 'in', amountMinor: 6000 });
     expect(fundsBalanceMinor(saved.payload, 'a')).toBe(6000);
     expect(receiptReviewView(saved.payload, 'receipt')).toBeUndefined();
-    expect(fundsHistoryView(saved.payload, 'admin').pending).toEqual([]);
   });
-  it('refuses legacy pending receipts and never reposts an already posted receipt', () => {
+  it('posts a legacy pending receipt edited from its source page and never reposts an already posted receipt', () => {
     const saved = submit().payload;
     const posted = saved.funds.events[0];
     expect(posted.sourceType).toBe('customerReceipt');
     const legacy = fixture();
     legacy.payments = [command().payment];
-    expect(() => receiveCustomerPaymentWithFunds(legacy, 'admin', command(), allow)).toThrow('历史待核实记录');
+    legacy.funds.receiptReviews = { receipt: { status: 'pending', version: 1, accountId: 'a', history: [] } };
+    const cmd = { ...command(), reviewVersion: 1 };
+    const migrated = receiveCustomerPaymentWithFunds(legacy, 'admin', cmd, allow);
+    expect(migrated.payload.funds.events).toHaveLength(1);
+    expect(migrated.payload.funds.receiptReviews.receipt.status).toBe('verified');
+    expect(migrated.payload.funds.entries).toHaveLength(1);
+    expect(fundsBalanceMinor(migrated.payload, 'a')).toBe(6000);
+    // 已入账回款不能重新入账，原请求只走幂等重放。
     expect(receiveCustomerPaymentWithFunds(saved, 'admin', command(), allow).replay).toBe(true);
     expect(saved.funds.entries).toHaveLength(1);
     expect(() => receiveCustomerPaymentWithFunds(saved, 'admin', { ...command(), payment: { ...command().payment, amount: 50 } }, allow)).toThrow('不同请求');
@@ -54,17 +55,12 @@ describe('customer receipt direct posting', () => {
     expect(receiptReviewView(saved.payload, 'receipt')).toBeUndefined();
     expect(receiveCustomerPaymentWithFunds(saved.payload, 'admin', command(), allow).replay).toBe(true);
   });
-  it('rejects verification actions for a posted receipt', () => {
-    const saved = submit().payload;
-    expect(() => reconcileFundsHistory(saved, 'admin', reconcileCommand(saved))).toThrow('无需资金核实');
-  });
-  it('hides legacy receipts until an account has explicitly been selected and saved', () => {
+  it('keeps legacy receipts readable as evidence until migration posts them', () => {
     const initial = fixture();
     initial.payments = [command().payment];
-    expect(fundsHistoryView(initial, 'admin').pending).toEqual([]);
     const raw = previewFundsHistory(initial).pending[0];
     expect(raw.sourceId).toBe('payment:receipt');
-    expect(() => reconcileFundsHistory(initial, 'admin', { ...raw, type: 'funds.reconcile', key: raw.key, fingerprint: raw.fingerprint, reason: 'test' })).toThrow('无需资金核实');
+    expect(raw.issues).toEqual([]);
   });
   it('rejects excess amounts, forged sources and generic-state tampering', () => {
     const initial = fixture();

@@ -16,7 +16,7 @@ export type SortDirection = "asc" | "desc";
 
 export const emptyBorrowingFilters: BorrowingFilters = { start: "", end: "", status: "all", keyword: "" };
 export const BORROWING_STATUS_LABELS: Record<BorrowingRecordStatus, string> = {
-  pending: "待核实",
+  pending: "待补录",
   verified: "已入账",
   rejected: "已驳回",
 };

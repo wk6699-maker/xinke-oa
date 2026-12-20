@@ -115,7 +115,6 @@ function buildRoutes() {
       method: "*",
       paths: [
         "/api/funds/accounts",
-        "/api/funds/history",
         "/api/funds/ledger",
         "/api/funds/transfers",
         "/api/funds/commands",

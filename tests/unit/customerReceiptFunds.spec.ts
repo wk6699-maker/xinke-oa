@@ -56,10 +56,13 @@ describe('atomic customer receipt funds candidate', () => {
     expect(() => receiveCustomerPaymentWithFunds(initial, 'cashier', command(), allow)).toThrow('权限');
   });
 
-  it('does not convert historical receipts or cancelled fees into new income', () => {
+  it('posts a legacy pending receipt when edited from its source page and never converts cancelled fees into new income', () => {
     const initial = fixture();
-    const legacy = { ...initial, payments: [command().payment] };
-    expect(() => receiveCustomerPaymentWithFunds(legacy, 'admin', command(), allow)).toThrow('历史待核实记录');
+    const legacy = { ...initial, payments: [command().payment], funds: { ...initial.funds, receiptReviews: { receipt: { status: 'pending', version: 1, accountId: 'a', history: [] } } } };
+    const saved = receiveCustomerPaymentWithFunds(legacy, 'admin', { ...command(), reviewVersion: 1 }, allow);
+    expect(saved.payload.funds.events).toHaveLength(1);
+    expect(saved.payload.funds.receiptReviews.receipt.status).toBe('verified');
+    expect(fundsBalanceMinor(saved.payload, 'a')).toBe(6000);
     expect(() => receiveCustomerPaymentWithFunds({ ...initial, records: [{ ...initial.records[0], reversed: true }] }, 'admin', command(), allow)).toThrow('撤销');
   });
 });

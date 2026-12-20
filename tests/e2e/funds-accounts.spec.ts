@@ -166,7 +166,7 @@ test('funds filters are centered and the ledger account picker follows search', 
   const funds = page.getByRole('region', { name: '资金账户管理', exact: true });
   for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(size);
-    for (const name of ['资金核实', '账户流水', '资金划转']) {
+    for (const name of ['账户流水', '资金划转']) {
       await funds.getByRole('tab', { name, exact: true }).click();
       const trigger = page.getByRole('button', { name: /^筛选(?: · 已筛选)?$/ });
       await trigger.click();
@@ -215,7 +215,7 @@ test('funds filters are centered and the ledger account picker follows search', 
   await page.getByRole('dialog', { name: '筛选资金划转', exact: true }).getByRole('button', { name: '确定', exact: true }).click();
   for (const width of [1440, 800, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const name of ['资金核实', '账户流水', '资金划转']) {
+    for (const name of ['账户流水', '资金划转']) {
       await funds.getByRole('tab', { name, exact: true }).click();
       await page.getByLabel('搜索资金账户').fill('test');
       const toolbar = page.locator('.funds-page-toolbar');
@@ -296,7 +296,7 @@ test('ledger single source goes directly to the matching customer receipt', asyn
   await page.getByRole('button', { name: '进入工作台' }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '资金账户管理', exact: true }).click();
-  await expect(page.getByRole('tab', { name: '资金核实', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '资金核实', exact: true })).toHaveCount(0);
   await page.getByRole('tab', { name: '账户流水', exact: true }).click();
   await page.getByRole('button', { name: 'HK-20261125-00004', exact: true }).click();
   await expect(page.locator('.funds-source-modal')).toHaveCount(0);
@@ -481,8 +481,6 @@ test('paid purchase selects and saves a real payment account', async ({ page }) 
   const ledger = (await api.request(`/api/funds/ledger?accountId=${account.id}`)).body;
   expect(ledger.entries).toHaveLength(1);
   expect(ledger.closingMinor).toBe(90300);
-  const history = (await api.request('/api/funds/history')).body;
-  expect(history.pending.some((item: { sourceId: string }) => item.sourceId.startsWith(`purchase:${purchase.id}:`))).toBe(false);
   await page.setViewportSize({ width: 1280, height: 900 });
   await sidebar.getByRole('button', { name: '总览', exact: true }).click();
   const overviewGroup = sidebar.locator('.nav-group').filter({ has: page.getByRole('button', { name: '总览', exact: true }) });
@@ -492,172 +490,13 @@ test('paid purchase selects and saves a real payment account', async ({ page }) 
   await expect(sidebar.getByRole('button', { name: '财务管理', exact: true })).not.toHaveClass(/active/);
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
   await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
-  // 已入账的采购付款不再进入资金核实列表，只在账户流水里出现。
-  await page.getByRole('textbox', { name: '搜索资金账户', exact: true }).fill(purchase.id);
-  await expect(page.locator('.funds-history-table tbody tr').filter({ hasText: purchase.id })).toHaveCount(0);
-  await page.getByLabel('搜索资金账户', { exact: true }).fill('');
+  // 已入账的采购付款只在账户流水里出现；资金核实页签已下线。
+  await expect(page.getByRole('tab', { name: '资金核实', exact: true })).toHaveCount(0);
   await page.getByRole('tab', { name: '账户流水', exact: true }).click();
   await page.getByLabel('查看账户流水', { exact: true }).selectOption(account.id);
   const ledgerRow = page.getByRole('region', { name: '资金流水 · 采购付款账户', exact: true }).locator('tbody tr').filter({ hasText: '97.00' });
   await expect(ledgerRow).toHaveCount(1);
   await expect(ledgerRow).toContainText('采购付款');
-});
-
-test('history columns follow counterparty date type order with matching export', async ({ page }, testInfo) => {
-  test.setTimeout(120000);
-  await page.route('**/api/funds/history', route => route.fulfill({ json: { version: 1, pending: [{ key: 'history-test', sourceType: 'customerReceipt', sourceId: 'payment:test', documentNumber: 'sale-2026112510002-1', recordNumber: 'HK-20261125-00002', counterpartyName: '测试客户', note: '设备回款', source: { type: 'customerReceipt', id: 'payment:test', label: '客户回款', records: [{ id: 'test', paymentId: 'test', documentId: 'sale-2026112510002-1', clientId: 'client' }] }, fingerprint: 'test', amountMinor: 1200, occurredOn: '2026-11-25', method: '现金', issues: ['dateEvidenceMissing'] }], verified: [], excluded: [] } }));
-  await page.goto('http://127.0.0.1:5223');
-  await page.getByLabel(/用户名|账号/).fill('admin');
-  await page.locator('input[autocomplete="current-password"]').fill(api.password);
-  await page.getByRole('button', { name: '进入工作台' }).click();
-  const sidebar = page.locator('.app-sidebar');
-  await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await expect(sidebar.getByRole('button', { name: '付款审批', exact: true })).toHaveCount(0);
-  await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
-  const toolbar = page.locator('.funds-page-toolbar');
-  const search = toolbar.getByRole('textbox');
-  const table = page.locator('.funds-history-table');
-  await expect(table.locator('th')).toHaveText(['来往单位 ↕', '实际日期 ↓', '类型 ↕', '来源编号 ↕', '实际金额（元） ↕', '方式 ↕', '备注 ↕', '核实状态 ↕', '操作']);
-  const row = table.locator('tbody tr');
-  await expect(row.locator('td').nth(0)).toHaveText('测试客户');
-  await expect(row.locator('td').nth(1)).toHaveText('2026-11-25');
-  await expect(row.locator('td').nth(2)).toHaveText('客户收款');
-  await expect(row.locator('td').nth(3)).toHaveText('HK-20261125-00002');
-  await expect(row.locator('td').nth(6)).toHaveText('设备回款');
-  await expect(table.locator('.table-sort-button').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  await expect(table.locator('.funds-history-source-link')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  await search.fill('设备回款');
-  await expect(row).toHaveCount(1);
-  await search.fill('测试客户');
-  const downloadPromise = page.waitForEvent('download');
-  await toolbar.getByRole('button', { name: '导出', exact: true }).click();
-  const download = await downloadPromise;
-  const stream = await download.createReadStream();
-  const chunks: Buffer[] = [];
-  for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
-  const csv = Buffer.concat(chunks).toString('utf8');
-  expect(csv).toContain('"来往单位","实际日期","类型","来源编号","实际金额（元）"');
-  expect(csv).toContain('"测试客户","2026-11-25","客户收款","HK-20261125-00002","12.00"');
-  await table.getByRole('button', { name: /^实际日期/ }).click();
-  await expect(table.getByRole('button', { name: /^实际日期/ })).toContainText('↑');
-  await page.screenshot({ path: testInfo.outputPath('history-column-order.png'), fullPage: true });
-});
-
-test('history toolbar has one type filter after search and clears all conditions', async ({ page }) => {
-  test.setTimeout(120000);
-  await page.route('**/api/funds/history', route => route.fulfill({ json: { version: 1, pending: [{ key: 'history-test', sourceType: 'customerReceipt', sourceId: 'payment:test', documentNumber: 'sale-2026112510002-1', recordNumber: 'HK-20261125-00002', counterpartyName: '测试客户', note: '设备回款', source: { type: 'customerReceipt', id: 'payment:test', label: '客户回款', records: [{ id: 'test', paymentId: 'test', documentId: 'sale-2026112510002-1', clientId: 'client' }] }, fingerprint: 'test', amountMinor: 1200, occurredOn: '2026-11-25', method: '现金', issues: ['dateEvidenceMissing'] }], verified: [], excluded: [] } }));
-  await page.goto('http://127.0.0.1:5223');
-  await page.getByLabel(/用户名|账号/).fill('admin');
-  await page.locator('input[autocomplete="current-password"]').fill(api.password);
-  await page.getByRole('button', { name: '进入工作台' }).click();
-  const sidebar = page.locator('.app-sidebar');
-  await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
-  const toolbar = page.locator('.funds-page-toolbar');
-  const search = toolbar.getByRole('textbox');
-  const table = page.locator('.funds-history-table');
-  await expect(table.locator('th')).toHaveText(['来往单位 ↕', '实际日期 ↓', '类型 ↕', '来源编号 ↕', '实际金额（元） ↕', '方式 ↕', '备注 ↕', '核实状态 ↕', '操作']);
-  const row = table.locator('tbody tr');
-  await expect(row.locator('td').nth(0)).toHaveText('测试客户');
-  await expect(row.locator('td').nth(1)).toHaveText('2026-11-25');
-  await expect(row.locator('td').nth(2)).toHaveText('客户收款');
-  await expect(row.locator('td').nth(3)).toHaveText('HK-20261125-00002');
-  await expect(row.locator('td').nth(6)).toHaveText('设备回款');
-  await expect(table.locator('.table-sort-button').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  await expect(table.locator('.funds-history-source-link')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  await search.fill('设备回款');
-  await expect(row).toHaveCount(1);
-  await search.fill('测试客户');
-  await expect(row).toHaveCount(1);
-  await search.fill('');
-  await page.screenshot({ path: 'test-results/history-columns-desktop.png', fullPage: true });
-  const filter = toolbar.getByRole('button', { name: /^筛选/ });
-  const type = toolbar.getByRole('combobox', { name: '类型', exact: true });
-  await expect(filter).toHaveCount(1);
-  await expect(type).toHaveCount(1);
-  await expect(toolbar.getByRole('button', { name: '导出', exact: true })).toHaveCount(1);
-  await search.fill('HK');
-  await filter.click();
-  const popup = page.getByRole('dialog', { name: '筛选资金核实', exact: true });
-  await expect(popup).toBeVisible();
-  const popupBox = (await popup.boundingBox())!;
-  expect(popupBox.width).toBeLessThanOrEqual(480);
-  const filterBox = (await filter.boundingBox())!;
-  const expectedCenter = Math.max(16 + popupBox.width / 2, Math.min(filterBox.x + filterBox.width / 2, page.viewportSize()!.width - 16 - popupBox.width / 2));
-  expect(Math.abs(popupBox.x + popupBox.width / 2 - expectedCenter)).toBeLessThanOrEqual(1);
-  await popup.getByLabel('开始日期').fill('2026-11-01');
-  await expect(popup.getByLabel('类型')).toHaveCount(0);
-  await popup.getByRole('button', { name: '确定' }).click();
-  await type.selectOption('customerReceipt');
-  await expect(row).toHaveCount(1);
-  await type.selectOption('payrollPayment');
-  await expect(row).toHaveCount(0);
-  const clear = toolbar.getByRole('button', { name: '清除筛选', exact: true });
-  const boxes = await Promise.all([filter.boundingBox(), search.boundingBox(), type.boundingBox(), clear.boundingBox()]);
-  expect(boxes[1]!.x).toBeGreaterThan(boxes[0]!.x);
-  expect(boxes[2]!.x).toBeGreaterThan(boxes[1]!.x);
-  expect(boxes[3]!.x).toBeGreaterThan(boxes[2]!.x);
-  await clear.click();
-  await expect(search).toHaveValue('');
-  await filter.click();
-  await expect(popup.getByLabel('开始日期')).toHaveValue('');
-  await expect(type).toHaveValue('');
-  await page.screenshot({ path: 'test-results/history-filter-desktop.png', fullPage: true });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(popup).toBeInViewport();
-  expect((await popup.boundingBox())!.width).toBeGreaterThan(280);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false);
-  await page.screenshot({ path: 'test-results/history-filter-mobile.png', fullPage: true });
-  await popup.getByRole('button', { name: '确定' }).click();
-  await page.getByRole('tab', { name: '资金划转', exact: true }).click();
-  await expect(toolbar.getByRole('button', { name: '筛选', exact: true })).toHaveCount(1);
-  await expect(type).toHaveCount(0);
-  await toolbar.getByRole('button', { name: '筛选', exact: true }).click();
-  const transfers = page.getByRole('dialog', { name: '筛选资金划转', exact: true });
-  await expect(transfers.getByLabel('资金账户')).toHaveCount(0);
-  await expect(transfers.getByLabel('状态', { exact: true })).toHaveCount(0);
-  await expect(transfers.getByRole('button', { name: '清除筛选', exact: true })).toHaveCount(0);
-  await transfers.getByLabel('开始日期').fill('2026-11-01');
-  await transfers.getByLabel('结束日期').fill('2026-11-30');
-  await transfers.getByRole('button', { name: '确定', exact: true }).click();
-  await search.fill('test');
-  await toolbar.getByRole('button', { name: '清除筛选', exact: true }).click();
-  await expect(search).toHaveValue('');
-  await toolbar.getByRole('button', { name: '筛选', exact: true }).click();
-  await expect(transfers.getByLabel('开始日期')).toHaveValue('');
-  await expect(transfers.getByLabel('结束日期')).toHaveValue('');
-  await transfers.getByRole('button', { name: '确定', exact: true }).click();
-  await page.getByRole('tab', { name: '账户流水', exact: true }).click();
-  await toolbar.getByRole('button', { name: '筛选', exact: true }).click();
-  const ledger = page.getByRole('dialog', { name: '筛选账户流水', exact: true });
-  await ledger.getByLabel('开始日期').fill('2026-11-01');
-  await expect(ledger.getByRole('button', { name: '清除筛选', exact: true })).toHaveCount(0);
-  await ledger.getByRole('button', { name: '确定', exact: true }).click();
-  await search.fill('test');
-  await toolbar.getByRole('button', { name: '清除筛选', exact: true }).click();
-  await expect(search).toHaveValue('');
-  await toolbar.getByRole('button', { name: '筛选', exact: true }).click();
-  await expect(ledger.getByLabel('开始日期')).toHaveValue('');
-  await ledger.press('Escape');
-  await expect(ledger).toHaveCount(0);
-  await page.getByRole('tab', { name: '资金核实', exact: true }).click();
-  await expect(type).toHaveCount(1);
-  await expect(filter).toHaveCount(1);
-  await page.setViewportSize({ width: 1280, height: 844 });
-  await sidebar.getByRole('button', { name: '公司台账管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '发票台账管理', exact: true }).click();
-  await page.locator('.invoice-ledger').getByRole('button', { name: '筛选', exact: true }).click();
-  const invoice = page.getByRole('dialog', { name: '筛选统计时间', exact: true });
-  await expect(invoice.getByLabel('开始日期')).toBeVisible();
-  await expect(invoice.getByLabel('结束日期')).toBeVisible();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(invoice).toBeInViewport();
-  await page.screenshot({ path: 'test-results/invoice-filter-mobile.png', fullPage: true });
-  await page.setViewportSize({ width: 1280, height: 844 });
-  await expect(invoice).toBeInViewport();
-  await page.screenshot({ path: 'test-results/invoice-filter-desktop.png', fullPage: true });
-  await invoice.getByRole('button', { name: '确定', exact: true }).click();
-  await expect(invoice).toHaveCount(0);
 });
 
 test('supplier payment source opens the filtered purchase list instead of details', async ({ page }) => {
@@ -674,7 +513,8 @@ test('supplier payment source opens the filtered purchase list instead of detail
   };
   const id = await makePurchase();
   const otherId = await makePurchase();
-  await page.route('**/api/funds/history', route => route.fulfill({ json: { version: 1, pending: [{ key: 'purchase-source', sourceType: 'supplierPayment', sourceId: 'test-payment', documentNumber: id, source: { type: 'supplierPayment', id: 'test-payment', records: [{ id: 'test-payment', documentId: id, inventoryDocumentId: id }] }, fingerprint: 'test', amountMinor: 10000, occurredOn: '2026-11-25', method: '银行转账', issues: [] }], verified: [], excluded: [] } }));
+  const source = { type: 'supplierPayment', id: 'purchase:source', label: '供应商付款', records: [{ id: 'test-payment', documentId: id, inventoryDocumentId: id, sourceNumber: id, counterpartyName: '来源跳转供应商', date: '2026-11-25' }] };
+  await page.route('**/api/funds/ledger?*', route => route.fulfill({ json: { version: 1, from: '', to: null, openingMinor: 0, incomeMinor: 0, expenseMinor: 10000, transferInMinor: 0, transferOutMinor: 0, reversalMinor: 0, netMinor: -10000, closingMinor: 0, negativeBalance: false, entries: [{ id: 'purchase-entry', eventId: 'purchase-event', accountName: '采购付款账户', occurredOn: '2026-11-25', amountMinor: -10000, kind: 'expense', category: null, counterpartyName: '来源跳转供应商', note: '采购付款', source }] } }));
   await page.goto('http://127.0.0.1:5223');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
@@ -682,7 +522,8 @@ test('supplier payment source opens the filtered purchase list instead of detail
   const sidebar = page.locator('.app-sidebar');
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
   await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
-  await page.locator('.funds-history-source-link').getByText(id, { exact: true }).click();
+  await page.getByRole('tab', { name: '账户流水', exact: true }).click();
+  await page.getByRole('button', { name: id, exact: true }).click();
   await expect(page.getByLabel('搜索进销存', { exact: true })).toHaveValue(id);
   const rows = page.locator('.inventory-table-wrap tbody tr');
   await expect(rows.filter({ hasText: id })).toHaveCount(1);
@@ -700,7 +541,8 @@ test('account create, lost-response replay, edit and mobile layout', async ({ pa
   const sidebar = page.locator('.app-sidebar');
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
   await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
-  await expect(page.getByRole('tab', { name: '资金核实', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: '资金核实', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: '账户流水', exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('tab', { name: '账户管理', exact: true }).click();
   await page.getByRole('button', { name: '新增账户', exact: true }).click();
   const modal = page.locator('.funds-account-modal');
@@ -917,7 +759,6 @@ test('funds tabs show independent inline pages across desktop and mobile', async
   const account = accounts.find((item: { openingBalanceMinor: number }) => item.openingBalanceMinor === 12025) ?? accounts[0] ?? fallbackAccount;
   await page.route('**/api/funds/accounts', route => route.fulfill({ json: { version: 1, audit: [], accounts: [account, { ...account, id: 'browser-cost-account-2', name: '测试账户二' }] } }));
   await page.route('**/api/funds/ledger?*', route => route.fulfill({ json: { version: 1, from: '', to: null, openingMinor: 0, incomeMinor: 0, expenseMinor: 0, transferInMinor: 0, transferOutMinor: 0, reversalMinor: 0, netMinor: 0, closingMinor: 0, negativeBalance: false, entries: [] } }));
-  await page.route('**/api/funds/history*', route => route.fulfill({ json: { version: 1, pending: [], excluded: [], verified: [], affectsBalances: false } }));
   await page.goto('http://127.0.0.1:5223');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
@@ -927,8 +768,9 @@ test('funds tabs show independent inline pages across desktop and mobile', async
   await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
   for (const width of [1440, 320, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(page.getByRole('tablist', { name: '资金账户页面' }).getByRole('tab')).toHaveText(['资金核实', '账户流水', '资金划转', '账户管理']);
-    for (const name of ['账户管理', '资金核实', '账户流水', '资金划转']) {
+    await expect(page.getByRole('tablist', { name: '资金账户页面' }).getByRole('tab')).toHaveText(['账户流水', '资金划转', '账户管理']);
+    await expect(page.getByRole('tab', { name: '资金核实', exact: true })).toHaveCount(0);
+    for (const name of ['账户管理', '账户流水', '资金划转']) {
       const tab = page.getByRole('tab', { name, exact: true });
       await tab.click();
       await expect(tab).toHaveAttribute('aria-selected', 'true');
@@ -953,11 +795,7 @@ test('funds tabs show independent inline pages across desktop and mobile', async
         }
       } else await expect(transfer).toHaveCount(0);
       await expect(page.getByRole('tabpanel', { name, exact: true })).toBeVisible();
-      if (name === '资金核实') {
-        await expect(page.getByRole('heading', { name, exact: true })).toHaveCount(0);
-        await expect(page.locator('.funds-statistics-slot .funds-history-summary')).toContainText('非现金抵账');
-        await expect(page.getByRole('tabpanel', { name, exact: true })).not.toContainText('非现金抵账');
-      } else await expect(page.locator('.funds-history-summary')).toHaveCount(0);
+      await expect(page.locator('.funds-history-summary')).toHaveCount(0);
       await expect(page.getByRole('tabpanel')).toHaveCount(1);
       await expect(page.getByRole('dialog')).toHaveCount(0);
       if (name === '账户流水') {
@@ -968,7 +806,7 @@ test('funds tabs show independent inline pages across desktop and mobile', async
         await expect(page.locator('.funds-ledger-summary')).toBeVisible();
       }
       await expect(page.getByRole('tablist', { name: '资金账户页面' })).toBeVisible();
-      if (name === '资金核实' || name === '账户流水') {
+      if (name === '账户流水') {
         const statisticsBox = await page.locator('.funds-statistics-slot').boundingBox();
         const tabRowBox = await page.locator('.funds-tabs-row').boundingBox();
         expect(tabRowBox!.y + tabRowBox!.height).toBeLessThanOrEqual(statisticsBox!.y + 1);
@@ -1059,12 +897,8 @@ test('borrowing chain: roster, lend with immediate posting and export csv', asyn
   await expect(ledgerRow).not.toContainText('待核实');
   await expect(borrowing.getByLabel('借出未收回金额')).toHaveText('1000.00 元');
 
-  // 资金核实清单里不再有这笔借款（不再提供核实/驳回/撤销核实入口）。
-  await openFinancial();
-  const history = page.getByRole('region', { name: '资金核实', exact: true });
-  await expect(history.getByRole('row').filter({ hasText: 'E2E借款人' })).toHaveCount(0);
-
   // 账户流水立刻出现这笔支出：期初 2000 → 余额 1000。
+  await openFinancial();
   await page.getByRole('tab', { name: '账户流水', exact: true }).click();
   const accounts = (await api.request('/api/funds/accounts')).body.accounts;
   const account = accounts.find((item: { name: string }) => item.name === '借款测试账户');

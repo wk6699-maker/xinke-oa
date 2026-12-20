@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { payCustomerCostsWithFunds, savePaidCostWithFunds } from '../../server/cost-payment-funds.mjs';
 import { costPaymentReviewView, protectCostPaymentReviews } from '../../server/cost-payment-review.mjs';
-import { fundsHistoryView, previewFundsHistory, protectReconciledFundsHistory, reconcileFundsHistory, revokeFundsReconciliation } from '../../server/funds-history.mjs';
+import { previewFundsHistory, protectReconciledFundsHistory } from '../../server/funds-history.mjs';
 import { payCustomerCosts } from '../../server/cost-payments.mjs';
 import { fundsBalanceMinor } from '../../server/funds-ledger.mjs';
 import { publicPayload } from '../../server/access.mjs';
@@ -30,8 +30,6 @@ describe('cost payment direct posting', () => {
     expect(result.payload.funds.events[0]).toMatchObject({ sourceType: 'costPayment', sourceId: 'cost:payment', direction: 'out', amountMinor: 3000 });
     expect(fundsBalanceMinor(result.payload, 'a')).toBe(7000);
     expect(costPaymentReviewView(result.payload, 'payment')).toMatchObject({ status: 'verified', rejectionReason: '' });
-    expect(fundsHistoryView(result.payload, 'admin').pending).toEqual([]);
-    expect(fundsHistoryView(result.payload, 'admin').verified).toEqual([]);
     const replay = submit(result.payload);
     expect(replay.replay).toBe(true);
     expect(replay.payload.funds.entries).toHaveLength(1);
@@ -52,23 +50,30 @@ describe('cost payment direct posting', () => {
     expect(poor.costs[0].paymentStatus).toBe('unpaid');
   });
 
-  it('refuses the removed verification actions for cost payments', () => {
+  it('keeps posted cost payments immutable for this ticket (edit/delete come with ticket 06)', () => {
     const saved = submit().payload;
-    const event = saved.funds.events[0];
-    expect(() => reconcileFundsHistory(saved, 'admin', { type: 'funds.reconcile', operationId: 'verify', key: JSON.stringify(['costPayment', 'cost:payment']), fingerprint: 'x', version: saved.funds.version, sourceVersion: 1 })).toThrow('无需资金核实');
-    expect(() => revokeFundsReconciliation(saved, 'admin', { type: 'funds.reconcile.revoke', operationId: 'revoke', version: saved.funds.version, eventId: event.id, eventVersion: event.version, reason: '核对' })).toThrow('不能撤销核实');
     expect(() => submit(saved, { ...command(), operationId: 'edit-payment', action: 'edit', paymentId: 'payment' })).toThrow('已入账付款不可直接修改或删除');
     expect(() => submit(saved, { ...command(), operationId: 'delete-payment', action: 'delete', paymentId: 'payment' })).toThrow('已入账付款不可直接修改或删除');
     expect(submit(saved).replay).toBe(true);
   });
 
-  it('keeps legacy pending fields readable and out of the reconciliation view', () => {
+  it('posts a legacy rejected cost payment when it is re-saved from the source page', () => {
+    const legacy = legacyPending();
+    legacy.funds.costPaymentReviews.payment = { status: 'rejected', version: 2, accountId: 'a', rejectionReason: '账户错了', history: [] };
+    expect(() => submit(legacy)).toThrow();
+    // 来源页重提：前端带 paymentId + reviewVersion，命令里 operationId 为新的请求编号，costIds/amount 沿用原付款。
+    const resubmit = { ...command(), operationId: 'resubmit-payment', paymentId: 'payment', reviewVersion: 2 };
+    const result = payCustomerCostsWithFunds(legacy, 'admin', resubmit, allow);
+    expect(result.payload.funds.events).toHaveLength(1);
+    expect(result.payload.funds.costPaymentReviews.payment.status).toBe('verified');
+    expect(fundsBalanceMinor(result.payload, 'a')).toBe(7000);
+  });
+
+  it('keeps legacy pending fields readable and out of the ledger until migration', () => {
     const legacy = legacyPending();
     expect(legacy.costs[0].paymentRecords[0].method).toBeUndefined();
     expect(costPaymentReviewView(legacy, 'payment')).toMatchObject({ status: 'pending', version: 1, accountId: 'a' });
     expect(previewFundsHistory(legacy).pending).toHaveLength(1);
-    expect(fundsHistoryView(legacy, 'admin').pending).toEqual([]);
-    expect(fundsHistoryView(legacy, 'admin').verified).toEqual([]);
     expect(legacy.funds.events).toEqual([]);
     expect(fundsBalanceMinor(legacy, 'a')).toBe(10000);
   });
