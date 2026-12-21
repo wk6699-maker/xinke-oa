@@ -140,7 +140,8 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
   const [addedClients, setAddedClients] = useState<InventoryData['clients']>([]);
   const [supplierFromDraft, setSupplierFromDraft] = useState(false);
   const [productTargetLine, setProductTargetLine] = useState<number | null>(null);
-  const [supplierPayment, setSupplierPayment] = useState<{ id: string; version: number; payable: number; amount: string; date: string; method: string; note: string; attachments: InventoryAttachment[] } | null>(null);
+  // 票 09：旧审批付款表单已删除，这里只剩「付款明细」弹窗的打开状态（id/version/payable 不再需要表单字段）。
+  const [supplierPayment, setSupplierPayment] = useState<{ id: string; version: number; payable: number } | null>(null);
   const [paymentDelete, setPaymentDelete] = useState<{ paymentId: string; version: number; amount: number } | null>(null);
   const [fundsPurchase, setFundsPurchase] = useState<InventoryDocument | null>(null);
   const [fundsEdit, setFundsEdit] = useState<{ purchase: InventoryDocument; payment: SupplierPayment } | null>(null);
@@ -162,7 +163,6 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
   const [pendingCommand, setPendingCommand] = useState<{ fingerprint: string; operationId: string } | null>(null);
   const pointerStartedOnOverlay = useRef(false);
   const documentFileInput = useRef<HTMLInputElement>(null);
-  const paymentFileInput = useRef<HTMLInputElement>(null);
   const refundFileInput = useRef<HTMLInputElement>(null);
   const can = (permission: string) => Boolean(data?.permissions.includes(permission));
   const load = useCallback(async () => { try { setData(await request<InventoryData>('/api/inventory')); } catch (cause) { setError((cause as Error).message); } }, []);
@@ -210,8 +210,7 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
     const operationId = pendingCommand?.fingerprint === fingerprint ? pendingCommand.operationId : randomUUID();
     setPendingCommand({ fingerprint, operationId }); setBusy(true); setError('');
     try {
-      const result = await request<{ result: T; approvalRequested?: boolean }>('/api/inventory/commands', { type, data: payload, operationId });
-      if (result.approvalRequested) { window.dispatchEvent(new Event('finance-approval-changed')); window.alert('付款申请已提交，审核审批完成后由出纳登记付款；本次尚未记账。'); }
+      const result = await request<{ result: T }>('/api/inventory/commands', { type, data: payload, operationId });
       setPendingCommand(null);
       if (type === 'supplierRefund.delete') {
         setRefund(null);
@@ -330,8 +329,7 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
         const document = data?.documents.find(item => item.id === supplierPayment.id);
         if (!document) throw new Error('采购单不存在，请刷新');
         await command('supplierPayment.attach', { id: document.id, version: document.version, paymentId, attachments: [uploaded.attachment] });
-      } else if (target === 'payment') setSupplierPayment(current => current ? { ...current, attachments: [...current.attachments, uploaded.attachment] } : current);
-      else if (target === 'refund') setRefund(current => current ? { ...current, attachments: [...current.attachments, uploaded.attachment] } : current);
+      } else if (target === 'refund') setRefund(current => current ? { ...current, attachments: [...current.attachments, uploaded.attachment] } : current);
       else setDraft(current => current ? { ...current, attachments: [...(current.attachments || []), uploaded.attachment] } : current);
       }
     } catch (cause) { setError((cause as Error).message); } finally { setBusy(false); }
@@ -451,7 +449,7 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
       const amounts = purchase
         ? { total: purchase.payable, paid: purchase.paid, offset: supplierOffsetAmount(doc), remaining: purchase.debt }
         : { total: doc.receivable || 0, paid: doc.received || 0, offset: supplierOffsetAmount(doc), remaining: supplierReturnRemaining(doc) };
-      if (purchase) rows.push({ id: doc.id, party: 'supplier', date: doc.date, cells: purchaseSettlementCells(doc.supplierName || '', recordNumber(doc), amounts), action: <div className="inventory-actions">{icon('采购单详情', () => setDetail(doc), <Eye size={16} />)}{icon('付款明细', () => { setError(''); setSupplierPayment({ id: doc.id, version: doc.version, payable: purchase.payable, amount: '', date: today(), method: '', note: '', attachments: [] }); }, <Plus size={16} />)}</div> });
+      if (purchase) rows.push({ id: doc.id, party: 'supplier', date: doc.date, cells: purchaseSettlementCells(doc.supplierName || '', recordNumber(doc), amounts), action: <div className="inventory-actions">{icon('采购单详情', () => setDetail(doc), <Eye size={16} />)}{icon('付款明细', () => { setError(''); setSupplierPayment({ id: doc.id, version: doc.version, payable: purchase.payable }); }, <Plus size={16} />)}</div> });
       if (doc.kind === 'supplierReturn' && doc.status === 'confirmed') {
         const remaining = supplierReturnRemaining(doc);
         const openRefund = () => { setError(''); setRefundAccountId(''); setRefund({ id: doc.id, amount: remaining ? String(remaining) : '', date: today(), method: '', note: '', attachments: [] }); };
@@ -862,19 +860,9 @@ return <div className="inventory-line" key={index}><div className={`inventory-li
         {document && <p>退货冲抵：{money(supplierOffsetAmount(document))}</p>}
         <SupplierOffsetRecords document={document} operator={operator} />
         {historical !== undefined && historical > 0 && <p>历史已付款：{money(historical)}</p>}
-        <ScrollableRecords className="inventory-table-wrap"><table><thead><tr><th>付款日期</th><th>本次付款金额</th><th>付款方式</th><th>备注</th><th>附件</th><th>操作员</th>{can('supplierPaymentDelete') && !data.financeWorkflow?.enabled && <th>操作</th>}</tr></thead><tbody>{payments.map(item => <tr key={item.id}><td>{item.date}</td><td>{money(item.amount)}</td><td>{item.method}</td><td>{item.note}</td><td>{item.attachments?.length ? item.attachments.map(file => <p key={file.id}><a href={file.url} target="_blank" rel="noreferrer">{file.name}</a></p>) : <><span>未上传</span>{can('supplierPaymentCreate') && <label className="inventory-upload">补传附件<input aria-label={`补传付款附件 ${item.id}`} type="file" disabled={busy} onChange={event => { const file = event.target.files?.[0]; if (file) void upload(file, 'payment', item.id); event.target.value = ''; }} /></label>}</>}</td><td>{operator(item.createdBy)}</td>{can('supplierPaymentDelete') && !data.financeWorkflow?.enabled && <td>{!data.financeWorkflow?.enabled && <>{can('supplierPaymentCreate') && icon('修改付款记录', () => { setError(''); setFundsEdit({ purchase: document!, payment: item }); }, <Pencil size={16} />)}{icon('删除付款记录', () => { setError(''); setPaymentDelete({ paymentId: item.id, version: document!.version, amount: item.amount }); }, <Trash2 size={16} />)}</>}</td>}</tr>)}{!payments.length && <tr><td colSpan={can('supplierPaymentDelete') && !data.financeWorkflow?.enabled ? 7 : 6}>暂无逐笔付款记录</td></tr>}</tbody></table></ScrollableRecords>
+        <ScrollableRecords className="inventory-table-wrap"><table><thead><tr><th>付款日期</th><th>本次付款金额</th><th>付款方式</th><th>备注</th><th>附件</th><th>操作员</th>{can('supplierPaymentDelete') && <th>操作</th>}</tr></thead><tbody>{payments.map(item => <tr key={item.id}><td>{item.date}</td><td>{money(item.amount)}</td><td>{item.method}</td><td>{item.note}</td><td>{item.attachments?.length ? item.attachments.map(file => <p key={file.id}><a href={file.url} target="_blank" rel="noreferrer">{file.name}</a></p>) : <><span>未上传</span>{can('supplierPaymentCreate') && <label className="inventory-upload">补传附件<input aria-label={`补传付款附件 ${item.id}`} type="file" disabled={busy} onChange={event => { const file = event.target.files?.[0]; if (file) void upload(file, 'payment', item.id); event.target.value = ''; }} /></label>}</>}</td><td>{operator(item.createdBy)}</td>{can('supplierPaymentDelete') && <td>{can('supplierPaymentCreate') && icon('修改付款记录', () => { setError(''); setFundsEdit({ purchase: document!, payment: item }); }, <Pencil size={16} />)}{icon('删除付款记录', () => { setError(''); setPaymentDelete({ paymentId: item.id, version: document!.version, amount: item.amount }); }, <Trash2 size={16} />)}</td>}</tr>)}{!payments.length && <tr><td colSpan={can('supplierPaymentDelete') ? 7 : 6}>暂无逐笔付款记录</td></tr>}</tbody></table></ScrollableRecords>
         {paymentDelete && <div role="group" aria-label="删除付款确认"><p>确认删除这笔 {money(paymentDelete.amount)} 元付款？删除后将重新计算已付款和未付款金额。</p><footer><button disabled={busy} onClick={() => setPaymentDelete(null)}>取消删除</button><button disabled={busy} onClick={async () => { if (await command('supplierPayment.delete', { id: supplierPayment.id, version: paymentDelete.version, paymentId: paymentDelete.paymentId })) setPaymentDelete(null); }}><Trash2 size={16} />确认删除付款</button></footer></div>}
-        {can('supplierPaymentCreate') && !data.financeWorkflow?.enabled && settlement?.debt !== undefined && settlement.debt > 0 && <footer><button disabled={busy} onClick={() => { setFundsPurchase(document!); setSupplierPayment(null); }}><Check size={16} />登记付款</button></footer>}
-        {can('supplierPaymentCreate') && data.financeWorkflow?.enabled && settlement?.debt !== undefined && settlement.debt > 0 && <form onSubmit={async event => { event.preventDefault(); if (busy) return; if (!supplierPayment.attachments.length) { setError('请上传付款附件'); return; } const { payable: _payable, ...payment } = supplierPayment; if (await command('supplierPayment.add', { ...payment, version: document!.version })) setSupplierPayment(null); }}><div className="inventory-fields">
-          {field('本次付款金额', <input required type="number" min="0.01" max={settlement.debt} step="0.01" value={supplierPayment.amount} onChange={event => setSupplierPayment({ ...supplierPayment, amount: event.target.value })} />)}
-          {field('付款日期', <input required type="date" value={supplierPayment.date} onChange={event => setSupplierPayment({ ...supplierPayment, date: event.target.value })} />)}
-          {field('付款方式', <PaymentAccountSelect value={supplierPayment.method} onChange={next => setSupplierPayment({ ...supplierPayment, method: next })} />)}
-          {field('付款备注', <input value={supplierPayment.note} onChange={event => setSupplierPayment({ ...supplierPayment, note: event.target.value })} />)}
-        </div><div className="record-attachments full">
-          <div className="record-attachments-head"><div><strong>付款附件</strong></div><button type="button" className="secondary-btn" disabled={busy} onClick={() => paymentFileInput.current?.click()}><Paperclip size={15} />{busy ? '上传中…' : '添加附件'}</button><input ref={paymentFileInput} aria-label="付款附件" type="file" hidden multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" disabled={busy} onChange={event => { const files = Array.from(event.target.files || []); event.target.value = ''; if (files.length) void upload(files, 'payment'); }} /></div>
-          <div className="attachment-list" aria-live="polite">{supplierPayment.attachments.map(file => <div className="attachment-item" key={file.id}><a href={file.url} target="_blank" rel="noreferrer" title={`在线预览 ${file.name}`}>{file.name}</a><button type="button" className="icon-btn danger" disabled={busy} aria-label={`移除付款附件${file.name}`} title={`移除付款附件${file.name}`} onClick={() => setSupplierPayment(current => current ? { ...current, attachments: current.attachments.filter(item => item.id !== file.id) } : current)}><Trash2 size={14} /></button></div>)}</div>
-        </div>
-        <footer><button disabled={busy}><Check size={16} />{data.financeWorkflow?.enabled ? '提交付款申请' : '登记付款'}</button></footer></form>}
+        {can('supplierPaymentCreate') && settlement?.debt !== undefined && settlement.debt > 0 && <footer><button disabled={busy} onClick={() => { setFundsPurchase(document!); setSupplierPayment(null); }}><Check size={16} />登记付款</button></footer>}
         {settlement?.paid === undefined && <p>历史付款状态未设置，请先核实原采购单付款金额。</p>}
       </>);
     })()}

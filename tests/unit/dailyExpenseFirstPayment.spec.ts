@@ -16,7 +16,6 @@ const base = () => ({
   ],
   permissionGroups: [{ id: 'warehouse', name: '仓管', permissions: ['inventory', 'inventoryDrafts'] }],
   dailyExpenses: [],
-  inventory: { financeWorkflow: { enabled: true } },
   funds: {
     schemaVersion: 1, version: 1, entries: [], audit: [], operations: {},
     accounts: [{ id: 'cash', name: '备用金', kind: 'cash', version: 1, enabled: true, currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 100000, grants: [] }],

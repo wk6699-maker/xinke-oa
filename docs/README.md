@@ -29,7 +29,7 @@
 | [inventory-purchase-sources.md](inventory-purchase-sources.md) | 采购来源与成本口径。 |
 | [invoice-model-foundation.md](invoice-model-foundation.md) | 发票模型基础。 |
 | [business-record-numbering.md](business-record-numbering.md) | 业务单据编号规则。 |
-| [finance-approvals.md](finance-approvals.md) | 财务审批规则（**已失效**：审批模块已于 `bd37165` 删除，仅剩 `financeWorkflow.enabled` 开关与守卫；现行流程见 GLOSSARY「资金核实」词条）。 |
+| [finance-approvals.md](finance-approvals.md) | 财务审批规则（**已失效**：审批模块已于 `bd37165` 删除，票 09 又把残留的 `financeWorkflow` 开关死分支与守卫一并删净，代码里已无任何审批入口与字段；现行流程见 GLOSSARY「资金核实」词条）。 |
 | [customer-deletion-spec.md](customer-deletion-spec.md) | 客户删除/归档的业务命令边界。 |
 
 ## 实现与验收记录（仍有效）

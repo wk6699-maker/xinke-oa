@@ -21,7 +21,7 @@ export function AppSidebar({
   hasFilteredClients: boolean; renderClientGroup: (group: ClientGroup) => ReactNode;
   onDashboard: () => void; onClients: () => void; onCompanyExpenses: () => void;
   onCompanyInfo: () => void; onUsers: () => void; onLogout: () => void;
-  onInventory: () => void; onFinancial: (view: 'funds' | 'approvals' | 'profit' | 'suppliers' | 'supplierPurchases' | 'reminders' | 'peerRefunds' | 'borrowing' | 'expensePayments') => void;
+  onInventory: () => void; onFinancial: (view: 'funds' | 'profit' | 'suppliers' | 'supplierPurchases' | 'reminders' | 'peerRefunds' | 'borrowing' | 'expensePayments') => void;
   onCompanyExpenseView: (view: 'invoices' | 'companyExpensePayments' | 'companyInfo') => void;
   /** 公司费用付款管理板块（日常费用登记付款 + 工资登记付款两页签）的可见性并集：dailyExpensePay 或 payrollPay。 */
   canViewExpensePayments?: boolean;

@@ -166,7 +166,6 @@ export function DailyExpensePayment({ expense, onClose, onSaved, canEditPayment 
       setDraft(emptyDraft(fundsMinorToDecimal(latest.remainingMinor), expense?.method, latest.accountId ?? ''));
     } catch (cause) { setError(`付款已保存，但刷新失败：${(cause as Error).message}`); }
     onSaved();
-    window.dispatchEvent(new Event('finance-approval-changed'));
   }
   function openEdit(payment: PaymentRecord) {
     if (!context || locked.current) return;
@@ -183,7 +182,7 @@ export function DailyExpensePayment({ expense, onClose, onSaved, canEditPayment 
     try {
       const latest = await loadContext(context.id);
       setContext(latest);
-      const body = await request<{ result: PaymentRecord }>('/api/inventory/commands', { type: 'dailyExpense.payment.delete', operationId: randomUUID(), data: { id: latest.id, paymentId: payment.id, fingerprint: latest.fingerprint } });
+      await request<{ result: PaymentRecord }>('/api/inventory/commands', { type: 'dailyExpense.payment.delete', operationId: randomUUID(), data: { id: latest.id, paymentId: payment.id, fingerprint: latest.fingerprint } });
       setExtraRecords(items => items.filter(item => item.id !== payment.id));
       await afterRegistered();
     } catch (cause) { setError((cause as Error).message); }

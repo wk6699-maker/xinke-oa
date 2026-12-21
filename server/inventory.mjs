@@ -53,7 +53,6 @@ export function customerRefundView(payload, userId) {
   const clients = new Set(documents.map(item => item.clientId));
   const refunds = inventory.refunds.filter(item => !item.supplierId && documents.some(doc => item.sourceId ? item.sourceId === doc.id : item.clientId === doc.clientId && item.docId === doc.feeDocId));
   return {
-    financeWorkflow: { enabled: Boolean(inventory.financeWorkflow?.enabled) },
     documents: documents.map(item => ({ id: item.id, date: item.date, clientId: item.clientId, feeDocId: item.feeDocId, note: item.note, ...balances.find(balance => balance.id === item.id) })),
     clients: (payload.clients || []).filter(item => clients.has(item.id)).map(item => ({ id: item.id, company: item.company })),
     refunds: refunds.map(item => {
@@ -134,7 +133,6 @@ export function inventoryView(payload, userId) {
   requirePermission(payload, userId, 'inventory');
   const { inventory, suppliers } = inventoryState(payload);
   delete inventory.operations;
-  delete inventory.financeApprovals;
   delete inventory.invoiceBusinessLinks;
   if (!permits(payload, userId, 'invoiceLedgerView')) {
     delete inventory.invoiceEntries;
@@ -734,13 +732,6 @@ export function protectInventorySync(current, next, userId) {
       next[key] = [...(next[key] || []).filter(item => !hiddenDocs.has(item.docId)), ...(current[key] || []).filter(item => hiddenDocs.has(item.docId))];
     }
   }
-  if (current.inventory?.financeWorkflow?.enabled) {
-    const refunds = new Set((current.inventory.refunds || []).filter(item => !item.supplierId).map(item => item.id));
-    const protectedPayment = item => item.inventoryRefund || refunds.has(item.id);
-    const before = (current.payments || []).filter(protectedPayment);
-    const after = (next.payments || []).filter(protectedPayment);
-    if (JSON.stringify(before.map(comparable).sort()) !== JSON.stringify(after.map(comparable).sort())) throw new Error('审批退款账目只能通过业务流程修改');
-  }
   if (!['cost', 'clientProfitAnalysis', 'inventoryCost', 'costPaymentStatistics'].some(permission => permits(current, userId, permission))) {
     if (JSON.stringify(next.costs || []) !== JSON.stringify(current.costs || []) && (next.costs || []).length) throw new Error('FORBIDDEN');
     next.costs = current.costs;
@@ -993,8 +984,6 @@ export function inventoryCommand(payload, userId, command) {
   } else if (command.type === 'document.save') {
     result = saveDocument(payload, inventory, suppliers, userId, data);
   } else if (command.type === 'document.confirm') {
-    const candidate = inventory.documents.find(item => item.id === data.id);
-    if (inventory.financeWorkflow?.enabled && candidate?.kind === 'purchase' && candidate.lines.some(line => (line.supplierPaymentStatus ?? candidate.supplierPaymentStatus) === 'paid')) throw new Error('审批模式下采购须先挂账入库，再申请付款');
     result = confirmDocument(next, inventory, userId, data);
   } else if (command.type === 'document.reverse') {
     result = reverseDocument(next, inventory, userId, data);

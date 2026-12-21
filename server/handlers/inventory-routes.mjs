@@ -70,7 +70,7 @@ function handleInventoryRoutes(req, res, pathname, deps) {
           }
           if (executed.replay || await writeState(state.version, executed.payload)) {
             for (const attachment of paymentAttachments) pendingUploads.delete(attachment.id);
-            send(res, 200, { result: redactInventory(executed.result, executed.payload, session.userId), replay: Boolean(executed.replay), approvalRequested: executed.result.type && ['supplierPayment.add', 'refund.save', 'dailyExpense.pay'].includes(command.type) && Boolean(executed.payload.inventory?.financeWorkflow?.enabled) });
+            send(res, 200, { result: redactInventory(executed.result, executed.payload, session.userId), replay: Boolean(executed.replay) });
             saved = true;
             break;
           }

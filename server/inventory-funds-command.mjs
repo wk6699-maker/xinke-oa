@@ -59,7 +59,6 @@ export function inventoryFundsCommand(payload, userId, command) {
   }
   // 票 03：退款表单只提交账户（accountId）与金额、方式，登记保存即入账。
   // 这里把账户与退款金额合成资金分摊，交给 inventoryActualFunds 的统一入账入口。
-  // 走审批的客户退款在审批通过前仍只提交申请（不带 funds，不动资金）。
   // 票 06：退款类来源的修改与删除也走实际收付落点（先作废原资金痕迹，再按新值补记或只作废）。
   const refundCorrection = actualFundsCorrectionTypes.includes(command.type);
   const refundSourceType = command.type.startsWith('supplierRefund') ? 'supplierRefund' : 'customerRefund';
@@ -69,7 +68,7 @@ export function inventoryFundsCommand(payload, userId, command) {
   const postedCorrection = Boolean(refundSourceId && activeFundsEvent(payload, refundSourceType, refundSourceId));
   const refundWithAccount = !Object.hasOwn(command, 'funds') && Boolean(command.data?.accountId)
     && (command.type === 'supplierRefund.save' || command.type === 'supplierRefund.edit'
-      || ((command.type === 'refund.save' || command.type === 'refund.edit') && !payload.inventory?.financeWorkflow?.enabled));
+      || command.type === 'refund.save' || command.type === 'refund.edit');
   if (actualFundsTypes.includes(command.type) && !refundCorrection && actualFundsOperation(payload, command) && !command.funds && !refundWithAccount) {
     throw new Error('已入账收付须使用原资金请求重试');
   }
@@ -77,7 +76,7 @@ export function inventoryFundsCommand(payload, userId, command) {
   if (actualFundsTypes.includes(command.type) && !refundCorrection && actualFundsOperation(payload, command) && refundWithAccount) {
     return inventoryCommand(payload, userId, command);
   }
-  // 供应商退款登记必须给出实际收付账户；客户退款仍允许只记业务（审批开启时先提交申请）。
+  // 供应商退款登记必须给出实际收付账户；客户退款仍允许只记业务。
   if (command.type === 'supplierRefund.save' && !Object.hasOwn(command, 'funds') && !refundWithAccount) {
     throw new Error('退款登记须选择到账账户');
   }
@@ -126,7 +125,7 @@ export function inventoryFundsCommand(payload, userId, command) {
   }
   const accountPath = refundWithAccount
     || (command.type === 'supplierRefund.save' && !Object.hasOwn(command, 'funds'))
-    || (refundCorrection && Boolean(command.data?.accountId) && !payload.inventory?.financeWorkflow?.enabled);
+    || (refundCorrection && Boolean(command.data?.accountId));
   if (accountPath && command.data?.accountId) {
     const account = requireFundsAccount(executed.payload, userId, command.data.accountId, 'post');
     const refund = (executed.payload.inventory?.refunds || []).find(item => item.id === (command.data.refundId || command.data.id))

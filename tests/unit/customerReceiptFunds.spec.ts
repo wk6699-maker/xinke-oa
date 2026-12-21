@@ -59,7 +59,7 @@ describe('atomic customer receipt funds candidate', () => {
 
   it('voids the original posting when a posted receipt is edited or deleted and refuses negative balances', () => {
     const saved = receiveCustomerPaymentWithFunds(fixture(), 'admin', command(), allow);
-    const payment = saved.payload.payments[0];
+    expect(saved.payload.payments[0]).toMatchObject({ amount: 100 });
     expect(fundsBalanceMinor(saved.payload, 'a')).toBe(6000);
     expect(fundsBalanceMinor(saved.payload, 'b')).toBe(4000);
     // 修改：金额 100 → 60，分摊改为 a 2000 / b 4000；原分录作废、按新值补记。

@@ -13,7 +13,6 @@ export type AppPage =
 
 export type FinancialView =
   | "funds"
-  | "approvals"
   | "profit"
   | "suppliers"
   | "supplierPurchases"
