@@ -14,7 +14,7 @@ function renderSidebar(overrides: Partial<ComponentProps<typeof AppSidebar>> = {
     onDashboard: noop, onClients: noop, onCompanyExpenses: noop,
     onCompanyInfo: noop, onUsers: noop, onLogout: noop, onInventory: noop,
     onCompanyExpenseView: noop,
-    onFinancial: noop, financialView: 'approvals', canViewFinancial: true,
+    onFinancial: noop, financialView: 'funds', canViewFinancial: true,
     canViewReminders: true, canViewCostPayments: false, canViewClientProfitAnalysis: true,
     canViewRefundManagement: false, inventoryView: 'summary',
     inventoryExpanded: false, onInventoryView: noop, canViewInventoryCost: false,
@@ -24,14 +24,11 @@ function renderSidebar(overrides: Partial<ComponentProps<typeof AppSidebar>> = {
 }
 
 describe('Finance approval navigation', () => {
-  it('removes approvals even when the historical view permission is granted', () => {
+  // 票 09：审批视图与死分支已删除，侧栏与标题里不再有「付款审批」。
+  it('never renders an approval entry in the financial group', () => {
     const html = renderSidebar();
     expect(html).toContain('财务管理');
     expect(html).not.toContain('付款审批');
-  });
-
-  it('hides approvals without view permission', () => {
-    expect(renderSidebar()).not.toContain('付款审批');
   });
 
   // 票 04：客户退款管理与供应商退款管理合并成财务组一项「退款管理」，排在资金账户管理之后。

@@ -198,12 +198,12 @@ function AppContent() {
     "dashboard" | "clients" | "inventory" | "financial" | "companyExpenses" | "companyInfo" | "users"
   >(() => legacyInvoiceLocation || legacyCompanyExpenseBoardLocation ? "companyExpenses" : navigation.active);
   const [dashboardSettlementJump, setDashboardSettlementJump] = useState<SettlementJump | null>(null);
-  const [financialView, setFinancialView] = useState<'funds' | 'approvals' | 'profit' | 'suppliers' | 'supplierPurchases' | 'reminders' | 'peerRefunds' | 'borrowing' | 'expensePayments'>(() => {
+  const [financialView, setFinancialView] = useState<'funds' | 'profit' | 'suppliers' | 'supplierPurchases' | 'reminders' | 'peerRefunds' | 'borrowing' | 'expensePayments'>(() => {
     // 修复轮：导航快照是最后位置的唯一真源。快照记了二级视图就整体按它恢复 ——
     // 'companyExpensePayments' / 'borrowing' 直通，旧退款值与其它合法值已由 readNavigationState
-    // 收敛，这里只保留既有的 approvals→funds 收敛；此时不读 localStorage，残留旧值不得越权改写。
+    // 收敛；此时不读 localStorage，残留旧值不得越权改写。
     if (navigation.financialView) {
-      return navigation.financialView === 'approvals' ? 'funds' : navigation.financialView;
+      return navigation.financialView;
     }
     // 只有快照没记二级视图（旧格式）时才回落到旧持久键，并做旧值迁移与合法性收紧。
     try {
@@ -212,7 +212,7 @@ function AppContent() {
       const view = stored === 'customerRefunds' || stored === 'supplierReturns' ? 'peerRefunds' : stored;
       // 票 06：旧的 companyExpensePayments 已迁进台账组容器（见 legacyCompanyExpenseBoardLocation），
       // 财务组只剩五个二级板块，任何旧值都收敛到白名单内。
-      return view === 'approvals' ? 'funds' : view === 'funds' || view === 'peerRefunds' || view === 'profit' || view === 'reminders' || view === 'supplierPurchases' || view === 'borrowing' || view === 'expensePayments' ? view : 'suppliers';
+      return view === 'funds' || view === 'peerRefunds' || view === 'profit' || view === 'reminders' || view === 'supplierPurchases' || view === 'borrowing' || view === 'expensePayments' ? view : 'suppliers';
     } catch { return 'suppliers'; }
   });
   // 票 04：退款管理板块的页签（客户/供应商）；旧持久值决定首次落在哪个页签。
@@ -1338,10 +1338,6 @@ function AppContent() {
 
   useEffect(() => {
     if (!session) return;
-    if (active === 'financial' && financialView === 'approvals') {
-      setFinancialView('funds');
-      return;
-    }
     // 票 01：停在付款管理板块但当前页签没权限（权限变化 / 旧快照）时，收敛到有权限的第一个页签。
     if (active === 'financial' && financialView === 'expensePayments') {
       const resolvedTab = resolveExpensePaymentTab({ canAccess }, expensePaymentTab);

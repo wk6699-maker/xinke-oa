@@ -46,7 +46,6 @@ describe('库存权限交叉组合', () => {
   });
   it('自动账目的附件只比 id 与 url，浏览器补出的 mime/size 不算篡改', () => {
     const state = payload();
-    state.inventory.financeWorkflow = { enabled: true };
     state.payments = [
       {
         id: 'refund-payment',

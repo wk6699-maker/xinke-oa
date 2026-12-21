@@ -6,7 +6,9 @@
 
 ## 基线数字
 
-**采集日期：2026-12-21（票 08 术语与文档收口，已含票 01–07）。** 下表数字来自 232 上当日 `npm run gate` 的真实输出，退出码 0（票 08 只改文档与注释，数字与票 07 相同）。采集环境：`ssh xinke-232`，代码在 **`~/t08`**（本机工作树 `.agents/worktrees/t08-docs-closure` `rsync` 同步；`node_modules` 软链到 `~/xinke-oa/node_modules`），Node v22.13.0（`export PATH=/home/wangke/.local/node-v22.13.0-linux-x64/bin:$PATH`），`TMPDIR=$HOME/tmp-e2e`。
+**采集日期：2026-12-21（票 09 去掉审批死分支与守卫，已含票 01–08）。** 下表数字来自 232 上当日 `npm run gate` 的真实输出，退出码 0。采集环境：`ssh xinke-232`，代码在 **`~/t09`**（本机工作树 `.agents/worktrees/t09-approval-dead-code` `rsync` 同步；`node_modules` 软链到 `~/xinke-oa/node_modules`），Node v22.13.0（`export PATH=/home/wangke/.local/node-v22.13.0-linux-x64/bin:$PATH`），`TMPDIR=$HOME/tmp-e2e`。
+
+**本批改动（票 09：去掉审批死分支与守卫，2026-12-21）**：审批模块已在 `bd37165` 整体删除，本批把残留的 `financeWorkflow.enabled` 开关死分支与守卫一并删净。服务端：`server/inventory.mjs` 删掉 `customerRefundView` 的 `financeWorkflow` 投影、`inventoryView` 的 `delete inventory.financeApprovals`、`protectInventorySync` 的审批退款镜像守卫（`审批退款账目只能通过业务流程修改`）、`document.confirm` 的审批模式采购守卫（`审批模式下采购须先挂账入库，再申请付款`）；`server/inventory-funds-command.mjs` 的 `refundWithAccount` 与 `accountPath` 去掉 `!financeWorkflow.enabled` 条件（客户 / 供应商退款的 save / edit 一律走带账户入账路径）；`server/handlers/inventory-routes.mjs` 响应去掉 `approvalRequested`。前端：删 `financeWorkflow` 类型字段、`approvalRequested` 处理与 `finance-approval-changed` 事件派发（`InventoryPanel`、`CustomerRefundManagement`、`DailyExpensePayment`）；`InventoryPanel` 删掉旧审批付款表单整块（含 `paymentFileInput` 与 `supplierPayment` 状态的 amount/date/method/note/attachments 字段），供应商付款改删按钮不再看 `financeWorkflow`，提交按钮文案固定「保存退款」「登记付款」；导航层删 `approvals` 视图：`App.tsx`、`AppSidebar.tsx`、`src/services/appBootstrap.ts`、`src/services/pageTitles.ts`、`src/services/pageAccess.ts` 的类型 / 白名单 / 标题分支 / 收敛分支。测试：`tests/unit/financeApprovalNavigation.spec.tsx` 去掉 approvals fixture 并把两条 it 并为「侧栏不出现付款审批」；`dailyExpensePaymentMode.spec.tsx`、`dailyExpenseFirstPayment.spec.ts`、`inventoryPermissions.spec.ts` 去掉 `financeWorkflow` 夹具字段。232 上 `npm run gate` 退出码 0：**225 文件 / 1633 通过 + 1 跳过（共 1634 项）**，check-size **361**、check-boundaries **337**、check-ui 通过、check-registry **271**（unit 225 / e2e 46）。差异：持久化数据里的旧 `financeWorkflow` 字段不迁移删除（不影响行为）；旧审批流程文档保持「已失效」标注。
 
 **本批改动（票 08：术语与文档收口，2026-12-21）**：`GLOSSARY.md` 新增「费用单据（供应商采购结算）」与「供应商费用单据」词条（SF 前缀编号、历史换发、原客户费用单据号仅作历史字段、两处入口、两类行合并统计），「资金核实」词条改写为已退出当前流程并写明历史迁移去向（已选账户且金额与业务一致→自动入账；未选账户或信息不全→「待补录」、不出分录不改余额、来源页修改后入账；已驳回保持原状、来源页修改后重新保存即入账；已入账可改删、作废留痕、余额不得为负）。`docs/cost-payment-verification.md`、`docs/supplier-payment-verification.md` 顶部加「已被取代（2026-12-19 票 01–07）」横幅；`docs/finance-approvals.md` 顶部加「已失效」横幅并更正入账 / 改删口径（审批模块已在 `bd37165` 整体删除，只剩 `financeWorkflow.enabled` 开关与守卫）；`.scratch/navigation-reorg/spec.md` 头部加后续变化说明并对 US9/US10/US17/US20/US24 逐条标注「旧流程」；`docs/README.md` 三行登记标注失效/已被取代，ADR 摘要与 `docs/adr/0006`、`0007` 加后续变化说明；`docs/ui-constraints.md` 编号规则补 `SF` 并把「资金核实页来源编号」改为「账户流水页来源编号」；`docs/business-record-numbering.md` 补 SF 条目；`src/services/fundsHistoryPresentation.ts`、`CompanyExpensePage.tsx`、`CompanyPayrollSummary.tsx`、`PayrollPaymentList.tsx`、`PermissionGroupModal.tsx`、`src/services/permissions.ts`、`src/services/pageAccess.ts` 里残留的「资金核实」注释改为账户流水或标注已下线（仅注释，无行为变化）。232 上 `npm run gate` 退出码 0：**225 文件 / 1634 通过 + 1 跳过（共 1635 项）**，check-size **361**、check-boundaries **337**、check-ui 通过、check-registry **271**（unit 225 / e2e 46）。差异：`docs/archive/` 按规则只读不改写；`docs/local-database-invoice-development.md` 内带日期的历史追加记录保持原样。
 
@@ -120,11 +122,11 @@
 | ESLint | 0 error / **0 warning**（票 07 遗留的 `src/services/telemetry/install.ts:40` 未使用导入已由 `473691b` 清掉，2026-12-09 232 实测 `LINT_EXIT=0` 且无任何输出行） | `npm run lint` |
 | `tsc -b` | 0 error（同时覆盖 `src/` 与 `tsconfig.node.json` 的 `vite.config.ts`） | `npm run gate` |
 | `typecheck:server` | 0 error（`tsc -p tsconfig.server.json`，非严格） | `npm run gate` |
-| 单元测试 | 225 文件 / 1634 项通过 + 1 跳过（共 1635 项，2026-12-21 票 07 采集）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
-| 规模检查 | 扫描 361 个文件，豁免 0 个（2026-12-21 票 07） | `npm run check:size` |
-| import 边界 | 扫描 337 个文件，src 根仅 App/main（2026-12-21 票 07） | `npm run check:boundaries` |
+| 单元测试 | 225 文件 / 1633 项通过 + 1 跳过（共 1634 项，2026-12-21 票 09 采集）；耗时未采集（随负载波动，**文件数与用例数是硬数字，耗时不是**） | `npm run test:unit` |
+| 规模检查 | 扫描 361 个文件，豁免 0 个（2026-12-21 票 09） | `npm run check:size` |
+| import 边界 | 扫描 337 个文件，src 根仅 App/main（2026-12-21 票 09） | `npm run check:boundaries` |
 | UI 样式 | 通过（令牌、公共组件、列表类、按钮白名单） | `npm run check:ui` |
-| 用例登记 | 271 个用例（单元 225 / E2E 46）全部已登记，计数行与实测一致（2026-12-21 票 07） | `npm run check:registry` |
+| 用例登记 | 271 个用例（单元 225 / E2E 46）全部已登记，计数行与实测一致（2026-12-21 票 09） | `npm run check:registry` |
 | 构建 | 主 chunk 512340 字节 / gzip 145.54KB（`dist/assets/index-Dcrpc9zO.js`，2026-12-19 费用明细分页改动后采集） | `npm run build` |
 | 主 CSS | 191668 字节 / gzip 31.51KB（`dist/assets/index-tDL-IrgT.css`，2026-12-19） | `npm run build` |
 | HTTP 快照 | 34 例新旧 server 对比 0 diff（`#20` 验收） | 见票 `#20` |

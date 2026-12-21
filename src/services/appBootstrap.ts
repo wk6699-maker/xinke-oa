@@ -573,7 +573,6 @@ export function readSession(): User | null {
 /** 财务管理组的合法二级视图（含票 01/02/03/04 引入的新板块），用于把持久值收紧到已知成员。 */
 const financialViewValues: readonly FinancialView[] = [
   "funds",
-  "approvals",
   "profit",
   "suppliers",
   "supplierPurchases",

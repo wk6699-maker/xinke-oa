@@ -1,6 +1,6 @@
 # 付款审批基础流程
 
-> **已失效（2026-12-19 票 03–07 起）**：审批模块（`server/finance-approvals.mjs` 及前端审批界面、四岗位审批权限）已在 `bd37165` 整体删除，本文件描述的申请 → 财务审核 → 负责人审批 → 出纳付款流程与四岗位分工**当前不存在**，不能作为当前规则使用。现行实现只保留 `financeWorkflow.enabled` 开关与死分支守卫（`server/inventory.mjs`、`server/inventory-funds-command.mjs` 的审批模式分支仍会在开关打开时拦住已付款采购、隐藏供应商付款 / 客户退款的直接改删入口）。当前规则以 `GLOSSARY.md`「资金核实」词条与 `.scratch/cost-settlement-and-posting/spec.md` 为准：8 类来源登记保存即入账，已入账可改可删（作废留痕、余额不得为负）。旧文只作历史记录保留。
+> **已失效（2026-12-19 票 03–07 起）**：审批模块（`server/finance-approvals.mjs` 及前端审批界面、四岗位审批权限）已在 `bd37165` 整体删除，本文件描述的申请 → 财务审核 → 负责人审批 → 出纳付款流程与四岗位分工**当前不存在**，不能作为当前规则使用。票 09（2026-12-21）又把残留的 `financeWorkflow` 开关死分支与守卫一并删净：`server/inventory.mjs` 的审批模式采购守卫与退款镜像守卫、`server/inventory-funds-command.mjs` 的 `financeWorkflow.enabled` 条件、`server/handlers/inventory-routes.mjs` 的 `approvalRequested` 响应字段、前端 `financeWorkflow` 字段与 `approvalRequested` / `finance-approval-changed` 事件、`approvals` 导航视图全部移除；代码里已没有任何审批入口、开关或字段，客户退款与供应商退款保存即入账。当前规则以 `GLOSSARY.md`「资金核实」词条与 `.scratch/cost-settlement-and-posting/spec.md` 为准：8 类来源登记保存即入账，已入账可改可删（作废留痕、余额不得为负）。旧文只作历史记录保留。
 
 此版本覆盖新增供应商采购付款和客户退货退款，不是全站审批系统。
 默认关闭，由管理员在财务管理中的付款审批区域确认启用。启用前先配置账号和权限。

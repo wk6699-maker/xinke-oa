@@ -186,8 +186,6 @@ describe('payroll installment payments', () => {
 });
 
 describe('票 07：工资付款明细可改可删，账户流水同步', () => {
-  // 在夹具里再建一个银行账户：用来验证「改账户」时原账户恢复、新账户记入。
-  const withBank = () => fixture();
   const edit = (payload: any, paymentId: string, extra: Record<string, unknown> = {}, actor = 'admin') => ({
     type: 'payroll.payment.edit', operationId: `edit-${Math.random().toString(36).slice(2)}`,
     data: { id: 'salary', paymentId, fingerprint: payrollPaymentView(payload, actor, 'salary').fingerprint, amount: 40, date: '2026-11-15', method: '现金', accountId: 'cash', note: '', attachments: proof, ...extra },

@@ -69,7 +69,7 @@ it('modifies a posted daily-expense payment: old event voided, new event at new 
   const bank = { id: 'bank', version: 1, kind: 'bank', enabled: true, currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 20000, grants: [] };
   f.state.funds.accounts.push(bank);
   const editCommand = { id: 'expense', paymentId, fingerprint: f.data().fingerprint, amount: '30', date: '2026-11-20', method: '银行转账', accountId: 'bank', note: '改过', attachments: proof };
-  const edited = f.run('dailyExpense.payment.edit', editCommand, 'maker', 'edit-1');
+  f.run('dailyExpense.payment.edit', editCommand, 'maker', 'edit-1');
   const events = f.state.funds.events;
   expect(events).toHaveLength(2);
   expect(events[0].voided).toBe(true);

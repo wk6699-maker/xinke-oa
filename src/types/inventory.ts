@@ -43,7 +43,6 @@ export type InventoryData = {
   invoiceRegistryVersion?: number;
   invoiceModel?: InvoiceModel;
   invoiceEntries?: InvoiceEntry[];
-  financeWorkflow?: { enabled: boolean };
   operators?: { id: string; name: string }[];
   permissions: string[]; products: Product[]; documents: InventoryDocument[];
   categories: ProductCategory[];
