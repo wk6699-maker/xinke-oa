@@ -1,5 +1,5 @@
 /**
- * 供应商费用单据（手工成本）并入供应商采购结算：供应商档案匹配与金额口径。
+ * 供应商费用单据（手工成本）并入上下游付款管理：供应商档案匹配与金额口径。
  */
 import type { InventoryData, SupplierExpense } from '../types/inventory';
 import { costPaidAmount, costPaymentStatus, costRemainingAmount } from './costPaymentSummary';
@@ -32,7 +32,7 @@ export function canRegisterSupplierExpensePayment(expense: Pick<SupplierExpense,
 
 const cellMoney = (value?: number) => value === undefined ? '' : value.toFixed(2);
 
-/** 供应商采购结算表列顺序：供应商、费用类型、费用单据、应付、已付款、退货冲抵、未付款。 */
+/** 上下游付款管理表列顺序：供应商、费用类型、费用单据、应付、已付款、退货冲抵、未付款。 */
 export function purchaseSettlementCells(supplierName: string, number: string, amounts: SupplierSettlementAmounts): string[] {
   return [supplierName, '—', number, cellMoney(amounts.total), cellMoney(amounts.paid), cellMoney(amounts.offset), cellMoney(amounts.remaining)];
 }

@@ -3,11 +3,11 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { inventoryFixture } from '../inventory-fixture.mjs';
 
 /**
- * 票 01：手工成本并入供应商采购结算。
+ * 票 01：手工成本并入上下游付款管理。
  *
  * 覆盖：
  * - 老数据（无 sourceId、无 recordNumber）读路径补发「供应商费用单据」编号，和采购单号区分；
- * - 手工成本进供应商采购结算同列表，采购单行「费用类型」—、原「采购单据」列已改名「费用单据」；
+ * - 手工成本进上下游付款管理同列表，采购单行「费用类型」—、原「采购单据」列已改名「费用单据」；
  * - 供应商文本匹配同名档案就挂档案，匹配不上标「未匹配供应商」且不新建档案；
  * - 进销存自动生成的成本（有 sourceId）不进结算列表；
  * - 客户详情新增的手工成本（无 sourceId）立刻出现在结算列表并可点开成本详情；
@@ -97,7 +97,7 @@ test.afterAll(async () => {
   await api?.close();
 });
 
-test('手工成本从客户详情新增后立即并入供应商采购结算', async ({ page }) => {
+test('手工成本从客户详情新增后立即并入上下游付款管理', async ({ page }) => {
   test.setTimeout(120000);
   await login(page);
   const sidebar = page.locator('.app-sidebar');
@@ -144,8 +144,8 @@ test('手工成本从客户详情新增后立即并入供应商采购结算', as
   expect(inventory.body.supplierExpenses.map((expense: ExpenseDto) => expense.id)).not.toContain('auto-expense');
 
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '供应商采购结算', exact: true }).click();
-  const settlement = page.getByRole('region', { name: '供应商采购结算', exact: true });
+  await sidebar.getByRole('button', { name: '上下游付款管理', exact: true }).click();
+  const settlement = page.getByRole('region', { name: '上下游付款管理', exact: true });
   await expect(settlement).toBeVisible();
   await expect(settlement.locator('thead th')).toHaveText(['供应商', '费用类型', '费用单据', '应付', '已付款', '退货冲抵', '未付款', '操作']);
   await expect(settlement.locator('tbody tr')).toHaveCount(4);
@@ -200,7 +200,7 @@ test('手工成本从客户详情新增后立即并入供应商采购结算', as
   await expect(unmatchedRow.locator('td').nth(5)).toHaveText('0.00');
 
   // 金额合计含两类行：100 + 88 + 66 + 20 = 274。
-  const summary = settlement.getByLabel('供应商采购结算金额统计');
+  const summary = settlement.getByLabel('上下游付款管理金额统计');
   await expect(summary.locator('strong').nth(0)).toHaveText('¥274.00');
   await expect(summary.locator('strong').nth(1)).toHaveText('¥0.00');
   await expect(summary.locator('strong').nth(2)).toHaveText('¥0.00');
@@ -220,7 +220,7 @@ test('手工成本从客户详情新增后立即并入供应商采购结算', as
   await expect(settlement.locator('tbody')).toContainText(newNumber);
   await expect(settlement.locator('tbody')).toContainText(legacyNumbers['legacy-matched']);
   await expect(settlement.locator('tbody')).not.toContainText(legacyNumbers['legacy-unmatched']);
-  await expect(settlement.getByLabel('供应商采购结算金额统计').locator('strong').nth(0)).toHaveText('¥254.00');
+  await expect(settlement.getByLabel('上下游付款管理金额统计').locator('strong').nth(0)).toHaveText('¥254.00');
   // 清除筛选同时清掉供应商条件，恢复全部四行。
   await settlement.getByRole('button', { name: '清除筛选', exact: true }).click();
   await expect(settlement.locator('tbody tr')).toHaveCount(4);
@@ -234,7 +234,7 @@ test('手工成本从客户详情新增后立即并入供应商采购结算', as
   await expect(settlement.locator('tbody tr')).toHaveCount(2);
   await expect(settlement.locator('tbody')).toContainText(legacyNumbers['legacy-matched']);
   await expect(settlement.locator('tbody')).toContainText(legacyNumbers['legacy-unmatched']);
-  await expect(settlement.getByLabel('供应商采购结算金额统计').locator('strong').nth(0)).toHaveText('¥86.00');
+  await expect(settlement.getByLabel('上下游付款管理金额统计').locator('strong').nth(0)).toHaveText('¥86.00');
   await settlement.getByRole('button', { name: '清除筛选', exact: true }).click();
   await expect(settlement.locator('tbody tr')).toHaveCount(4);
 

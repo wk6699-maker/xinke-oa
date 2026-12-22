@@ -80,7 +80,7 @@ export function AppSidebar({
           {canViewFunds && <button className={`sub-nav-item ${active === 'financial' && financialView === 'funds' ? 'active' : ''}`} onClick={() => onFinancial('funds')}>资金账户管理</button>}
           {canViewBorrowing && <button className={`sub-nav-item ${active === 'financial' && financialView === 'borrowing' ? 'active' : ''}`} onClick={() => onFinancial('borrowing')}>借款还款管理</button>}
           {canViewInventory && canViewInventoryCost && <>
-            {canViewSupplierPurchases && <button className={`sub-nav-item ${active === 'financial' && financialView === 'supplierPurchases' ? 'active' : ''}`} onClick={() => onFinancial('supplierPurchases')}>供应商采购结算</button>}
+            {canViewSupplierPurchases && <button className={`sub-nav-item ${active === 'financial' && financialView === 'supplierPurchases' ? 'active' : ''}`} onClick={() => onFinancial('supplierPurchases')}>上下游付款管理</button>}
           </>}
           {canViewExpensePayments && <button className={`sub-nav-item ${active === 'financial' && financialView === 'expensePayments' ? 'active' : ''}`} onClick={() => onFinancial('expensePayments')}>公司费用付款管理</button>}
         </div>}

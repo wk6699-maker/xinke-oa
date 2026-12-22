@@ -5,7 +5,7 @@ import { inventoryView } from '../../server/inventory.mjs';
 
 const suppliers = [{ id: 's1', name: '华东供应商', contact: '', phone: '' }, { id: 's2', name: '旧供应商', contact: '', phone: '' }];
 
-describe('手工成本并入供应商采购结算', () => {
+describe('手工成本并入上下游付款管理', () => {
   it('按供应商文本精确匹配同名档案，匹配不上不自动新建档案', () => {
     expect(matchSupplierExpense({ supplier: '华东供应商' }, suppliers)).toEqual({ supplierId: 's1', label: '华东供应商' });
     expect(matchSupplierExpense({ supplier: ' 华东供应商 ' }, suppliers)).toEqual({ supplierId: 's1', label: '华东供应商' });
@@ -54,7 +54,7 @@ describe('手工成本并入供应商采购结算', () => {
   });
 });
 
-describe('供应商采购结算 DTO', () => {
+describe('上下游付款管理 DTO', () => {
   const payload = (costs: unknown[], permissions = ['inventory', 'inventoryCost', 'supplierPurchaseView']) => ({
     users: [{ id: 'u', role: '操作员', permissionGroupId: 'g' }],
     permissionGroups: [{ id: 'g', permissions }],

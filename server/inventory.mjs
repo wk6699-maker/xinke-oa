@@ -198,7 +198,7 @@ export function inventoryView(payload, userId) {
     for (const balance of balances) Object.assign(inventory.documents.find(item => item.id === balance.id), balance);
     return customerSettlement(payload, fee.clientId, fee.docId);
   });
-  // 手工成本（客户零星付款管理中单独添加的成本，没有来源单据）以「供应商费用单据」并入供应商采购结算。
+  // 手工成本（客户零星付款管理中单独添加的成本，没有来源单据）以「供应商费用单据」并入上下游付款管理。
   // 进销存自动生成的成本行（带 sourceId）不进这里。
   const canSeeCost = permits(payload, userId, 'inventoryCost');
   const supplierExpenses = permits(payload, userId, 'supplierPurchaseView')

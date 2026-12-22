@@ -32,7 +32,7 @@ export type SupplierOffset = { id: string; purchaseId: string; returnId: string;
 export type SupplierPayment = { id: string; amount: number; date: string; method: string; note: string; attachments?: InventoryAttachment[]; createdBy: string; createdAt: string; updatedBy?: string; updatedAt?: string; accountId?: string; fundsAccountId?: string; sourceLineId?: string; fundsSubmission?: unknown };
 
 export type InventoryDocument = { sourceCosting?: boolean; recordNumber?: string; supplierOffsets?: SupplierOffset[]; refundAmount?: number; refunded?: number; refundable?: number; refundStatus?: 'none' | 'pending' | 'partial' | 'refunded'; expectedPaymentDate?: string; createdBy?: string; confirmedBy?: string; updatedBy?: string; updatedAt?: string; id: string; kind: string; date: string; status: string; version: number; lines: InventoryLine[]; supplierId?: string; supplierName?: string; clientId?: string; feeDocId?: string; sourceId?: string; sourceVersion?: number; mode?: string; employee: string; note: string; supplierPaymentStatus?: 'paid' | 'onAccount'; supplierPaymentNote?: string; supplierPaidAmount?: number; supplierPayments?: SupplierPayment[]; freight?: number; bucket?: string; receivable?: number; received?: number; attachments?: InventoryAttachment[] };
-/** 供应商费用单据：手工成本（无来源单据）在供应商采购结算里的行数据，kind 用于脱敏时的上下文判断。 */
+/** 供应商费用单据：手工成本（无来源单据）在上下游付款管理里的行数据，kind 用于脱敏时的上下文判断。 */
 export type SupplierExpense = Pick<CostItem, 'id' | 'clientId' | 'supplier' | 'reimburser' | 'costType' | 'amount' | 'paymentStatus' | 'paymentRecords' | 'note' | 'createdAt' | 'attachments' | 'recordNumber'> & { kind: 'supplierExpense' };
 export type InventoryData = {
   supplierExpenses?: SupplierExpense[];

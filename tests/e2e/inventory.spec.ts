@@ -28,7 +28,7 @@ test('供应商结算逐笔付款并保留明细', async ({ page }, testInfo) =>
   const sidebar = page.locator('.app-sidebar');
   const openGroup = async (name: string) => { const button = sidebar.getByRole('button', { name, exact: true }); if (await button.getAttribute('aria-expanded') !== 'true') await button.click(); };
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '供应商采购结算', exact: true }).click();
+  await sidebar.getByRole('button', { name: '上下游付款管理', exact: true }).click();
   const row = page.getByRole('row').filter({ hasText: purchase.id });
   const inventory = (await api.request('/api/inventory')).body;
   const operatorName = inventory.operators.find(item => item.id === purchase.confirmedBy).name;
@@ -137,7 +137,7 @@ test('供应商结算逐笔付款并保留明细', async ({ page }, testInfo) =>
   await page.setViewportSize({ width: 1280, height: 900 });
   await accounting.getByRole('button', { name: `${supplier.name}的采购单，1笔`, exact: true }).click();
   await expect(row).toBeVisible();
-  await expect(page.getByRole('region', { name: '供应商采购结算', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: '上下游付款管理', exact: true })).toBeVisible();
   // 供应商往来统计挂在总览组下，是二级项：先展开总览才点得到。
   await openSupplierAccounting();
   await accounting.getByRole('button', { name: `${supplier.name}的退货单，1笔`, exact: true }).click();

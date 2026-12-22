@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：225 个文件；E2E：47 个文件。
+单元：226 个文件；E2E：47 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -173,6 +173,7 @@
 - `tests/unit/payrollReview.spec.ts`
 - `tests/unit/payrollLegacyReadPath.spec.ts` —— 票 08：老模型记录经 `GET /api/payroll` 读路径带出归一化补出的 legacy 明细且状态仍「已发放」，幂等不产生第二条、带 64 位指纹、读路径不写库（状态版本不变）。
 - `tests/unit/permissionAdmin.spec.ts`
+- `tests/unit/permissionNameRename.spec.tsx` —— 票 16：`allPermissions` 里 `supplierPurchaseView` 的显示名改为「上下游付款管理」（键名不变、清单中不再有「供应商采购结算」）；`pageTitle(financial, supplierPurchases)` 返回「上下游付款管理」。
 - `tests/unit/payrollPanelPayments.spec.tsx` —— 票 05：工资管理页只管工资——表头九列没有发放日期、任何权限都没有行内「登记付款」、空表按九列显示「暂无工资记录」；工资条详情（静态注入 `initialDetail`）仍列出「发放日期」与「付款明细」；已发放/待发放汇总、驳回笔不计入、复制到其他月份丢付款的纯函数口径保持。
 - `tests/unit/permissionDefaults.spec.ts`
 - `tests/unit/payrollPaymentBatches.spec.ts` —— 票 04/05：工资付款多笔的展示面——批次排序、工资条与 CSV 导出按批次展开、无明细仍占一行、未登记余额行；describe 名改为「工资条详情的发放日期与笔数」，断言未变（列表侧不再有发放日期列）。
@@ -278,8 +279,8 @@
 - `tests/e2e/purchaseSources.spec.ts`
 - `tests/e2e/recordAttachmentRemoval.spec.ts` —— 守「删掉一条记录上的最后一个附件后，服务端不再留着它」（#20，提交 `435f8e8`）：预置一个附件 → 在编辑弹窗里删掉它 → 保存，断言三件事：确实发出了整表 `PUT /api/state`、PUT 体里该记录的 `attachments` 是空数组（不是缺键）、落盘后重新拉服务端状态该记录不再挂着那个附件 id。它守的是端到端后果（文件本体已 DELETE，记录里也不该再留引用）；**短路逻辑本身对不对由 `tests/unit/stateMerge.spec.ts` 的四条单测探针守**，这条 e2e 不承担那个职责——退回 `435f8e8` 之前的实现它照样通过（实测）。
 - `tests/e2e/smoke.spec.ts`
-- `tests/e2e/supplier-expense-entry.spec.ts` —— 票 02 / 票 15：手工成本录入只在客户成本页签，落成供应商费用单据（SF 号），客户成本行与采购结算行显示同一个号；供应商采购结算页的「添加费用」按钮已去掉；客户零星付款管理入口与页面已下线，旧路由回落总览。
+- `tests/e2e/supplier-expense-entry.spec.ts` —— 票 02 / 票 15：手工成本录入只在客户成本页签，落成供应商费用单据（SF 号），客户成本行与采购结算行显示同一个号；上下游付款管理页的「添加费用」按钮已去掉；客户零星付款管理入口与页面已下线，旧路由回落总览。
 - `tests/e2e/supplier-expense-settlement.spec.ts`
-- `tests/e2e/supplier-settlement-cost-payment.spec.ts` —— 票 12：供应商采购结算页的手工成本行在操作列显示「登记成本付款」，点开即成本付款弹窗（登记成本付款），登记后直接入账、行金额刷新；付清后按钮消失；无供应商与已付清的行不显示；没有 `costPaymentCreate` 的账号看不到按钮。
+- `tests/e2e/supplier-settlement-cost-payment.spec.ts` —— 票 12：上下游付款管理页的手工成本行在操作列显示「登记成本付款」，点开即成本付款弹窗（登记成本付款），登记后直接入账、行金额刷新；付清后按钮消失；无供应商与已付清的行不显示；没有 `costPaymentCreate` 的账号看不到按钮。
 - `tests/e2e/supplier-payment-funds.spec.ts`
 - `tests/e2e/supplierSettlementTabs.spec.ts`

@@ -6,7 +6,7 @@ const legacyExpense = {
   id: 'legacy-expense', docId: 'cost-legacy', clientId: 'client', supplier: '旧供应商', costType: '硬件成本',
   amount: 88, paymentStatus: 'unpaid', note: '存量手工成本', createdAt: '2026-09-24T02:00:00.000Z',
 };
-// 进销存自动生成的成本：有 sourceId，保持原样，不进供应商采购结算。
+// 进销存自动生成的成本：有 sourceId，保持原样，不进上下游付款管理。
 const autoExpense = {
   id: 'auto-expense', docId: 'cost-auto', clientId: 'client', sourceId: 'doc-auto', costType: '商品出库',
   amount: 5, note: '自动成本', createdAt: '2026-09-25T02:00:00.000Z',

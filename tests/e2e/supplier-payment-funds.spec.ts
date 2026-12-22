@@ -46,7 +46,7 @@ test('purchase payment retains its original request after a lost response and mo
   await page.getByRole('button', { name: '进入工作台' }).click();
   const sidebar = page.locator('.app-sidebar');
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '供应商采购结算', exact: true }).click();
+  await sidebar.getByRole('button', { name: '上下游付款管理', exact: true }).click();
   const row = page.locator('tr').filter({ hasText: purchase.body.result.id });
   await row.getByRole('button', { name: '付款明细', exact: true }).click();
   await page.getByRole('dialog', { name: '付款明细', exact: true }).getByRole('button', { name: '登记付款', exact: true }).click();

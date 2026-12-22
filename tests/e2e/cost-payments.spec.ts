@@ -182,7 +182,7 @@ test('总览待核实笔数跳转到对应采购结算单据', async ({ page }) 
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
   await page.getByRole('button', { name: '查看1笔付款状态待核实单据', exact: true }).click();
-  const panel = page.getByRole('region', { name: '供应商采购结算', exact: true });
+  const panel = page.getByRole('region', { name: '上下游付款管理', exact: true });
   await expect(panel).toBeVisible();
   await expect(panel.locator('tbody tr')).toHaveCount(1);
   await expect(panel.locator('tbody')).toContainText(saved.body.result.id);
@@ -275,7 +275,7 @@ test('总览付款与库存统计沿用结算口径并支持时间筛选和手�
   await page.setViewportSize({ width: 1280, height: 900 });
   for (const [label, count] of [['供应商应付总额', 5], ['供应商已付款', 2], ['供应商未付款', 4]] as const) {
     await page.getByRole('button', { name: `查看${label}明细`, exact: true }).click();
-    const panel = page.getByRole('region', { name: '供应商采购结算', exact: true });
+    const panel = page.getByRole('region', { name: '上下游付款管理', exact: true });
     await expect(panel.locator('tbody tr')).toHaveCount(count);
     await page.goBack();
     await expect(supplierTotals).toBeVisible();
@@ -288,11 +288,11 @@ test('总览付款与库存统计沿用结算口径并支持时间筛选和手�
   const offsetLink = page.getByRole('button', { name: '查看供应商退货冲抵单据', exact: true });
   await expect(offsetLink).toHaveText('¥40.00');
   await offsetLink.click();
-  const settlement = page.getByRole('region', { name: '供应商采购结算', exact: true });
+  const settlement = page.getByRole('region', { name: '上下游付款管理', exact: true });
   await expect(settlement).toBeVisible();
   await expect(settlement.locator('tbody tr')).toHaveCount(1);
   await expect(settlement.locator('tbody')).toContainText('总览统计供应商');
-  await expect(settlement.getByLabel('供应商采购结算金额统计').locator('strong').nth(2)).toHaveText('¥40.00');
+  await expect(settlement.getByLabel('上下游付款管理金额统计').locator('strong').nth(2)).toHaveText('¥40.00');
   await expect(settlement.getByRole('status')).toContainText('当前仅显示有供应商退货冲抵的采购单据');
   await settlement.getByRole('button', { name: '清除筛选', exact: true }).click();
   await expect(settlement.locator('tbody tr')).toHaveCount(5);

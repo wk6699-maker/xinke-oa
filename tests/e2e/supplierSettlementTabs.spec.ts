@@ -266,7 +266,7 @@ test('供应商退货自动冲抵、剩余待退款并刷新保留关联明细',
   await sidebar.getByRole('button', { name: '退款管理', exact: true }).click();
   await page.getByRole('tab', { name: '供应商退款管理', exact: true }).click();
   const returns = page.getByRole('region', { name: '供应商退款管理', exact: true });
-  await expect(page.getByRole('region', { name: '供应商采购结算', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: '上下游付款管理', exact: true })).toHaveCount(0);
   const row = returns.getByRole('row').filter({ hasText: returnDoc.id });
   await expect(row.getByRole('cell').nth(4)).toHaveText('100.00');
   await expect(row.getByRole('cell').nth(5)).toHaveText('50.00');
@@ -284,8 +284,8 @@ test('供应商退货自动冲抵、剩余待退款并刷新保留关联明细',
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
   await expect(sidebar.getByRole('button', { name: '退款管理', exact: true })).toHaveClass(/active/);
   await expect(row.getByRole('cell').nth(5)).toHaveText('50.00');
-  await sidebar.getByRole('button', { name: '供应商采购结算', exact: true }).click();
-  const purchase = page.getByRole('region', { name: '供应商采购结算', exact: true });
+  await sidebar.getByRole('button', { name: '上下游付款管理', exact: true }).click();
+  const purchase = page.getByRole('region', { name: '上下游付款管理', exact: true });
   await expect(returns).toHaveCount(0);
   await purchase.getByRole('row').filter({ hasText: purchaseDoc.id }).getByRole('button', { name: '付款明细', exact: true }).click();
   const payments = page.getByRole('dialog', { name: '付款明细', exact: true });
@@ -369,8 +369,8 @@ test('采购与退货结算独立显示、保留筛选并支持统计跳转', as
   await returnDialog.getByRole('button', { name: '关闭', exact: true }).click();
   await expect(sidebar.getByRole('button', { name: '结算', exact: true })).toHaveCount(0);
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '供应商采购结算', exact: true }).click();
-  const purchase = page.getByRole('region', { name: '供应商采购结算', exact: true });
+  await sidebar.getByRole('button', { name: '上下游付款管理', exact: true }).click();
+  const purchase = page.getByRole('region', { name: '上下游付款管理', exact: true });
   const returns = page.getByRole('region', { name: '供应商退款管理', exact: true });
   const purchaseRow = purchase.getByRole('row').filter({ hasText: purchaseId });
   const returnRow = returns.getByRole('row').filter({ hasText: returnId });
@@ -379,14 +379,14 @@ test('采购与退货结算独立显示、保留筛选并支持统计跳转', as
   await expect(purchase.getByText(returnId, { exact: true })).toHaveCount(0);
   await expect(returns.getByText(purchaseId, { exact: true })).toHaveCount(0);
   const toolbar = page.getByRole('toolbar', { name: '供应商财务筛选' });
-  await expect(page.locator('.page-title-with-tools')).toContainText('供应商采购结算');
+  await expect(page.locator('.page-title-with-tools')).toContainText('上下游付款管理');
   await expect(toolbar.getByLabel('状态筛选', { exact: true })).toBeVisible();
   // 搜索框已被 .search-wrap 包住，不再是 select 的直接相邻兄弟；直接断言两者同处工具栏。
   expect(await toolbar.locator('.search-wrap + select').count()).toBe(1);
   await expect(toolbar.getByRole('button', { name: '刷新', exact: true })).toHaveCount(0);
   await expect(toolbar.getByRole('button', { name: '清除筛选', exact: true })).toHaveCount(0);
   await toolbar.getByLabel('搜索进销存', { exact: true }).fill(purchaseId);
-  const purchaseTotals = purchase.getByLabel('供应商采购结算金额统计');
+  const purchaseTotals = purchase.getByLabel('上下游付款管理金额统计');
   await expect(purchaseTotals.locator('strong')).toHaveText(['¥5,000.00', '¥0.00', '¥0.00', '¥5,000.00']);
   await toolbar.getByLabel('搜索进销存', { exact: true }).fill('不存在的结算单据');
   await expect(purchaseTotals.locator('strong')).toHaveText(['¥0.00', '¥0.00', '¥0.00', '¥0.00']);
@@ -454,7 +454,7 @@ test('采购与退货结算独立显示、保留筛选并支持统计跳转', as
   await expect(refundDialog.getByText(/已到账：2500.00/)).toBeVisible();
   await refundDialog.getByRole('button', { name: '关闭', exact: true }).click();
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '供应商采购结算', exact: true }).click();
+  await sidebar.getByRole('button', { name: '上下游付款管理', exact: true }).click();
   await purchaseRow.getByRole('button', { name: '付款明细', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '付款明细', exact: true })).toBeVisible();
   await page.getByRole('dialog', { name: '付款明细', exact: true }).getByRole('button', { name: '登记付款', exact: true }).click();
@@ -491,7 +491,7 @@ test('采购与退货结算独立显示、保留筛选并支持统计跳转', as
   await sidebar.getByRole('button', { name: '供应商往来统计', exact: true }).click();
   await summary.getByRole('button', { name: `${supplier.name}的采购单，2笔`, exact: true }).click();
   await expect(purchaseRow).toBeVisible();
-  await expect(sidebar.getByRole('button', { name: '供应商采购结算', exact: true })).toHaveClass(/active/);
+  await expect(sidebar.getByRole('button', { name: '上下游付款管理', exact: true })).toHaveClass(/active/);
   await expect(returns).toHaveCount(0);
   await page.screenshot({ path: 'test-results/supplier-settlement-sections-desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });

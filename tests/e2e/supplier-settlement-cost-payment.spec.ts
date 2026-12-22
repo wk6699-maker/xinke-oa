@@ -3,7 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { inventoryFixture } from '../inventory-fixture.mjs';
 
 /**
- * 票 12：供应商采购结算页的手工成本行（费用类型列所在行）在操作列多一个「登记成本付款」按钮，
+ * 票 12：上下游付款管理页的手工成本行（费用类型列所在行）在操作列多一个「登记成本付款」按钮，
  * 点击后弹出「登记成本付款」弹窗（复用成本付款弹窗），在该弹窗里完成登记付款并直接入账；
  * 付清后按钮消失；没有登记成本付款权限的账号看不到按钮。
  */
@@ -84,8 +84,8 @@ async function login(page: import('@playwright/test').Page, username = 'admin') 
 async function openSettlement(page: import('@playwright/test').Page) {
   const sidebar = page.locator('.app-sidebar');
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '供应商采购结算', exact: true }).click();
-  const settlement = page.getByRole('region', { name: '供应商采购结算', exact: true });
+  await sidebar.getByRole('button', { name: '上下游付款管理', exact: true }).click();
+  const settlement = page.getByRole('region', { name: '上下游付款管理', exact: true });
   await expect(settlement).toBeVisible();
   return settlement;
 }

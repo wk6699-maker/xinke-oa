@@ -318,7 +318,7 @@ it('keeps the company-info eyebrow and ledger titles inside the container', () =
   expect(pageTitle('companyExpenses', { ...base, companyExpenseView: 'invoices' })).toBe('发票台账管理');
   expect(pageTitle('companyExpenses', { ...base, companyExpenseView: 'companyInfo' })).toBe('公司信息管理');
   expect(pageTitle('companyExpenses', base)).toBe('公司台账管理');
-  expect(pageTitle('financial', { ...base, financialView: 'supplierPurchases' })).toBe('供应商采购结算');
+  expect(pageTitle('financial', { ...base, financialView: 'supplierPurchases' })).toBe('上下游付款管理');
 });
 
 // 票 03 修复（F1）：旧发票键只说明「上次在财务组的二级是发票」，它不能覆盖真正的最后位置。

@@ -121,8 +121,8 @@ test('finance payroll and inventory code loads only when its page opens and is r
   await page.getByRole('tab', { name: '工资管理', exact: true }).click();
   await expect(page.getByLabel('工资月份筛选')).toBeVisible();
   expect(requested).toEqual(['FundsAccounts', 'InvoiceLedger', 'PayrollPanel']);
-  await sidebar.getByRole('button', { name: '供应商采购结算', exact: true }).click();
-  await expect(page.getByRole('region', { name: '供应商采购结算', exact: true })).toBeVisible();
+  await sidebar.getByRole('button', { name: '上下游付款管理', exact: true }).click();
+  await expect(page.getByRole('region', { name: '上下游付款管理', exact: true })).toBeVisible();
   expect(requested).toEqual(['FundsAccounts', 'InvoiceLedger', 'PayrollPanel', 'InventoryPanel']);
   await sidebar.getByRole('button', { name: '进销存管理', exact: true }).click();
   await sidebar.getByRole('button', { name: '采购入库', exact: true }).click();

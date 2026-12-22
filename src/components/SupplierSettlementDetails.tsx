@@ -53,7 +53,7 @@ export function SupplierSettlementDetails({ kind, rows, suppliers, supplierOptio
     amountFilter: [amountFilter, setAmountFilter],
     page: [page, setPage], pageSize: [pageSize, setPageSize],
   });
-  const title = kind === 'purchase' ? '供应商采购结算' : '供应商退款管理';
+  const title = kind === 'purchase' ? '上下游付款管理' : '供应商退款管理';
   const contentId = `supplier-settlement-${kind}`;
   const columns = settlementColumns(kind);
   useEffect(() => {

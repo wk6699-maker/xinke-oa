@@ -43,7 +43,7 @@ export function pageTitle(active: string, context: PageTitleContext): string {
                 : financialView === "expensePayments"
                       ? "公司费用付款管理"
                     : financialView === "supplierPurchases"
-                      ? "供应商采购结算"
+                      ? "上下游付款管理"
                       : financialView === "peerRefunds"
                         ? "退款管理"
                         : "供应商往来统计";

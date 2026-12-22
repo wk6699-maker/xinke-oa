@@ -71,7 +71,7 @@ describe('票 01 公司费用付款管理：侧栏顺序与可见性', () => {
     const financial = html.indexOf('财务管理');
     const ledger = html.indexOf('公司台账管理');
     const section = ledger > financial ? html.slice(financial, ledger) : html.slice(financial);
-    const labels = ['退款管理', '资金账户管理', '借款还款管理', '供应商采购结算', '公司费用付款管理'];
+    const labels = ['退款管理', '资金账户管理', '借款还款管理', '上下游付款管理', '公司费用付款管理'];
     const positions = labels.map((label) => section.indexOf(`>${label}</button>`));
     for (const position of positions) expect(position).toBeGreaterThan(-1);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);

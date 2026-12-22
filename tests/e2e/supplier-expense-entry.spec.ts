@@ -3,7 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { inventoryFixture } from '../inventory-fixture.mjs';
 
 /**
- * 票 02 / 票 15：手工成本录入迁到客户成本页签，供应商采购结算的「添加费用」入口已下线。
+ * 票 02 / 票 15：手工成本录入迁到客户成本页签，上下游付款管理的「添加费用」入口已下线。
  *
  * 客户成本页签新增的手工成本落成供应商费用单据（SF-…），在客户成本行与供应商采购
  * 结算列表上显示同一个号；客户零星付款管理入口与页面不再存在。
@@ -65,15 +65,15 @@ async function fillCost(modal: import('@playwright/test').Locator, amount: strin
   await modal.getByRole('button', { name: '保存成本费用', exact: true }).click();
 }
 
-test('供应商采购结算页没有添加费用入口，客户成本页签新增的手工成本在结算列表显示同一供应商费用单据号', async ({ page }) => {
+test('上下游付款管理页没有添加费用入口，客户成本页签新增的手工成本在结算列表显示同一供应商费用单据号', async ({ page }) => {
   test.setTimeout(120000);
   await login(page);
   const sidebar = page.locator('.app-sidebar');
   // 票 02：客户零星付款管理入口已下线。
   await expect(sidebar.getByRole('button', { name: '客户零星付款管理', exact: true })).toHaveCount(0);
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '供应商采购结算', exact: true }).click();
-  // 票 15：供应商采购结算页去掉「添加费用」按钮，其余工具栏不变。
+  await sidebar.getByRole('button', { name: '上下游付款管理', exact: true }).click();
+  // 票 15：上下游付款管理页去掉「添加费用」按钮，其余工具栏不变。
   await expect(page.getByRole('button', { name: '添加费用', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '筛选', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '导出', exact: true })).toBeVisible();
@@ -104,9 +104,9 @@ test('供应商采购结算页没有添加费用入口，客户成本页签新�
   await expect(costRow).toContainText(saved.recordNumber);
   await expect(costRow).toContainText('客户费用单据 fee');
   await expect(costRow.getByRole('button', { name: `打开供应商费用单据 ${saved.recordNumber}` })).toBeVisible();
-  // 同一笔成本出现在供应商采购结算列表，并显示同一个供应商费用单据号。
+  // 同一笔成本出现在上下游付款管理列表，并显示同一个供应商费用单据号。
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '供应商采购结算', exact: true }).click();
+  await sidebar.getByRole('button', { name: '上下游付款管理', exact: true }).click();
   await page.locator('input[aria-label="搜索进销存"]').fill(saved.recordNumber!);
   const settlementRow = page.locator('tbody tr').filter({ hasText: saved.recordNumber });
   await expect(settlementRow).toBeVisible();

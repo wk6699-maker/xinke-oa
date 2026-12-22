@@ -8,7 +8,7 @@ export const supplierFinancialPermissions = [
   { key: 'invoiceLedgerVoid', label: '作废发票登记' },
   { key: 'invoiceLedgerDelete', label: '删除已作废发票登记' },
   { key: 'financialSupplierAccounting', label: '供应商往来统计' },
-  { key: 'supplierPurchaseView', label: '供应商采购结算' },
+  { key: 'supplierPurchaseView', label: '上下游付款管理' },
   { key: 'supplierPaymentCreate', label: '登记供应商付款' },
   { key: 'supplierPaymentDelete', label: '删除供应商付款记录' },
   { key: 'supplierReturnView', label: '供应商退款管理' },
