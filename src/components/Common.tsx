@@ -11,14 +11,17 @@ export function Modal({
   onClose,
   children,
   className = "",
+  backdropClassName = "",
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   className?: string;
+  /** 追加在 .modal-backdrop 上的类，用于个别弹窗去掉遮罩背景或调整层级。 */
+  backdropClassName?: string;
 }) {
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
+    <div className={`modal-backdrop ${backdropClassName}`.trim()} onMouseDown={onClose}>
       <div className={`modal ${className}`} onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-head">
           <h3>{title}</h3>

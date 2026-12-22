@@ -97,3 +97,7 @@
   .unpaid-cost-totals { margin-inline: 12px; gap: 10px; }
   .unpaid-cost-search { flex-basis: 100%; }
 }
+
+/* 票 17：登记成本付款窗口在视口内居中弹出，不加遮罩背景（透明、无模糊）。 */
+/* .main > * 会给直接子元素套 width:100%/max-width，fixed 遮罩会被算成内容列宽而不是视口宽，需显式回到 inset 拉伸。 */
+.modal-backdrop.cost-payment-backdrop { width: auto; max-width: none; background: transparent; backdrop-filter: none; }

@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：226 个文件；E2E：47 个文件。
+单元：227 个文件；E2E：48 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -35,6 +35,7 @@
 - `tests/unit/costInvoiceSupplier.spec.ts`
 - `tests/unit/costPaymentFunds.spec.ts`
 - `tests/unit/costPaymentFundsApi.spec.ts`
+- `tests/unit/costPaymentDialog.spec.tsx` —— 票 17：`Modal` 支持 `backdropClassName`（默认不追加，传 `cost-payment-backdrop` 时遮罩类名带该后缀）。
 - `tests/unit/costPaymentPermissions.spec.ts`
 - `tests/unit/costPaymentRecovery.spec.ts`
 - `tests/unit/costPaymentReview.spec.ts`
@@ -282,5 +283,6 @@
 - `tests/e2e/supplier-expense-entry.spec.ts` —— 票 02 / 票 15：手工成本录入只在客户成本页签，落成供应商费用单据（SF 号），客户成本行与采购结算行显示同一个号；上下游付款管理页的「添加费用」按钮已去掉；客户零星付款管理入口与页面已下线，旧路由回落总览。
 - `tests/e2e/supplier-expense-settlement.spec.ts`
 - `tests/e2e/supplier-settlement-cost-payment.spec.ts` —— 票 12：上下游付款管理页的手工成本行在操作列显示「登记成本付款」，点开即成本付款弹窗（登记成本付款），登记后直接入账、行金额刷新；付清后按钮消失；无供应商与已付清的行不显示；没有 `costPaymentCreate` 的账号看不到按钮。
+- `tests/e2e/cost-payment-dialog.spec.ts` —— 票 17：登记成本付款窗口居中弹出且遮罩透明无模糊（`.modal-backdrop.cost-payment-backdrop` computed background rgba(0,0,0,0)、backdrop-filter none、grid place-items center，弹窗中心与视口中心偏差 ≤1px）；删除记录走界面内确认窗口 `.modal.confirm-modal`（无原生 dialog）；取消保留记录；确认删除后登记成本付款窗口不关闭、记录清空、未付款恢复 100、分录清零，再在同一窗口登记 30 元成功后关闭。
 - `tests/e2e/supplier-payment-funds.spec.ts`
 - `tests/e2e/supplierSettlementTabs.spec.ts`

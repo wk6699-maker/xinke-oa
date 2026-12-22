@@ -60,6 +60,8 @@ export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, use
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [pending, setPending] = useState<CostPaymentCommand | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<CostPaymentRecord | null>(null);
+  const deletedPaymentId = useRef<string | null>(null);
   const pendingRef = useRef<CostPaymentCommand | null>(null);
   const locked = useRef(false);
   const [journalError, setJournalError] = useState(false);
@@ -180,13 +182,26 @@ export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, use
     handledInitialCostRef.current = initialCostId;
     openPaymentRef.current([initialCostId]);
   }, [initialCostId, canPay, costs]);
-  const deletePayment = async (record: CostPaymentRecord) => {
-    if (!canDeletePayment || locked.current || pendingRef.current || journalError || !confirm(record.costIds.length > 1 ? "确定删除这笔合并付款记录？关联成本的付款记录将同步删除。" : "确定删除这笔付款记录？")) return;
+  const deletePayment = (record: CostPaymentRecord) => {
+    if (!canDeletePayment || locked.current || pendingRef.current || journalError) return;
+    setError('');
+    setPendingDelete(record);
+  };
+  const confirmDeletePayment = async () => {
+    const record = pendingDelete;
+    if (!record || locked.current || pendingRef.current || journalError) return;
+    setPendingDelete(null);
     locked.current = true; setSaving(true); setError('');
     try { await submitCommand({ operationId: randomUUID(), costIds: record.costIds, action: 'delete', paymentId: record.id, expectedUpdatedAt: record.updatedAt || record.createdAt, paymentDate: record.paymentDate, attachments: [] }); }
     catch (failure) { setError(failure instanceof Error ? failure.message : '删除失败'); }
     finally { locked.current = false; setSaving(false); }
   };
+  useEffect(() => {
+    if (!deletedPaymentId.current || !payIds) return;
+    if (paymentHistory.some(record => record.id === deletedPaymentId.current)) return;
+    deletedPaymentId.current = null;
+    setPaymentAmount(total.toFixed(2));
+  }, [paymentHistory, payIds, total]);
   const closePayment = () => {
     if (locked.current || pendingRef.current || journalError) return;
     for (const attachment of uploaded.current) void removeUpload(attachment.id);
@@ -236,6 +251,14 @@ export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, use
     // Keep the original request locked if browser storage cleanup fails after commit.
     clearCostPaymentRecovery(sessionStorage, userId, command.operationId);
     pendingRef.current = null; setPending(null);
+    if (command.action === 'delete') {
+      // 删除完成后登记成本付款界面保持打开，只刷新付款记录与未付金额。
+      deletedPaymentId.current = command.paymentId || null;
+      if (editingPayment?.id === command.paymentId) {
+        uploaded.current = []; setEditingPayment(null); setSavedAttachments([]); setMethod(''); setSplits([{ accountId: '', amount: '' }]);
+      }
+      return;
+    }
     uploaded.current = []; setPayIds(null); setSelectedIds([]); setEditingPayment(null); onPaymentClose?.();
   }
   const save = async () => {
@@ -319,7 +342,7 @@ export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, use
       <DashboardPagination total={rows.length} page={currentPage} pageSize={pageSize} pageCount={pageCount} onPageChange={setPage} onPageSizeChange={setPageSize} />
     </div>}
     </section>}
-    {payIds && <Modal title={editingPayment ? "修改成本付款" : "登记成本付款"} onClose={closePayment} className="cost-payment-modal">
+    {payIds && <Modal title={editingPayment ? "修改成本付款" : "登记成本付款"} onClose={closePayment} className="cost-payment-modal" backdropClassName="cost-payment-backdrop">
       <div className="form-grid">
         <div className="full cost-payment-summary">供应商：{paymentCosts[0]?.supplier} · {paymentCosts.length} 笔 · 未付款 {formatMoney(total)}</div>
         <div className="full record-attachments" aria-label="已有付款记录">
@@ -356,6 +379,10 @@ export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, use
         {error && <div className="full red" role="alert">{error}</div>}
       </div>
       <div className="modal-actions"><button className="secondary-btn" disabled={formLocked} onClick={closePayment}>取消</button>{canSave && (total > 0 || pending) && <button className="primary-btn" disabled={saving || uploading || journalError} onClick={() => void save()}><Check size={16} />{saving ? "正在保存" : pending ? '重试原付款请求' : "确认付款"}</button>}</div>
+    </Modal>}
+    {pendingDelete && <Modal title="删除付款记录" onClose={() => { if (!saving) setPendingDelete(null); }} className="confirm-modal" backdropClassName="confirm-backdrop">
+      <p className="confirm-message">{pendingDelete.costIds.length > 1 ? "确定删除这笔合并付款记录？关联成本的付款记录将同步删除。" : "确定删除这笔付款记录？"}</p>
+      <div className="modal-actions"><button type="button" className="secondary-btn" disabled={saving} onClick={() => setPendingDelete(null)}>取消</button><button type="button" className="primary-btn" disabled={saving} onClick={() => void confirmDeletePayment()}><Trash2 size={16} />确认删除</button></div>
     </Modal>}
   </>;
 }
