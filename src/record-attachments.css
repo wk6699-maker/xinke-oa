@@ -173,16 +173,16 @@
     height: 12px;
     min-width: 42px;
     border-radius: 6px;
-  }.record-tabs,.unpaid-cost-payment-record{
+  }.record-tabs{
     scrollbar-width: thin;
     scrollbar-color: var(--ui-scroll-thumb) var(--ui-brand-soft);
     -webkit-overflow-scrolling: touch;
-  }.record-tabs::-webkit-scrollbar,.unpaid-cost-payment-record::-webkit-scrollbar{
+  }.record-tabs::-webkit-scrollbar{
     height: 6px;
-  }.record-tabs::-webkit-scrollbar-track,.unpaid-cost-payment-record::-webkit-scrollbar-track{
+  }.record-tabs::-webkit-scrollbar-track{
     border-radius: 3px;
     background: var(--ui-brand-soft);
-  }.record-tabs::-webkit-scrollbar-thumb,.unpaid-cost-payment-record::-webkit-scrollbar-thumb{
+  }.record-tabs::-webkit-scrollbar-thumb{
     border: 1px solid var(--ui-brand-soft);
     border-radius: 4px;
     background: var(--ui-scroll-thumb);
@@ -250,10 +250,6 @@
 .fee-return-link { padding: 0; border: 0; background: transparent; color: var(--ui-brand); text-decoration: underline; text-align: left; font: inherit; cursor: pointer; }
 .detail-attachment-links a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-brand); text-decoration: underline; }
 .detail-attachment-links span { color: #8b9996; }
-.cost-edit-modal .unpaid-cost-payment-record { min-width: 0; flex-wrap: wrap; }
-.cost-edit-modal .unpaid-cost-payment-record > strong,
-.cost-edit-modal .unpaid-cost-payment-record > span,
-.cost-edit-modal .unpaid-cost-payment-record > a { overflow-wrap: anywhere; white-space: normal; }
 .detail-attachment-icons { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .detail-attachment-icons a.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: 0 0 28px; padding: 0; text-decoration: none; }
 

@@ -198,6 +198,31 @@ it('同步中 PaymentModal 的主按钮显示「正在同步」并禁用，取�
   expect(html).not.toContain('正在保存');
 });
 
+it('修改成本费用弹窗不渲染付款记录行，只保留「登记成本付款」按钮', () => {
+  // 用户反馈：按钮下方还列着「付款记录：日期 · 金额 · 操作人 已入账」的行，要求去掉。
+  // 成本对象带着付款记录时，弹窗里不能再出现这些行；按钮本身要留着。
+  const cost = {
+    id: 'cost-1',
+    docId: 'doc-1',
+    clientId: 'client-1',
+    supplier: '供应商',
+    amount: 5000,
+    paymentStatus: 'unpaid' as const,
+    paymentRecords: [
+      { id: 'record-1', costIds: ['cost-1'], supplier: '供应商', amount: 100, totalAmount: 100, paymentDate: '2026-12-22', createdAt: '2026-12-22T10:00:00.000Z', operatorId: 'u1', operatorName: '王科', attachments: [], paymentReview: { status: 'verified' as const, version: 0, accountId: 'acct-1', rejectionReason: '' } },
+      { id: 'record-2', costIds: ['cost-1'], supplier: '供应商', amount: 1, totalAmount: 1, paymentDate: '2026-12-22', createdAt: '2026-12-22T11:00:00.000Z', operatorId: 'u1', operatorName: '王科', attachments: [], paymentReview: { status: 'pending' as const, version: 1, accountId: '', rejectionReason: '' } },
+    ],
+    note: '',
+    createdAt: '2026-12-22',
+  };
+  const html = renderCost({ costModal: cost, canCreateCostPayment: true, formCost: { ...costProps.formCost, amount: '5000', paymentStatus: 'unpaid' } });
+  expect(html).not.toContain('付款记录：');
+  expect(html).not.toContain('已入账');
+  expect(html).not.toContain('待补录');
+  expect(html).not.toContain('unpaid-cost-payment-record');
+  expect(buttonWith(html, '登记成本付款')).toContain('登记成本付款');
+});
+
 it('同步中 CostEditModal 的主按钮显示「正在同步」并禁用', () => {
   const html = renderCost({ costSaving: true });
   const save = buttonWith(html, SYNCING_LABEL);

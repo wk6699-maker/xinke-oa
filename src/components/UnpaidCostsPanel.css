@@ -40,10 +40,6 @@
 .unpaid-cost-table td { max-width: 220px; overflow-wrap: anywhere; }
 .unpaid-cost-link { padding: 0; border: 0; background: transparent; color: var(--ui-brand, var(--ui-brand)); font: inherit; text-align: left; cursor: pointer; }
 .unpaid-cost-link:hover { text-decoration: underline; }
-.unpaid-cost-payment-record { display: flex; align-items: center; gap: var(--ui-space-2); margin-bottom: 6px; min-width: 0; overflow-x: auto; white-space: nowrap; font-size: var(--ui-font-body); }
-.unpaid-cost-payment-record > span, .unpaid-cost-payment-record > small { flex-shrink: 0; }
-.unpaid-cost-payment-record > div { display: flex; align-items: center; flex-shrink: 0; margin-left: auto; }
-.unpaid-cost-payment-record a { flex: 1; min-width: 48px; overflow: hidden; text-overflow: ellipsis; color: var(--ui-brand); text-decoration: underline; }
 .cost-records-table .cost-payment-record-row { min-height: 60px; background: var(--ui-surface-muted, var(--ui-surface-muted)); }
 .cost-records-table .cost-payment-record-row small { display: block; margin-top: var(--ui-space-1); color: var(--ui-muted, var(--ui-muted)); font-size: var(--ui-font-caption); }
 .unpaid-cost-table tbody tr:last-child td { border-bottom: 0; }

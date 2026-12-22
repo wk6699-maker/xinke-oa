@@ -18,9 +18,7 @@ import type { CostPaymentCommand } from "../../types/costPayment";
 import type { FundsAccountsData } from "../../types/funds";
 import { invoiceTypes } from "../../../shared/invoice-ledger.mjs";
 import { costPaymentStatus, costRemainingAmount } from "../../services/costPaymentSummary";
-import { money } from "../../services/formatters";
 import { saveButtonBlocked, saveButtonLabel, saveFeedback } from "../syncFeedback";
-import { isPostedReviewProjection } from "../../services/fundsHistoryPresentation";
 
 export type CostEditModalProps = {
   costModal: CostItem | "new" | null;
@@ -234,11 +232,6 @@ export function CostEditModal({
           onRemovePending={removePendingCostAttachment}
         />
         {costModal !== 'new' && canCreateCostPayment && !costModal.sourceId && costPaymentStatus(costModal) === 'unpaid' && costRemainingAmount(costModal) > 0 && <div className="full"><button type="button" className="secondary-btn" disabled={costSaving || pendingCostAttachments.length > 0} onClick={() => { const id = costModal.id; closeCostModal(); setDirectCostPaymentId(id); }}><Plus size={16} />登记成本付款</button></div>}
-        {costModal !== "new" && costModal.paymentRecords?.map(record => <div className="full unpaid-cost-payment-record" key={record.id}>
-          <strong>付款记录：{record.paymentDate} · {money(record.amount)} · {record.operatorName}</strong>
-          <span>{isPostedReviewProjection(record.paymentReview) ? '已入账' : record.paymentReview?.status === 'verified' ? '已入账' : record.paymentReview?.status === 'rejected' ? `已驳回：${record.paymentReview.rejectionReason}` : record.paymentReview ? '待补录' : '未选择账户'}</span>
-          {record.attachments.map(file => <a key={file.id} href={file.url} target="_blank" rel="noreferrer">{file.name}</a>)}
-        </div>)}
       </fieldset>
       <div className="modal-actions">
         <button
