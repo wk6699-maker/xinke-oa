@@ -170,7 +170,7 @@ export function useCostDomain({
     newUploadIds: MutableRefObject<Set<string>>,
   ) => callbacks.current.getAttachmentHelpers().uploadSelectedAttachments(attachments, setPending, setSaved, newUploadIds);
 
-  function openCostModal(cost: CostItem | "new", docId?: string, prefill?: { supplier?: string }) {
+  function openCostModal(cost: CostItem | "new", docId?: string) {
     if (costSaveRequest.current) { notify('成本保存结果尚未确认，请重试原请求'); return; }
     const rejectedPayment = cost !== 'new' ? cost.paymentRecords?.find(payment => payment.paymentReview?.status === 'rejected') : undefined;
     setCostAccountId(rejectedPayment?.paymentReview?.accountId || '');
@@ -187,7 +187,7 @@ export function useCostDomain({
           getSelectedCostRecords()[0]?.docId ??
           getSelectedRecords()[0]?.docId ??
           "",
-        supplier: prefill?.supplier ?? "",
+        supplier: "",
         reimburser: reimbursers[0] ?? "",
         costType: costTypes[0] ?? "",
         amount: "",

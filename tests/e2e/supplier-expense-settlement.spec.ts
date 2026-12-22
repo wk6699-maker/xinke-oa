@@ -108,9 +108,7 @@ test('手工成本从客户详情新增后立即并入供应商采购结算', as
   await page.getByRole('button', { name: '添加成本', exact: true }).click();
   const modal = page.locator('.modal').filter({ has: page.getByRole('heading', { name: /添加成本费用/ }) });
   await expect(modal).toBeVisible();
-  await modal.getByRole('combobox', { name: '供应商', exact: true }).click();
-  await modal.getByRole('combobox', { name: '供应商', exact: true }).fill('旧供应商');
-  await modal.getByRole('option', { name: '旧供应商', exact: true }).click();
+  await modal.getByLabel('供应商', { exact: true }).selectOption('旧供应商');
   await modal.getByLabel('报销人', { exact: true }).selectOption('陈思远');
   await modal.getByLabel('费用类型', { exact: true }).selectOption('硬件成本');
   await modal.getByLabel('时间选择', { exact: true }).fill('2026-11-20');
