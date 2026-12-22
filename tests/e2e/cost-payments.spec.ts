@@ -254,7 +254,7 @@ test('总览付款与库存统计沿用结算口径并支持时间筛选和手�
   const stockTotals = page.getByRole('region', { name: '库存价值统计', exact: true });
   const clearDashboardFilters = page.locator('.welcome').getByRole('button', { name: '清除筛选', exact: true });
   await expect(clearDashboardFilters).toHaveCount(0);
-  await expect(supplierTotals.locator('strong')).toHaveText(['¥200.00', '¥58.00', '¥142.00']);
+  await expect(supplierTotals.locator('strong')).toHaveText(['¥240.00', '¥58.00', '¥142.00']);
   await expect(supplierTotals).toContainText('供应商退货冲抵金额：¥40.00');
   await expect(page.getByRole('region', { name: '客户零星付款统计', exact: true })).toHaveCount(0);
   await expect(stockTotals.locator('strong')).toHaveText(['¥50.00']);
@@ -263,7 +263,7 @@ test('总览付款与库存统计沿用结算口径并支持时间筛选和手�
   await page.getByLabel('开始时间', { exact: true }).fill('2026-11-16');
   await page.getByLabel('结束时间', { exact: true }).fill('2026-11-16');
   await page.getByRole('button', { name: '确定', exact: true }).click();
-  await expect(supplierTotals.locator('strong')).toHaveText(['¥110.00', '¥50.00', '¥60.00']);
+  await expect(supplierTotals.locator('strong')).toHaveText(['¥150.00', '¥50.00', '¥60.00']);
   await expect(stockTotals.locator('strong')).toHaveText(['¥50.00']);
   await page.setViewportSize({ width: 390, height: 844 });
   await stockTotals.scrollIntoViewIfNeeded();

@@ -36,7 +36,6 @@ export function DashboardFinanceSummary({ start, end, canViewSupplier, canViewSt
   }, [canViewSupplier, canViewStock]);
   const expenses = (inventory?.supplierExpenses || []).filter(expense => (!start || expense.createdAt.slice(0, 10) >= start) && (!end || expense.createdAt.slice(0, 10) <= end));
   const suppliers = supplierAccounting((inventory?.documents || []).filter(doc => (!start || doc.date >= start) && (!end || doc.date <= end)), expenses);
-  const supplierNetPayable = (Math.round(suppliers.payable * 100) - Math.round(suppliers.purchaseOffsets * 100)) / 100;
   const stockValue = (inventory?.balances || []).reduce((sum, balance) => sum + Math.round((balance.value || 0) * 100), 0) / 100;
   const inventoryMoney = (amount: number) => error ? '加载失败' : !inventory ? '加载中' : formatMoney(amount);
   const amountLink = (label: string, value: string, onClick?: () => void) => onClick
@@ -50,7 +49,7 @@ export function DashboardFinanceSummary({ start, end, canViewSupplier, canViewSt
         {!!suppliers.unknownPayments && <small>另有 {onUnknownPayments ? <button type="button" className="dashboard-finance-count-link" aria-label={`查看${suppliers.unknownPayments}笔付款状态待核实单据`} onClick={onUnknownPayments}>{suppliers.unknownPayments}</button> : suppliers.unknownPayments} 笔付款状态待核实，暂未计入已付款和未付款。</small>}
       </div>
       <div className="dashboard-finance-amounts">
-        <span>应付总额<strong>{amountLink('供应商应付总额', inventoryMoney(supplierNetPayable), inventory && !error && onSupplierAmount ? () => onSupplierAmount('total') : undefined)}</strong></span>
+        <span>应付总额<strong>{amountLink('供应商应付总额', inventoryMoney(suppliers.payable), inventory && !error && onSupplierAmount ? () => onSupplierAmount('total') : undefined)}</strong></span>
         <span>已付款<strong className="green">{amountLink('供应商已付款', inventoryMoney(suppliers.paid), inventory && !error && onSupplierAmount ? () => onSupplierAmount('paid') : undefined)}</strong></span>
         <span>未付款<strong className="red">{amountLink('供应商未付款', inventoryMoney(suppliers.unpaid), inventory && !error && onSupplierAmount ? () => onSupplierAmount('unpaid') : undefined)}</strong></span>
       </div>
