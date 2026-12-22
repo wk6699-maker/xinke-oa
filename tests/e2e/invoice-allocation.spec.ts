@@ -80,11 +80,12 @@ test('business invoice pagination preserves selections and amounts across search
   await page.locator('.invoice-document-table').getByRole('row').filter({ hasText: documents[0].id }).getByRole('button', { name: '登记收票', exact: true }).click();
   const dialog = page.locator('.invoice-allocation-form');
   const pagination = dialog.getByRole('navigation', { name: '业务来源分页' });
-  await expect(dialog.locator('tbody tr')).toHaveCount(5);
+  const sourceTable = dialog.locator('table').first();
+  await expect(sourceTable.locator('tbody tr')).toHaveCount(5);
   await expect(dialog.getByRole('checkbox', { name: `选择 ${documents[0].id} ${documents[0].lineId}`, exact: true })).toBeChecked();
   await dialog.getByLabel(`分配金额 ${documents[0].lineId}`, { exact: true }).fill('80');
   await pagination.getByRole('button', { name: '下一页' }).click();
-  await expect(dialog.locator('tbody tr')).toHaveCount(1);
+  await expect(sourceTable.locator('tbody tr')).toHaveCount(1);
   await dialog.getByRole('checkbox', { name: `选择 ${documents[5].id} ${documents[5].lineId}`, exact: true }).check();
   await dialog.getByPlaceholder('搜索单据、商品、型号或费用记录').fill(documents[0].id);
   await expect(pagination).toContainText('已选择 2 笔业务');
@@ -746,11 +747,9 @@ test('manual cost requires a stable supplier and registers a purchase invoice', 
   await page.getByRole('button', { name: '成本明细', exact: true }).click();
   await page.locator('.record-grid.cost-grid').filter({ has: page.getByText('服务费', { exact: true }) }).getByRole('button', { name: '为fee添加成本费用', exact: true }).click();
   const modal = page.locator('.modal');
-  // 供应商是 InventorySearchPicker（combobox），收票供应商不再手选：保存时按名称在
-  // 未归档供应商里唯一匹配出 invoiceSupplierId（src/services/costInvoiceSupplier.ts）。
+  // 供应商是 select，收票供应商保存时按名称在未归档供应商里唯一匹配出 invoiceSupplierId。
   const supplierPicker = modal.getByRole('combobox', { name: '供应商', exact: true });
-  await supplierPicker.fill('Manual cost supplier');
-  await modal.getByRole('option', { name: 'Manual cost supplier', exact: true }).click();
+  await supplierPicker.selectOption('Manual cost supplier');
   await expect(supplierPicker).toHaveValue('Manual cost supplier');
   await modal.getByLabel('报销人', { exact: true }).selectOption({ index: 1 });
   await modal.getByLabel('费用类型', { exact: true }).selectOption({ index: 1 });

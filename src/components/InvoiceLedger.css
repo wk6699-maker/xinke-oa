@@ -111,3 +111,11 @@
 }
 .invoice-ledger .invoice-ledger-parent > td { background: var(--ui-bg); }
 .invoice-ledger .invoice-ledger-child > td:first-child { padding-left: 2rem; border-left: 2px solid var(--ui-border-table); }
+.invoice-record-card { display: grid; gap: 10px; padding: 12px; border-radius: 6px; background: var(--ui-surface-muted); }
+.invoice-record-head { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.invoice-record-head strong { color: #344a47; font-size: 12px; }
+.invoice-record-head span { color: var(--ui-ink-soft); font-size: 11px; font-variant-numeric: tabular-nums; }
+.invoice-record-table { min-width: 720px; }
+.invoice-record-table th, .invoice-record-table td { padding: 8px 4px; font-size: 12px; }
+.invoice-record-table td { overflow-wrap: anywhere; }
+.invoice-record-table td:last-child { width: 76px; min-width: 76px; white-space: nowrap; }
