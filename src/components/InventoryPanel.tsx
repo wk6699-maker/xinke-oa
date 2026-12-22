@@ -19,7 +19,8 @@ import type { InventoryAttachment, InventoryData, InventoryDocument, InventoryLi
 import './InventoryPanel.css';
 import { PaymentAccountSelect } from './PaymentAccountSelect';
 import { purchaseSettlement, supplierOffsetAmount, supplierReturnRemaining } from '../services/purchaseSettlement';
-import { canRegisterSupplierExpensePayment, matchSupplierExpense, purchaseSettlementCells, supplierExpenseAmounts, supplierExpenseSettlementCells } from '../services/supplierExpenseSettlement';
+import { canRegisterSupplierExpensePayment, canViewSupplierExpensePaymentRecords, matchSupplierExpense, purchaseSettlementCells, supplierExpenseAmounts, supplierExpenseSettlementCells } from '../services/supplierExpenseSettlement';
+import CostPaymentRecordsDialog from './CostPaymentRecordsDialog';
 import { SupplierOffsetRecords } from './SupplierOffsetRecords';
 import { SupplierAccountingSummary } from './SupplierAccountingSummary';
 import { SupplierSettlementDetails, type SettlementJump, type SettlementRow } from './SupplierSettlementDetails';
@@ -148,6 +149,7 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
   const [refundAccountId, setRefundAccountId] = useState('');
   const [detail, setDetail] = useState<InventoryDocument | null>(null);
   const [expenseDetail, setExpenseDetail] = useState<SupplierExpense | null>(null);
+  const [paymentRecordsExpense, setPaymentRecordsExpense] = useState<SupplierExpense | null>(null);
   const [salePayment, setSalePayment] = useState<{ document: InventoryDocument; line: InventoryLine; accountId: string; method: string } | null>(null);
   const [purchasePayment, setPurchasePayment] = useState<{ document: InventoryDocument; line: InventoryLine; accountId: string; method: string } | null>(null);
   useEffect(() => { setPurchasePayment(null); }, [view, sourceId]);
@@ -475,7 +477,11 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
         cells: supplierExpenseSettlementCells(supplier.label, expense.costType, recordNumber(expense), amounts),
         cellLinks: { 2: () => { setError(''); setExpenseDetail(expense); } },
         settlementAmounts: amounts,
-        ...(payable ? { action: <div className="inventory-actions"><button type="button" className="secondary-btn small" aria-label="登记成本付款" disabled={busy} onClick={() => { setError(''); onDirectCostPayment?.(expense.id); }}>登记成本付款</button></div> } : {}),
+        ...(payable
+          ? { action: <div className="inventory-actions"><button type="button" className="secondary-btn small" aria-label="登记成本付款" disabled={busy} onClick={() => { setError(''); onDirectCostPayment?.(expense.id); }}>登记成本付款</button></div> }
+          : canViewSupplierExpensePaymentRecords(expense, canCreateCostPayment)
+            ? { action: <div className="inventory-actions"><button type="button" className="secondary-btn small" aria-label="查看记录" disabled={busy} onClick={() => { setError(''); setPaymentRecordsExpense(expense); }}>查看记录</button></div> }
+            : {}),
       });
     }
   } else if (view === 'dispatch') {
@@ -619,7 +625,7 @@ return <label key={line.id || index}>{name(line.productId)}{data.products.find(p
     {view === 'drafts' && <div className="inventory-toolbar"><span>待确认草稿 · 全部业务</span><button type="button" aria-label="返回统计概览" title="返回统计概览" onClick={() => setView('summary')}><X size={16} /></button></div>}
     {supplierDocuments && <div className="inventory-toolbar"><span>供应商：{data.suppliers.find(item => item.id === supplierDocuments.supplierId)?.name || supplierDocuments.supplierId} · {supplierDocuments.unknownPayments ? '待核实采购单' : `已确认${kinds[supplierDocuments.kind]}`}</span><button type="button" aria-label="返回供应商" title="返回供应商" onClick={() => { setSupplierDocuments(null); setSearch(''); setPage(1); setView('suppliers'); }}><X size={16} /></button></div>}
     {documentStatistics && <div className="inventory-toolbar"><span>{kinds[documentStatistics.kind]} · {documentStatistics.label}</span><button type="button" aria-label="清除单据统计筛选" title="清除单据统计筛选" onClick={() => { setDocumentStatistics(null); setPage(1); }}><X size={16} /></button></div>}
-    {error && !product && !categoriesOpen && !supplier && !draft && !detail && !expenseDetail && !refund && !decision && !supplierPayment && <p className="inventory-error" role="alert">{error}</p>}
+    {error && !product && !categoriesOpen && !supplier && !draft && !detail && !expenseDetail && !paymentRecordsExpense && !refund && !decision && !supplierPayment && <p className="inventory-error" role="alert">{error}</p>}
     {!isFinancial && <>{['stock', 'devices'].includes(view) ? <>
       <div className="inventory-toolbar financial-toolbar" role="toolbar" aria-label="库存筛选">
         <div className="inventory-view-tabs" role="tablist" aria-label="库存管理视图">
@@ -851,6 +857,7 @@ return <div className="inventory-line" key={index}><div className={`inventory-li
       </div>
       <div className="inventory-detail-notes"><div><strong>附件</strong><RecordAttachmentLinks attachments={expenseDetail.attachments} iconOnly /></div><div><strong>备注</strong><span className={`fee-note-cell${expenseDetail.note?.trim() ? '' : ' record-empty-value'}`}>{expenseDetail.note?.trim() || '-'}</span></div></div>
     </>, false, 'supplier-expense-detail-dialog')}
+    {paymentRecordsExpense && <CostPaymentRecordsDialog expense={paymentRecordsExpense} onClose={() => setPaymentRecordsExpense(null)} />}
     {detail && !['dispatch', 'purchase', 'customerReturn'].includes(detail.kind) && !invoiceSource && !salePayment && modal('单据详情', () => setDetail(null), <>
       {['purchase', 'dispatch'].includes(detail.kind) && <div className="inventory-fields">{detail.lines.map((line, index) => <p key={line.id || index}>{name(line.productId)} · 发票：{(invoiceTypes[line.invoiceStatus || 'unknown'] || ({ included: '含票', excluded: '不含票', required: '需要发票', notRequired: '无需发票', unknown: '请选择' } as Record<string, string>)[line.invoiceStatus || 'unknown'])}{line.id && can('invoiceLedgerView') && (detail.kind !== 'dispatch' || invoiceRequired(line.invoiceStatus)) && <button type="button" aria-label={`查看商品行发票 ${detail.id} ${line.id}`} onClick={() => setInvoiceSource({ sourceType: detail.kind === 'purchase' ? 'purchaseLine' : 'dispatchLine', documentId: detail.id, sourceId: line.id! })}><Eye size={16} />发票明细</button>}</p>)}</div>}
       {can('inventoryCost') && <SupplierOffsetRecords document={detail} operator={operator} />}

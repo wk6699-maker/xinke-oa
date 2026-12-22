@@ -30,6 +30,12 @@ export function canRegisterSupplierExpensePayment(expense: Pick<SupplierExpense,
   return costPaymentStatus(expense) === 'unpaid' && supplierExpenseAmounts(expense).remaining > 0 && Boolean(expense.supplier?.trim());
 }
 
+/** 手工成本行是否显示「查看记录」：已付清（不再显示登记入口）且已有已付款金额。 */
+export function canViewSupplierExpensePaymentRecords(expense: Pick<SupplierExpense, 'amount' | 'paymentStatus' | 'paymentRecords' | 'supplier'>, canCreate: boolean): boolean {
+  if (canRegisterSupplierExpensePayment(expense, canCreate)) return false;
+  return costPaymentStatus(expense) === 'paid' && supplierExpenseAmounts(expense).paid > 0;
+}
+
 const cellMoney = (value?: number) => value === undefined ? '' : value.toFixed(2);
 
 /** 上下游付款管理表列顺序：供应商、费用类型、费用单据、应付、已付款、退货冲抵、未付款。 */

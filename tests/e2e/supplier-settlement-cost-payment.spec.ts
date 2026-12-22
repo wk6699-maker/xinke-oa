@@ -4,8 +4,9 @@ import { inventoryFixture } from '../inventory-fixture.mjs';
 
 /**
  * 票 12：上下游付款管理页的手工成本行（费用类型列所在行）在操作列多一个「登记成本付款」按钮，
- * 点击后弹出「登记成本付款」弹窗（复用成本付款弹窗），在该弹窗里完成登记付款并直接入账；
- * 付清后按钮消失；没有登记成本付款权限的账号看不到按钮。
+ * 点击后弹出「登记成本付款」弹窗（复用成本付款弹窗），在该弹窗里完成登记付款并直接入账。
+ * 票 19：付清后「登记成本付款」消失，操作列改为「查看记录」，点开只读展示该笔成本的付款记录。
+ * 没有登记成本付款权限的账号看不到登记按钮。
  */
 
 const APP = 'http://127.0.0.1:5389';
@@ -149,6 +150,20 @@ test('结算页手工成本行显示「登记成本付款」，弹窗登记后�
   await expect(row.locator('td').nth(4)).toHaveText('100.00');
   await expect(row.locator('td').nth(6)).toHaveText('0.00');
   await expect(row.getByRole('button', { name: '登记成本付款', exact: true })).toHaveCount(0);
+  // 票 19：付清后操作列变为「查看记录」，点开显示两笔付款记录与合计。
+  const viewButton = row.getByRole('button', { name: '查看记录', exact: true });
+  await expect(viewButton).toBeVisible();
+  await viewButton.click();
+  const recordsDialog = page.locator('.modal.cost-payment-records-modal');
+  await expect(recordsDialog).toBeVisible();
+  await expect(recordsDialog.getByRole('heading', { name: `付款记录 · ${number}`, exact: true })).toBeVisible();
+  await expect(recordsDialog.locator('.cost-payment-history-table tbody tr')).toHaveCount(2);
+  await expect(recordsDialog.locator('.record-attachments-head')).toContainText('合计已付 ¥100.00');
+  await expect(recordsDialog.getByRole('columnheader')).toHaveCount(7);
+  await expect(recordsDialog.getByRole('cell', { name: '¥40.00', exact: true })).toBeVisible();
+  await expect(recordsDialog.getByRole('cell', { name: '¥60.00', exact: true })).toBeVisible();
+  await recordsDialog.getByRole('button', { name: '关闭付款记录', exact: true }).click();
+  await expect(recordsDialog).toHaveCount(0);
   const afterAll = (await api.request('/api/state')).body;
   const paid = afterAll.payload.costs.find((cost: Cost) => cost.id === openCost.id);
   expect(paid.paymentStatus).toBe('paid');
@@ -156,7 +171,7 @@ test('结算页手工成本行显示「登记成本付款」，弹窗登记后�
   expect((await api.request(`/api/funds/ledger?accountId=${accountId}`)).body.closingMinor).toBe(90000);
 });
 
-test('已付清与没有供应商的手工成本行不显示「登记成本付款」', async ({ page }) => {
+test('已付清的手工成本行显示「查看记录」并能看到空态，没有供应商的手工成本行没有入口', async ({ page }) => {
   test.setTimeout(90000);
   const paidNumber = await expenseNumber(paidCost.id);
   const noSupplierNumber = await expenseNumber(noSupplierCost.id);
@@ -165,9 +180,16 @@ test('已付清与没有供应商的手工成本行不显示「登记成本付�
   const paidRow = settlement.locator('tbody tr').filter({ hasText: paidNumber });
   await expect(paidRow).toHaveCount(1);
   await expect(paidRow.getByRole('button', { name: '登记成本付款', exact: true })).toHaveCount(0);
+  await paidRow.getByRole('button', { name: '查看记录', exact: true }).click();
+  const recordsDialog = page.locator('.modal.cost-payment-records-modal');
+  await expect(recordsDialog).toBeVisible();
+  await expect(recordsDialog.locator('.attachment-empty')).toHaveText('暂无付款记录');
+  await recordsDialog.getByRole('button', { name: '关闭付款记录', exact: true }).click();
+  await expect(recordsDialog).toHaveCount(0);
   const noSupplierRow = settlement.locator('tbody tr').filter({ hasText: noSupplierNumber });
   await expect(noSupplierRow).toHaveCount(1);
   await expect(noSupplierRow.getByRole('button', { name: '登记成本付款', exact: true })).toHaveCount(0);
+  await expect(noSupplierRow.getByRole('button', { name: '查看记录', exact: true })).toHaveCount(0);
 });
 
 test('没有成本付款登记权限的账号在结算页看不到「登记成本付款」按钮', async ({ browser }) => {

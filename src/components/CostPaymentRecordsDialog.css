@@ -1,0 +1,8 @@
+.modal.cost-payment-records-modal {
+  width: min(920px, calc(100vw - 32px));
+}
+
+.cost-payment-records-modal .record-attachments {
+  margin-top: var(--ui-space-1);
+}
+

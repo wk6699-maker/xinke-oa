@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canRegisterSupplierExpensePayment, matchSupplierExpense, purchaseSettlementCells, supplierExpenseAmounts, supplierExpenseSettlementCells, unmatchedSupplierLabel } from '../../src/services/supplierExpenseSettlement';
+import { canRegisterSupplierExpensePayment, canViewSupplierExpensePaymentRecords, matchSupplierExpense, purchaseSettlementCells, supplierExpenseAmounts, supplierExpenseSettlementCells, unmatchedSupplierLabel } from '../../src/services/supplierExpenseSettlement';
 import { settlementColumns } from '../../src/components/SupplierSettlementDetails';
 import { inventoryView } from '../../server/inventory.mjs';
 
@@ -31,6 +31,16 @@ describe('手工成本并入上下游付款管理', () => {
     expect(canRegisterSupplierExpensePayment({ amount: 100, paymentStatus: 'unpaid', supplier: '  ' }, true)).toBe(false);
     expect(canRegisterSupplierExpensePayment({ amount: 100, paymentStatus: 'unpaid', supplier: '华东供应商', paymentRecords: [{ amount: 100 }] }, true)).toBe(false);
     expect(canRegisterSupplierExpensePayment({ amount: 100, paymentStatus: 'unpaid', supplier: '华东供应商', paymentRecords: [{ amount: 30 }] }, true)).toBe(true);
+  });
+
+  it('已付清且有已付款金额的手工成本显示「查看记录」，未付清的不显示', () => {
+    expect(canViewSupplierExpensePaymentRecords({ amount: 200, paymentStatus: 'paid', supplier: '暗器' }, true)).toBe(true);
+    expect(canViewSupplierExpensePaymentRecords({ amount: 200, paymentStatus: 'paid', supplier: '暗器' }, false)).toBe(true);
+    expect(canViewSupplierExpensePaymentRecords({ amount: 200, paymentStatus: 'paid', paymentRecords: [{ amount: 200 }] }, false)).toBe(true);
+    expect(canViewSupplierExpensePaymentRecords({ amount: 100, paymentStatus: 'unpaid', supplier: '华东供应商' }, true)).toBe(false);
+    expect(canViewSupplierExpensePaymentRecords({ amount: 100, paymentStatus: 'unpaid', supplier: '华东供应商', paymentRecords: [{ amount: 30 }] }, true)).toBe(false);
+    expect(canViewSupplierExpensePaymentRecords({ amount: 100, paymentStatus: 'unpaid', supplier: '华东供应商', paymentRecords: [{ amount: 30 }] }, false)).toBe(false);
+    expect(canViewSupplierExpensePaymentRecords({ amount: 0, paymentStatus: 'paid' }, true)).toBe(false);
   });
 
   it('采购单与手工成本两类行都按同一套 7 列布局：费用类型、费用单据各就各位', () => {
