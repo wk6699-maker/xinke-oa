@@ -42,9 +42,9 @@ export function DashboardFinanceSummary({ start, end, canViewSupplier, canViewSt
     ? <button type="button" className="dashboard-finance-amount-link" aria-label={`查看${label}明细`} onClick={onClick}>{value}</button> : value;
   if (!canViewSupplier && !canViewStock) return null;
   return <section className="dashboard-finance-summary" aria-label="应付与库存统计">
-    {canViewSupplier && <section aria-label="供应商付款统计">
+    {canViewSupplier && <section aria-label="上下游付款统计">
       <div className="dashboard-finance-heading">
-        <h3>供应商付款统计</h3>
+        <h3>上下游付款统计</h3>
         {!!suppliers.purchaseOffsets && <small>供应商退货冲抵金额：{onSupplierOffsets ? <button type="button" className="dashboard-finance-count-link" aria-label="查看供应商退货冲抵单据" onClick={onSupplierOffsets}>{formatMoney(suppliers.purchaseOffsets)}</button> : formatMoney(suppliers.purchaseOffsets)}</small>}
         {!!suppliers.unknownPayments && <small>另有 {onUnknownPayments ? <button type="button" className="dashboard-finance-count-link" aria-label={`查看${suppliers.unknownPayments}笔付款状态待核实单据`} onClick={onUnknownPayments}>{suppliers.unknownPayments}</button> : suppliers.unknownPayments} 笔付款状态待核实，暂未计入已付款和未付款。</small>}
       </div>

@@ -250,7 +250,7 @@ test('总览付款与库存统计沿用结算口径并支持时间筛选和手�
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
-  const supplierTotals = page.getByRole('region', { name: '供应商付款统计', exact: true });
+  const supplierTotals = page.getByRole('region', { name: '上下游付款统计', exact: true });
   const stockTotals = page.getByRole('region', { name: '库存价值统计', exact: true });
   const clearDashboardFilters = page.locator('.welcome').getByRole('button', { name: '清除筛选', exact: true });
   await expect(clearDashboardFilters).toHaveCount(0);
