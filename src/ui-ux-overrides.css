@@ -1279,9 +1279,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   }
 }
 :root { }
-.kpi-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-@media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kpi-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (max-width: 1859px) { .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 934px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .clients-page { display: flex; flex-direction: column; }
 .clients-page > .latest-clients-panel { order: 1; }
 .clients-page > .page-toolbar { order: 2; }

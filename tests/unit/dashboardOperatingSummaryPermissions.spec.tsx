@@ -36,3 +36,12 @@ it('shows the daily-expense figure to users who hold the permission', () => {
   expect(html).toContain('日常费用：¥12,600.00');
   expect(html).not.toContain('无日常费用查看权限');
 });
+
+it('shows the received figure right after the revenue card, ahead of the outstanding card', () => {
+  const html = render({ canViewDailyExpenses: true });
+  // 卡片顺序：应收总额、已收款、待收款、公司费用统计、客户成本统计、利润统计
+  const labels = [...html.matchAll(/<span>([^<]+)<\/span>/g)].map((match) => match[1]);
+  expect(labels.slice(0, 6)).toEqual(['应收总额', '已收款', '待收款', '公司费用统计', '客户成本统计', '利润统计']);
+  expect(html).toContain('¥6,000.00');
+  expect(html).toContain('¥4,000.00');
+});
