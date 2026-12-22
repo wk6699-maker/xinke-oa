@@ -2,7 +2,7 @@
  * 供应商费用单据（手工成本）并入供应商采购结算：供应商档案匹配与金额口径。
  */
 import type { InventoryData, SupplierExpense } from '../types/inventory';
-import { costPaidAmount, costRemainingAmount } from './costPaymentSummary';
+import { costPaidAmount, costPaymentStatus, costRemainingAmount } from './costPaymentSummary';
 
 export const unmatchedSupplierLabel = '未匹配供应商';
 
@@ -22,6 +22,12 @@ export function matchSupplierExpense(expense: Pick<SupplierExpense, 'supplier'>,
 export function supplierExpenseAmounts(expense: Pick<SupplierExpense, 'amount' | 'paymentStatus' | 'paymentRecords'>): SupplierExpenseAmounts {
   const paid = costPaidAmount(expense);
   return { total: expense.amount, paid, offset: 0, remaining: costRemainingAmount(expense) };
+}
+
+/** 手工成本行是否显示「登记成本付款」：有登记权限、未付清、还有未付款金额且供应商不为空。 */
+export function canRegisterSupplierExpensePayment(expense: Pick<SupplierExpense, 'amount' | 'paymentStatus' | 'paymentRecords' | 'supplier'>, canCreate: boolean): boolean {
+  if (!canCreate) return false;
+  return costPaymentStatus(expense) === 'unpaid' && supplierExpenseAmounts(expense).remaining > 0 && Boolean(expense.supplier?.trim());
 }
 
 const cellMoney = (value?: number) => value === undefined ? '' : value.toFixed(2);

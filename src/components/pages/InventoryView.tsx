@@ -16,6 +16,9 @@ interface InventoryViewProps {
   onFinancialSettlement?: (kind: 'purchase' | 'supplierReturn') => void;
   onAddClient?: (name: string, onCreated: (client: InventoryData['clients'][number]) => void, onClose: () => void) => void;
   onAddExpense?: (supplier?: string) => void;
+  canCreateCostPayment?: boolean;
+  directCostPaymentId?: string | null;
+  onDirectCostPayment?: (costId: string) => void;
   sourceId?: string;
   sourceAsList?: boolean;
   view: string;

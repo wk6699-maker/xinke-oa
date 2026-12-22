@@ -19,7 +19,7 @@ import type { InventoryAttachment, InventoryData, InventoryDocument, InventoryLi
 import './InventoryPanel.css';
 import { PaymentAccountSelect } from './PaymentAccountSelect';
 import { purchaseSettlement, supplierOffsetAmount, supplierReturnRemaining } from '../services/purchaseSettlement';
-import { matchSupplierExpense, purchaseSettlementCells, supplierExpenseAmounts, supplierExpenseSettlementCells } from '../services/supplierExpenseSettlement';
+import { canRegisterSupplierExpensePayment, matchSupplierExpense, purchaseSettlementCells, supplierExpenseAmounts, supplierExpenseSettlementCells } from '../services/supplierExpenseSettlement';
 import { SupplierOffsetRecords } from './SupplierOffsetRecords';
 import { SupplierAccountingSummary } from './SupplierAccountingSummary';
 import { SupplierSettlementDetails, type SettlementJump, type SettlementRow } from './SupplierSettlementDetails';
@@ -65,7 +65,7 @@ async function request<T>(url: string, body?: unknown): Promise<T> {
   return result;
 }
 
-export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsumed, onCustomerRefund: _onCustomerRefund, employees, onChanged, onClient, onAddClient, onAddExpense, sourceId, sourceAsList = false, view, onFinancialSettlement, onViewChange: setView }: { incomingSettlementJump?: SettlementJump | null; onSettlementJumpConsumed?: () => void; onCustomerRefund?: (id: string) => void; employees: string[]; onFinancialSettlement?: (kind: 'purchase' | 'supplierReturn') => void; onAddClient?: (name: string, onCreated: (client: InventoryData['clients'][number]) => void, onClose: () => void) => void; onAddExpense?: (supplier?: string) => void; sourceId?: string; sourceAsList?: boolean; view: string; onViewChange: (view: string) => void; onChanged: () => void; onClient: (clientId: string, docId: string) => void }) {
+export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsumed, onCustomerRefund: _onCustomerRefund, employees, onChanged, onClient, onAddClient, onAddExpense, canCreateCostPayment = false, directCostPaymentId, onDirectCostPayment, sourceId, sourceAsList = false, view, onFinancialSettlement, onViewChange: setView }: { incomingSettlementJump?: SettlementJump | null; onSettlementJumpConsumed?: () => void; onCustomerRefund?: (id: string) => void; employees: string[]; onFinancialSettlement?: (kind: 'purchase' | 'supplierReturn') => void; onAddClient?: (name: string, onCreated: (client: InventoryData['clients'][number]) => void, onClose: () => void) => void; onAddExpense?: (supplier?: string) => void; canCreateCostPayment?: boolean; directCostPaymentId?: string | null; onDirectCostPayment?: (costId: string) => void; sourceId?: string; sourceAsList?: boolean; view: string; onViewChange: (view: string) => void; onChanged: () => void; onClient: (clientId: string, docId: string) => void }) {
   const isFinancial = ['financial', 'financialPurchase', 'financialReturns'].includes(view);
   const isReturnsView = ['customerReturns', 'supplierReturns', 'returns'].includes(view);
   const [returnPartyId, setReturnPartyId] = useState('');
@@ -168,6 +168,13 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
   const load = useCallback(async () => { try { setData(await request<InventoryData>('/api/inventory')); } catch (cause) { setError((cause as Error).message); } }, []);
   useEffect(() => { if (data) setDetail(current => current ? data.documents.find(item => item.id === current.id) || null : null); }, [data]);
   useEffect(() => { void load(); const interval = window.setInterval(() => { void load(); }, 15000); return () => clearInterval(interval); }, [load]);
+  const directCostPaymentWasOpen = useRef(false);
+  useEffect(() => {
+    if (directCostPaymentId) { directCostPaymentWasOpen.current = true; return; }
+    if (!directCostPaymentWasOpen.current) return;
+    directCostPaymentWasOpen.current = false;
+    void load();
+  }, [directCostPaymentId, load]);
   useEffect(() => { if (!navigation.restoring) setPage(1); }, [view, search, status, category, returnKind, manageKind, start, end, pageSize, stockFilter, deviceProductId, movementProductId, purchaseSupplierId, purchasePaymentFilter, navigation.restoring]);
   useEffect(() => { if (navigation.restoring) return; setStart(''); setEnd(''); setStockFilterOpen(false); if (view !== 'movements') setMovementProductId(''); }, [view, navigation.restoring]);
   useEffect(() => { if (!navigation.restoring && view !== 'purchase') { setPurchaseSupplierId(''); setPurchasePaymentFilter(''); setPurchaseFilterOpen(false); } }, [view, navigation.restoring]);
@@ -462,11 +469,13 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
     if (can('inventoryCost')) for (const expense of data.supplierExpenses || []) {
       const supplier = matchSupplierExpense(expense, data.suppliers);
       const amounts = supplierExpenseAmounts(expense);
+      const payable = canRegisterSupplierExpensePayment(expense, canCreateCostPayment) && Boolean(onDirectCostPayment);
       rows.push({
         id: expense.id, party: 'supplier', settlementSource: 'supplierExpense', date: expense.createdAt.slice(0, 10),
         cells: supplierExpenseSettlementCells(supplier.label, expense.costType, recordNumber(expense), amounts),
         cellLinks: { 2: () => { setError(''); setExpenseDetail(expense); } },
         settlementAmounts: amounts,
+        ...(payable ? { action: <div className="inventory-actions"><button type="button" className="secondary-btn small" aria-label="登记成本付款" disabled={busy} onClick={() => { setError(''); onDirectCostPayment?.(expense.id); }}>登记成本付款</button></div> } : {}),
       });
     }
   } else if (view === 'dispatch') {

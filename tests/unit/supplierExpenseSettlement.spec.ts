@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchSupplierExpense, purchaseSettlementCells, supplierExpenseAmounts, supplierExpenseSettlementCells, unmatchedSupplierLabel } from '../../src/services/supplierExpenseSettlement';
+import { canRegisterSupplierExpensePayment, matchSupplierExpense, purchaseSettlementCells, supplierExpenseAmounts, supplierExpenseSettlementCells, unmatchedSupplierLabel } from '../../src/services/supplierExpenseSettlement';
 import { settlementColumns } from '../../src/components/SupplierSettlementDetails';
 import { inventoryView } from '../../server/inventory.mjs';
 
@@ -22,6 +22,15 @@ describe('手工成本并入供应商采购结算', () => {
     expect(supplierExpenseAmounts({ amount: 100, paymentStatus: 'paid' })).toEqual({ total: 100, paid: 100, offset: 0, remaining: 0 });
     expect(supplierExpenseAmounts({ amount: 100, paymentStatus: 'unpaid', paymentRecords: [{ amount: 30 }] })).toEqual({ total: 100, paid: 30, offset: 0, remaining: 70 });
     expect(supplierExpenseAmounts({ amount: 100, paymentStatus: 'unpaid', paymentRecords: [{ amount: 30 }, { amount: 70 }] })).toEqual({ total: 100, paid: 100, offset: 0, remaining: 0 });
+  });
+
+  it('只有未付清、还有未付款金额且有供应商的手工成本才显示「登记成本付款」', () => {
+    expect(canRegisterSupplierExpensePayment({ amount: 100, paymentStatus: 'unpaid', supplier: '华东供应商' }, true)).toBe(true);
+    expect(canRegisterSupplierExpensePayment({ amount: 100, paymentStatus: 'unpaid', supplier: '华东供应商' }, false)).toBe(false);
+    expect(canRegisterSupplierExpensePayment({ amount: 100, paymentStatus: 'paid', supplier: '华东供应商' }, true)).toBe(false);
+    expect(canRegisterSupplierExpensePayment({ amount: 100, paymentStatus: 'unpaid', supplier: '  ' }, true)).toBe(false);
+    expect(canRegisterSupplierExpensePayment({ amount: 100, paymentStatus: 'unpaid', supplier: '华东供应商', paymentRecords: [{ amount: 100 }] }, true)).toBe(false);
+    expect(canRegisterSupplierExpensePayment({ amount: 100, paymentStatus: 'unpaid', supplier: '华东供应商', paymentRecords: [{ amount: 30 }] }, true)).toBe(true);
   });
 
   it('采购单与手工成本两类行都按同一套 7 列布局：费用类型、费用单据各就各位', () => {
