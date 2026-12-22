@@ -82,6 +82,7 @@ export function SupplierPaymentFunds({ purchase, payment = null, onClose, onSave
     try {
       if (!pendingRef.current) {
         if (!purchase || !accounts) throw new Error('请等待资金账户加载完成');
+        if (!attachments.length) throw new Error('请上传付款附件');
         const available = accounts.accounts.filter(account => account.enabled && account.effectiveRights?.includes('post'));
         if (!available.length) throw new Error('没有可登记收支的启用账户，请先配置资金账户及授权');
         const amountMinor = fundsDecimalToMinor(amount);

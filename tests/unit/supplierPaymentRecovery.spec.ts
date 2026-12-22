@@ -48,7 +48,7 @@ it.each([
 
 it('validates before writing and never overwrites valid recovery with an invalid command', () => {
   const { entries, storage } = fixture();
-  expect(() => writeSupplierPaymentRecovery(storage, 'user', { ...command, funds: { version: 2, splits: [] } })).toThrow('恢复信息异常');
+  expect(() => writeSupplierPaymentRecovery(storage, 'user', { ...command, funds: { version: 2, splits: [] } })).toThrow('草稿校验失败');
   expect(entries.size).toBe(0);
 });
 

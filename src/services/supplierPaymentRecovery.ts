@@ -8,8 +8,10 @@ type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const key = (userId: string) => `yunqiao-unconfirmed-supplier-payment:${encodeURIComponent(userId)}`;
 const nonempty = (value: unknown): value is string => typeof value === 'string' && !!value.trim();
 const version = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+const malformed = '未确认采购付款恢复信息异常，请先核对原付款，勿重复登记';
+const draftIssue = '采购付款草稿校验失败，请检查付款金额、付款方式和附件';
 
-function validate(entry: unknown, userId: string): SupplierPaymentCommand {
+function validate(entry: unknown, userId: string, message = malformed): SupplierPaymentCommand {
   try {
     const envelope = entry as { version: number; userId: string; command: SupplierPaymentCommand };
     const command = envelope?.command;
@@ -29,7 +31,7 @@ function validate(entry: unknown, userId: string): SupplierPaymentCommand {
     if (amountMinor <= 0 || funds.splits.reduce((sum, split) => sum + BigInt(split.amountMinor), 0n) !== BigInt(amountMinor)) throw new Error();
     return command;
   } catch {
-    throw new Error('未确认采购付款恢复信息异常，请先核对原付款，勿重复登记');
+    throw new Error(message);
   }
 }
 
@@ -37,14 +39,14 @@ export function readSupplierPaymentRecovery(storage: Storage, userId: string): S
   const raw = storage.getItem(key(userId));
   if (raw === null) return;
   let entry: unknown;
-  try { entry = JSON.parse(raw); } catch { throw new Error('未确认采购付款恢复信息异常，请先核对原付款，勿重复登记'); }
+  try { entry = JSON.parse(raw); } catch { throw new Error(malformed); }
   return validate(entry, userId);
 }
 
 export function writeSupplierPaymentRecovery(storage: Storage, userId: string, command: SupplierPaymentCommand) {
   if (readSupplierPaymentRecovery(storage, userId)) throw new Error('尚有未确认采购付款，请先重试原请求');
   const entry = { version: 1, userId, command };
-  validate(entry, userId);
+  validate(entry, userId, draftIssue);
   storage.setItem(key(userId), JSON.stringify(entry));
 }
 

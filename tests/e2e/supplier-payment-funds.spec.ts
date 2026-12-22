@@ -103,3 +103,49 @@ test('purchase payment retains its original request after a lost response and mo
   await expect(page.getByRole('tab', { name: '资金核实', exact: true })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('purchase-payment-posted.png'), fullPage: true });
 });
+
+// 票 20：附件是采购付款的必填项（服务端 paymentAttachments 拒绝空附件）。提交前先给出
+// 「请上传付款附件」，不要复用「未确认采购付款恢复信息异常」这类恢复记录文案，也不要发请求。
+test('missing payment attachment reports the upload requirement before sending', async ({ page }) => {
+  test.setTimeout(120000);
+  const ledgerAccounts = (await api.request('/api/funds/accounts')).body;
+  const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'browser-attachment-account', version: ledgerAccounts.version, data: { name: 'Browser attachment cash', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 10000, enabled: true, grants: [] } });
+  expect(account.status, JSON.stringify(account.body)).toBe(200);
+  const product = await api.command({ type: 'product.save', data: { name: 'Browser attachment product', unit: 'piece' } });
+  expect(product.status).toBe(200);
+  const supplier = await api.command({ type: 'supplier.save', data: { name: 'Browser attachment supplier' } });
+  expect(supplier.status).toBe(200);
+  const draft = await api.command({ type: 'document.save', data: { kind: 'purchase', supplierId: supplier.body.result.id, date: '2026-11-03', lines: [{ productId: product.body.result.id, quantity: '1', unitPrice: '10', supplierPaymentStatus: 'onAccount' }] } });
+  expect(draft.status).toBe(200);
+  const purchase = await api.command({ type: 'document.confirm', data: { id: draft.body.result.id, version: draft.body.result.version } });
+  expect(purchase.status).toBe(200);
+  await page.goto('http://127.0.0.1:5228');
+  await page.getByLabel(/用户名|账号/).fill('admin');
+  await page.locator('input[autocomplete="current-password"]').fill(api.password);
+  await page.getByRole('button', { name: '进入工作台' }).click();
+  const sidebar = page.locator('.app-sidebar');
+  await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
+  await sidebar.getByRole('button', { name: '上下游付款管理', exact: true }).click();
+  const row = page.locator('tr').filter({ hasText: purchase.body.result.id });
+  await row.getByRole('button', { name: '付款明细', exact: true }).click();
+  await page.getByRole('dialog', { name: '付款明细', exact: true }).getByRole('button', { name: '登记付款', exact: true }).click();
+  const modal = page.getByRole('dialog', { name: '登记采购付款', exact: true });
+  await modal.getByLabel('本次付款金额', { exact: true }).fill('10');
+  await modal.getByLabel('付款日期', { exact: true }).fill('2026-11-03');
+  await modal.getByLabel('付款方式', { exact: true }).selectOption(account.body.result.account.id);
+  const commands: unknown[] = [];
+  page.on('request', request => { if (request.url().includes('/api/inventory/commands')) commands.push(request.postDataJSON()); });
+  await modal.getByRole('button', { name: '登记付款', exact: true }).click();
+  await expect(modal.getByRole('alert')).toHaveText('请上传付款附件');
+  await page.waitForTimeout(600);
+  expect(commands).toHaveLength(0);
+  await modal.getByLabel('付款附件', { exact: true }).setInputFiles({ name: 'attachment-proof.txt', mimeType: 'text/plain', buffer: Buffer.from('payment proof') });
+  await expect(modal.getByRole('link', { name: 'attachment-proof.txt', exact: true })).toBeVisible();
+  await expect(modal.getByRole('alert')).toHaveCount(0);
+  await modal.getByRole('button', { name: '登记付款', exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  const inventory = (await api.request('/api/inventory')).body;
+  const saved = inventory.documents.find((item: { id: string }) => item.id === purchase.body.result.id);
+  expect(saved.supplierPayments).toHaveLength(1);
+  expect(saved.supplierPaidAmount).toBe(10);
+});
