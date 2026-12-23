@@ -1,7 +1,8 @@
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import type { PageAssemblyContext } from "./PageViewContext";
 import DailyExpensesPage from "../DailyExpensesPage";
 import { DailyExpensePayment } from "../DailyExpensePayment";
+import { DailyExpensePaymentRecordsDialog } from "../DailyExpensePaymentRecordsDialog";
 import { expensePaymentToolbarContext } from "../expensePaymentToolbar";
 import { boardHeaderToolbarContext } from "../boardHeaderToolbar";
 
@@ -24,6 +25,11 @@ export function DailyExpensesPanel({ ctx, heading, paymentOnly = false }: { ctx:
   // 汇总与明细来源，所以每次渲染都按 id 取最新的那一份，取不到再退回快照。
   const paymentExpense = ctx.dailyExpensePayment
     ? ctx.dailyExpenses?.find((entry: { id: string }) => entry.id === ctx.dailyExpensePayment!.id) ?? ctx.dailyExpensePayment
+    : null;
+  // 票 24：已付清的行点「查看」打开只读付款记录弹窗；同样按 id 取列表里的最新一份。
+  const [viewExpenseId, setViewExpenseId] = useState<string | null>(null);
+  const viewExpense = viewExpenseId
+    ? ctx.dailyExpenses?.find((entry: { id: string }) => entry.id === viewExpenseId) ?? null
     : null;
   return (
     <>
@@ -55,6 +61,7 @@ export function DailyExpensesPanel({ ctx, heading, paymentOnly = false }: { ctx:
         dateDescending={ctx.dailyExpenseDateDescending}
         onToggleDateSort={ctx.toggleDailyExpenseDateSort}
         onPay={ctx.setDailyExpensePayment}
+        onView={canPay ? (expense: { id: string }) => setViewExpenseId(expense.id) : undefined}
         onEdit={ctx.openDailyExpenseModal}
         onDelete={ctx.removeDailyExpense}
         totalRows={ctx.dailyExpenseRows.length}
@@ -67,6 +74,9 @@ export function DailyExpensesPanel({ ctx, heading, paymentOnly = false }: { ctx:
         toolbarSlot={toolbar.slot}
         toolbarEmbedded={toolbar.embedded}
       />
+      {viewExpense && (
+        <DailyExpensePaymentRecordsDialog expense={viewExpense} onClose={() => setViewExpenseId(null)} />
+      )}
       {canPay && (
         <DailyExpensePayment
           expense={paymentExpense}

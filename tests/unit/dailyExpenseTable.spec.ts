@@ -7,10 +7,10 @@ import type { DailyExpense } from '../../src/types/domain';
 const expense: DailyExpense = { id: 'expense', docId: '2026112600001', recordDate: '2026-11-26', expenseType: 'Office', reimburser: 'Alice', amount: 50, note: '' };
 const payment = { id: 'payment', amount: 50, date: '2026-11-26', method: 'cash', note: '', attachments: [] };
 
-function render(record: DailyExpense, allowed = true) {
+function render(record: DailyExpense, allowed = true, onView?: (expense: DailyExpense) => void) {
   return renderToStaticMarkup(createElement(DailyExpenseTable, {
     expenses: [record], permissions: { pay: allowed, edit: allowed, delete: allowed },
-    dateDescending: true, onToggleDateSort: () => {}, onPay: () => {}, onEdit: () => {}, onDelete: () => {},
+    dateDescending: true, onToggleDateSort: () => {}, onPay: () => {}, onEdit: () => {}, onDelete: () => {}, onView,
   }));
 }
 
@@ -138,4 +138,26 @@ it('keeps the management toolbar out of the payment-only daily expense page', as
   expect(ledger).toContain(`aria-label="编辑${expense.docId}"`);
   expect(ledger).toContain(`aria-label="删除${expense.docId}"`);
   expect(ledger).not.toContain(`aria-label="登记付款${expense.docId}"`);
+});
+
+it('offers a view button for a fully paid expense when a view handler is given', () => {
+  const paid = { ...expense, paymentRecords: [{ ...payment, status: 'verified' }] } as DailyExpense;
+  const html = render(paid, true, () => {});
+  expect(html).toContain('<button type="button">查看</button>');
+  expect(html).not.toContain(`aria-label="登记付款${expense.docId}"`);
+  // 未付清、部分付款、待补录、被驳回、无明细都不给「查看」，仍给「登记付款」。
+  for (const record of [
+    expense,
+    { ...expense, paymentRecords: [{ ...payment, amount: 20, status: 'verified' }] },
+    { ...expense, paymentRecords: [{ ...payment, status: 'pending' }] },
+    { ...expense, paymentRecords: [{ ...payment, status: 'rejected' }] },
+  ] as DailyExpense[]) {
+    const row = render(record, true, () => {});
+    expect(row).not.toContain('<button type="button">查看</button>');
+    expect(row).toContain(`aria-label="登记付款${expense.docId}"`);
+  }
+  // 没给查看回调（台账组日常费用列表）时，已付清行也不出现「查看」。
+  expect(render(paid)).not.toContain('>查看</button>');
+  // 没有付款权限（查看者）时也不渲染查看按钮。
+  expect(render(paid, false, () => {})).not.toContain('>查看</button>');
 });

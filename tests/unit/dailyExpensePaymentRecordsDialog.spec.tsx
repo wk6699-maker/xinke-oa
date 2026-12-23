@@ -1,0 +1,51 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, it } from 'vitest';
+import { DailyExpensePaymentRecordsDialog } from '../../src/components/DailyExpensePaymentRecordsDialog';
+import type { DailyExpense } from '../../src/types/domain';
+
+const proof = { id: 'upload-a', name: 'proof.png', url: '/uploads/upload-a', mime: 'image/png', size: 128 };
+const base: DailyExpense = {
+  id: 'expense', docId: '2026121400001', recordDate: '2026-12-14', expenseType: '办公用品', reimburser: '刘洋', amount: 500, note: '备注',
+  paymentRecords: [
+    { id: 'p1', amount: 200, date: '2026-12-14', method: '现金', note: '第一次', attachments: [proof], status: 'verified' as never, operatorName: '王科' },
+    { id: 'p2', amount: 300, date: '2026-12-20', method: '银行转账', note: '', attachments: [], status: 'verified' as never, operatorName: '王科' },
+  ],
+};
+
+function render(expense: DailyExpense = base) {
+  return renderToStaticMarkup(createElement(DailyExpensePaymentRecordsDialog, { expense, onClose: () => {} }));
+}
+
+it('shows the read-only payment records and totals of this expense without any action column', () => {
+  const html = render();
+  expect(html).toContain('付款记录 · 2026121400001');
+  expect(html).toContain('2026121400001 · 办公用品 · 刘洋');
+  expect(html).toContain('费用金额');
+  expect(html).toContain('¥500.00');
+  expect(html).toContain('已付金额');
+  expect(html).toContain('¥500.00');
+  expect(html).toContain('待付金额');
+  expect(html).toContain('¥0.00');
+  expect(html).toContain('已付款');
+  expect(html).toContain('合计已付 ¥500.00');
+  for (const label of ['付款日期', '金额', '方式', '备注', '附件', '经办人', '状态']) expect(html).toContain(`>${label}</th>`);
+  expect(html).not.toContain('>操作</th>');
+  expect(html).not.toContain('修改日常费用付款');
+  expect(html).not.toContain('删除日常费用付款');
+  expect(html).not.toContain('登记付款');
+  expect(html).not.toContain('daily-expense-payment-form');
+  expect(html).toContain('关闭付款记录');
+  expect(html).toContain('2026-12-14');
+  expect(html).toContain('200.00');
+  expect(html).toContain('300.00');
+  expect(html).toContain('href="/uploads/upload-a"');
+});
+
+it('keeps the empty state when a paid expense has no payment records at all', () => {
+  const html = render({ ...base, paymentRecords: [] });
+  expect(html).toContain('暂无付款记录');
+  expect(html).not.toContain('>操作</th>');
+  expect(html).not.toContain('修改日常费用付款');
+  expect(html).not.toContain('删除日常费用付款');
+});

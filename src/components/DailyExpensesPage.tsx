@@ -49,6 +49,7 @@ export default function DailyExpensesPage({
   onPay,
   onEdit,
   onDelete,
+  onView,
   totalRows,
   page,
   pageSize,
@@ -88,6 +89,8 @@ export default function DailyExpensesPage({
   onPay: (expense: DailyExpense) => void;
   onEdit: (expense: DailyExpense) => void;
   onDelete: (id: string) => void;
+  /** 票 24：日常费用登记付款页签给「查看」入口（已付清的行打开只读付款记录弹窗）。 */
+  onView?: (expense: DailyExpense) => void;
   totalRows: number;
   page: number;
   pageSize: number;
@@ -190,6 +193,7 @@ export default function DailyExpensesPage({
         onPay={onPay}
         onEdit={onEdit}
         onDelete={onDelete}
+        onView={onView}
       />
       {totalRows > 0 && (
         <div className="daily-expense-pagination">
