@@ -119,3 +119,8 @@
 .invoice-record-table th, .invoice-record-table td { padding: 8px 4px; font-size: 12px; }
 .invoice-record-table td { overflow-wrap: anywhere; }
 .invoice-record-table td:last-child { width: 76px; min-width: 76px; white-space: nowrap; }
+.invoice-document-table .invoice-fee-actions { white-space: nowrap; }
+.invoice-document-table .invoice-fee-actions button + button { margin-left: var(--ui-space-1); }
+.invoice-record-meta { margin: 0 0 var(--ui-space-2); color: var(--ui-ink-soft); font-size: var(--ui-font-label); }
+.modal.customer-fee-invoice-records-modal { width: min(860px, calc(100vw - 24px)); }
+.customer-fee-invoice-records-modal .invoice-record-card { margin-top: var(--ui-space-2); }

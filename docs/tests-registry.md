@@ -2,13 +2,14 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：229 个文件；E2E：50 个文件。
+单元：230 个文件；E2E：51 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
 ## tests/unit
 
 - `tests/unit/allocatedInvoiceDialog.spec.tsx`
+- `tests/unit/customerFeeInvoiceRecordsDialog.spec.tsx` —— 票 23：客户费用「查看」弹窗只读展示该费用记录自己的已开票记录（按 fee 来源与 documentId 过滤，同客户的其它费用发票不混入），汇总已开票/应开/待开，即使有发票编辑/作废/删除权限也不出现操作列，空态「暂无已开票记录」。
 - `tests/unit/allocationRecordCard.spec.tsx`
 - `tests/unit/apiClientSlowRequest.spec.ts`
 - `tests/unit/appStateRegistry.spec.ts`
@@ -265,6 +266,7 @@
 - `tests/e2e/inventory.spec.ts`
 - `tests/e2e/inventoryCategories.spec.ts`
 - `tests/e2e/invoice-allocation.spec.ts`
+- `tests/e2e/customer-fee-invoice-records.spec.ts` —— 票 23：客户开票 tab 的客户费用行操作列「查看」按钮（APP 5396、fixture 19461）：打开 `.modal.customer-fee-invoice-records-modal`，标题「已开票记录 · fee」，空态汇总 0.00/1,000.00/1,000.00、8 列无操作列；登记开票 1000 后待开 0.00、登记开票按钮消失但查看按钮仍在，弹窗显示 VIEW-CARD 与备注且无修改/删除按钮。
 - `tests/e2e/invoice-allocation-record-card.spec.ts`
 - `tests/e2e/invoice-ledger.spec.ts`
 - `tests/e2e/invoice-supplier-costs.spec.ts`

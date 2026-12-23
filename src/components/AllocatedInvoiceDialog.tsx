@@ -3,7 +3,7 @@
  */
 import { Fragment, useRef, useState, type FormEvent } from 'react';
 import './InvoiceLedger.css';
-import { ArrowLeft, ChevronRight, Paperclip, Pencil, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Paperclip, X } from 'lucide-react';
 import { Modal, ScrollableRecords } from './Common';
 import { InventorySearchPicker } from './PurchaseProductPicker';
 import type { InventoryAttachment, InventoryData } from '../types/inventory';
@@ -11,6 +11,7 @@ import { invoiceLineTotals, invoiceRequired, invoiceTypes } from '../../shared/i
 import { invoiceMinorUnits, invoiceQuantityUnits } from '../../shared/invoice-model.mjs';
 import type { InvoiceMaster } from '../../shared/invoice-model.mjs';
 import type { InvoiceSourceSelection } from '../services/businessInvoiceSources';
+import { InvoiceRecordCard } from './InvoiceRecordCard';
 
 export type ManualInvoiceSource = NonNullable<InventoryData['invoiceManualSources']>[number];
 type Props = { data: InventoryData; initialSource?: InvoiceSourceSelection; initialDirection?: 'purchase' | 'customer'; editInvoiceId?: string; busy: boolean; error: string; onClose: () => void; onSave: (payload: unknown) => Promise<boolean>; onUpload: (files: FileList) => Promise<InventoryAttachment[]>; onRegister?: () => void; onEditInvoice?: (invoiceId: string) => void; onVoidInvoice?: (payload: { invoiceId: string; registryVersion: number; reason: string }) => Promise<boolean>; onDeleteVoided?: (invoiceId: string) => Promise<boolean> };
@@ -33,10 +34,6 @@ export function AllocatedInvoiceDialog({ data, initialSource, initialDirection, 
   const [files, setFiles] = useState<InventoryAttachment[]>(original?.attachments || []);
   const [uploading, setUploading] = useState(false);
   const pending = useRef<{ key: string; payload: unknown } | null>(null);
-  const [recordAction, setRecordAction] = useState<{ mode: 'void' | 'delete'; invoice: InvoiceMaster } | null>(null);
-  const [recordReason, setRecordReason] = useState('');
-  const [recordError, setRecordError] = useState('');
-  const [recordBusy, setRecordBusy] = useState(false);
   const disabled = busy || uploading;
   const kind = direction === 'purchase' ? 'purchase' : 'dispatch';
   const permissions = kind === 'purchase' ? ['inventoryPurchaseView', 'inventoryCost'] : ['inventoryDispatchView', 'inventorySalePrice', 'clients'];
@@ -78,9 +75,6 @@ export function AllocatedInvoiceDialog({ data, initialSource, initialDirection, 
   const recordExpectedMinor = (data.invoiceManualSources || []).filter(source => source.direction === direction && source.partyId === partyId).reduce((sum, source) => sum + source.expectedMinor, 0);
   const recordRemainingMinor = Math.max(0, recordExpectedMinor - recordRegisteredMinor);
   const recordAllocatedMinor = (invoice: InvoiceMaster) => (data.invoiceModel?.allocations || []).filter(item => item.invoiceId === invoice.id).reduce((sum, item) => sum + item.amountMinor, 0);
-  const recordTitle = direction === 'purchase' ? '已收票记录' : '已开票记录';
-  const recordVerb = direction === 'purchase' ? '已收票' : '已开票';
-  const recordMoney = (minor: number) => (minor / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const pageSize = 5;
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const currentPage = Math.min(page, pageCount);
@@ -117,22 +111,6 @@ export function AllocatedInvoiceDialog({ data, initialSource, initialDirection, 
     catch (cause) { setLocalError((cause as Error).message); }
     finally { setUploading(false); }
   };
-  const submitRecordAction = async (event: FormEvent) => {
-    event.preventDefault();
-    setRecordError('');
-    if (!recordAction) return;
-    setRecordBusy(true);
-    try {
-      if (recordAction.mode === 'void') {
-        if (!onVoidInvoice) throw new Error('缺少作废入口');
-        if (await onVoidInvoice({ invoiceId: recordAction.invoice.id, registryVersion: data.invoiceRegistryVersion || 1, reason: recordReason })) { setRecordAction(null); setRecordReason(''); }
-      } else {
-        if (!onDeleteVoided) throw new Error('缺少删除入口');
-        if (await onDeleteVoided(recordAction.invoice.id)) setRecordAction(null);
-      }
-    } catch (cause) { setRecordError((cause as Error).message); }
-    finally { setRecordBusy(false); }
-  };
   return <Modal title={editInvoiceId ? '更正发票登记' : '多业务登记发票'} onClose={() => { if (!disabled) onClose(); }}>
     <form className="invoice-form invoice-allocation-form" onSubmit={save}>
       <fieldset disabled={disabled}>
@@ -161,38 +139,7 @@ export function AllocatedInvoiceDialog({ data, initialSource, initialDirection, 
           <span>{currentPage} / {pageCount}</span>
           <button type="button" className="icon-btn" aria-label="下一页" title="下一页" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}><ChevronRight size={15} /></button>
         </nav>
-        <div className="invoice-record-card" aria-label={recordTitle}>
-          <div className="invoice-record-head">
-            <strong>{recordTitle}</strong>
-            <span>{partyId ? `${recordVerb} ¥${recordMoney(recordRegisteredMinor)} · 应开 ¥${recordMoney(recordExpectedMinor)} · 待开 ¥${recordMoney(recordRemainingMinor)}` : '请先选择往来单位'}</span>
-            {editInvoiceId && onRegister && <button type="button" className="secondary-btn small" aria-label="登记发票" title="登记发票" disabled={disabled} onClick={() => onRegister()}>登记</button>}
-          </div>
-          <ScrollableRecords>
-            <table className="invoice-record-table" aria-label={recordTitle}>
-              <thead><tr>{['发票号码', '发票日期', '发票票种', '发票金额', '已分配金额', '状态', '附件', '备注', '操作'].map(label => <th key={label}>{label}</th>)}</tr></thead>
-              <tbody>
-                {recordInvoices.map(invoice => {
-                  const voided = invoice.status === 'voided';
-                  return <tr key={invoice.id}>
-                    <td>{invoice.number || '-'}</td>
-                    <td>{invoice.date || '-'}</td>
-                    <td>{invoice.invoiceType ? invoiceTypes[invoice.invoiceType] || invoice.invoiceType : '-'}</td>
-                    <td>{(invoice.amountMinor / 100).toFixed(2)}</td>
-                    <td>{(recordAllocatedMinor(invoice) / 100).toFixed(2)}</td>
-                    <td>{voided ? '已作废' : '有效'}</td>
-                    <td>{(invoice.attachments || []).map(file => <a key={file.id} href={file.url} target="_blank" rel="noreferrer" title={file.name} aria-label={file.name}><Paperclip size={16} /></a>)}</td>
-                    <td>{invoice.note || '-'}</td>
-                    <td>
-                      {canEditInvoice && !voided && <button type="button" className="icon-btn invoice-history-action" aria-label={`修改发票 ${invoice.number || invoice.id}`} title="修改发票" disabled={disabled} onClick={() => onEditInvoice?.(invoice.id)}><Pencil size={16} /></button>}
-                      {voided ? (canDeleteVoided && <button type="button" className="icon-btn invoice-history-action" aria-label={`删除发票 ${invoice.number || invoice.id}`} title="删除发票" disabled={disabled} onClick={() => { setRecordError(''); setRecordReason(''); setRecordAction({ mode: 'delete', invoice }); }}><Trash2 size={16} /></button>) : (canVoidInvoice && <button type="button" className="icon-btn invoice-history-action" aria-label={`删除发票 ${invoice.number || invoice.id}`} title="删除发票（先作废）" disabled={disabled} onClick={() => { setRecordError(''); setRecordReason(''); setRecordAction({ mode: 'void', invoice }); }}><Trash2 size={16} /></button>)}
-                    </td>
-                  </tr>;
-                })}
-                {!recordInvoices.length && <tr><td colSpan={9}>暂无{recordTitle}</td></tr>}
-              </tbody>
-            </table>
-          </ScrollableRecords>
-        </div>
+        {partyId ? <InvoiceRecordCard direction={direction === 'purchase' ? 'purchase' : 'customer'} invoices={recordInvoices} registeredMinor={recordRegisteredMinor} expectedMinor={recordExpectedMinor} remainingMinor={recordRemainingMinor} allocatedMinor={recordAllocatedMinor} disabled={disabled} registryVersion={data.invoiceRegistryVersion || 1} canEditInvoice={canEditInvoice} canVoidInvoice={canVoidInvoice} canDeleteVoided={canDeleteVoided} onRegister={editInvoiceId ? onRegister : undefined} onEditInvoice={onEditInvoice} onVoidInvoice={onVoidInvoice} onDeleteVoided={onDeleteVoided} /> : <div className="invoice-record-card" aria-label={direction === 'purchase' ? '已收票记录' : '已开票记录'}><div className="invoice-record-head"><strong>{direction === 'purchase' ? '已收票记录' : '已开票记录'}</strong><span>请先选择往来单位</span></div></div>}
         <label>备注（必填）<input required placeholder="请输入发票信息或开具公司名称" maxLength={500} value={form.note} onChange={event => setForm({ ...form, note: event.target.value })} /></label>
         {editInvoiceId && <label>更正原因<input required maxLength={500} value={form.reason} onChange={event => setForm({ ...form, reason: event.target.value })} /></label>}
         <label className="invoice-upload"><Paperclip size={16} />添加附件<input type="file" multiple onChange={event => { void upload(event.target.files); event.target.value = ''; }} /></label>
@@ -201,13 +148,5 @@ export function AllocatedInvoiceDialog({ data, initialSource, initialDirection, 
       {(localError || error) && <p role="alert">{localError || error}</p>}
       <footer><button disabled={disabled}>{disabled ? '处理中…' : '保存登记'}</button>{(localError || error) && <button type="button" disabled={disabled} onClick={() => { pending.current = null; setSourceData(data); setSelected({}); setLocalError(''); }}>更新业务来源</button>}</footer>
     </form>
-    {recordAction && <Modal title={recordAction.mode === 'void' ? '作废发票' : '删除发票'} onClose={() => { if (!recordBusy) setRecordAction(null); }}>
-      <form className="invoice-form" onSubmit={submitRecordAction}>
-        <p>{recordAction.mode === 'void' ? `发票 ${recordAction.invoice.number || recordAction.invoice.id} 将作废并退出登记金额统计，作废后可再次删除。` : `将删除已作废的发票 ${recordAction.invoice.number || recordAction.invoice.id} 及其全部分配记录，删除后不可恢复。`}</p>
-        {recordAction.mode === 'void' && <label>作废原因<input required maxLength={500} value={recordReason} onChange={event => setRecordReason(event.target.value)} /></label>}
-        {recordError && <p role="alert">{recordError}</p>}
-        <footer><button type="button" className="secondary-btn" disabled={recordBusy} onClick={() => setRecordAction(null)}>取消</button><button disabled={recordBusy}>{recordAction.mode === 'void' ? '确认作废' : '确认删除'}</button></footer>
-      </form>
-    </Modal>}
   </Modal>;
 }
