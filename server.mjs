@@ -15,6 +15,7 @@ import { inventoryFundsCommand } from './server/inventory-funds-command.mjs';
 import { fundsAccountsView, saveFundsAccount } from './server/funds-accounts.mjs';
 import { protectReconciledFundsHistory } from './server/funds-history.mjs';
 import { migrateLegacyFundsHistory } from './server/funds-history-migration.mjs';
+import { backfillCostPaymentStatus } from './server/cost-payment-status-backfill.mjs';
 import { correctFundsTransfer, transferFunds } from './server/funds-ledger.mjs';
 import { fundsLedgerView, fundsTransfersView } from './server/funds-report.mjs';
 import { borrowersView, borrowingRecordsView, borrowingOptionsView, saveBorrower, removeBorrower, saveBorrowingRecord, removeBorrowingRecord } from './server/borrowing.mjs';
@@ -843,6 +844,20 @@ initDatabase()
       }
     } catch (error) {
       log.error({ event: 'funds_history_migration_failed', message: error?.message || String(error) }, 'legacy funds history migration failed');
+    }
+    // 票 22：早期手工成本缺 paymentStatus 时「登记成本付款」「查看记录」都不显示，
+    // 启动时一次性补成 unpaid（只补没有 paymentStatus 的手工成本，已有记录不动）。
+    try {
+      const state = await readState();
+      if (state.payload) {
+        const backfilled = backfillCostPaymentStatus(state.payload);
+        if (backfilled.changed && !(await writeState(state.version, backfilled.payload))) {
+          throw new Error('成本付款状态补录写入冲突');
+        }
+        if (backfilled.changed) log.info({ event: 'cost_payment_status_backfilled', filled: backfilled.payload.costPaymentStatusBackfill.filled }, 'legacy cost payment status backfilled');
+      }
+    } catch (error) {
+      log.error({ event: 'cost_payment_status_backfill_failed', message: error?.message || String(error) }, 'legacy cost payment status backfill failed');
     }
     server.listen(port, "0.0.0.0", () => {
       const storageLabel =

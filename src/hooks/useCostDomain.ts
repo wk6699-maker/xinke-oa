@@ -208,7 +208,8 @@ export function useCostDomain({
         reimburser: cost.reimburser || reimbursers[0] || "",
         costType: cost.costType || cost.feeTypes?.[0] || costTypes[0] || "",
         amount: String(cost.amount),
-        paymentStatus: rejectedPayment ? 'paid' : cost.paymentStatus || "",
+        // 票 22：历史手工成本可能没有 paymentStatus，回填成未付款而不是空串。
+        paymentStatus: rejectedPayment ? 'paid' : cost.paymentStatus || 'unpaid',
         note: cost.note,
         createdAt: toLocalDateTimeInputValue(cost.createdAt).slice(0, 10),
       });
@@ -342,7 +343,8 @@ export function useCostDomain({
           ? { invoiceSupplierId, invoiceRequirement: invoiceRequirement(formCost.invoiceStatus) } : {}),
         reimburser: formCost.reimburser,
         costType: formCost.costType,
-        paymentStatus: formCost.paymentStatus || undefined,
+        // 票 22：不再把空值写成 undefined，否则这类记录永远拿不到登记/查看入口。
+        paymentStatus: formCost.paymentStatus || 'unpaid',
         amount,
         note: formCost.note.trim(),
         createdAt: Number.isNaN(createdAt.getTime())
