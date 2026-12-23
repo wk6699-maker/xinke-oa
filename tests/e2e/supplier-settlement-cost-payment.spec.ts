@@ -159,7 +159,10 @@ test('结算页手工成本行显示「登记成本付款」，弹窗登记后�
   await expect(recordsDialog.getByRole('heading', { name: `付款记录 · ${number}`, exact: true })).toBeVisible();
   await expect(recordsDialog.locator('.cost-payment-history-table tbody tr')).toHaveCount(2);
   await expect(recordsDialog.locator('.record-attachments-head')).toContainText('合计已付 ¥100.00');
-  await expect(recordsDialog.getByRole('columnheader')).toHaveCount(7);
+  // 票 21：管理员有修改/删除权限，查看记录弹窗带操作列（7 列 + 操作）。
+  await expect(recordsDialog.getByRole('columnheader')).toHaveCount(8);
+  await expect(recordsDialog.getByRole('button', { name: '修改付款记录', exact: true })).toHaveCount(2);
+  await expect(recordsDialog.getByRole('button', { name: '删除付款记录', exact: true })).toHaveCount(2);
   await expect(recordsDialog.getByRole('cell', { name: '¥40.00', exact: true })).toBeVisible();
   await expect(recordsDialog.getByRole('cell', { name: '¥60.00', exact: true })).toBeVisible();
   await recordsDialog.getByRole('button', { name: '关闭付款记录', exact: true }).click();

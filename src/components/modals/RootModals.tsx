@@ -262,8 +262,8 @@ export function RootModals({ ctx }: { ctx: PageAssemblyContext }) {
         }}
       />}
       {ctx.directCostPaymentId && <UnpaidCostsPanel
-        key={`direct-payment-${ctx.directCostPaymentId}`} modalOnly initialCostId={ctx.directCostPaymentId}
-        onPaymentClose={() => ctx.setDirectCostPaymentId(null)} userId={session.id} costs={ctx.costs} clients={ctx.clients}
+        key={`direct-payment-${ctx.directCostPaymentId}-${ctx.directCostPaymentEditId || ''}`} modalOnly initialCostId={ctx.directCostPaymentId} initialPaymentId={ctx.directCostPaymentEditId || undefined}
+        onPaymentClose={() => { ctx.setDirectCostPaymentId(null); ctx.setDirectCostPaymentEditId(null); }} userId={session.id} costs={ctx.costs} clients={ctx.clients}
         canPay={ctx.canCreateCostPayment} canEditPayment={ctx.canEditCostPayment} canDeletePayment={ctx.canDeleteCostPayment}
         formatMoney={ctx.money} onOpenClient={() => {}}
         upload={async (file) => {

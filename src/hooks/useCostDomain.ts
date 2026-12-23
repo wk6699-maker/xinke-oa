@@ -113,6 +113,8 @@ export function useCostDomain({
 
   const [costModal, setCostModal] = useState<CostItem | "new" | null>(null);
   const [directCostPaymentId, setDirectCostPaymentId] = useState<string | null>(null);
+  // 票 21：从「查看记录」弹窗的「修改付款记录」进入登记成本付款弹窗的编辑态。
+  const [directCostPaymentEditId, setDirectCostPaymentEditId] = useState<string | null>(null);
   const rejectedCostPayment = costModal && costModal !== 'new'
     ? costModal.paymentRecords?.find(payment => payment.paymentReview?.status === 'rejected') : undefined;
   const [businessInvoiceSource, setBusinessInvoiceSource] = useState<BusinessInvoiceSource | null>(null);
@@ -442,6 +444,8 @@ export function useCostDomain({
     setCostModal,
     directCostPaymentId,
     setDirectCostPaymentId,
+    directCostPaymentEditId,
+    setDirectCostPaymentEditId,
     rejectedCostPayment,
     businessInvoiceSource,
     setBusinessInvoiceSource,

@@ -16,8 +16,11 @@ interface InventoryViewProps {
   onFinancialSettlement?: (kind: 'purchase' | 'supplierReturn') => void;
   onAddClient?: (name: string, onCreated: (client: InventoryData['clients'][number]) => void, onClose: () => void) => void;
   canCreateCostPayment?: boolean;
+  canEditCostPayment?: boolean;
+  canDeleteCostPayment?: boolean;
+  onPayCosts?: (command: import('../../types/costPayment').CostPaymentCommand) => Promise<unknown>;
   directCostPaymentId?: string | null;
-  onDirectCostPayment?: (costId: string) => void;
+  onDirectCostPayment?: (costId: string, paymentId?: string) => void;
   sourceId?: string;
   sourceAsList?: boolean;
   view: string;

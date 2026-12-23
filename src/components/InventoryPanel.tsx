@@ -16,6 +16,7 @@ import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
 import { Check, Eye, Filter, ListTree, Paperclip, Pencil, Plus, Printer, RefreshCw, Search, Trash2, Undo2, Upload, X } from 'lucide-react';
 import { DashboardPagination, ScrollableRecords } from './Common';
 import type { InventoryAttachment, InventoryData, InventoryDocument, InventoryLine, Product, ProductCategory, SupplierExpense, SupplierPayment } from '../types/inventory';
+import type { CostPaymentCommand } from '../types/costPayment';
 import './InventoryPanel.css';
 import { PaymentAccountSelect } from './PaymentAccountSelect';
 import { purchaseSettlement, supplierOffsetAmount, supplierReturnRemaining } from '../services/purchaseSettlement';
@@ -66,7 +67,7 @@ async function request<T>(url: string, body?: unknown): Promise<T> {
   return result;
 }
 
-export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsumed, onCustomerRefund: _onCustomerRefund, employees, onChanged, onClient, onAddClient, canCreateCostPayment = false, directCostPaymentId, onDirectCostPayment, sourceId, sourceAsList = false, view, onFinancialSettlement, onViewChange: setView }: { incomingSettlementJump?: SettlementJump | null; onSettlementJumpConsumed?: () => void; onCustomerRefund?: (id: string) => void; employees: string[]; onFinancialSettlement?: (kind: 'purchase' | 'supplierReturn') => void; onAddClient?: (name: string, onCreated: (client: InventoryData['clients'][number]) => void, onClose: () => void) => void; canCreateCostPayment?: boolean; directCostPaymentId?: string | null; onDirectCostPayment?: (costId: string) => void; sourceId?: string; sourceAsList?: boolean; view: string; onViewChange: (view: string) => void; onChanged: () => void; onClient: (clientId: string, docId: string) => void }) {
+export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsumed, onCustomerRefund: _onCustomerRefund, employees, onChanged, onClient, onAddClient, canCreateCostPayment = false, canEditCostPayment = false, canDeleteCostPayment = false, onPayCosts, directCostPaymentId, onDirectCostPayment, sourceId, sourceAsList = false, view, onFinancialSettlement, onViewChange: setView }: { incomingSettlementJump?: SettlementJump | null; onSettlementJumpConsumed?: () => void; onCustomerRefund?: (id: string) => void; employees: string[]; onFinancialSettlement?: (kind: 'purchase' | 'supplierReturn') => void; onAddClient?: (name: string, onCreated: (client: InventoryData['clients'][number]) => void, onClose: () => void) => void; canCreateCostPayment?: boolean; canEditCostPayment?: boolean; canDeleteCostPayment?: boolean; onPayCosts?: (command: CostPaymentCommand) => Promise<unknown>; directCostPaymentId?: string | null; onDirectCostPayment?: (costId: string, paymentId?: string) => void; sourceId?: string; sourceAsList?: boolean; view: string; onViewChange: (view: string) => void; onChanged: () => void; onClient: (clientId: string, docId: string) => void }) {
   const isFinancial = ['financial', 'financialPurchase', 'financialReturns'].includes(view);
   const isReturnsView = ['customerReturns', 'supplierReturns', 'returns'].includes(view);
   const [returnPartyId, setReturnPartyId] = useState('');
@@ -149,7 +150,8 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
   const [refundAccountId, setRefundAccountId] = useState('');
   const [detail, setDetail] = useState<InventoryDocument | null>(null);
   const [expenseDetail, setExpenseDetail] = useState<SupplierExpense | null>(null);
-  const [paymentRecordsExpense, setPaymentRecordsExpense] = useState<SupplierExpense | null>(null);
+  const [paymentRecordsExpenseId, setPaymentRecordsExpenseId] = useState<string | null>(null);
+  const paymentRecordsExpense = paymentRecordsExpenseId ? data?.supplierExpenses?.find(item => item.id === paymentRecordsExpenseId) || null : null;
   const [salePayment, setSalePayment] = useState<{ document: InventoryDocument; line: InventoryLine; accountId: string; method: string } | null>(null);
   const [purchasePayment, setPurchasePayment] = useState<{ document: InventoryDocument; line: InventoryLine; accountId: string; method: string } | null>(null);
   useEffect(() => { setPurchasePayment(null); }, [view, sourceId]);
@@ -478,9 +480,9 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
         cellLinks: { 2: () => { setError(''); setExpenseDetail(expense); } },
         settlementAmounts: amounts,
         ...(payable
-          ? { action: <div className="inventory-actions"><button type="button" className="secondary-btn small" aria-label="登记成本付款" disabled={busy} onClick={() => { setError(''); onDirectCostPayment?.(expense.id); }}>登记成本付款</button></div> }
+          ? { action: <div className="inventory-actions">{icon('登记成本付款', () => { setError(''); onDirectCostPayment?.(expense.id); }, <Plus size={16} />)}</div> }
           : canViewSupplierExpensePaymentRecords(expense, canCreateCostPayment)
-            ? { action: <div className="inventory-actions"><button type="button" className="secondary-btn small" aria-label="查看记录" disabled={busy} onClick={() => { setError(''); setPaymentRecordsExpense(expense); }}>查看记录</button></div> }
+            ? { action: <div className="inventory-actions">{icon('查看记录', () => { setError(''); setPaymentRecordsExpenseId(expense.id); }, <Eye size={16} />)}</div> }
             : {}),
       });
     }
@@ -857,7 +859,7 @@ return <div className="inventory-line" key={index}><div className={`inventory-li
       </div>
       <div className="inventory-detail-notes"><div><strong>附件</strong><RecordAttachmentLinks attachments={expenseDetail.attachments} iconOnly /></div><div><strong>备注</strong><span className={`fee-note-cell${expenseDetail.note?.trim() ? '' : ' record-empty-value'}`}>{expenseDetail.note?.trim() || '-'}</span></div></div>
     </>, false, 'supplier-expense-detail-dialog')}
-    {paymentRecordsExpense && <CostPaymentRecordsDialog expense={paymentRecordsExpense} onClose={() => setPaymentRecordsExpense(null)} />}
+    {paymentRecordsExpense && <CostPaymentRecordsDialog expense={paymentRecordsExpense} onClose={() => setPaymentRecordsExpenseId(null)} canEditPayment={canEditCostPayment} canDeletePayment={canDeleteCostPayment} onEditPayment={record => { setPaymentRecordsExpenseId(null); onDirectCostPayment?.(paymentRecordsExpense.id, record.id); }} onDeletePayment={async record => { if (!onPayCosts) throw new Error('当前无法删除付款记录'); await onPayCosts({ operationId: randomUUID(), costIds: record.costIds, action: 'delete', paymentId: record.id, expectedUpdatedAt: record.updatedAt || record.createdAt, paymentDate: record.paymentDate, attachments: [] }); await load(); onChanged(); }} />}
     {detail && !['dispatch', 'purchase', 'customerReturn'].includes(detail.kind) && !invoiceSource && !salePayment && modal('单据详情', () => setDetail(null), <>
       {['purchase', 'dispatch'].includes(detail.kind) && <div className="inventory-fields">{detail.lines.map((line, index) => <p key={line.id || index}>{name(line.productId)} · 发票：{(invoiceTypes[line.invoiceStatus || 'unknown'] || ({ included: '含票', excluded: '不含票', required: '需要发票', notRequired: '无需发票', unknown: '请选择' } as Record<string, string>)[line.invoiceStatus || 'unknown'])}{line.id && can('invoiceLedgerView') && (detail.kind !== 'dispatch' || invoiceRequired(line.invoiceStatus)) && <button type="button" aria-label={`查看商品行发票 ${detail.id} ${line.id}`} onClick={() => setInvoiceSource({ sourceType: detail.kind === 'purchase' ? 'purchaseLine' : 'dispatchLine', documentId: detail.id, sourceId: line.id! })}><Eye size={16} />发票明细</button>}</p>)}</div>}
       {can('inventoryCost') && <SupplierOffsetRecords document={detail} operator={operator} />}

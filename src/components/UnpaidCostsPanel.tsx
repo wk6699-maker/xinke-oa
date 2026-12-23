@@ -21,6 +21,8 @@ import { isPostedReviewProjection } from '../services/fundsHistoryPresentation';
 
 type Props = {
   initialCostId?: string;
+  /** 票 21：从「查看记录」弹窗点「修改付款记录」时，打开弹窗后直接进入该付款记录的编辑态。 */
+  initialPaymentId?: string;
   modalOnly?: boolean;
   onPaymentClose?: () => void;
   userId: string;
@@ -40,7 +42,7 @@ type Props = {
 };
 
 
-export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, userId, incomingUnknownFilter, onUnknownFilterConsumed, costs, clients, canPay, canEditPayment, canDeletePayment, formatMoney, onOpenClient, upload, removeUpload, onPay, onEditCost }: Props) {
+export function UnpaidCostsPanel({ initialCostId, initialPaymentId, modalOnly, onPaymentClose, userId, incomingUnknownFilter, onUnknownFilterConsumed, costs, clients, canPay, canEditPayment, canDeletePayment, formatMoney, onOpenClient, upload, removeUpload, onPay, onEditCost }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
@@ -90,6 +92,7 @@ export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, use
   const fileInput = useRef<HTMLInputElement>(null);
   const operationId = useRef("");
   const handledInitialCostRef = useRef<string | null>(null);
+  const handledInitialPaymentRef = useRef<string | null>(null);
   const canSave = pending?.action === 'delete' ? canDeletePayment : pending?.action === 'edit' || editingPayment ? canEditPayment : canPay;
   const formLocked = saving || uploading || !!pending;
   useEffect(() => {
@@ -173,8 +176,10 @@ export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, use
   };
   const payableRef = useRef(payable);
   const openPaymentRef = useRef(openPayment);
+  const editPaymentRef = useRef(editPayment);
   payableRef.current = payable;
   openPaymentRef.current = openPayment;
+  editPaymentRef.current = editPayment;
   useEffect(() => {
     if (!initialCostId || !canPay) return;
     if (handledInitialCostRef.current === initialCostId) return;
@@ -182,6 +187,15 @@ export function UnpaidCostsPanel({ initialCostId, modalOnly, onPaymentClose, use
     handledInitialCostRef.current = initialCostId;
     openPaymentRef.current([initialCostId]);
   }, [initialCostId, canPay, costs]);
+  // 票 21：从「查看记录」弹窗点「修改付款记录」进入编辑态，找到对应付款记录后复用 editPayment。
+  useEffect(() => {
+    if (!initialPaymentId || !canEditPayment || locked.current || pendingRef.current || journalError) return;
+    if (handledInitialPaymentRef.current === initialPaymentId) return;
+    const record = costs.flatMap(cost => cost.paymentRecords || []).find(item => item.id === initialPaymentId);
+    if (!record) return;
+    handledInitialPaymentRef.current = initialPaymentId;
+    editPaymentRef.current(record);
+  }, [initialPaymentId, canEditPayment, costs, journalError]);
   const deletePayment = (record: CostPaymentRecord) => {
     if (!canDeletePayment || locked.current || pendingRef.current || journalError) return;
     setError('');
