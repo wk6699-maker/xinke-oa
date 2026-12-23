@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { payrollExpenseSummary, payrollPaidSummary } from '../../src/services/payrollExpenseSummary';
+import { payrollExpenseSummary, payrollPaidAndUnpaidMinor, payrollPaidSummary } from '../../src/services/payrollExpenseSummary';
 import type { PayrollPayment, PayrollRecord } from '../../src/types/payroll';
 
 const payment = (overrides: Partial<PayrollPayment> = {}): PayrollPayment => ({
@@ -124,5 +124,44 @@ describe('旧模型已发放记录（没有 paymentRecords）', () => {
   it('老记录与正常记录混在一张表里时各自按自己的口径累加', () => {
     const healed = record({ status: 'paid', paymentRecords: [payment({ id: 'p1', amount: 400, status: 'verified' })] });
     expect(payrollPaidSummary([legacyPaid({ net: 780 }), healed])).toBe(1180);
+  });
+});
+
+describe('票 25 工资登记付款列表的已发工资 / 未发工资两列', () => {
+  it('未登记付款的记录：已发为 0，未发等于实发工资', () => {
+    const record0 = record({ net: 780, status: 'draft', paymentRecords: [] });
+    expect(payrollPaidAndUnpaidMinor(record0)).toEqual({ paidMinor: 0, unpaidMinor: 78000 });
+  });
+  it('部分已入账、部分待补录：已发只算已入账的那几笔，未发 = 实发 − 已发', () => {
+    const partial = record({
+      net: 780, status: 'unpaid',
+      paymentRecords: [payment({ id: 'p1', amount: 400, status: 'verified' }), payment({ id: 'p2', amount: 300, status: 'pending' })],
+    });
+    expect(payrollPaidAndUnpaidMinor(partial)).toEqual({ paidMinor: 40000, unpaidMinor: 38000 });
+  });
+  it('被驳回的明细不计入已发，也不减少未发', () => {
+    const rejected = record({
+      net: 780, status: 'unpaid',
+      paymentRecords: [payment({ id: 'p1', amount: 400, status: 'verified' }), payment({ id: 'p2', amount: 300, status: 'rejected' })],
+    });
+    expect(payrollPaidAndUnpaidMinor(rejected)).toEqual({ paidMinor: 40000, unpaidMinor: 38000 });
+  });
+  it('全部入账付清后：已发等于实发，未发为 0', () => {
+    const settled = record({
+      net: 780, status: 'paid',
+      paymentRecords: [payment({ id: 'p1', amount: 400, status: 'verified' }), payment({ id: 'p2', amount: 380, status: 'verified' })],
+    });
+    expect(payrollPaidAndUnpaidMinor(settled)).toEqual({ paidMinor: 78000, unpaidMinor: 0 });
+  });
+  it('历史已发放但没有明细的记录：按实发金额算已发，未发为 0', () => {
+    const legacy = legacyPaid({ net: 780 });
+    expect(payrollPaidAndUnpaidMinor(legacy)).toEqual({ paidMinor: 78000, unpaidMinor: 0 });
+  });
+  it('按分累计，避免先除后乘的浮点误差', () => {
+    const cents = record({
+      net: 0.3, status: 'unpaid',
+      paymentRecords: [payment({ id: 'p1', amount: 0.1, status: 'verified' }), payment({ id: 'p2', amount: 0.2, status: 'pending' })],
+    });
+    expect(payrollPaidAndUnpaidMinor(cents)).toEqual({ paidMinor: 10, unpaidMinor: 20 });
   });
 });

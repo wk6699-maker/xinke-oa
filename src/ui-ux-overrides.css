@@ -1482,5 +1482,5 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .daily-expenses-toolbar .daily-expense-filter-select { flex: 1 1 96px; width: auto; min-width: 0; padding: 7px 2px; font-size: 11px; }
 }
 .payroll-payment-page .company-expense-summary-grid { margin: 12px; }
-.payroll-expense-row { min-width: 760px; grid-template-columns: .9fr 1.1fr 1fr 1fr 1fr .9fr 88px; }
+.payroll-expense-row { min-width: 900px; grid-template-columns: .9fr 1.1fr 1fr 1fr 1fr 1fr 1fr .9fr 88px; }
 .payroll-expense-row .table-sort-button { justify-self: start; }

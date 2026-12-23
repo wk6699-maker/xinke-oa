@@ -32,7 +32,7 @@
 - `tests/unit/companyExpensePaymentBoard.spec.tsx` —— 票 01：财务组新增「公司费用付款管理」板块与侧栏六项顺序、入口只对 `dailyExpensePay || payrollPay` 可见、两页签按权限过滤与默认页签、`pageAccess` 准入与回退、标题映射、导航快照读写（含旧 `payrollRecords` 页签与历史条目迁移）。
 - `tests/unit/companyExpensePaymentsPage.spec.tsx` —— 票 03：台账组公司费用管理只剩两个页签（日常费用/工资管理）、页签行沿用 `.funds-page-tabs`、工资管理页签渲染注入的完整面板、无工资权限时页签栏消失、旧 `payrollRecords` 页签值回落日常费用。
 - `tests/unit/companyExpensePayrollTab.spec.tsx` —— 票 05：只有 payrollOwn 权限的账号也能进「工资管理」页签且该页签挂懒加载工资面板；接入参数与独立工资管理页同口径（canAccess 原样透传、userId=会话、查看者只读、改动走 pollNow）；无工资权限/无台账权限时整页与页签行的降级。
-- `tests/unit/companyPayrollSummaryRender.spec.tsx` —— 费用统计页两个工资口径的静态渲染：工资费用按应计全计、已发放只累加已核实明细，三态标签不再出现「待核实 / 待登记付款 / 已驳回」。
+- `tests/unit/companyPayrollSummaryRender.spec.tsx` —— 费用统计页两个工资口径的静态渲染：工资费用按应计全计、已发放只累加已核实明细，三态标签不再出现「待核实 / 待登记付款 / 已驳回」；票 25 起表头在实发工资之后依次为已发工资、未发工资、状态（紧挨着），与操作列。
 - `tests/unit/confirmedPayment.spec.ts`
 - `tests/unit/costInvoiceSupplier.spec.ts`
 - `tests/unit/costPaymentFunds.spec.ts`
@@ -170,7 +170,7 @@
 - `tests/unit/refundManagement.spec.tsx`
 - `tests/unit/payroll.spec.ts`
 - `tests/unit/payrollApi.spec.ts`
-- `tests/unit/payrollExpenseSummary.spec.ts`
+- `tests/unit/payrollExpenseSummary.spec.ts` —— 工资费用（应计）与已发放（只累加已入账明细）口径；票 25 起另测列表「已发工资 / 未发工资」两列的纯函数 `payrollPaidAndUnpaidMinor`：未登记已发 0 / 未发 = 实发，部分已入账只算已入账，驳回不计入，全部付清未发 0，历史已发放无明细按实发算已发，按分累计。
 - `tests/unit/payrollFunds.spec.ts`
 - `tests/unit/payrollFundsApi.spec.ts`
 - `tests/unit/payrollImport.spec.ts`
@@ -244,7 +244,7 @@
 
 - `tests/e2e/business.spec.ts`
 - `tests/e2e/clientTimestampOwnership.spec.ts` —— 守「客户端不伪造服务端时间戳」在真实链路上成立：挂 `page.on('request')` 截 PUT 请求体，断言请求发出前那一刻记录里没有客户端自盖的 `operatorUpdatedAt`；编辑已有费用不覆盖服务端已给的值；本地新建在服务端确认前显示操作员而不是 `Invalid Date`。
-- `tests/e2e/company-expense-payments.spec.ts` —— 票 03：台账组公司费用管理只剩日常费用/工资管理两页签且日常费用无登记付款按钮；财务组公司费用付款管理默认停在日常费用登记付款（只有筛选/搜索/导出与登记付款，无新建/编辑/删除），工资登记付款页签保留六列并能登记付款；两类资金来源编号都落到新板块对应页签并定位到那一条。
+- `tests/e2e/company-expense-payments.spec.ts` —— 票 03：台账组公司费用管理只剩日常费用/工资管理两页签且日常费用无登记付款按钮；财务组公司费用付款管理默认停在日常费用登记付款（只有筛选/搜索/导出与登记付款，无新建/编辑/删除），工资登记付款页签保留各列并能登记付款；票 25 起表头在实发工资后依次为已发工资、未发工资（登记前实发 ¥1,000.00 / 已发 ¥0.00 / 未发 ¥1,000.00，登记 300 后已发 ¥300.00 / 未发 ¥700.00）；两类资金来源编号都落到新板块对应页签并定位到那一条。
 - `tests/e2e/cost-payments.spec.ts`
 - `tests/e2e/customer-deletion.spec.ts`
 - `tests/e2e/customer-payment-editor.spec.ts`

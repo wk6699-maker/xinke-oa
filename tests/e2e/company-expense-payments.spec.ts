@@ -164,9 +164,18 @@ test('工资登记付款页签保留六列并能登记付款，保存后表单�
   await expect(boardToolbar.getByLabel('筛选工资状态', { exact: true })).toBeVisible();
   await expect(boardToolbar.getByRole('button', { name: '导出', exact: true })).toBeVisible();
   for (const label of ['工资费用', '记录笔数', '已发放工资']) await expect(panel).toContainText(label);
-  for (const column of ['员工', '应发工资', '扣款合计', '实发工资', '状态']) await expect(panel.locator('.daily-expense-row-head')).toContainText(column);
+  for (const column of ['员工', '应发工资', '扣款合计', '实发工资', '已发工资', '未发工资', '状态']) await expect(panel.locator('.daily-expense-row-head')).toContainText(column);
+  // 票 25：已发工资、未发工资两列紧跟在实发工资之后，顺序为 实发工资 → 已发工资 → 未发工资。
+  const headText = await panel.locator('.daily-expense-row-head').innerText();
+  const headOrder = ['实发工资', '已发工资', '未发工资', '状态'].map(label => headText.indexOf(label));
+  expect(headOrder.every(position => position >= 0)).toBe(true);
+  expect([...headOrder].sort((a, b) => a - b)).toEqual(headOrder);
   const row = panel.locator('.daily-expense-row:not(.daily-expense-row-head)').filter({ hasText: '张三' });
   await expect(row).toContainText(MONTH);
+  // 登记前：实发 1000，已发 0，未发 1000。
+  await expect(row.locator('[data-label="实发工资"]')).toHaveText('¥1,000.00');
+  await expect(row.locator('[data-label="已发工资"]')).toHaveText('¥0.00');
+  await expect(row.locator('[data-label="未发工资"]')).toHaveText('¥1,000.00');
 
   await row.getByRole('button', { name: '登记付款', exact: true }).click();
   const dialog = page.locator('.modal').filter({ has: page.getByRole('heading', { name: '登记工资付款', exact: true }) });
@@ -194,6 +203,9 @@ test('工资登记付款页签保留六列并能登记付款，保存后表单�
   // 1000 元只付了 300，状态按实发金额算是「未付清」，不是「已发放」。
   await expect(row.locator('[data-label="状态"]')).toHaveText('未付清');
   await expect(panel.locator('.profit-summary-grid')).toContainText('已发放工资¥300.00');
+  // 票 25：登记 300 后，已发工资 300、未发工资 700（实发 1000 − 已发 300）。
+  await expect(row.locator('[data-label="已发工资"]')).toHaveText('¥300.00');
+  await expect(row.locator('[data-label="未发工资"]')).toHaveText('¥700.00');
 });
 
 // 票 05：资金核实页签下线后，来源编号改从账户流水点进去：落到公司费用付款管理的对应页签并定位到那一条。

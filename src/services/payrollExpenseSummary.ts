@@ -24,6 +24,15 @@ export function payrollVerifiedPaidMinor(record: PayrollRecord): number {
   return paidMinor(record);
 }
 
+// 票 25：工资登记付款列表的「已发工资 / 未发工资」两列。
+// 已发工资 = 已入账（verified）的付款明细之和，与顶部「已发放工资」汇总同一口径；
+// 未发工资 = 实发工资 − 已发工资，不少于 0。旧模型无明细但记录级已发放的按实发金额计。
+export function payrollPaidAndUnpaidMinor(record: PayrollRecord): { paidMinor: number; unpaidMinor: number } {
+  const netMinor = Math.round(record.net * 100);
+  const paidMinorValue = paidMinor(record);
+  return { paidMinor: paidMinorValue, unpaidMinor: Math.max(0, netMinor - paidMinorValue) };
+}
+
 // 已入账明细之和。旧模型记录没有 paymentRecords（发放事实落在记录自己的
 // paymentDate / method / accountId / paidBy 上），此时按记录级「已发放」的实发金额计：
 // 钱当年确实发出去了，返回 0 就是漏算。服务端读路径已补归一化，这里是第二道防线——

@@ -38,7 +38,7 @@ it('shows the payment entry only when the account may register payroll payments'
   const withoutPay = renderToStaticMarkup(
     <CompanyPayrollSummary apiFetch={apiFetch} formatMoney={money} />,
   );
-  expect(withoutPay).toContain('<span>状态</span></div>');
+  expect(withoutPay).toContain('<span>实发工资</span><span>已发工资</span><span>未发工资</span><span>状态</span></div>');
   expect(withoutPay).not.toContain('>操作<');
   expect(withoutPay).not.toContain('payroll-record-pay');
   const withPay = renderToStaticMarkup(
@@ -46,6 +46,18 @@ it('shows the payment entry only when the account may register payroll payments'
   );
   // 静态渲染时还没有记录，能看到的是表头在「状态」之后多出一列「操作」；行内入口由 e2e 覆盖。
   expect(withPay).toContain('<span>状态</span><span>操作</span></div>');
+});
+
+it('puts 已发工资 and 未发工资 right after 实发工资 in the payroll table header', () => {
+  const html = renderToStaticMarkup(
+    <CompanyPayrollSummary apiFetch={apiFetch} formatMoney={money} canPay onPay={() => {}} />,
+  );
+  const head = html.slice(html.indexOf('daily-expense-row-head'), html.indexOf('</div>', html.indexOf('daily-expense-row-head')));
+  const order = ['应发工资', '扣款合计', '实发工资', '已发工资', '未发工资', '状态', '操作'].map(label => head.indexOf(`>${label}<`));
+  expect(order.every(position => position > -1)).toBe(true);
+  expect([...order].sort((a, b) => a - b)).toEqual(order);
+  // 表头顺序：实发工资 → 已发工资 → 未发工资，紧挨着。
+  expect(head).toContain('>实发工资</span><span>已发工资</span><span>未发工资</span><span>状态</span>');
 });
 
 it('keeps the overview payroll KPI on the accrued basis without the retired approval wording', () => {

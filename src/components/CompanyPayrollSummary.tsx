@@ -11,7 +11,7 @@ import { ToolbarClear, ToolbarExport } from "./ui";
 import { DashboardPagination, ScrollableRecords } from "./Common";
 import RecordFilter from "./RecordFilter";
 import { usePagination } from "../hooks/usePagination";
-import { payrollExpenseSummary, payrollPaidSummary } from "../services/payrollExpenseSummary";
+import { payrollExpenseSummary, payrollPaidAndUnpaidMinor, payrollPaidSummary } from "../services/payrollExpenseSummary";
 import { payrollStatusLabels } from "../services/payrollPayments";
 import { downloadCsv } from "../services/csvExport";
 import type { PayrollRecord } from "../types/payroll";
@@ -160,15 +160,20 @@ export function CompanyPayrollSummary({
   const exportRecords = () => {
     downloadCsv(
       [
-        ["月份", "员工", "应发工资", "扣款合计", "实发工资", "状态"],
-        ...filtered.map((record) => [
-          record.month,
-          record.employeeName,
-          record.gross.toFixed(2),
-          record.deduction.toFixed(2),
-          record.net.toFixed(2),
-          statusLabels[record.status] || record.status,
-        ]),
+        ["月份", "员工", "应发工资", "扣款合计", "实发工资", "已发工资", "未发工资", "状态"],
+        ...filtered.map((record) => {
+          const { paidMinor, unpaidMinor } = payrollPaidAndUnpaidMinor(record);
+          return [
+            record.month,
+            record.employeeName,
+            record.gross.toFixed(2),
+            record.deduction.toFixed(2),
+            record.net.toFixed(2),
+            (paidMinor / 100).toFixed(2),
+            (unpaidMinor / 100).toFixed(2),
+            statusLabels[record.status] || record.status,
+          ];
+        }),
       ],
       "工资记录.csv",
     );
@@ -299,16 +304,22 @@ export function CompanyPayrollSummary({
           <span>应发工资</span>
           <span>扣款合计</span>
           <span>实发工资</span>
+          <span>已发工资</span>
+          <span>未发工资</span>
           <span>状态</span>
           {canPay && <span>操作</span>}
         </div>
-        {entries.map((record) => (
+        {entries.map((record) => {
+          const paidAndUnpaid = payrollPaidAndUnpaidMinor(record);
+          return (
           <div className="daily-expense-row payroll-expense-row" key={record.id}>
             <span data-label="月份">{record.month}</span>
             <span data-label="员工">{record.employeeName}</span>
             <strong data-label="应发工资">{formatMoney(record.gross)}</strong>
             <span data-label="扣款合计">{formatMoney(record.deduction)}</span>
             <strong data-label="实发工资">{formatMoney(record.net)}</strong>
+            <strong data-label="已发工资">{formatMoney(paidAndUnpaid.paidMinor / 100)}</strong>
+            <span data-label="未发工资">{formatMoney(paidAndUnpaid.unpaidMinor / 100)}</span>
             <span data-label="状态">{statusLabels[record.status]}</span>
             {canPay && (
               <div className="record-actions">
@@ -324,7 +335,8 @@ export function CompanyPayrollSummary({
               </div>
             )}
           </div>
-        ))}
+          );
+        })}
         {!filtered.length && (
           <div className="empty">
             {loading ? "工资数据加载中…" : "暂无符合筛选条件的工资记录"}
