@@ -9,7 +9,7 @@
 ## tests/unit
 
 - `tests/unit/allocatedInvoiceDialog.spec.tsx`
-- `tests/unit/customerFeeInvoiceRecordsDialog.spec.tsx` —— 票 23：客户费用「查看」弹窗只读展示该费用记录自己的已开票记录（按 fee 来源与 documentId 过滤，同客户的其它费用发票不混入），汇总已开票/应开/待开，即使有发票编辑/作废/删除权限也不出现操作列，空态「暂无已开票记录」。
+- `tests/unit/customerFeeInvoiceRecordsDialog.spec.tsx` —— 票 23 / 29：客户费用「查看」弹窗展示该费用记录自己的已开票记录（按 fee 来源与 documentId 过滤，同客户的其它费用发票不混入），汇总已开票/应开/待开，空态「暂无已开票记录」；调用方传入权限与回调时在「备注」之后出现「操作」列（修改发票 / 删除发票按钮），不传回调或无权限标记时仍只读；已作废行只在 canDeleteVoided 时显示删除按钮。
 - `tests/unit/allocationRecordCard.spec.tsx`
 - `tests/unit/apiClientSlowRequest.spec.ts`
 - `tests/unit/appStateRegistry.spec.ts`
@@ -268,7 +268,7 @@
 - `tests/e2e/inventory.spec.ts`
 - `tests/e2e/inventoryCategories.spec.ts`
 - `tests/e2e/invoice-allocation.spec.ts`
-- `tests/e2e/customer-fee-invoice-records.spec.ts` —— 票 23：客户开票 tab 的客户费用行操作列「查看」按钮（APP 5396、fixture 19461）：打开 `.modal.customer-fee-invoice-records-modal`，标题「已开票记录 · fee」，空态汇总 0.00/1,000.00/1,000.00、8 列无操作列；登记开票 1000 后待开 0.00、登记开票按钮消失但查看按钮仍在，弹窗显示 VIEW-CARD 与备注且无修改/删除按钮。
+- `tests/e2e/customer-fee-invoice-records.spec.ts` —— 票 23 / 29：客户开票 tab 的客户费用行操作列「查看」按钮（APP 5396、fixture 19461）：打开 `.modal.customer-fee-invoice-records-modal`，标题「已开票记录 · fee」，空态汇总 0.00/1,000.00/1,000.00、9 列（备注后多「操作」列）但空态无修改/删除按钮；登记开票 1000 后待开 0.00、登记开票按钮消失但查看按钮仍在，弹窗显示 VIEW-CARD 与备注及「修改发票」「删除发票」按钮；点修改进入「更正发票登记」改备注保存后回到查看弹窗显示新备注；点删除只弹一次「确认删除这张发票？」确认框，确认后弹窗内变空态并刷新为 已开票 0.00 · 应开 1,000.00 · 待开 1,000.00，审计留 `invoice.deleteAllocated`。
 - `tests/e2e/invoice-allocation-record-card.spec.ts`
 - `tests/e2e/invoice-ledger.spec.ts`
 - `tests/e2e/invoice-supplier-costs.spec.ts`
