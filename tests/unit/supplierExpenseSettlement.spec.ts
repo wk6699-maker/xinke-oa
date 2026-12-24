@@ -45,7 +45,7 @@ describe('手工成本并入上下游付款管理', () => {
 
   it('采购单与手工成本两类行都按同一套 7 列布局：费用类型、费用单据各就各位', () => {
     const columns = settlementColumns('purchase');
-    expect(columns).toEqual(['供应商', '费用类型', '费用单据', '应付', '已付款', '退货冲抵', '未付款']);
+    expect(columns).toEqual(['上下游', '费用类型', '费用单据', '应付', '已付款', '退货冲抵', '未付款']);
 
     const purchaseCells = purchaseSettlementCells('华东供应商', 'CG-20261020-00001', { total: 500, paid: 100, offset: 50, remaining: 350 });
     expect(purchaseCells).toEqual(['华东供应商', '—', 'CG-20261020-00001', '500.00', '100.00', '50.00', '350.00']);

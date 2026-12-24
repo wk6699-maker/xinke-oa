@@ -172,7 +172,7 @@ export function updateAllocatedInvoice(inventory, actorId, command, helpers) {
   if (invoice.status !== 'active') throw new Error('已作废发票不能更正');
   if (!Number.isSafeInteger(invoice.version) || invoice.version < 1 || invoice.version === Number.MAX_SAFE_INTEGER || data.invoiceVersion !== invoice.version) throw new Error('发票版本已变化或不正确');
   const reason = String(data.reason || '').trim();
-  if (!reason || reason.length > 500) throw new Error('请填写更正原因（不超过500字）');
+  if (reason.length > 500) throw new Error('更正原因（不超过500字）');
   const note = validateMetadata(data);
   if (registry.model.issues.length) throw new Error('历史发票存在待核实问题，请先核实');
   const sources = resolveInventoryInvoiceSources(inventory, data.allocations, helpers.requirePermission, 'invoiceLedgerEdit', helpers.sourcePayload);
@@ -245,6 +245,62 @@ export function voidAllocatedInvoice(inventory, actorId, command, helpers) {
   store.version++;
   const result = { invoice: structuredClone(target), version: store.version };
   store.audit.push({ id: randomUUID(), operationId, type: 'invoice.voidAllocated', actorId, createdAt, reason, snapshot: structuredClone(result) });
+  Object.defineProperty(store.operations, operationId, { value: { fingerprint, result: structuredClone(result) }, enumerable: true, writable: true, configurable: true });
+  return { inventory: next, result, replay: false };
+}
+
+// 票 27：记录卡片上的「删除」对 active 发票只弹一次确认，确认后一步完成作废并删除，
+// 保留作废审计记录（before 记原有效主票与全部分配，snapshot 记作废后的主票）。
+export function deleteAllocatedInvoice(inventory, actorId, command, helpers) {
+  if (typeof actorId !== 'string' || !actorId.trim()) throw new Error('操作员不正确');
+  if (typeof helpers?.requirePermission !== 'function') throw new Error('缺少发票来源权限校验');
+  helpers.requirePermission('invoiceLedgerView');
+  helpers.requirePermission('invoiceLedgerVoid');
+  helpers.requirePermission('invoiceLedgerDelete');
+  const { operationId, data } = command || {};
+  if (typeof operationId !== 'string' || !operationId.trim() || operationId.length > 200) throw new Error('操作ID不正确');
+  if (!data || typeof data.invoiceId !== 'string') throw new Error('请选择发票主票');
+  const registry = inventory.invoiceRegistry;
+  if (!registry || registry.schemaVersion !== 1 || !Number.isSafeInteger(registry.version) || registry.version < 1
+    || !Array.isArray(registry.model?.invoices) || !Array.isArray(registry.model?.allocations)
+    || !Array.isArray(registry.legacyEntries) || !Array.isArray(registry.audit)
+    || !registry.operations || typeof registry.operations !== 'object' || Array.isArray(registry.operations)) throw new Error('发票主票存储结构异常');
+  if (registry.legacyFingerprint !== legacyFingerprint(inventory)) throw new Error('旧发票登记已变化，请先核对主票存储');
+  const fingerprint = digest({ actorId, type: 'deleteAllocated', data, version: command.version });
+  const previous = Object.hasOwn(registry.operations, operationId) ? registry.operations[operationId] : null;
+  if (previous) {
+    if (previous.fingerprint !== fingerprint) throw new Error('操作ID已用于不同请求');
+    // 重放时主票与分配已从主票存储移除，只能按结果里记录的来源重新授权。
+    const replayAllocations = previous.result?.allocations || [];
+    if (replayAllocations.length) resolveInventoryInvoiceSources(inventory, replayAllocations.map(allocation => ({ ...allocation,
+      version: currentInvoiceSourceVersion(inventory, allocation, helpers.sourcePayload),
+    })), helpers.requirePermission, 'invoiceLedgerVoid', helpers.sourcePayload);
+    return { inventory, result: structuredClone(previous.result), replay: true };
+  }
+  const matches = registry.model.invoices.filter(invoice => invoice.id === data.invoiceId);
+  const invoice = matches.length === 1 ? matches[0] : null;
+  if (!invoice || registry.legacyEntries.some(entry => entry.id === invoice.id)) throw new Error('发票主票不存在');
+  const allocations = registry.model.allocations.filter(item => item.invoiceId === invoice.id);
+  resolveInventoryInvoiceSources(inventory, allocations.map(allocation => ({ ...allocation,
+    version: currentInvoiceSourceVersion(inventory, allocation, helpers.sourcePayload),
+  })), helpers.requirePermission, 'invoiceLedgerVoid', helpers.sourcePayload);
+  if (command.version !== registry.version) throw new Error('发票主票版本已变化，请刷新');
+  if (registry.version === Number.MAX_SAFE_INTEGER) throw new Error('发票主票版本已达到上限');
+  if (invoice.status !== 'active') throw new Error('发票已作废');
+  const rawReason = String(data.reason || '').trim();
+  if (rawReason.length > 500) throw new Error('作废原因（不超过500字）');
+  // 一步删除不要求填原因，审计里记下默认说明（与主票上的作废原因一致）。
+  const reason = rawReason || '删除发票';
+  const next = structuredClone(inventory);
+  const store = next.invoiceRegistry;
+  const createdAt = new Date().toISOString();
+  const voided = { ...structuredClone(invoice), status: 'voided', version: invoice.version + 1, voidedAt: createdAt, voidedBy: actorId, voidReason: reason };
+  store.model.invoices = store.model.invoices.filter(item => item.id !== invoice.id);
+  store.model.allocations = store.model.allocations.filter(item => item.invoiceId !== invoice.id);
+  store.version++;
+  const result = { invoice: voided, allocations: structuredClone(allocations), version: store.version };
+  store.audit.push({ id: randomUUID(), operationId, type: 'invoice.deleteAllocated', actorId, createdAt, reason,
+    before: { invoice: structuredClone(invoice), allocations: structuredClone(allocations) }, snapshot: structuredClone(result) });
   Object.defineProperty(store.operations, operationId, { value: { fingerprint, result: structuredClone(result) }, enumerable: true, writable: true, configurable: true });
   return { inventory: next, result, replay: false };
 }

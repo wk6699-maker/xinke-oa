@@ -37,10 +37,13 @@ describe('Versioned invoice registry candidate transitions', () => {
     const saved = registerAllocatedInvoice(inventory, 'actor', command, helpers);
     const before = structuredClone(saved.inventory);
     const request = { operationId: 'edit', version: 2, data: { ...command.data, invoiceId: saved.result.invoice.id, invoiceVersion: 1, reason: 'Correction' } };
-    for (const data of [{ reason: '' }, { invoiceVersion: 2 }, { amountMinor: 25000, allocations: command.data.allocations.map(item => ({ ...item, amountMinor: 12500 })) }, { date: '2026-02-30' }]) {
+    // 票 27：更正原因不再必填，空原因可以通过校验（其余非法输入仍须拒绝）。
+    for (const data of [{ invoiceVersion: 2 }, { amountMinor: 25000, allocations: command.data.allocations.map(item => ({ ...item, amountMinor: 12500 })) }, { date: '2026-02-30' }]) {
       expect(() => updateAllocatedInvoice(saved.inventory, 'actor', { ...request, data: { ...request.data, ...data } }, helpers)).toThrow();
       expect(saved.inventory).toEqual(before);
     }
+    const noReason = updateAllocatedInvoice(saved.inventory, 'actor', { ...request, operationId: 'edit-no-reason', data: { ...request.data, reason: '' } }, helpers);
+    expect(noReason.result.invoice.version).toBe(2);
     expect(() => updateAllocatedInvoice(saved.inventory, 'actor', { ...request, version: 1 }, helpers)).toThrow('版本已变化');
     const second = registerAllocatedInvoice(saved.inventory, 'actor', { ...command, operationId: 'second', version: 2, data: { ...command.data, number: 'INV-2', amountMinor: 5000, allocations: command.data.allocations.map(item => ({ ...item, amountMinor: 2500, quantityUnits: 1 })) } }, helpers);
     expect(() => updateAllocatedInvoice(second.inventory, 'actor', { ...request, version: 3, data: { ...request.data, number: 'INV-2' } }, helpers)).toThrow('已登记');

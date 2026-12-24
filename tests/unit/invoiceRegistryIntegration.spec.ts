@@ -40,6 +40,35 @@ describe('Allocated invoice inventory integration', () => {
     expect(inventoryCommand(deleted.payload, 'reader', deletion).replay).toBe(true);
   });
 
+  it('deletes an active allocated invoice in one step with void and delete permission and keeps the void audit', () => {
+    const saved = inventoryCommand(fixture(), 'admin', allocate());
+    const request = { type: 'invoice.deleteAllocated', operationId: 'delete-allocated', data: { registryVersion: 2, invoiceId: saved.result.invoice.id } };
+    saved.payload.permissionGroups[0].permissions = ['inventory', 'invoiceLedgerView', 'invoiceLedgerDelete'];
+    expect(() => inventoryCommand(saved.payload, 'reader', request)).toThrow('FORBIDDEN');
+    saved.payload.permissionGroups[0].permissions = ['inventory', 'invoiceLedgerView', 'invoiceLedgerVoid'];
+    expect(() => inventoryCommand(saved.payload, 'reader', request)).toThrow('FORBIDDEN');
+    saved.payload.permissionGroups[0].permissions = ['inventory', 'invoiceLedgerView', 'invoiceLedgerVoid', 'invoiceLedgerDelete', 'inventoryPurchaseView', 'inventoryCost'];
+    expect(() => inventoryCommand(saved.payload, 'reader', { ...request, data: { ...request.data, registryVersion: 1 } })).toThrow('版本');
+    expect(() => inventoryCommand(saved.payload, 'reader', { ...request, data: { ...request.data, invoiceId: 'missing' } })).toThrow('发票主票不存在');
+    const deleted = inventoryCommand(saved.payload, 'reader', request);
+    expect(deleted.result.invoice).toMatchObject({ status: 'voided', voidedBy: 'reader', voidReason: '删除发票' });
+    expect(deleted.payload.inventory.invoiceRegistry.model.invoices).toEqual([]);
+    expect(deleted.payload.inventory.invoiceRegistry.model.allocations).toEqual([]);
+    expect(deleted.payload.inventory.invoiceRegistry.version).toBe(3);
+    expect(deleted.payload.inventory.invoiceRegistry.audit.at(-1)).toMatchObject({ type: 'invoice.deleteAllocated', actorId: 'reader', before: { invoice: { status: 'active' } }, snapshot: { invoice: { status: 'voided' } } });
+    expect(inventoryView(JSON.parse(JSON.stringify(deleted.payload)), 'admin').invoiceEntries).toEqual([]);
+    expect(inventoryCommand(deleted.payload, 'reader', request).replay).toBe(true);
+    const replacement = allocate();
+    replacement.data.registryVersion = 3;
+    expect(inventoryCommand(deleted.payload, 'admin', replacement).result.invoice.number).toBe('N-1');
+  });
+
+  it('refuses one-step delete for an already voided invoice and keeps the void path', () => {
+    const saved = inventoryCommand(fixture(), 'admin', allocate());
+    const voided = inventoryCommand(saved.payload, 'admin', { type: 'invoice.voidAllocated', operationId: 'void-first', data: { registryVersion: 2, invoiceId: saved.result.invoice.id, reason: 'Incorrect' } });
+    expect(() => inventoryCommand(voided.payload, 'admin', { type: 'invoice.deleteAllocated', operationId: 'delete-voided', data: { registryVersion: 3, invoiceId: saved.result.invoice.id } })).toThrow('发票已作废');
+  });
+
   it('deletes voided legacy entries without restoring them from the registry', () => {
     const saved = inventoryCommand(fixture(), 'admin', legacy());
     const voided = inventoryCommand(saved.payload, 'admin', { type: 'invoice.void', operationId: 'legacy-void', data: { entryId: saved.result.id, version: 2, reason: 'Incorrect' } });

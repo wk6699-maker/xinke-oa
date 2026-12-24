@@ -70,7 +70,9 @@ test('invoice registration, attachment persistence and mobile scrolling', async 
   await expect(feeModal.getByLabel('发票号码')).toBeVisible();
   await feeModal.getByRole('button', { name: '关闭', exact: true }).click();
   await page.getByRole('tab', { name: '采购收票', exact: true }).click();
-  await page.getByRole('button', { name: '登记收票', exact: true }).click();
+  // 票 27：采购收票页签每行都有「查看」与「登记」两个按钮。
+  await expect(page.locator('.invoice-document-table').getByRole('row').filter({ hasText: draft.id }).getByRole('button', { name: '查看', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '登记', exact: true }).click();
   const modal = page.locator('.modal');
   const sourceId = draft.lines[0].id;
   await modal.getByLabel('发票日期').fill('2026-11-17');

@@ -10,7 +10,7 @@ import { invoicePermissions, invoiceTypes } from '../shared/invoice-ledger.mjs';
 import { invoiceCommand, recordInvoiceChange } from './invoice-ledger.mjs';
 import { correctLegacyInvoice, legacyInvoiceHistory } from './legacy-invoice-correction.mjs';
 import { invoiceRegistryEntries, invoiceRegistryModel } from '../shared/invoice-registry-view.mjs';
-import { registerAllocatedInvoice, updateAllocatedInvoice, voidAllocatedInvoice } from './invoice-registry.mjs';
+import { registerAllocatedInvoice, updateAllocatedInvoice, voidAllocatedInvoice, deleteAllocatedInvoice } from './invoice-registry.mjs';
 import { canReadAllocatedInvoice, canReadInvoiceHistory } from './invoice-access.mjs';
 import { resolveCustomerInvoiceSource } from './customer-invoice-sources.mjs';
 import { saleFeeInvoiceLinks, costPurchaseInvoiceLinks } from './invoice-business-links.mjs';
@@ -827,15 +827,15 @@ export function inventoryCommand(payload, userId, command) {
   const customerRefundCommand = ['refund.save', 'refund.edit', 'refund.delete'].includes(command.type);
   if (command.type.startsWith('invoice.')) {
     requirePermission(payload, userId, 'invoiceLedgerView');
-    requirePermission(payload, userId, ['invoice.updateAllocated', 'invoice.correctLegacy'].includes(command.type) ? 'invoiceLedgerEdit' : ['invoice.void', 'invoice.voidAllocated'].includes(command.type) ? 'invoiceLedgerVoid' : command.type === 'invoice.deleteVoided' ? 'invoiceLedgerDelete' : 'invoiceLedgerCreate');
+    requirePermission(payload, userId, ['invoice.updateAllocated', 'invoice.correctLegacy'].includes(command.type) ? 'invoiceLedgerEdit' : ['invoice.void', 'invoice.voidAllocated'].includes(command.type) ? 'invoiceLedgerVoid' : ['invoice.deleteVoided', 'invoice.deleteAllocated'].includes(command.type) ? 'invoiceLedgerDelete' : 'invoiceLedgerCreate');
   }
   if (customerRefundCommand) requireCustomerRefundCommand(payload, userId, command.type);
   else requirePermission(payload, userId, 'inventory');
   if (payload.users?.find(user => user.id === userId)?.role === '查看者') throw new Error('FORBIDDEN');
   const next = structuredClone(payload);
   const { inventory, suppliers } = inventoryState(payload);
-  if (['invoice.allocate', 'invoice.updateAllocated', 'invoice.voidAllocated'].includes(command.type)) {
-    const transition = command.type === 'invoice.allocate' ? registerAllocatedInvoice : command.type === 'invoice.updateAllocated' ? updateAllocatedInvoice : voidAllocatedInvoice;
+  if (['invoice.allocate', 'invoice.updateAllocated', 'invoice.voidAllocated', 'invoice.deleteAllocated'].includes(command.type)) {
+    const transition = command.type === 'invoice.allocate' ? registerAllocatedInvoice : command.type === 'invoice.updateAllocated' ? updateAllocatedInvoice : command.type === 'invoice.voidAllocated' ? voidAllocatedInvoice : deleteAllocatedInvoice;
     const executed = transition(inventory, userId, { ...command, version: command.data?.registryVersion }, {
       requirePermission: key => requirePermission(payload, userId, key), paymentAttachments, sourcePayload: payload,
     });

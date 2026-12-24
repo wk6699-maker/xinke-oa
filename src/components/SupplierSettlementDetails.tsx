@@ -14,7 +14,8 @@ export type SettlementJump = { kind: string; supplierId: string; unknown: boolea
 export type SettlementRow = { id: string; date?: string; status?: string; cells: (string | number)[]; action?: React.ReactNode; settlementAmounts?: { total: number; paid?: number; offset: number; remaining?: number }; /** 行内可点开的单元格（下标 → 打开详情） */ cellLinks?: Partial<Record<number, () => void>>; /** 手工成本行的标记，采购结算列表据此把两类行放进同一张表 */ settlementSource?: 'supplierExpense' };
 
 export function settlementColumns(kind: 'purchase' | 'supplierReturn'): string[] {
-  return kind === 'purchase' ? ['供应商', '费用类型', '费用单据', '应付', '已付款', '退货冲抵', '未付款'] : ['供应商', '退货单据', '应退', '退款已到账', '已冲抵', '供应商待退款'];
+  // 票 27：上下游付款管理页首列表头改为「上下游」（只改表头文字，不改该列数据与取值）；退款管理仍为「供应商」。
+  return kind === 'purchase' ? ['上下游', '费用类型', '费用单据', '应付', '已付款', '退货冲抵', '未付款'] : ['供应商', '退货单据', '应退', '退款已到账', '已冲抵', '供应商待退款'];
 }
 
 export function settlementTotals(rows: SettlementRow[]) {

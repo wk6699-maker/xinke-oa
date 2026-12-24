@@ -54,7 +54,7 @@ test('purchase receipts include required manual costs without counting unregiste
   await expect(row).toHaveCount(0);
   await page.getByLabel('发票分类', { exact: true }).selectOption('vat1General');
   await expect(row).toBeVisible();
-  await row.getByRole('button', { name: '登记收票', exact: true }).click();
+  await row.getByRole('button', { name: '登记', exact: true }).click();
   const modal = page.locator('.modal');
   await expect(modal.getByLabel('登记类型', { exact: true })).toHaveValue('purchase');
   await expect(modal.getByLabel('发票总金额')).toHaveValue('1000.00');
@@ -64,8 +64,21 @@ test('purchase receipts include required manual costs without counting unregiste
   await modal.getByRole('button', { name: '保存登记', exact: true }).click();
   await expect(modal).toHaveCount(0);
   await expect(row).toContainText('待收 0.00');
-  await expect(row.getByRole('button', { name: '登记收票' })).toHaveCount(0);
+  // 票 27：所有行都显示「登记」「查看」——收满后按钮仍在，且「查看」能打开已收票记录。
+  await expect(row.getByRole('button', { name: '登记', exact: true })).toBeVisible();
+  await expect(row.getByRole('button', { name: '查看', exact: true })).toBeVisible();
   await expect(received).toHaveText('1000.00');
+  await row.getByRole('button', { name: '查看', exact: true }).click();
+  const records = page.locator('.modal.purchase-invoice-records-modal');
+  await expect(records.locator('h3')).toHaveText('已收票记录 · 202611190002');
+  const recordCard = records.locator('.invoice-record-card');
+  await expect(recordCard.locator('.invoice-record-head span')).toHaveText('已收票 ¥1,000.00 · 应收 ¥1,000.00 · 待收 ¥0.00');
+  await expect(recordCard.locator('tbody tr').filter({ hasText: 'COST-202611190002' })).toHaveCount(1);
+  await expect(recordCard.locator('tbody tr').filter({ hasText: 'COST-202611190002' })).toContainText('第一笔成本供应商收票');
+  // 只读弹窗：没有修改 / 删除按钮。
+  await expect(recordCard.getByRole('button', { name: /修改发票|删除发票/ })).toHaveCount(0);
+  await records.getByRole('button', { name: '关闭已收票记录', exact: true }).click();
+  await expect(records).toHaveCount(0);
   const search = page.getByLabel('搜索发票台账管理', { exact: true });
   await search.fill('第一笔成本供应商收票');
   await expect(row).toBeVisible();

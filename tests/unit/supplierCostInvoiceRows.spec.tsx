@@ -31,12 +31,17 @@ it('includes manual supplier costs and counts only active exact-source allocatio
 
 it('renders all eleven purchase columns, source navigation, invoice type and registration permission', () => {
   const source = supplierCostInvoiceRows(data)[0];
-  const render = (inventory: InventoryData, remainingMinor = source.remainingMinor) => renderToStaticMarkup(createElement(SupplierCostInvoiceRow, {
-    source: { ...source, remainingMinor }, data: inventory, busy: false, onRegister: () => {}, onOpenSource: () => {},
+  const render = (inventory: InventoryData, remainingMinor = source.remainingMinor, onView?: () => void) => renderToStaticMarkup(createElement(SupplierCostInvoiceRow, {
+    source: { ...source, remainingMinor }, data: inventory, busy: false, onRegister: () => {}, onView, onOpenSource: () => {},
   }));
   const html = render(data);
   expect(html.match(/<td[ >]/g)).toHaveLength(11);
-  for (const text of ['202611190002', '测试供应商', '设备费用', '1%普票', '250.00', '应收 1000.00', '待收 750.00', '登记收票', '查看成本明细']) expect(html).toContain(text);
-  expect(render({ ...data, permissions: ['invoiceLedgerView'] })).not.toContain('登记收票');
-  expect(render(data, 0)).not.toContain('登记收票');
+  for (const text of ['202611190002', '测试供应商', '设备费用', '1%普票', '250.00', '应收 1000.00', '待收 750.00', '登记', '查看成本明细']) expect(html).toContain(text);
+  expect(render({ ...data, permissions: ['invoiceLedgerView'] })).not.toContain('登记');
+  // 票 27：所有行都显示「登记」——未收满、已收满（remainingMinor=0）都保留按钮。
+  expect(render(data, 0)).toContain('登记');
+  // 查看按钮由调用方传入回调后渲染，所有行（含已收满）都显示。
+  expect(render(data, 0, () => {})).toContain('查看');
+  expect(render(data)).not.toContain('>查看<');
+  expect(render(data)).not.toContain('查看</button>');
 });

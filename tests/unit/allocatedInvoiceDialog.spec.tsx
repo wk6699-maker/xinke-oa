@@ -86,3 +86,33 @@ it('shows customer fees and independent sales but excludes linked dispatches', (
   expect(html).toContain('aria-label="选择 sale sale-line"');
   expect(html).not.toContain('data-invoice-child="sale-fee"');
 });
+
+it('corrects an allocated invoice without the business source table, change reason or editable amount', () => {
+  const data = {
+    ...inventory,
+    permissions: ['invoiceLedgerView', 'invoiceLedgerEdit', 'invoiceLedgerVoid', 'invoiceLedgerDelete', 'inventoryDispatchView', 'inventorySalePrice', 'clients'],
+    invoiceRegistryVersion: 5,
+    invoiceModel: {
+      schemaVersion: 2,
+      invoices: [{ id: 'invoice-1', direction: 'customer', amountMinor: 10000, status: 'active', version: 2, number: 'MANUAL-EDIT', date: '2026-12-01', invoiceType: 'vat13Special', note: '原备注', partyId: 'client', attachments: [] }],
+      allocations: [{ id: 'allocation-1', invoiceId: 'invoice-1', sourceType: 'dispatchLine', sourceId: 'first-line', documentId: 'first', amountMinor: 10000, quantityUnits: 1, quantityPrecision: 0 }],
+      issues: [],
+    },
+  } as unknown as InventoryData;
+  const html = renderToStaticMarkup(createElement(AllocatedInvoiceDialog, {
+    data, editInvoiceId: 'invoice-1', busy: false, error: '', onClose: () => {}, onSave: async () => true, onUpload: async () => [],
+  }));
+  expect(html).toContain('更正发票登记');
+  expect(html).toContain('invoice-form-grid invoice-allocation-grid-edit');
+  expect(html).not.toContain('更正原因');
+  expect(html).not.toContain('业务来源');
+  expect(html).not.toContain('搜索单据、商品、型号或费用记录');
+  expect(html).not.toContain('业务来源分页');
+  expect(html).toContain('aria-label="登记类型" readOnly="" value="客户开票"');
+  expect(html).toContain('aria-label="往来单位" readOnly="" value="Customer A"');
+  expect(html).toMatch(/<label>发票总金额<input[^>]*readOnly=""/);
+  // 记录卡片在表单字段之前，且「保存登记」按钮仍在。
+  expect(html.indexOf('invoice-record-card')).toBeLessThan(html.indexOf('invoice-form-grid'));
+  expect(html).toContain('保存登记');
+  expect(html).not.toContain('更新业务来源');
+});

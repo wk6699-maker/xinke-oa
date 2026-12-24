@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：231 个文件；E2E：52 个文件。
+单元：231 个文件；E2E：53 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -272,6 +272,7 @@
 - `tests/e2e/invoice-allocation-record-card.spec.ts`
 - `tests/e2e/invoice-ledger.spec.ts`
 - `tests/e2e/invoice-supplier-costs.spec.ts`
+- `tests/e2e/invoice-purchase-row-actions.spec.ts` —— 票 27：采购收票页签所有行操作列都有「查看」与「登记」（不再有「登记收票」、不限未收满）；「查看」打开 `.modal.purchase-invoice-records-modal` 只读卡片（标题 `已收票记录 · 单据号`、汇总 已收票/应收/待收、无修改/删除/登记按钮）；「登记」打开多业务登记发票弹窗并预选该行，收满后按钮仍在、该行不可再选。
 - `tests/e2e/isolated-full.spec.ts`
 - `tests/e2e/mobile-layout.spec.ts`
 - `tests/e2e/navigation-reorg.spec.ts` —— 票 06 收口后的五条导航路径：发票台账管理仍在台账组、借款还款管理仍在财务组、退款管理是财务组单一入口（客户+供应商两页签）、公司费用管理是台账组三项之一（三页签且工资录入能力在位）、只有「查看本人工资条」权限的普通员工仍能看到公司费用管理并落到工资管理页签看到自己的工资条。

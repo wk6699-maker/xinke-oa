@@ -147,7 +147,8 @@ test('手工成本从客户详情新增后立即并入上下游付款管理', as
   await sidebar.getByRole('button', { name: '上下游付款管理', exact: true }).click();
   const settlement = page.getByRole('region', { name: '上下游付款管理', exact: true });
   await expect(settlement).toBeVisible();
-  await expect(settlement.locator('thead th')).toHaveText(['供应商', '费用类型', '费用单据', '应付', '已付款', '退货冲抵', '未付款', '操作']);
+  // 票 27：上下游付款管理页首列表头改名「上下游」（只改表头文字，列内数据仍为往来单位名称）。
+  await expect(settlement.locator('thead th')).toHaveText(['上下游', '费用类型', '费用单据', '应付', '已付款', '退货冲抵', '未付款', '操作']);
   await expect(settlement.locator('tbody tr')).toHaveCount(4);
   await expect(settlement).not.toContainText(autoExpense.note as string);
 
@@ -244,7 +245,7 @@ test('手工成本从客户详情新增后立即并入上下游付款管理', as
   const download = await downloadPromise;
   const fs = await import('node:fs/promises');
   const csv = await fs.readFile(await download.path(), 'utf8');
-  expect(csv).toContain('"供应商","费用类型","费用单据"');
+  expect(csv).toContain('"上下游","费用类型","费用单据"');
   expect(csv).toContain(purchaseNumber);
   expect(csv).toContain(newNumber);
   expect(csv).toContain(legacyNumbers['legacy-matched']);

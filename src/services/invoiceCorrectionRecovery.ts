@@ -14,7 +14,7 @@ function validate(value: unknown, userId: string): InvoiceCorrectionCommand {
   const data = command?.data;
   if (!nonempty(userId) || entry?.version !== 1 || entry.userId !== userId || !command || !nonempty(command.operationId) || command.operationId.length > 180 ||
       !['invoice.correctLegacy', 'invoice.updateAllocated'].includes(command.type) || !data || Array.isArray(data) ||
-      !nonempty(data.reason) || data.reason.length > 500 || !nonempty(data.number) || !nonempty(data.date) || !nonempty(data.note) || !Array.isArray(data.attachments)) throw failure();
+      (data.reason !== undefined && data.reason !== null && (typeof data.reason !== 'string' || data.reason.length > 500)) || !nonempty(data.number) || !nonempty(data.date) || !nonempty(data.note) || !Array.isArray(data.attachments)) throw failure();
   if (command.type === 'invoice.correctLegacy') {
     if (!nonempty(data.entryId) || !version(data.entryVersion)) throw failure();
   } else if (!nonempty(data.invoiceId) || !version(data.invoiceVersion) || !version(data.registryVersion) || !Array.isArray(data.allocations) || !data.allocations.length || !Number.isSafeInteger(data.amountMinor) || Number(data.amountMinor) <= 0) throw failure();

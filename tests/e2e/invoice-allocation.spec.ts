@@ -77,7 +77,7 @@ test('business invoice pagination preserves selections and amounts across search
   await openSidebarGroup(page, '公司台账管理');
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
   await page.getByRole('tab', { name: '采购收票', exact: true }).click();
-  await page.locator('.invoice-document-table').getByRole('row').filter({ hasText: documents[0].id }).getByRole('button', { name: '登记收票', exact: true }).click();
+  await page.locator('.invoice-document-table').getByRole('row').filter({ hasText: documents[0].id }).getByRole('button', { name: '登记', exact: true }).click();
   const dialog = page.locator('.invoice-allocation-form');
   const pagination = dialog.getByRole('navigation', { name: '业务来源分页' });
   const sourceTable = dialog.locator('table').first();
@@ -131,7 +131,9 @@ test('purchase invoice status reads the intake product line without a ledger edi
   expect(invoiceStatus).toBeGreaterThan(0);
   await expect(row.getByRole('cell').nth(invoiceStatus)).toHaveText('13%专票');
   await expect(row.getByRole('cell').nth(invoiceStatus).locator('select')).toHaveCount(0);
-  await expect(row.getByRole('button', { name: '登记收票', exact: true })).toBeVisible();
+  // 票 27：采购收票页签每行都有「查看」与「登记」两个按钮。
+  await expect(row.getByRole('button', { name: '查看', exact: true })).toBeVisible();
+  await expect(row.getByRole('button', { name: '登记', exact: true })).toBeVisible();
   await reloadAndWaitForApp(page);
   await expect(page.locator('.invoice-document-table').getByRole('row').filter({ hasText: draft.body.result.id }).getByRole('cell').nth(invoiceStatus)).toHaveText('13%专票');
   const editable = await api.command({ type: 'document.save', data: { kind: 'purchase', date: '2026-11-23', supplierId: supplier.id, lines: [{ productId: product.id, quantity: 1, unitPrice: 100, invoiceStatus: 'vat13Special', supplierPaymentStatus: 'onAccount' }] } });
@@ -523,15 +525,25 @@ test('manual fee invoice allocates amounts without product quantities', async ({
   // 更正入口是历史记录行上的「修改」图标（InvoiceLedger.tsx:272 → setEditInvoiceId），台账工具栏没有更正下拉。
   await page.getByRole('row').filter({ hasText: 'MANUAL-BROWSER' }).getByRole('button', { name: '修改', exact: true }).click();
   await expect(modal).toContainText('更正发票登记');
+  // 票 27：更正弹窗不再有「更正原因」输入。
+  await expect(modal.getByLabel('更正原因', { exact: true })).toHaveCount(0);
+  await expect(modal.getByLabel('发票总金额', { exact: true })).toHaveAttribute('readonly', '');
   await modal.getByLabel('备注（必填）').fill('Verified manual fee invoice');
-  await modal.getByLabel('更正原因', { exact: true }).fill('Correct manual fee evidence');
   await modal.getByRole('button', { name: '保存登记', exact: true }).click();
   await expect(modal).toHaveCount(0);
   // 变更记录弹窗没有打开入口（InvoiceLedger.tsx:247 的 historyInvoiceId 从未被 set），改用接口核对。
   const corrected = (await api.request('/api/inventory')).body;
   const correctionHistory = (corrected.invoiceHistory || []).filter(event => event.snapshot.invoice.id === invoice.id);
-  expect(correctionHistory.some(event => event.type === 'invoice.updateAllocated' && event.reason === 'Correct manual fee evidence')).toBe(true);
-  expect(corrected.invoiceModel.invoices.find(item => item.id === invoice.id).version).toBe(invoice.version + 1);
+  const correctionEvent = correctionHistory.find(event => event.type === 'invoice.updateAllocated');
+  expect(correctionEvent?.snapshot.invoice.note).toBe('Verified manual fee invoice');
+  expect(correctionEvent?.reason).toBe('');
+  const correctedInvoice = corrected.invoiceModel.invoices.find(item => item.id === invoice.id);
+  expect(correctedInvoice.version).toBe(invoice.version + 1);
+  // 票 27：更正只改备注，金额与业务来源原样沿用。
+  expect(correctedInvoice.amountMinor).toBe(10000);
+  expect(corrected.invoiceModel.allocations.filter(item => item.invoiceId === invoice.id)).toEqual([
+    expect.objectContaining({ sourceType: 'fee', sourceId: record.id, documentId: record.docId, amountMinor: 10000 }),
+  ]);
   expect((await api.request('/api/state')).body.payload.records.find(item => item.id === record.id).amount).toBe(updated.amount);
 });
 
@@ -1051,10 +1063,12 @@ test('allocated invoice keeps retries exact, shares attachments and voids all al
   const historyRow = page.getByRole('row').filter({ hasText: 'ALLOC-2026' }).first();
   await historyRow.getByRole('button', { name: '修改', exact: true }).click();
   await expect(modal).toContainText('更正发票登记');
-  await modal.getByLabel('发票总金额').fill('450');
-  await modal.getByLabel(`分配金额 ${draft.lines[0].id}`, { exact: true }).fill('180');
-  await modal.getByLabel(`分配金额 ${draft.lines[1].id}`, { exact: true }).fill('270');
-  await modal.getByLabel('更正原因', { exact: true }).fill('Correct recorded amount');
+  // 票 27：更正弹窗去掉业务来源表格与更正原因，发票总金额只读，保存时沿用原业务分配。
+  await expect(modal.getByPlaceholder('搜索单据、商品、型号或费用记录')).toHaveCount(0);
+  await expect(modal.getByLabel('更正原因', { exact: true })).toHaveCount(0);
+  await expect(modal.getByLabel('发票总金额')).toHaveValue('500.00');
+  await expect(modal.getByLabel('发票总金额')).toHaveAttribute('readonly', '');
+  await modal.getByLabel('备注（必填）').fill('Corrected allocation evidence');
   const editRequests: unknown[] = [];
   await page.route('**/api/inventory/commands', async route => {
     const input = route.request().postDataJSON();
@@ -1076,15 +1090,20 @@ test('allocated invoice keeps retries exact, shares attachments and voids all al
   expect(editRequests).toHaveLength(2);
   expect(editRequests[0]).toEqual(editRequests[1]);
   await page.unroute('**/api/inventory/commands');
-  await expect(page.locator('.invoice-statistics strong').nth(0)).toHaveText('450.00');
+  await expect(page.locator('.invoice-statistics strong').nth(0)).toHaveText('500.00');
   // 变更记录弹窗（historyInvoiceId）已无入口，历史页签直接呈现更正后的行与附件。
-  // 行内金额是本行分配额（450 拆成 180 + 270），发票总额看上方统计。
-  await expect(historyRow).toContainText('270.00');
+  // 行内金额是本行分配额（沿用原分配 200 + 300），发票总额看上方统计。
+  await expect(historyRow).toContainText('300.00');
   const historyAttachment = historyRow.getByRole('link', { name: 'allocation.txt' }).first();
   expect((await page.request.get(new URL((await historyAttachment.getAttribute('href'))!, page.url()).href)).ok()).toBe(true);
   const stateAfterEdit = (await api.request('/api/inventory')).body;
   const editEvent = (stateAfterEdit.invoiceHistory || []).find(event => event.type === 'invoice.updateAllocated' && event.snapshot.invoice.number === 'ALLOC-2026');
-  expect(editEvent?.note || editEvent?.reason || JSON.stringify(editEvent)).toContain('Correct recorded amount');
+  expect(editEvent?.snapshot.invoice.note).toContain('Corrected allocation evidence');
+  expect(editEvent?.reason).toBe('');
+  // 更正沿用原业务分配：金额与两条分配都不变。
+  const editedInvoice = stateAfterEdit.invoiceModel.invoices.find(item => item.number === 'ALLOC-2026');
+  expect(editedInvoice.amountMinor).toBe(50000);
+  expect(stateAfterEdit.invoiceModel.allocations.filter(item => item.invoiceId === editedInvoice.id).map(item => item.amountMinor).sort((a, b) => a - b)).toEqual([20000, 30000]);
   await historyRow.getByRole('button', { name: '作废', exact: true }).click();
   await expect(modal).toContainText('作废整张发票及所有分配');
   await modal.getByLabel('作废原因').fill('Correction');
