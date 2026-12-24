@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { PayrollPaymentForm, payrollPaymentIssue, payrollPaymentMissing, payrollPaymentSubmitIssue, type PayrollPaymentDraft, type PayrollPaymentHistoryRow } from '../../src/components/PayrollPaymentDialog';
 
-const record = { id: 'record-1', employeeName: '王科', month: '2026-11', recordNumber: 'GZ-202611-00001' };
+const record = { id: 'record-1', employeeName: '王科', month: '2026-11', recordNumber: 'GZ-202611-00001', note: '工资记录备注' };
 const context = { id: 'record-1', docId: 'GZ-202611-00001', amountMinor: 800000, paidMinor: 300000, remainingMinor: 500000 };
 
 const draft = (extra: Partial<PayrollPaymentDraft> = {}): PayrollPaymentDraft => ({
@@ -11,6 +11,7 @@ const draft = (extra: Partial<PayrollPaymentDraft> = {}): PayrollPaymentDraft =>
 
 const historyRow = (extra: Partial<PayrollPaymentHistoryRow> = {}): PayrollPaymentHistoryRow => ({
   id: 'payment-1', date: '2026-11-20', amount: 3000, method: '银行转账', note: '第一期',
+  accountId: 'account-bank', accountName: '工商银行基本户',
   attachments: [], operatorId: 'admin', operatorName: 'Admin', status: 'pending', ...extra,
 });
 
@@ -107,7 +108,6 @@ it('lays out the three sections of the daily-expense payment dialog: summary, hi
   }
   expect(closed).toContain('2026-11-20');
   expect(closed).toContain('3000.00');
-  expect(closed).toContain('第一期');
   expect(closed).toContain('待补录');
   // 表单收起时只剩「登记付款」入口，付款字段一概不渲染。
   expect(closed).toContain('登记付款');
@@ -135,4 +135,28 @@ it('renders the 登记付款 entry disabled while the payment context is still l
   const html = renderClosed({ loaded: false, context: { amountMinor: 0, paidMinor: 0, remainingMinor: 0 } });
   expect(html).toContain('payroll-payment-add');
   expect(html).toMatch(/class="secondary-btn payroll-payment-add" disabled/);
+});
+
+
+// 票 26：明细表「方式」列直接显示真实账户名（不再显示「银行转账」这类方式文字或占位「—」），
+// 「备注」列显示工资记录自己的备注；弹窗宽度独立于工资编辑弹窗。
+it('shows the real account name in the 方式 column instead of the payment method', () => {
+  const html = renderClosed();
+  expect(html).toContain('工商银行基本户');
+  expect(html).not.toContain('银行转账');
+  // 没有账户名时退回账户 id，再没有才显示占位。
+  expect(renderClosed({ history: [historyRow({ accountName: '', accountId: 'account-9' })] })).toContain('account-9');
+  expect(renderClosed({ history: [historyRow({ accountName: '', accountId: '' })] })).toContain('<td>-</td>');
+});
+
+it('shows the payroll record note in the 备注 column, not the payment note', () => {
+  const html = renderClosed();
+  expect(html).toContain('工资记录备注');
+  expect(html).not.toContain('第一期');
+  // 工资记录没有备注时显示占位。
+  expect(renderClosed({ record: { ...record, note: '   ' } })).toContain('<td>-</td>');
+});
+
+it('marks the payment dialog with its own class so its width can be widened without touching the salary editor', () => {
+  expect(renderClosed()).toContain('class="modal payroll-modal payroll-editor payroll-payment-dialog"');
 });

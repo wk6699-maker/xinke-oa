@@ -192,6 +192,15 @@ test('工资登记付款页签保留六列并能登记付款，保存后表单�
   // 保存后不关窗：明细表立刻有这一笔，表单收起，入口重新可用。
   await expect(dialog.locator('.payroll-payment-list tbody tr')).toHaveCount(1);
   await expect(dialog.locator('.payroll-payment-list')).toContainText('300.00');
+  // 票 26：方式列显示真实账户名（不再是「银行转账」这类方式文字），备注列显示工资记录自己的备注（「板块用例」），
+  // 弹窗加宽到 920px 以内（540px 的旧宽度会把右侧的经办人、状态、操作列挤出可视区）。
+  const paymentRow = dialog.locator('.payroll-payment-list tbody tr').first();
+  await expect(paymentRow.locator('td').nth(2)).toHaveText('工资付款账户');
+  await expect(paymentRow.locator('td').nth(3)).toHaveText('板块用例');
+  const dialogWidth = await dialog.evaluate(element => element.getBoundingClientRect().width);
+  expect(dialogWidth).toBeGreaterThan(600);
+  await expect(dialog.getByRole('button', { name: /修改工资付款/ })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /删除工资付款/ })).toBeVisible();
   await expect(dialog.locator('.payroll-payment-add')).toBeVisible();
   await expect(dialog.getByLabel('工资付款金额', { exact: true })).toHaveCount(0);
   // 弹窗里有两个「关闭」：右上角的图标按钮与底部常驻按钮，取底部那个。

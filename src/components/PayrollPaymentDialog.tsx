@@ -28,6 +28,8 @@ export type PayrollPaymentHistoryRow = {
   recordNumber?: string;
   // 票 07：明细行带上原账户，编辑时按原账户回填。
   accountId?: string;
+  // 票 26：明细行带上账户名称，表格「方式」列直接显示真实账户。
+  accountName?: string;
 };
 
 export type PayrollPaymentContext = { id: string; docId: string; amountMinor: number; paidMinor: number; remainingMinor: number; fingerprint: string; history?: PayrollPaymentHistoryRow[] };
@@ -77,7 +79,7 @@ export function payrollPaymentSubmitIssue(draft: PayrollPaymentDraft, context: P
 }
 
 export function PayrollPaymentForm({ record, context, loaded, history, draft, busy, error, canSubmit, formOpen, editingPaymentId, canEditPayment = false, canDeletePayment = false, onOpenForm, onCancelForm, onEditPayment, onDeletePayment, onChange, onUpload, onRemoveAttachment, onClose, onSubmit }: {
-  record: Pick<PayrollRecord, 'id' | 'employeeName' | 'month'>;
+  record: Pick<PayrollRecord, 'id' | 'employeeName' | 'month'> & { note?: string };
   context: Pick<PayrollPaymentContext, 'amountMinor' | 'paidMinor' | 'remainingMinor'>;
   /** 付款上下文是否已到。未到时入口按钮照样渲染、只是禁用，避免用例与用户点空。 */
   loaded: boolean;
@@ -106,7 +108,7 @@ export function PayrollPaymentForm({ record, context, loaded, history, draft, bu
   const canRegister = !loaded || context.remainingMinor > 0;
   const showActions = canEditPayment || canDeletePayment;
   const editing = Boolean(editingPaymentId);
-  return <Modal title={editing ? '修改工资付款' : '登记工资付款'} onClose={() => { if (!busy) onClose(); }} className="payroll-modal payroll-editor">
+  return <Modal title={editing ? '修改工资付款' : '登记工资付款'} onClose={() => { if (!busy) onClose(); }} className="payroll-modal payroll-editor payroll-payment-dialog">
     <div className="payroll-editor-body">
       <p className="payroll-payment-target">{record.employeeName} · {record.month} 工资</p>
       <div className="payroll-payment-figures" aria-live="polite">
@@ -121,8 +123,8 @@ export function PayrollPaymentForm({ record, context, loaded, history, draft, bu
         {history.map(payment => <tr key={payment.id}>
           <td>{payment.date}</td>
           <td>{payment.amount.toFixed(2)}</td>
-          <td>{payment.method}</td>
-          <td>{payment.note || '-'}</td>
+          <td>{payment.accountName || payment.accountId || '-'}</td>
+          <td>{record.note?.trim() || '-'}</td>
           <td><div className="record-attachments">{payment.attachments?.length ? payment.attachments.map(file => <a key={file.id} href={file.url} target="_blank" rel="noreferrer" title={file.name}><Paperclip size={13} />{file.name}</a>) : <span>-</span>}</div></td>
           <td>{payment.operatorName || payment.operatorId || '-'}</td>
           <td className={payment.status === 'rejected' ? 'funds-rejected-status' : ''}>{payrollPaymentStatusLabels[payment.status]}</td>

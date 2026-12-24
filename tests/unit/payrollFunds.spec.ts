@@ -52,6 +52,8 @@ describe('payroll installment payments', () => {
     });
     expect(record.paymentRecords[0].id).toBe(result.result.id);
     expect(record.paymentRecords[0].attachments).toEqual(proof);
+    // 票 26：付款明细上下文直接带上账户名称，弹窗「方式」列显示真实账户。
+    expect(payrollPaymentView(result.payload, 'admin', 'salary').history[0]).toMatchObject({ accountId: 'cash', accountName: 'cash' });
     // 票 04：登记保存即入账——同一次提交里写资金分录，记录级状态按笔级重算，版本跟着推进。
     expect(result.payload.funds.entries).toEqual([expect.objectContaining({ accountId: 'cash', amountMinor: -4000, kind: 'expense' })]);
     expect(result.payload.funds.events).toEqual([expect.objectContaining({ sourceType: 'payrollPayment', direction: 'out', amountMinor: 4000 })]);

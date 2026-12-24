@@ -52,10 +52,12 @@ export function payrollPaymentView(payload, userId, id) {
   if (paidMinor > totalMinor) fail('历史付款金额异常，请先核实');
   // 明细随上下文一起下发：弹窗要在一屏里展示「汇总 → 明细 → 登记表单」三段，
   // 明细与汇总必须来自同一次读取，否则登记后刷新会出现汇总已变、明细还旧的半截状态。
+  // 票 26：明细行直接带上账户名称，弹窗的「方式」列显示真实账户（不再显示方式文字或占位「—」）。
+  const accountNames = new Map((healed.funds?.accounts || []).map(account => [account.id, account.name]));
   const history = (Array.isArray(record.paymentRecords) ? record.paymentRecords : []).map(payment => ({
     id: payment.id, date: payment.date, amount: payment.amount, method: payment.method, note: payment.note || '',
     // 票 07：明细行带上账户与版本，编辑表单要按原账户回填、按当前版本提交。
-    accountId: payment.accountId || '', version: payment.version || 1,
+    accountId: payment.accountId || '', accountName: payment.accountId ? accountNames.get(payment.accountId) || '' : '', version: payment.version || 1,
     attachments: Array.isArray(payment.attachments) ? payment.attachments : [],
     operatorId: payment.operatorId || '', operatorName: payment.operatorName || '', status: payment.status,
     recordNumber: payment.recordNumber || '',

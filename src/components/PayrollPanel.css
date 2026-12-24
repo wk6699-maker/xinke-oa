@@ -77,6 +77,8 @@
 @media (max-width: 380px) {
   .payroll-editor .payroll-form, .payroll-editor .payroll-section ~ .payroll-section .payroll-form { grid-template-columns: minmax(0, 1fr); }
 }
+/* 票 26：登记工资付款弹窗加宽（8 列明细表一屏可见，不截断操作列）。 */
+.modal.payroll-editor.payroll-payment-dialog { width: min(920px, 100%); }
 /* 登记付款弹窗：三个数并排展示，与编辑器共用表单样式。 */
 .payroll-payment-target { margin: 0 0 8px; color: var(--ui-payroll-ink-soft); font-size: var(--ui-font-label); }
 .payroll-payment-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ui-space-3); padding: 0 0 12px; margin-bottom: 12px; border-bottom: 1px solid var(--ui-border); }
