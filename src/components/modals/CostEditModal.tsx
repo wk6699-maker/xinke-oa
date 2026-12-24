@@ -231,7 +231,7 @@ export function CostEditModal({
           onRemoveSaved={removeSavedCostAttachment}
           onRemovePending={removePendingCostAttachment}
         />
-        {costModal !== 'new' && canCreateCostPayment && !costModal.sourceId && costPaymentStatus(costModal) === 'unpaid' && costRemainingAmount(costModal) > 0 && <div className="full"><button type="button" className="secondary-btn" disabled={costSaving || pendingCostAttachments.length > 0} onClick={() => { const id = costModal.id; closeCostModal(); setDirectCostPaymentId(id); }}><Plus size={16} />登记成本付款</button></div>}
+        {costModal !== 'new' && canCreateCostPayment && !costModal.sourceId && costPaymentStatus(costModal) === 'unpaid' && costRemainingAmount(costModal) > 0 && <div className="full cost-edit-payment-actions"><button type="button" className="secondary-btn" disabled={costSaving || pendingCostAttachments.length > 0} onClick={() => { const id = costModal.id; closeCostModal(); setDirectCostPaymentId(id); }}><Plus size={16} />登记成本付款</button></div>}
       </fieldset>
       <div className="modal-actions">
         <button

@@ -984,6 +984,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .cost-edit-modal .modal-actions {
   margin-top: 12px;
 }
+/* 票 30：「登记成本付款」入口靠弹窗内容区右侧，与底部 .modal-actions 的取消/保存分开。 */
+.cost-edit-modal .cost-edit-payment-actions {
+  display: flex;
+  justify-content: flex-end;
+}
 .cost-edit-modal .cost-party-fields > label {
   min-width: 0;
 }

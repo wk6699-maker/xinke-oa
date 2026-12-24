@@ -221,6 +221,8 @@ it('修改成本费用弹窗不渲染付款记录行，只保留「登记成本�
   expect(html).not.toContain('待补录');
   expect(html).not.toContain('unpaid-cost-payment-record');
   expect(buttonWith(html, '登记成本付款')).toContain('登记成本付款');
+  // 票 30：入口靠右显示，外层容器带 cost-edit-payment-actions（flex-end 由样式负责）。
+  expect(html).toContain('class="full cost-edit-payment-actions"');
 });
 
 it('同步中 CostEditModal 的主按钮显示「正在同步」并禁用', () => {
