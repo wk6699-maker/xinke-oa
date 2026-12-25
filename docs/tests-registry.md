@@ -42,8 +42,8 @@
 - `tests/unit/costPaymentRecovery.spec.ts`
 - `tests/unit/costPaymentReview.spec.ts`
 - `tests/unit/costPaymentStatusBackfill.spec.ts` —— 票 22：历史手工成本缺 `paymentStatus` 时服务启动一次性补成 `unpaid`（`server/cost-payment-status-backfill.mjs` 的 `backfillCostPaymentStatus`）：只动无 `sourceId`、无 `paymentStatus`、无 `paymentRecords` 的成本，已有状态/库存结算成本/带付款记录的不动；写 `costPaymentStatusBackfill.version` 幂等；`inventoryFixture(19433)` 启动真实服务验证启动后 `/api/state` 与 `/api/inventory` 的 `supplierExpenses` 均为 `unpaid`。
-- `tests/unit/costPaymentSummary.spec.ts`
-- `tests/unit/costRecordRow.spec.ts`
+- `tests/unit/costPaymentSummary.spec.ts` —— 票 31：`costHasPostedPayment` 仅当存在 `paymentReview.status === 'verified'` 的付款记录时为真（任意 version），pending / rejected / 无 review / 无记录为假。
+- `tests/unit/costRecordRow.spec.ts` —— 票 31：有已入账付款的成本删除按钮 `title` 为「请先删除付款记录」且不 disabled，只有待核实/已驳回付款或无付款时仍为「删除成本费用」。
 - `tests/unit/costRecordEntries.spec.ts` —— 成本明细分页条目：未展开只留汇总行、展开后成本行紧跟汇总行并各占一条、带序号与截至上一条的累计成本；创建时间与 co 序号排序；按成本 id 找条目下标与所属单据。
 - `tests/unit/csvExport.spec.ts`
 - `tests/unit/customerCleanupSweep.spec.ts` —— 守每 5 秒清理扫描的短路判据：队列为空/全终态/仍在退避时都不该进入整包读；退避到期的那一刻必须唤醒重试；缺 `nextAttemptAt` 的 pending 任务按立即到期处理，不能被短路饿死。
@@ -217,7 +217,7 @@
 - `tests/unit/supplierAccountingPagination.spec.tsx`
 - `tests/unit/supplierCostInvoiceRows.spec.tsx`
 - `tests/unit/supplierExpenseApi.spec.ts`
-- `tests/unit/supplierExpenseSettlement.spec.ts`
+- `tests/unit/supplierExpenseSettlement.spec.ts` —— 票 32：上下游付款管理 DTO 的 `supplierExpenses` 每项带 `docId`（成本单据号），供前端点击费用单据号跳回客户成本明细。
 - `tests/unit/supplierFinancialPermissions.spec.ts`
 - `tests/unit/supplierOffsets.spec.ts`
 - `tests/unit/supplierPaymentFunds.spec.ts`
@@ -260,12 +260,12 @@
 - `tests/e2e/funds-revoke.spec.ts`
 - `tests/e2e/funds-role-permissions.spec.ts`
 - `tests/e2e/inventory-actual-funds.spec.ts`
-- `tests/e2e/inventory-dispatch-list.spec.ts`
+- `tests/e2e/inventory-dispatch-list.spec.ts` —— 票 33：商品出库列表列顺序为 客户 / 日期 / 单号 / 业务类型（原「出库模式」）/ 商品数量 / 销售金额 / 客户发票状态 / 状态 / 操作员 / 操作（operator 无成本列），首行按日期倒序 2026-11-14 DISPATCH-022 独立商品销售。
 - `tests/e2e/inventory-movements-layout.spec.ts`
 - `tests/e2e/inventory-permission-entry.spec.ts`
 - `tests/e2e/inventory-return-list.spec.ts`
 - `tests/e2e/inventory-zoom-buttons.spec.ts`
-- `tests/e2e/inventory.spec.ts`
+- `tests/e2e/inventory.spec.ts` —— 票 33：采购入库筛选用例断言列头顺序 供应商 / 日期 / 单号 / 业务类型 / 商品数量 / 状态 / 采购金额 / 付款状态 / 发票状态 / 版本 / 操作员 / 操作。
 - `tests/e2e/inventoryCategories.spec.ts`
 - `tests/e2e/invoice-allocation.spec.ts`
 - `tests/e2e/customer-fee-invoice-records.spec.ts` —— 票 23 / 29：客户开票 tab 的客户费用行操作列「查看」按钮（APP 5396、fixture 19461）：打开 `.modal.customer-fee-invoice-records-modal`，标题「已开票记录 · fee」，空态汇总 0.00/1,000.00/1,000.00、9 列（备注后多「操作」列）但空态无修改/删除按钮；登记开票 1000 后待开 0.00、登记开票按钮消失但查看按钮仍在，弹窗显示 VIEW-CARD 与备注及「修改发票」「删除发票」按钮；点修改进入「更正发票登记」改备注保存后回到查看弹窗显示新备注；点删除只弹一次「确认删除这张发票？」确认框，确认后弹窗内变空态并刷新为 已开票 0.00 · 应开 1,000.00 · 待开 1,000.00，审计留 `invoice.deleteAllocated`。
@@ -289,7 +289,7 @@
 - `tests/e2e/recordAttachmentRemoval.spec.ts` —— 守「删掉一条记录上的最后一个附件后，服务端不再留着它」（#20，提交 `435f8e8`）：预置一个附件 → 在编辑弹窗里删掉它 → 保存，断言三件事：确实发出了整表 `PUT /api/state`、PUT 体里该记录的 `attachments` 是空数组（不是缺键）、落盘后重新拉服务端状态该记录不再挂着那个附件 id。它守的是端到端后果（文件本体已 DELETE，记录里也不该再留引用）；**短路逻辑本身对不对由 `tests/unit/stateMerge.spec.ts` 的四条单测探针守**，这条 e2e 不承担那个职责——退回 `435f8e8` 之前的实现它照样通过（实测）。
 - `tests/e2e/smoke.spec.ts`
 - `tests/e2e/supplier-expense-entry.spec.ts` —— 票 02 / 票 15：手工成本录入只在客户成本页签，落成供应商费用单据（SF 号），客户成本行与采购结算行显示同一个号；上下游付款管理页的「添加费用」按钮已去掉；客户零星付款管理入口与页面已下线，旧路由回落总览。
-- `tests/e2e/supplier-expense-settlement.spec.ts`
+- `tests/e2e/supplier-expense-settlement.spec.ts` —— 票 32：上下游付款管理里手工成本行的费用单据号点击后跳客户详情成本明细（`.cost-record-select` 选中该 docId，成本行带 `cost-record-target` 高亮，不弹「费用单据详情」）；采购单行的单据号点击后跳采购入库列表并按单据 id 过滤（搜索框值为单据 id，仅 1 行，不弹「单据详情」）。
 - `tests/e2e/supplier-settlement-cost-payment.spec.ts` —— 票 12：上下游付款管理页的手工成本行在操作列显示「登记成本付款」，点开即成本付款弹窗（登记成本付款），登记后直接入账、行金额刷新；付清后按钮消失；无供应商与已付清的行不显示；没有 `costPaymentCreate` 的账号看不到按钮。
 - `tests/e2e/cost-payment-records-actions.spec.ts` —— 票 21：查看记录弹窗按权限显示操作列（8 列：7 列 + 操作）；有权限时「修改付款记录」进入登记成本付款弹窗的编辑态（回填金额与账户，改 50→30 后行显示 30/20、账户余额 970）；删除先弹 `.modal.confirm-modal`，取消保留记录，确认后查看记录弹窗不关闭、记录与合计刷新为 1 条 / ¥20.00、余额 980；没有 `costPaymentEdit`/`costPaymentDelete` 的操作员在弹窗里只有 7 列、无操作按钮。
 - `tests/e2e/cost-payment-dialog.spec.ts` —— 票 17：登记成本付款窗口居中弹出且遮罩透明无模糊（`.modal-backdrop.cost-payment-backdrop` computed background rgba(0,0,0,0)、backdrop-filter none、grid place-items center，弹窗中心与视口中心偏差 ≤1px）；删除记录走界面内确认窗口 `.modal.confirm-modal`（无原生 dialog）；取消保留记录；确认删除后登记成本付款窗口不关闭、记录清空、未付款恢复 100、分录清零，再在同一窗口登记 30 元成功后关闭。
