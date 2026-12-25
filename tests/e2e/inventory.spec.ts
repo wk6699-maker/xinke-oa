@@ -197,6 +197,9 @@ test('采购入库筛选和汇总仅统计当前供应商及付款状态', async
   await page.getByRole('button', { name: '进入工作台' }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '进销存管理', exact: true }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '采购入库', exact: true }).click();
+  // 票 33：采购入库列顺序改为 供应商、日期、单号、业务类型，其余列不变。
+  const purchaseTable = page.locator('.inventory-purchase-table');
+  await expect(purchaseTable.getByRole('columnheader')).toHaveText(['供应商', '日期', '单号', '业务类型', '商品数量', '状态', '采购金额', '付款状态', '发票状态', '版本', '操作员', '操作']);
   await page.getByLabel('采购供应商筛选').selectOption(supplier.id);
   await page.getByLabel('采购付款状态筛选').selectOption('未付款');
   const summary = page.getByRole('region', { name: '采购入库汇总' });

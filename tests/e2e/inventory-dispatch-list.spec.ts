@@ -48,6 +48,13 @@ test('dispatch list filters, permissions, pagination and mobile scrolling', asyn
   const table = page.locator('.inventory-dispatch-table');
   const tools = page.getByRole('toolbar', { name: '商品出库筛选' });
   await expect(table.locator('tbody tr')).toHaveCount(20);
+  // 票 33：商品出库列顺序改为 客户、日期、单号、业务类型，其余列不变（operator 无成本权限，不显示成本列）。
+  await expect(table.getByRole('columnheader')).toHaveText(['客户', '日期', '单号', '业务类型', '商品数量', '销售金额', '客户发票状态', '状态', '操作员', '操作']);
+  // 列表按日期倒序：首行是 2026-11-14 的独立商品销售 DISPATCH-022。
+  await expect(table.locator('tbody tr').first().locator('td').nth(0)).toHaveText('测试公司');
+  await expect(table.locator('tbody tr').first().locator('td').nth(1)).toHaveText('2026-11-14');
+  await expect(table.locator('tbody tr').first().locator('td').nth(2)).toHaveText('DISPATCH-022');
+  await expect(table.locator('tbody tr').first().locator('td').nth(3)).toHaveText('独立商品销售');
   await expect(table.getByRole('columnheader', { name: '版本', exact: true })).toHaveCount(0);
   await expect(table.getByRole('columnheader', { name: '成本', exact: true })).toHaveCount(0);
   await expect(table.getByRole('cell', { name: '160.00', exact: true }).first()).toBeVisible();

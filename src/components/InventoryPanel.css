@@ -11,8 +11,8 @@
 #dispatch-page-tools select { max-width: 180px; }
 .inventory-dispatch-table table { min-width: 1080px; }
 .inventory-dispatch-table th, .inventory-dispatch-table td { white-space: nowrap; padding-inline: 10px; }
-.inventory-dispatch-table th:first-child { min-width: 155px; }
-.inventory-dispatch-table th:nth-child(3) { min-width: 130px; }
+.inventory-dispatch-table th:first-child { min-width: 130px; }
+.inventory-dispatch-table th:nth-child(3) { min-width: 155px; }
 .inventory-dispatch-table th:last-child, .inventory-dispatch-table td:last-child { position: static; min-width: 110px; box-shadow: none; }
 .inventory-document-status { display: inline-block; padding: 3px 7px; border-radius: 4px; font-size: var(--ui-font-body); }
 .inventory-document-status-draft { color: #805400; background: #fff3d6; }
