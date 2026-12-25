@@ -16,6 +16,13 @@ export const costPaidAmount = (cost: PaymentCost) => isInventorySettledCost(cost
 
 export const costRemainingAmount = (cost: PaymentCost) => Math.max(0, Math.round((cost.amount - costPaidAmount(cost)) * 100) / 100);
 
+/**
+ * 票 31：该成本是否有已入账的付款记录。有已入账付款的成本不能直接删除，
+ * 必须先在付款记录里删除那笔付款（作废资金分录）再删成本。
+ */
+export const costHasPostedPayment = (cost: Pick<CostItem, 'paymentRecords'> | null | undefined) =>
+  Boolean(cost?.paymentRecords?.some(payment => payment.paymentReview?.status === 'verified'));
+
 export function costPaymentSummary(costs: CostItem[]) {
   const cents = costs.reduce((sum, cost) => ({
     total: sum.total + Math.round(cost.amount * 100),

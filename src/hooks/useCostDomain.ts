@@ -21,6 +21,7 @@ import { apiFetch } from "../services/apiClient";
 import { costInvoiceSupplierId } from "../services/costInvoiceSupplier";
 import { accountPaymentMethod } from "../services/paymentMethods";
 import { money, toLocalDateTimeInputValue } from "../services/formatters";
+import { costHasPostedPayment } from "../services/costPaymentSummary";
 
 /** 成本弹窗的表单草稿。 */
 export type CostDraft = {
@@ -409,8 +410,13 @@ export function useCostDomain({
       notify("当前角色没有删除成本费用权限");
       return;
     }
-    if (!confirm("确定删除这条成本明细吗？")) return;
     const cost = costs.find((item) => item.id === id);
+    // 票 31：有已入账付款的成本不能直接删——先删付款记录作废资金分录，否则整包保存会被资金账保护拒下。
+    if (costHasPostedPayment(cost)) {
+      notify("请先删除付款记录");
+      return;
+    }
+    if (!confirm("确定删除这条成本明细吗？")) return;
     getCostOperations().removeCost(id);
     const deletionResults = await Promise.all(
       (cost?.attachments || []).map((attachment) =>

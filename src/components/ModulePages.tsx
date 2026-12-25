@@ -3,7 +3,7 @@
  */
 import { recordNumber } from '../services/recordNumber';
 import { isLegacyReceiptReview } from '../services/fundsHistoryPresentation';
-import { costPaidAmount, costRemainingAmount, costPaymentStatus } from '../services/costPaymentSummary';
+import { costHasPostedPayment, costPaidAmount, costRemainingAmount, costPaymentStatus } from '../services/costPaymentSummary';
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoiceTypes } from '../../shared/invoice-ledger.mjs';
 import type { Attachment, CostPaymentRecord, CustomerReturnRecord, RecordItem } from "../types/domain";
@@ -481,6 +481,9 @@ export function CostRecordRow({ record, cost, previousCost, index, showCreate = 
   const profit = calculateCostProfit(income, previousCost + (cost?.amount ?? 0));
   const costLabel = cost?.costType === "商品退货" && cost.amount <= 0 ? "退货冲回" : `第 ${index + 1} 笔成本`;
   const paymentReviews = cost?.paymentRecords?.filter(payment => isLegacyReceiptReview(payment.paymentReview)) || [];
+  // 票 31：有已入账付款的成本不能直接删除，要先在付款记录里删除那笔付款（作废资金分录）。
+  const postedPayment = costHasPostedPayment(cost);
+  const deleteHint = postedPayment ? '请先删除付款记录' : undefined;
   return <div className="record-grid cost-grid cost-record-row" key={cost?.id || `${record.docId}-empty`}>
     <div>{cost && !cost.sourceId && cost.recordNumber
       ? <button type="button" className="cost-expense-number" aria-label={`打开供应商费用单据 ${recordNumber(cost)}`} onClick={() => onEdit(cost)}>{recordNumber(cost)}</button>
@@ -493,7 +496,7 @@ export function CostRecordRow({ record, cost, previousCost, index, showCreate = 
     <span className="cost-note-cell">{cost?.note || "暂无备注"}{paymentReviews.map(payment => <small key={payment.id} className={payment.paymentReview?.status === 'rejected' ? 'red' : ''}>{payment.paymentReview?.status === 'rejected' ? `付款已驳回：${payment.paymentReview.rejectionReason}` : payment.paymentReview?.status === 'verified' ? '付款已入账' : '付款待补录'}</small>)}</span><RecordAttachmentLinks attachments={cost?.attachments} />
     <span>{cost ? cost.operatorName || cost.operatorId || "未记录" : "-"}</span>
     <span>{cost?.createdAt ? <time dateTime={cost.createdAt}>{cost.createdAt.slice(0, 10)}</time> : "-"}</span>
-    <div className="record-actions">{cost && <><button className="icon-btn" onClick={() => onEdit(cost)} disabled={!canEdit} aria-label={`修改${record.docId}第${index + 1}笔成本费用`} title="修改成本费用"><Edit3 size={15} /></button>{invoiceAction}<button className="icon-btn danger" onClick={() => onDelete(cost)} disabled={!canDelete} aria-label={`删除${record.docId}第${index + 1}笔成本费用`} title="删除成本费用"><Trash2 size={15} /></button></>}{showCreate && index === 0 ? <button className="icon-btn" onClick={() => onCreate(record.docId)} disabled={!canCreate} aria-label={`为${record.docId}添加成本费用`} title="添加成本费用"><Plus size={15} /></button> : !invoiceAction && <span className="cost-action-placeholder" aria-hidden="true" />}</div>
+    <div className="record-actions">{cost && <><button className="icon-btn" onClick={() => onEdit(cost)} disabled={!canEdit} aria-label={`修改${record.docId}第${index + 1}笔成本费用`} title="修改成本费用"><Edit3 size={15} /></button>{invoiceAction}<button className="icon-btn danger" onClick={() => onDelete(cost)} disabled={!canDelete} aria-label={`删除${record.docId}第${index + 1}笔成本费用`} title={deleteHint || "删除成本费用"}><Trash2 size={15} /></button></>}{showCreate && index === 0 ? <button className="icon-btn" onClick={() => onCreate(record.docId)} disabled={!canCreate} aria-label={`为${record.docId}添加成本费用`} title="添加成本费用"><Plus size={15} /></button> : !invoiceAction && <span className="cost-action-placeholder" aria-hidden="true" />}</div>
   </div>;
 }
 

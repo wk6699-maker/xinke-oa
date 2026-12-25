@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { costPaymentSummary, costPaymentStatus, costRemainingAmount } from '../../src/services/costPaymentSummary';
+import { costHasPostedPayment, costPaymentSummary, costPaymentStatus, costRemainingAmount } from '../../src/services/costPaymentSummary';
 import type { CostItem } from '../../src/types/domain';
 
 it('uses installment amounts, legacy paid status and keeps unknown states separate', () => {
@@ -26,4 +26,16 @@ it('counts linked inventory costs and reversals as paid without changing records
   ])).toEqual({ total: 65, paid: 60, unpaid: 0, unknown: 5 });
   expect(dispatch.paymentStatus).toBe('unpaid');
   expect(dispatch.paymentRecords).toBeUndefined();
+});
+
+it('marks a cost as having a posted payment only when a payment is verified', () => {
+  const review = (status: 'verified' | 'pending' | 'rejected', version: number) => ({ status, version, accountId: 'account', rejectionReason: '' });
+  const cost = (patch: Partial<CostItem>): Pick<CostItem, 'paymentRecords'> => ({ paymentRecords: patch.paymentRecords });
+  expect(costHasPostedPayment(undefined)).toBe(false);
+  expect(costHasPostedPayment({})).toBe(false);
+  expect(costHasPostedPayment(cost({ paymentRecords: [] }))).toBe(false);
+  expect(costHasPostedPayment(cost({ paymentRecords: [{ paymentReview: review('verified', 0) } as never] }))).toBe(true);
+  expect(costHasPostedPayment(cost({ paymentRecords: [{ paymentReview: review('verified', 2) } as never] }))).toBe(true);
+  expect(costHasPostedPayment(cost({ paymentRecords: [{ paymentReview: review('pending', 0) } as never, { paymentReview: review('rejected', 1) } as never] }))).toBe(false);
+  expect(costHasPostedPayment(cost({ paymentRecords: [{ paymentReview: undefined } as never] }))).toBe(false);
 });

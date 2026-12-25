@@ -29,6 +29,23 @@ describe("cost record cumulative profit", () => {
     expect(actions.indexOf('title="发票明细"')).toBeLessThan(actions.indexOf('title="删除成本费用"'));
     expect(actions).not.toContain('cost-action-placeholder');
   });
+  it('tells the user to delete the posted payment before deleting the cost', () => {
+    const render = (paymentRecords?: unknown[]) => renderToStaticMarkup(createElement(CostRecordRow, {
+      record: { id: 'fee', docId: 'doc', fee: 100 },
+      cost: { id: 'cost', amount: 10, paymentStatus: 'unpaid', paymentRecords: paymentRecords as never },
+      previousCost: 0, index: 0, formatMoney: String,
+      canEdit: true, canDelete: true, canCreate: false,
+      onEdit: () => {}, onDelete: () => {}, onCreate: () => {},
+    }));
+    const posted = render([{ id: 'p', costIds: ['cost'], supplier: 's', amount: 10, totalAmount: 10, paymentDate: '2026-12-01', createdAt: '2026-12-01', operatorId: 'u', operatorName: 'u', attachments: [], paymentReview: { status: 'verified', version: 0, accountId: 'a', rejectionReason: '' } }]);
+    expect(posted).toContain('title="请先删除付款记录"');
+    expect(posted).not.toContain('title="删除成本费用"');
+    expect(posted).toContain('aria-label="删除doc第1笔成本费用"');
+    expect(posted).not.toMatch(/aria-label="删除doc第1笔成本费用"[^>]*disabled=""/);
+    const pending = render([{ id: 'p', costIds: ['cost'], supplier: 's', amount: 10, totalAmount: 10, paymentDate: '2026-12-01', createdAt: '2026-12-01', operatorId: 'u', operatorName: 'u', attachments: [], paymentReview: { status: 'pending', version: 1, accountId: 'a', rejectionReason: '' } }]);
+    expect(pending).toContain('title="删除成本费用"');
+    expect(render()).toContain('title="删除成本费用"');
+  });
   it('shows supplier invoice requirements only in individual cost entries', () => {
     const record = { id: 'fee', docId: 'doc', fee: 100 };
     const cost = { id: 'one', amount: 10, invoiceRequirement: { status: 'required' as const, invoiceType: 'vat13Special' } };
