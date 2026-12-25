@@ -49,6 +49,14 @@ async function login(page: import('@playwright/test').Page) {
   await page.getByRole('button', { name: '进入工作台' }).click();
 }
 
+/** 打开上下游付款管理：财务管理分组可能已展开（从结算页跳走再回来时），此时再点会把分组收起。 */
+async function openSettlement(sidebar: import('@playwright/test').Locator) {
+  const entry = sidebar.getByRole('button', { name: '上下游付款管理', exact: true });
+  const financial = sidebar.getByRole('button', { name: '财务管理', exact: true });
+  if ((await financial.getAttribute('aria-expanded')) !== 'true') await financial.click();
+  await entry.click();
+}
+
 test.beforeAll(async () => {
   api = await inventoryFixture(18985);
   vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5282', '--strictPort'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, VITE_API_TARGET: api.baseURL } });
@@ -143,8 +151,7 @@ test('手工成本从客户详情新增后立即并入上下游付款管理', as
   // 进销存自动生成的成本不迁移到结算列表。
   expect(inventory.body.supplierExpenses.map((expense: ExpenseDto) => expense.id)).not.toContain('auto-expense');
 
-  await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '上下游付款管理', exact: true }).click();
+  await openSettlement(sidebar);
   const settlement = page.getByRole('region', { name: '上下游付款管理', exact: true });
   await expect(settlement).toBeVisible();
   // 票 27：上下游付款管理页首列表头改名「上下游」（只改表头文字，列内数据仍为往来单位名称）。
@@ -174,15 +181,27 @@ test('手工成本从客户详情新增后立即并入上下游付款管理', as
   await expect(newRow.locator('td').nth(5)).toHaveText('0.00');
   await expect(newRow.locator('td').nth(6)).toHaveText('88.00');
 
-  // 点开供应商费用单据号查看成本详情。
+  // 票 32：点单据编号带筛选条件跳回客户成本明细，而不是打开费用单据详情弹窗。
   await newRow.getByRole('button', { name: newNumber }).click();
-  const detail = page.getByRole('dialog', { name: '费用单据详情', exact: true });
-  await expect(detail).toBeVisible();
-  await expect(detail).toContainText('费用类型：硬件成本');
-  await expect(detail).toContainText('e2e手工成本');
-  await expect(detail).toContainText(newNumber);
-  await detail.getByRole('button', { name: '关闭', exact: true }).click();
-  await expect(detail).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: '费用单据详情', exact: true })).toHaveCount(0);
+  await expect(page.locator('.cost-record-select')).toHaveValue('fee');
+  // 前端本地新增的成本还没被服务端补发编号（等下一次轮询才带回 recordNumber），按成本 id 定位行。
+  const jumpedCostRow = page.locator('#cost-record-' + created!.id);
+  await expect(jumpedCostRow).toBeVisible();
+  await expect(jumpedCostRow).toContainText('e2e手工成本');
+  await expect(jumpedCostRow).toHaveClass(/cost-record-target/);
+  // 回到上下游付款管理，继续下面的断言。
+  await openSettlement(sidebar);
+  await expect(settlement).toBeVisible();
+
+  // 票 32：点采购单行的单据编号带筛选条件跳到采购入库列表（sourceAsList），不打开详情弹窗。
+  await purchaseRow.getByRole('button', { name: purchaseNumber }).click();
+  await expect(page.getByRole('dialog', { name: '单据详情', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: '搜索进销存', exact: true })).toHaveValue(purchaseId);
+  await expect(page.locator('.inventory-purchase-table tbody tr')).toHaveCount(1);
+  await expect(page.locator('.inventory-purchase-table tbody tr')).toContainText(purchaseNumber);
+  await openSettlement(sidebar);
+  await expect(settlement).toBeVisible();
 
   // 老数据手工成本行：已补发供应商费用单据号；文本匹配不上档案的标「未匹配供应商」。
   const legacyRow = settlement.locator('tbody tr').filter({ hasText: legacyNumbers['legacy-matched'] });

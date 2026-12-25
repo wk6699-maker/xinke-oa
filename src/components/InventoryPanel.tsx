@@ -67,7 +67,7 @@ async function request<T>(url: string, body?: unknown): Promise<T> {
   return result;
 }
 
-export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsumed, onCustomerRefund: _onCustomerRefund, employees, onChanged, onClient, onAddClient, canCreateCostPayment = false, canEditCostPayment = false, canDeleteCostPayment = false, onPayCosts, directCostPaymentId, onDirectCostPayment, sourceId, sourceAsList = false, view, onFinancialSettlement, onViewChange: setView }: { incomingSettlementJump?: SettlementJump | null; onSettlementJumpConsumed?: () => void; onCustomerRefund?: (id: string) => void; employees: string[]; onFinancialSettlement?: (kind: 'purchase' | 'supplierReturn') => void; onAddClient?: (name: string, onCreated: (client: InventoryData['clients'][number]) => void, onClose: () => void) => void; canCreateCostPayment?: boolean; canEditCostPayment?: boolean; canDeleteCostPayment?: boolean; onPayCosts?: (command: CostPaymentCommand) => Promise<unknown>; directCostPaymentId?: string | null; onDirectCostPayment?: (costId: string, paymentId?: string) => void; sourceId?: string; sourceAsList?: boolean; view: string; onViewChange: (view: string) => void; onChanged: () => void; onClient: (clientId: string, docId: string) => void }) {
+export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsumed, onCustomerRefund: _onCustomerRefund, employees, onChanged, onClient, onAddClient, canCreateCostPayment = false, canEditCostPayment = false, canDeleteCostPayment = false, onPayCosts, directCostPaymentId, onDirectCostPayment, sourceId, sourceAsList = false, view, onFinancialSettlement, onViewChange: setView, onOpenSource }: { incomingSettlementJump?: SettlementJump | null; onSettlementJumpConsumed?: () => void; onCustomerRefund?: (id: string) => void; employees: string[]; onFinancialSettlement?: (kind: 'purchase' | 'supplierReturn') => void; onAddClient?: (name: string, onCreated: (client: InventoryData['clients'][number]) => void, onClose: () => void) => void; canCreateCostPayment?: boolean; canEditCostPayment?: boolean; canDeleteCostPayment?: boolean; onPayCosts?: (command: CostPaymentCommand) => Promise<unknown>; directCostPaymentId?: string | null; onDirectCostPayment?: (costId: string, paymentId?: string) => void; sourceId?: string; sourceAsList?: boolean; view: string; onViewChange: (view: string) => void; onChanged: () => void; onClient: (clientId: string, docId: string) => void; onOpenSource?: (source: BusinessInvoiceSource, clientId?: string) => void }) {
   const isFinancial = ['financial', 'financialPurchase', 'financialReturns'].includes(view);
   const isReturnsView = ['customerReturns', 'supplierReturns', 'returns'].includes(view);
   const [returnPartyId, setReturnPartyId] = useState('');
@@ -460,7 +460,7 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
       const amounts = purchase
         ? { total: purchase.payable, paid: purchase.paid, offset: supplierOffsetAmount(doc), remaining: purchase.debt }
         : { total: doc.receivable || 0, paid: doc.received || 0, offset: supplierOffsetAmount(doc), remaining: supplierReturnRemaining(doc) };
-      if (purchase) rows.push({ id: doc.id, party: 'supplier', date: doc.date, cells: purchaseSettlementCells(doc.supplierName || '', recordNumber(doc), amounts), action: <div className="inventory-actions">{icon('采购单详情', () => setDetail(doc), <Eye size={16} />)}{icon('付款明细', () => { setError(''); setSupplierPayment({ id: doc.id, version: doc.version, payable: purchase.payable }); }, <Plus size={16} />)}</div> });
+      if (purchase) rows.push({ id: doc.id, party: 'supplier', date: doc.date, cells: purchaseSettlementCells(doc.supplierName || '', recordNumber(doc), amounts), ...(onOpenSource ? { cellLinks: { 2: () => { setError(''); onOpenSource({ sourceType: 'purchaseLine', sourceId: doc.id, documentId: doc.id }, doc.clientId); } } } : {}), action: <div className="inventory-actions">{icon('采购单详情', () => setDetail(doc), <Eye size={16} />)}{icon('付款明细', () => { setError(''); setSupplierPayment({ id: doc.id, version: doc.version, payable: purchase.payable }); }, <Plus size={16} />)}</div> });
       if (doc.kind === 'supplierReturn' && doc.status === 'confirmed') {
         const remaining = supplierReturnRemaining(doc);
         const openRefund = () => { setError(''); setRefundAccountId(''); setRefund({ id: doc.id, amount: remaining ? String(remaining) : '', date: today(), method: '', note: '', attachments: [] }); };
@@ -477,7 +477,7 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
       rows.push({
         id: expense.id, party: 'supplier', settlementSource: 'supplierExpense', date: expense.createdAt.slice(0, 10),
         cells: supplierExpenseSettlementCells(supplier.label, expense.costType, recordNumber(expense), amounts),
-        cellLinks: { 2: () => { setError(''); setExpenseDetail(expense); } },
+        cellLinks: { 2: () => { setError(''); if (onOpenSource && expense.docId) onOpenSource({ sourceType: 'cost', sourceId: expense.id, documentId: expense.docId }, expense.clientId); else setExpenseDetail(expense); } },
         settlementAmounts: amounts,
         ...(payable
           ? { action: <div className="inventory-actions">{icon('登记成本付款', () => { setError(''); onDirectCostPayment?.(expense.id); }, <Plus size={16} />)}</div> }
@@ -487,7 +487,9 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
       });
     }
   } else if (view === 'dispatch') {
-    columns = ['单号', '日期', '客户', '出库模式', '商品数量', ...(can('inventoryCost') ? ['成本'] : []), ...(can('inventorySalePrice') ? ['销售金额'] : []), '客户发票状态', '状态', '操作员'];
+    // 票 33：商品出库列顺序改为 客户、日期、单号、业务类型（原「出库模式」），其余列顺序与内容不变。
+    columns = ['客户', '日期', '单号', '业务类型', '商品数量', ...(can('inventoryCost') ? ['成本'] : []), ...(can('inventorySalePrice') ? ['销售金额'] : []), '客户发票状态', '状态', '操作员'];
+    const invoiceColumn = columns.indexOf('客户发票状态');
     const query = search.trim().toLocaleLowerCase();
     rows = documents.filter(item => {
       if (dispatchClientId && item.clientId !== dispatchClientId) return false;
@@ -495,10 +497,10 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
       return !query || keywords.includes(query);
     }).map(item => ({
       id: item.id, date: item.date, status: item.status,
-      cells: [recordNumber(item), item.date, client(item.clientId), dispatchModeLabel(item.mode), item.lines.reduce((sum, line) => sum + Number(line.quantity), 0),
+      cells: [client(item.clientId), item.date, recordNumber(item), dispatchModeLabel(item.mode), item.lines.reduce((sum, line) => sum + Number(line.quantity), 0),
         ...(can('inventoryCost') ? [money(item.status === 'confirmed' ? item.lines.reduce((sum, line) => sum + (line.cost || 0), 0) / 100 : undefined)] : []),
         ...(can('inventorySalePrice') ? [item.mode === 'sale' ? money(item.lines.reduce((sum, line) => sum + Math.round(Number(line.quantity) * Number(line.unitPrice || 0) * 100), 0) / 100) : '—'] : []), dispatchInvoiceStatus(item, data.invoiceEntries || []), statuses[item.status], documentOperator(item)],
-      cellLinks: item.status === 'confirmed' && can('invoiceLedgerCreate') ? { [5 + Number(can('inventoryCost')) + Number(can('inventorySalePrice'))]: () => { setError(''); setPurchaseInvoiceId(item.id); } } : item.status === 'draft' && can(permissionFor(item.kind)) ? { [5 + Number(can('inventoryCost')) + Number(can('inventorySalePrice'))]: () => { setError(''); setDraft({ ...item, freight: (item.freight || 0) / 100 }); } } : undefined,
+      cellLinks: item.status === 'confirmed' && can('invoiceLedgerCreate') ? { [invoiceColumn]: () => { setError(''); setPurchaseInvoiceId(item.id); } } : item.status === 'draft' && can(permissionFor(item.kind)) ? { [invoiceColumn]: () => { setError(''); setDraft({ ...item, freight: (item.freight || 0) / 100 }); } } : undefined,
       action: docActions(item),
     }));
   } else if (isReturnsView) {
@@ -537,12 +539,20 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
     });
   } else {
     const customerReturnView = view === 'customerReturns' || view === 'returns';
-    columns = ['单号', '业务', '日期', view === 'purchase' ? '供应商' : view === 'dispatch' || customerReturnView ? '客户' : '供应商', '商品数量', '状态', ...(customerReturnView && can('inventorySalePrice') ? ['客户退款状态', '已退款', '待退款'] : []), ...(view === 'purchase' ? [...(can('inventoryCost') ? ['采购金额'] : []), '付款状态', '发票状态'] : can('inventoryCost') ? ['成本'] : []), '版本', '操作员'];
+    const purchaseView = view === 'purchase';
+    columns = purchaseView
+      ? ['供应商', '日期', '单号', '业务类型', '商品数量', '状态', ...(can('inventoryCost') ? ['采购金额'] : []), '付款状态', '发票状态', '版本', '操作员']
+      : ['单号', '业务', '日期', view === 'dispatch' || customerReturnView ? '客户' : '供应商', '商品数量', '状态', ...(customerReturnView && can('inventorySalePrice') ? ['客户退款状态', '已退款', '待退款'] : []), ...(can('inventoryCost') ? ['成本'] : []), '版本', '操作员'];
     rows = documents.map(item => {
       const settlement = item.kind === 'purchase' ? purchaseSettlement(item) : null;
       const paymentStatus = settlement?.paid === undefined ? '待核实' : settlement.debt === 0 ? '已付款' : settlement.paid > 0 ? '部分付款' : '未付款';
       const amount = item.lines.reduce((sum, line) => sum + Math.round(Number(line.quantity) * Number(line.unitPrice || 0) * 100), 0) / 100;
-return { id: item.id, date: item.date, status: item.kind === 'purchase' ? paymentStatus : item.status, party: 'supplier' as const, cells: [recordNumber(item), kinds[item.kind], item.date, item.supplierName || client(item.clientId), item.lines.reduce((sum, line) => sum + Number(line.quantity), 0), statuses[item.status], ...(customerReturnView && can('inventorySalePrice') ? [item.refundStatus ? refundStatuses[item.refundStatus] : '-', money(item.refunded), money(item.refundable)] : []), ...(view === 'purchase' ? [...(can('inventoryCost') ? [money(amount)] : []), statuses[paymentStatus] || paymentStatus, purchaseInvoiceStatus(item)] : can('inventoryCost') ? [money(item.status === 'confirmed' ? item.lines.reduce((sum, line) => sum + (line.cost || 0), 0) / 100 : undefined)] : []), item.version, documentOperator(item)], cellLinks: view === 'purchase' && (item.status === 'confirmed' && can('invoiceLedgerCreate') || item.status === 'draft' && can(permissionFor(item.kind))) ? { [can('inventoryCost') ? 8 : 7]: () => { setError(''); if (item.status === 'confirmed') setPurchaseInvoiceId(item.id); else setDraft({ ...item, freight: (item.freight || 0) / 100 }); } } : undefined, action: docActions(item) };
+      const supplierName = item.supplierName || client(item.clientId);
+      const quantity = item.lines.reduce((sum, line) => sum + Number(line.quantity), 0);
+      const cells = purchaseView
+        ? [supplierName, item.date, recordNumber(item), kinds[item.kind], quantity, statuses[item.status], ...(can('inventoryCost') ? [money(amount)] : []), statuses[paymentStatus] || paymentStatus, purchaseInvoiceStatus(item), item.version, documentOperator(item)]
+        : [recordNumber(item), kinds[item.kind], item.date, supplierName, quantity, statuses[item.status], ...(customerReturnView && can('inventorySalePrice') ? [item.refundStatus ? refundStatuses[item.refundStatus] : '-', money(item.refunded), money(item.refundable)] : []), ...(can('inventoryCost') ? [money(item.status === 'confirmed' ? item.lines.reduce((sum, line) => sum + (line.cost || 0), 0) / 100 : undefined)] : []), item.version, documentOperator(item)];
+      return { id: item.id, date: item.date, status: item.kind === 'purchase' ? paymentStatus : item.status, party: 'supplier' as const, cells, cellLinks: purchaseView && (item.status === 'confirmed' && can('invoiceLedgerCreate') || item.status === 'draft' && can(permissionFor(item.kind))) ? { [columns.indexOf('发票状态')]: () => { setError(''); if (item.status === 'confirmed') setPurchaseInvoiceId(item.id); else setDraft({ ...item, freight: (item.freight || 0) / 100 }); } } : undefined, action: docActions(item) };
     });
   }
   if (isFinancial) for (const row of rows) {

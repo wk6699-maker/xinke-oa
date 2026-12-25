@@ -203,7 +203,7 @@ export function inventoryView(payload, userId) {
   const canSeeCost = permits(payload, userId, 'inventoryCost');
   const supplierExpenses = permits(payload, userId, 'supplierPurchaseView')
     ? (payload.costs || []).filter(cost => cost?.id && !cost.sourceId).map(cost => ({
-      kind: 'supplierExpense', id: cost.id, clientId: cost.clientId, supplier: cost.supplier || '', costType: cost.costType || '',
+      kind: 'supplierExpense', id: cost.id, docId: cost.docId, clientId: cost.clientId, supplier: cost.supplier || '', costType: cost.costType || '',
       amount: cost.amount, paymentStatus: cost.paymentStatus, paymentRecords: canSeeCost ? cost.paymentRecords : undefined,
       recordNumber: cost.recordNumber, reimburser: cost.reimburser, note: cost.note, createdAt: cost.createdAt, attachments: cost.attachments,
     }))

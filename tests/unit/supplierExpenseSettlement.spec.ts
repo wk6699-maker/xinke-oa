@@ -77,7 +77,7 @@ describe('上下游付款管理 DTO', () => {
       { id: 'auto', docId: 'cost-2', clientId: 'c1', sourceId: 'doc-1', costType: '商品出库', amount: 20, note: '', createdAt: '2026-10-02' },
     ]), 'u');
     expect(view.supplierExpenses.map((item: { id: string }) => item.id)).toEqual(['manual']);
-    expect(view.supplierExpenses[0]).toMatchObject({ kind: 'supplierExpense', id: 'manual', supplier: '华东供应商', costType: '硬件成本', amount: 100, recordNumber: 'SF-20261001-00001' });
+    expect(view.supplierExpenses[0]).toMatchObject({ kind: 'supplierExpense', id: 'manual', docId: 'cost-1', supplier: '华东供应商', costType: '硬件成本', amount: 100, recordNumber: 'SF-20261001-00001' });
   });
 
   it('没有供应商结算权限时不返回 supplierExpenses', () => {

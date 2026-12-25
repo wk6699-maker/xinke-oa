@@ -5,6 +5,7 @@ import { lazy } from 'react';
 import { DeferredModule } from '../DeferredModule';
 import type { SettlementJump } from '../SupplierSettlementDetails';
 import type { InventoryData } from '../../types/inventory';
+import type { BusinessInvoiceSource } from '../../services/businessInvoiceSources';
 
 const InventoryPanel = lazy(() => import('../InventoryPanel').then(module => ({ default: module.InventoryPanel })));
 
@@ -27,6 +28,8 @@ interface InventoryViewProps {
   onViewChange: (view: string) => void;
   onChanged: () => void;
   onClient: (clientId: string, docId: string) => void;
+  /** 票 32：上下游付款管理的单据编号点击后，按来源跳回业务记录。 */
+  onOpenSource?: (source: BusinessInvoiceSource, clientId?: string) => void;
 }
 
 export function InventoryView(props: InventoryViewProps) {
