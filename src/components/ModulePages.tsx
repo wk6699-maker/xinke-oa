@@ -486,7 +486,7 @@ export function CostRecordRow({ record, cost, previousCost, index, showCreate = 
   const deleteHint = postedPayment ? '请先删除付款记录' : undefined;
   return <div className="record-grid cost-grid cost-record-row" key={cost?.id || `${record.docId}-empty`}>
     <div>{cost && !cost.sourceId && cost.recordNumber
-      ? <button type="button" className="cost-expense-number" aria-label={`打开供应商费用单据 ${recordNumber(cost)}`} onClick={() => onEdit(cost)}>{recordNumber(cost)}</button>
+      ? <button type="button" className="cost-expense-number" aria-label={`打开上下游费用单据 ${recordNumber(cost)}`} onClick={() => onEdit(cost)}>{recordNumber(cost)}</button>
       : <strong>{record.docId}</strong>}
       {cost && <small>{costLabel}{cost.recordNumber ? `${cost.sourceId ? ' · ' : ' · 客户费用单据 '}${cost.sourceId ? recordNumber(cost) : record.docId}` : ''}</small>}</div>
     <span>{record.feeType || "未设置"}</span><span>{cost?.reimburser || "未设置"}</span><strong>{formatMoney(income)}</strong>

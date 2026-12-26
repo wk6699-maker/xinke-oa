@@ -10,7 +10,7 @@ const permissions = {
 };
 const labels = {
   customerReceipt: '客户回款', customerRefund: '客户退款', supplierPayment: '采购付款',
-  supplierRefund: '供应商退款', costPayment: '成本付款', payrollPayment: '工资发放',
+  supplierRefund: '上下游退款', costPayment: '成本付款', payrollPayment: '工资发放',
   dailyExpensePayment: '日常费用付款', borrowing: '借款',
 };
 

@@ -27,7 +27,7 @@ describe('库存权限交叉组合', () => {
     const view = inventoryView(state, 'u');
     expect(view.settlements[0]).toMatchObject({ received: 0.3, refundable: 0, debt: 0 });
   });
-  it('成本查看不能读取销售退款金额，但可以读取供应商到账金额', () => {
+  it('成本查看不能读取销售退款金额，但可以读取上下游到账金额', () => {
     const state = payload();
     const view = redactInventory({ refunds: [{ docId: 'sale-doc', amount: 800 }, { supplierId: 'supplier', method: '转账', amount: 100 }] }, state, 'u');
     expect(view.refunds[0].amount).toBeUndefined();

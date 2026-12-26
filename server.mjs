@@ -221,7 +221,7 @@ function normalizeIncomingPayload(currentPayload, incomingPayload, userId) {
   for (const cost of next.costs || []) {
     const before = (current.costs || []).find(item => item.id === cost.id);
     if (!sameValue(before?.paymentRecords || [], cost.paymentRecords || [])) throw Object.assign(new Error('付款记录必须通过登记付款保存'), { status: 400 });
-    if (before?.paymentRecords?.length && (cost.paymentStatus !== before.paymentStatus || cost.amount !== before.amount || cost.supplier !== before.supplier)) throw Object.assign(new Error('已登记付款的成本不能修改金额、供应商或付款状态'), { status: 400 });
+    if (before?.paymentRecords?.length && (cost.paymentStatus !== before.paymentStatus || cost.amount !== before.amount || cost.supplier !== before.supplier)) throw Object.assign(new Error('已登记付款的成本不能修改金额、上下游或付款状态'), { status: 400 });
   }
   if (changed("dailyExpenses"))
     requireArrayChangePermission(current, next, "dailyExpenses", userId, {

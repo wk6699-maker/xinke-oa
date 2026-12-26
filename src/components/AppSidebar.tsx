@@ -25,7 +25,7 @@ export function AppSidebar({
   onCompanyExpenseView: (view: 'invoices' | 'companyExpensePayments' | 'companyInfo') => void;
   /** 公司费用付款管理板块（日常费用登记付款 + 工资登记付款两页签）的可见性并集：dailyExpensePay 或 payrollPay。 */
   canViewExpensePayments?: boolean;
-  /** 退款管理板块（客户退款 + 供应商退款两页签）的可见性并集。 */
+  /** 退款管理板块（客户退款 + 上下游退款两页签）的可见性并集。 */
   canViewRefundManagement?: boolean;
   /** @deprecated 票 04 之前的旧入口；没有 `canViewRefundManagement` 时沿用客户退款权限。 */
   canViewCustomerRefunds?: boolean;
@@ -62,7 +62,7 @@ export function AppSidebar({
       </button>{overviewExpanded && <div className="sub-nav">
         {canViewReminders && <button className={`sub-nav-item ${active === 'financial' && financialView === 'reminders' ? 'active' : ''}`} onClick={() => onFinancial('reminders')}>客户收款提醒</button>}
         {canViewClientProfitAnalysis && <button className={`sub-nav-item ${active === 'financial' && financialView === 'profit' ? 'active' : ''}`} onClick={() => onFinancial('profit')}>客户利润分析</button>}
-        {canViewSupplierAccounting && canViewInventory && canViewInventoryCost && <button className={`sub-nav-item ${active === 'financial' && financialView === 'suppliers' ? 'active' : ''}`} onClick={() => onFinancial('suppliers')}>供应商往来统计</button>}
+        {canViewSupplierAccounting && canViewInventory && canViewInventoryCost && <button className={`sub-nav-item ${active === 'financial' && financialView === 'suppliers' ? 'active' : ''}`} onClick={() => onFinancial('suppliers')}>上下游往来统计</button>}
       </div>}</div>}
       {canViewClients && <div className="nav-group">
         <button className={active === "clients" ? "nav-item active" : "nav-item"} onClick={onClients} aria-expanded={clientsExpanded}>

@@ -48,7 +48,7 @@ describe("canStayOnPage", () => {
     expect(canStayOnPage("financial", "suppliers", supplier)).toBe(false);
   });
 
-  it("退款管理板块按客户退款与供应商退款两套权限的并集判权", () => {
+  it("退款管理板块按客户退款与上下游退款两套权限的并集判权", () => {
     const customerOnly = context({ canAccess: (key) => key === "customerRefunds" });
     expect(canStayOnPage("financial", "peerRefunds", customerOnly)).toBe(true);
     const supplierOnly = context({
@@ -56,7 +56,7 @@ describe("canStayOnPage", () => {
       canAccess: (key) => key === "inventoryCost" || key === "supplierReturnView",
     });
     expect(canStayOnPage("financial", "peerRefunds", supplierOnly)).toBe(true);
-    // 缺 inventoryCost 或 supplierReturnView 都不算供应商退款可见。
+    // 缺 inventoryCost 或 supplierReturnView 都不算上下游退款可见。
     expect(
       canStayOnPage(
         "financial",
@@ -163,7 +163,7 @@ describe("resolvePageFallback", () => {
     } satisfies PageFallback);
   });
 
-  it("仅有供应商退款三键权限时落到同一个退款管理板块", () => {
+  it("仅有上下游退款三键权限时落到同一个退款管理板块", () => {
     const ctx = context({
       canViewInventory: true,
       canAccess: (key) => key === "inventoryCost" || key === "supplierReturnView",

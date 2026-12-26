@@ -137,7 +137,7 @@ export function AllocatedInvoiceDialog({ data, initialSource, initialDirection, 
             <label>往来单位<input aria-label="往来单位" readOnly value={partyName} /></label>
           </> : <>
             <label>登记类型<select aria-label="登记类型" value={direction} onChange={event => { setDirection(event.target.value); setPartyId(''); setSelected({}); setPage(1); }}><option value="purchase">采购收票</option><option value="customer">客户开票</option></select></label>
-            <label>往来单位<InventorySearchPicker key={direction} name="往来单位" placeholder={kind === 'purchase' ? '请选择或输入供应商名称' : '请选择或输入客户名称'} options={parties} value={partyId} onChange={id => { if (id !== partyId) { setPartyId(id); setSelected({}); setPage(1); } }} /></label>
+            <label>往来单位<InventorySearchPicker key={direction} name="往来单位" placeholder={kind === 'purchase' ? '请选择或输入上下游名称' : '请选择或输入客户名称'} options={parties} value={partyId} onChange={id => { if (id !== partyId) { setPartyId(id); setSelected({}); setPage(1); } }} /></label>
           </>}
           <label>发票号码<input required maxLength={100} value={form.number} onChange={event => setForm({ ...form, number: event.target.value })} /></label>
           <label>发票日期<input required type="date" value={form.date} onChange={event => setForm({ ...form, date: event.target.value })} /></label>

@@ -42,7 +42,7 @@ describe('Manual invoice source versions and mutation guards', () => {
 
   it('requires an explicit stable supplier for newly enabled manual cost invoices', () => {
     const cost = { id: 'cost', amount: 10, supplier: 'Same name', invoiceRequirement: { status: 'required' } };
-    expect(() => prepareCustomerInvoiceSources({}, { costs: [cost] })).toThrow('有效的收票供应商');
+    expect(() => prepareCustomerInvoiceSources({}, { costs: [cost] })).toThrow('有效的收票上下游');
     const next = { supplierEntities: [{ id: 'stable', name: 'Same name' }], costs: [{ ...cost, invoiceSupplierId: 'stable' }] };
     expect(() => prepareCustomerInvoiceSources({}, next)).not.toThrow();
     expect(next.costs[0]).toHaveProperty('invoiceSourceVersion', 1);
@@ -82,7 +82,7 @@ describe('Trusted manual invoice source resolution', () => {
   it('does not infer supplier identity from names or accept duplicate parties or sources', () => {
     const payload = state();
     payload.supplierEntities = [];
-    expect(() => resolveCustomerInvoiceSource(payload, allocation('cost'), () => {})).toThrow('供应商');
+    expect(() => resolveCustomerInvoiceSource(payload, allocation('cost'), () => {})).toThrow('上下游');
     const duplicated = state();
     duplicated.records.push({ ...duplicated.records[0] });
     expect(() => resolveCustomerInvoiceSource(duplicated, allocation(), () => {})).toThrow('身份不唯一');

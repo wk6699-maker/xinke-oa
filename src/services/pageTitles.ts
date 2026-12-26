@@ -46,7 +46,7 @@ export function pageTitle(active: string, context: PageTitleContext): string {
                       ? "上下游付款管理"
                       : financialView === "peerRefunds"
                         ? "退款管理"
-                        : "供应商往来统计";
+                        : "上下游往来统计";
   }
   if (active === "inventory") {
     const inventoryView = context.inventoryView;

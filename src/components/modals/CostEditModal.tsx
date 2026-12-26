@@ -1,5 +1,5 @@
 /**
- * 成本编辑弹窗：成本草稿、付款记录锁定、供应商发票要求、附件与成本付款登记。
+ * 成本编辑弹窗：成本草稿、付款记录锁定、上下游发票要求、附件与成本付款登记。
  */
 import { Check, Plus } from "lucide-react";
 import type { ChangeEvent, Dispatch, MutableRefObject, RefObject, SetStateAction } from "react";
@@ -113,16 +113,16 @@ export function CostEditModal({
         </label>}
         <div className="full cost-party-fields">
           <label className="supplier-field">
-            <span>供应商</span>
+            <span>上下游</span>
             <fieldset disabled={costModal !== "new" && !!costModal.paymentRecords?.length} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-              <select required aria-label="供应商" value={formCost.supplier} onChange={event => setFormCost(current => ({ ...current, supplier: event.target.value }))}>
-                <option value="">请选择供应商</option>
+              <select required aria-label="上下游" value={formCost.supplier} onChange={event => setFormCost(current => ({ ...current, supplier: event.target.value }))}>
+                <option value="">请选择上下游</option>
                 {suppliers.map(name => <option key={name} value={name}>{name}</option>)}
               </select>
             </fieldset>
           </label>
           <label className="cost-invoice-field">
-            供应商发票要求
+            上下游发票要求
             <select
               value={formCost.invoiceStatus}
               onChange={(event) => setFormCost({ ...formCost, invoiceStatus: event.target.value })}

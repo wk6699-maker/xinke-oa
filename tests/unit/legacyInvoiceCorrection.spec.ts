@@ -11,7 +11,7 @@ function fixture(standalone = false) {
     },
   };
   return inventoryCommand(state, 'admin', { type: 'invoice.add', operationId: crypto.randomUUID(), data: {
-    standalone, kind: 'purchase', invoiceType: 'vat3Special', partyName: '供应商', productName: '商品',
+    standalone, kind: 'purchase', invoiceType: 'vat3Special', partyName: '上下游', productName: '商品',
     documentId: 'purchase', productId: 'p', lineId: 'line', version: 1,
     date: '2026-11-23', number: 'INV-1', note: '原始备注', quantity: '2', amount: '200',
   } });

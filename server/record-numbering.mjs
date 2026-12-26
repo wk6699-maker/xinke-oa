@@ -26,7 +26,7 @@ function entries(payload) {
   for (const [collection, prefix] of Object.entries({ records: 'FY', payments: 'HK', dailyExpenses: 'RC', customerInfos: 'KHZL', companyInfoEntries: 'GSZL' })) {
     add(collection, prefix, payload?.[collection]);
   }
-  // 手工成本（无来源单据）是独立的「供应商费用单据」，有自己的编号序列；
+  // 手工成本（无来源单据）是独立的「上下游费用单据」，有自己的编号序列；
   // 进销存自动生成的成本行（有 sourceId）保持原来的 CB 编号不变。
   for (const cost of payload?.costs || []) {
     if (!cost?.id) continue;
@@ -67,7 +67,7 @@ export function assignRecordNumbers(current, next, now = new Date()) {
       continue;
     }
     const scope = JSON.parse(key)[0];
-    // 手工成本此前拿的是成本费用编号（CB），换成供应商费用单据后旧号不再沿用，
+    // 手工成本此前拿的是成本费用编号（CB），换成上下游费用单据后旧号不再沿用，
     // 只在服务端登记过的新序列里取号。
     let number = registry.assigned[key] || (scope === 'supplierExpense' ? undefined : before?.recordNumber);
     // A row that arrived without a number (imported, restored, hand-edited state,
@@ -97,7 +97,7 @@ export function assignRecordNumbers(current, next, now = new Date()) {
   return next;
 }
 
-// 读路径归一化：存量手工成本还没拿到「供应商费用单据」编号时，读出来的副本就先补上；
+// 读路径归一化：存量手工成本还没拿到「上下游费用单据」编号时，读出来的副本就先补上；
 // 不单独起写事务，补出的编号随下一次版本校验通过的写入一起落库（同一份存量数据每次读出的号一致）。
 export function normalizeRecordNumbers(payload) {
   if (!payload) return payload;

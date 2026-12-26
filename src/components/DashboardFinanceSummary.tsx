@@ -1,5 +1,5 @@
 /**
- * 仪表盘财务汇总：展示供应商应付与已付、客户零星付款和当前库存价值统计，供总览页使用。
+ * 仪表盘财务汇总：展示上下游应付与已付、客户零星付款和当前库存价值统计，供总览页使用。
  */
 import { useEffect, useState } from 'react';
 import { supplierAccounting } from '../services/supplierAccounting';
@@ -22,11 +22,11 @@ export function DashboardFinanceSummary({ start, end, canViewSupplier, canViewSt
     async function load() {
       try {
         const response = await fetch('/api/inventory', { credentials: 'include', signal: controller.signal });
-        if (!response.ok) throw new Error('库存及供应商统计加载失败');
+        if (!response.ok) throw new Error('库存及上下游统计加载失败');
         const data: InventoryData = await response.json();
         if (!controller.signal.aborted) { setInventory(data); setError(''); }
       } catch {
-        if (!controller.signal.aborted) setError('库存及供应商统计加载失败');
+        if (!controller.signal.aborted) setError('库存及上下游统计加载失败');
       }
     }
     void load();
@@ -45,13 +45,13 @@ export function DashboardFinanceSummary({ start, end, canViewSupplier, canViewSt
     {canViewSupplier && <section aria-label="上下游付款统计">
       <div className="dashboard-finance-heading">
         <h3>上下游付款统计</h3>
-        {!!suppliers.purchaseOffsets && <small>供应商退货冲抵金额：{onSupplierOffsets ? <button type="button" className="dashboard-finance-count-link" aria-label="查看供应商退货冲抵单据" onClick={onSupplierOffsets}>{formatMoney(suppliers.purchaseOffsets)}</button> : formatMoney(suppliers.purchaseOffsets)}</small>}
+        {!!suppliers.purchaseOffsets && <small>上下游退货冲抵金额：{onSupplierOffsets ? <button type="button" className="dashboard-finance-count-link" aria-label="查看上下游退货冲抵单据" onClick={onSupplierOffsets}>{formatMoney(suppliers.purchaseOffsets)}</button> : formatMoney(suppliers.purchaseOffsets)}</small>}
         {!!suppliers.unknownPayments && <small>另有 {onUnknownPayments ? <button type="button" className="dashboard-finance-count-link" aria-label={`查看${suppliers.unknownPayments}笔付款状态待核实单据`} onClick={onUnknownPayments}>{suppliers.unknownPayments}</button> : suppliers.unknownPayments} 笔付款状态待核实，暂未计入已付款和未付款。</small>}
       </div>
       <div className="dashboard-finance-amounts">
-        <span>应付总额<strong>{amountLink('供应商应付总额', inventoryMoney(suppliers.payable), inventory && !error && onSupplierAmount ? () => onSupplierAmount('total') : undefined)}</strong></span>
-        <span>已付款<strong className="green">{amountLink('供应商已付款', inventoryMoney(suppliers.paid), inventory && !error && onSupplierAmount ? () => onSupplierAmount('paid') : undefined)}</strong></span>
-        <span>未付款<strong className="red">{amountLink('供应商未付款', inventoryMoney(suppliers.unpaid), inventory && !error && onSupplierAmount ? () => onSupplierAmount('unpaid') : undefined)}</strong></span>
+        <span>应付总额<strong>{amountLink('上下游应付总额', inventoryMoney(suppliers.payable), inventory && !error && onSupplierAmount ? () => onSupplierAmount('total') : undefined)}</strong></span>
+        <span>已付款<strong className="green">{amountLink('上下游已付款', inventoryMoney(suppliers.paid), inventory && !error && onSupplierAmount ? () => onSupplierAmount('paid') : undefined)}</strong></span>
+        <span>未付款<strong className="red">{amountLink('上下游未付款', inventoryMoney(suppliers.unpaid), inventory && !error && onSupplierAmount ? () => onSupplierAmount('unpaid') : undefined)}</strong></span>
       </div>
     </section>}
     {canViewStock && <section aria-label="库存价值统计">

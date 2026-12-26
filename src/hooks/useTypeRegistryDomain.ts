@@ -1,5 +1,5 @@
 /**
- * 类型与名录维护：费用类型、员工、成本类型、供应商（含联系方式）、日常支出类型与报销人的增删改。
+ * 类型与名录维护：费用类型、员工、成本类型、上下游（含联系方式）、日常支出类型与报销人的增删改。
  */
 import { useEffect, useMemo, useState } from "react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
@@ -438,7 +438,7 @@ export function useTypeRegistryDomain({
   }
   function addSupplier() {
     if (!getCanManageCostSuppliers()) {
-      notify("当前角色没有供应商管理权限");
+      notify("当前角色没有上下游管理权限");
       return;
     }
     const name = supplierName.trim();
@@ -452,12 +452,12 @@ export function useTypeRegistryDomain({
     setSupplierName("");
     setSupplierContact("");
     setSupplierPhone("");
-    recordAudit("create", "供应商", `新增供应商：${name}`, id);
-    notify("供应商已添加");
+    recordAudit("create", "上下游", `新增上下游：${name}`, id);
+    notify("上下游已添加");
   }
   function saveSupplierEdit() {
     if (!getCanManageCostSuppliers()) {
-      notify("当前角色没有供应商管理权限");
+      notify("当前角色没有上下游管理权限");
       return;
     }
     const name = supplierName.trim();
@@ -488,26 +488,26 @@ export function useTypeRegistryDomain({
     });
     recordAudit(
       "update",
-      "供应商",
-      `修改供应商：${editingSupplier} -> ${name}`,
+      "上下游",
+      `修改上下游：${editingSupplier} -> ${name}`,
       editingSupplier,
     );
     setSupplierName("");
     setSupplierContact("");
     setSupplierPhone("");
     setEditingSupplier(null);
-    notify("供应商已更新");
+    notify("上下游已更新");
   }
   function removeSupplier(name: string) {
     if (!getCanManageCostSuppliers()) {
-      notify("当前角色没有供应商管理权限");
+      notify("当前角色没有上下游管理权限");
       return;
     }
     if (costs.some((cost) => cost.supplier === name)) {
-      notify("该供应商已有成本明细，不能删除");
+      notify("该上下游已有成本明细，不能删除");
       return;
     }
-    if (!confirm(`确定删除供应商“${name}”吗？`)) return;
+    if (!confirm(`确定删除上下游“${name}”吗？`)) return;
     setSuppliers((current) => current.filter((item) => item !== name));
     setSupplierDetails((current) => {
       const next = { ...current };
@@ -520,8 +520,8 @@ export function useTypeRegistryDomain({
       setSupplierContact("");
       setSupplierPhone("");
     }
-    recordAudit("delete", "供应商", `删除供应商：${name}`, name);
-    notify("供应商已删除");
+    recordAudit("delete", "上下游", `删除上下游：${name}`, name);
+    notify("上下游已删除");
   }
 
   return {

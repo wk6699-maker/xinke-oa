@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { PurchaseDocumentDetails } from '../../src/components/PurchaseDocumentDetails';
 import type { InventoryData, InventoryDocument } from '../../src/types/inventory';
 
-const document = { id: '2026112500001', kind: 'purchase', status: 'confirmed', supplierName: '供应商', date: '2026-11-25', version: 3, lines: [{ id: 'line1', productId: 'p1', quantity: 1, unitPrice: 5000, supplierPaymentStatus: 'onAccount', invoiceStatus: 'included', serials: [], deviceIds: [] }] } as InventoryDocument;
+const document = { id: '2026112500001', kind: 'purchase', status: 'confirmed', supplierName: '上下游', date: '2026-11-25', version: 3, lines: [{ id: 'line1', productId: 'p1', quantity: 1, unitPrice: 5000, supplierPaymentStatus: 'onAccount', invoiceStatus: 'included', serials: [], deviceIds: [] }] } as InventoryDocument;
 const data = { products: [{ id: 'p1', name: '服务器', specification: 'Server', unit: '台' }] } as InventoryData;
 function render(doc = document, permissions = ['inventoryCost', 'invoiceLedgerView', 'inventoryPurchaseReverse']) {
   return renderToStaticMarkup(<PurchaseDocumentDetails document={doc} data={data} can={key => permissions.includes(key)} busy={false} operator={() => '操作员'} onInvoice={() => {}} onReverse={() => {}} />);
@@ -39,11 +39,11 @@ it('keeps drafts distinct from confirmed settlement and retains serial details',
   expect(html).toContain('SN123 / MAC123');
 });
 it('uses the current supplier name instead of the supplier contact', () => {
-  const currentData = { ...data, suppliers: [{ id: 's', name: '供应商公司', contact: '供应商联系人', phone: '' }] };
-  const html = renderToStaticMarkup(<PurchaseDocumentDetails document={{ ...document, supplierId: 's', supplierName: '旧供应商名称' }} data={currentData} can={() => false} busy={false} operator={() => ''} onInvoice={() => {}} onReverse={() => {}} />);
-  expect(html).toContain('供应商公司');
-  expect(html).not.toContain('供应商联系人');
-  expect(html).not.toContain('旧供应商名称');
+  const currentData = { ...data, suppliers: [{ id: 's', name: '上下游公司', contact: '上下游联系人', phone: '' }] };
+  const html = renderToStaticMarkup(<PurchaseDocumentDetails document={{ ...document, supplierId: 's', supplierName: '旧上下游名称' }} data={currentData} can={() => false} busy={false} operator={() => ''} onInvoice={() => {}} onReverse={() => {}} />);
+  expect(html).toContain('上下游公司');
+  expect(html).not.toContain('上下游联系人');
+  expect(html).not.toContain('旧上下游名称');
 });
 it('shows the actual account or a legacy placeholder and puts edit before invoice', () => {
   const renderAccount = (name?: string, allowed = true) => renderToStaticMarkup(<PurchaseDocumentDetails document={{ ...document, lines: document.lines.map(line => ({ ...line, paymentAccountName: name })) }} data={data} can={() => allowed} busy={false} operator={() => ''} onInvoice={() => {}} onPayment={() => {}} onReverse={() => {}} />);

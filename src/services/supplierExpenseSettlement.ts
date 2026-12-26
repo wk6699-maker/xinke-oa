@@ -1,16 +1,16 @@
 /**
- * 供应商费用单据（手工成本）并入上下游付款管理：供应商档案匹配与金额口径。
+ * 上下游费用单据（手工成本）并入上下游付款管理：上下游档案匹配与金额口径。
  */
 import type { InventoryData, SupplierExpense } from '../types/inventory';
 import { costPaidAmount, costPaymentStatus, costRemainingAmount } from './costPaymentSummary';
 
-export const unmatchedSupplierLabel = '未匹配供应商';
+export const unmatchedSupplierLabel = '未匹配上下游';
 
 export type SupplierExpenseAmounts = { total: number; paid: number; offset: number; remaining: number };
 
 export type SupplierSettlementAmounts = { total: number; paid?: number; offset: number; remaining?: number };
 
-/** 手工成本按供应商文本精确匹配同名档案；匹配不上返回空 supplierId，不自动新建档案。 */
+/** 手工成本按上下游文本精确匹配同名档案；匹配不上返回空 supplierId，不自动新建档案。 */
 export function matchSupplierExpense(expense: Pick<SupplierExpense, 'supplier'>, suppliers: InventoryData['suppliers']): { supplierId: string; label: string } {
   const text = (expense.supplier || '').trim();
   const matched = text ? suppliers.find(item => item.name.trim() === text) : undefined;
@@ -24,7 +24,7 @@ export function supplierExpenseAmounts(expense: Pick<SupplierExpense, 'amount' |
   return { total: expense.amount, paid, offset: 0, remaining: costRemainingAmount(expense) };
 }
 
-/** 手工成本行是否显示「登记成本付款」：有登记权限、未付清、还有未付款金额且供应商不为空。 */
+/** 手工成本行是否显示「登记成本付款」：有登记权限、未付清、还有未付款金额且上下游不为空。 */
 export function canRegisterSupplierExpensePayment(expense: Pick<SupplierExpense, 'amount' | 'paymentStatus' | 'paymentRecords' | 'supplier'>, canCreate: boolean): boolean {
   if (!canCreate) return false;
   return costPaymentStatus(expense) === 'unpaid' && supplierExpenseAmounts(expense).remaining > 0 && Boolean(expense.supplier?.trim());
@@ -38,12 +38,12 @@ export function canViewSupplierExpensePaymentRecords(expense: Pick<SupplierExpen
 
 const cellMoney = (value?: number) => value === undefined ? '' : value.toFixed(2);
 
-/** 上下游付款管理表列顺序：供应商、费用类型、费用单据、应付、已付款、退货冲抵、未付款。 */
+/** 上下游付款管理表列顺序：上下游、费用类型、费用单据、应付、已付款、退货冲抵、未付款。 */
 export function purchaseSettlementCells(supplierName: string, number: string, amounts: SupplierSettlementAmounts): string[] {
   return [supplierName, '—', number, cellMoney(amounts.total), cellMoney(amounts.paid), cellMoney(amounts.offset), cellMoney(amounts.remaining)];
 }
 
-/** 手工成本行的单元格：费用单据列显示供应商费用单据号，费用类型为空显示「—」。 */
+/** 手工成本行的单元格：费用单据列显示上下游费用单据号，费用类型为空显示「—」。 */
 export function supplierExpenseSettlementCells(supplierLabel: string, costType: string | undefined, number: string, amounts: SupplierSettlementAmounts): string[] {
   return [supplierLabel, costType || '—', number, cellMoney(amounts.total), cellMoney(amounts.paid), cellMoney(amounts.offset), cellMoney(amounts.remaining)];
 }

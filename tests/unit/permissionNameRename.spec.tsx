@@ -7,10 +7,10 @@ import { pageTitle } from '../../src/services/pageTitles';
 it('权限项清单里 supplierPurchaseView 的显示名改为上下游付款管理，键名不变', () => {
   const option = allPermissions.find(item => item.key === 'supplierPurchaseView');
   expect(option?.label).toBe('上下游付款管理');
-  expect(allPermissions.some(item => item.label === '供应商采购结算')).toBe(false);
+  expect(allPermissions.some(item => item.label === '上下游采购结算')).toBe(false);
 });
 
-it('供应商付款页的页面标题改为上下游付款管理', () => {
+it('上下游付款页的页面标题改为上下游付款管理', () => {
   expect(pageTitle('financial', {
     selected: false, financialView: 'supplierPurchases', inventoryView: 'stock', inventoryTabs: [],
   })).toBe('上下游付款管理');

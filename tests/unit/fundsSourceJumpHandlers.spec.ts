@@ -175,7 +175,7 @@ it('opens the customer tab of 退款管理 for a customer refund source', () => 
   expect(deps.setInventoryView).not.toHaveBeenCalled();
 });
 
-// 票 04：供应商退款来源要三键齐备才允许落点，缺一个都不写状态。
+// 票 04：上下游退款来源要三键齐备才允许落点，缺一个都不写状态。
 it('denies a supplier refund source without the three supplier-refund keys', () => {
   const deps = makeDeps({ canAccess: vi.fn((key: string) => key !== 'inventoryCost') });
   expect(() => createFundsHandlers(deps as never).openSource(source('supplierRefund', [refundRecord('s-1')]), refundRecord('s-1')))

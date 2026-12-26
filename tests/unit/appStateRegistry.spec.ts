@@ -82,8 +82,8 @@ function buildValues(): CollectionValues {
     costTypes: ["采购成本"],
     dailyExpenseTypes: ["差旅费"],
     reimbursers: ["王五"],
-    suppliers: ["供应商甲"],
-    supplierDetails: { 供应商甲: { contact: "李四", phone: "13900000000" } },
+    suppliers: ["上下游甲"],
+    supplierDetails: { 上下游甲: { contact: "李四", phone: "13900000000" } },
     emailSchedule: {
       enabled: false,
       frequency: "daily",

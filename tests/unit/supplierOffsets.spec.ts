@@ -13,7 +13,7 @@ function fixture() {
     return response.result;
   };
   const product = command('product.save', { name: '商品', unit: '台' });
-  const supplier = command('supplier.save', { name: '供应商' });
+  const supplier = command('supplier.save', { name: '上下游' });
   const document = (kind, price, date = '2026-11-14', status = 'onAccount', supplierId = supplier.id) => {
     const draft = command('document.save', { kind, supplierId, date, lines: [{ productId: product.id, quantity: '1', unitPrice: String(price), supplierPaymentStatus: status }] });
     return command('document.confirm', { id: draft.id, version: draft.version });
@@ -47,14 +47,14 @@ it('确认退货按采购日期冲抵，现金金额不变，剩余登记退款�
   expect(redactInventory(deleted, denied, 'admin').supplierOffsets).toBeUndefined();
 });
 
-it('只冲抵同一供应商已知欠款，跳过已支付和历史未设置状态，重复确认不重复冲抵', () => {
+it('只冲抵同一上下游已知欠款，跳过已支付和历史未设置状态，重复确认不重复冲抵', () => {
   const f = fixture();
   f.document('purchase', 100, '2026-11-10', 'paid');
   const unknown = f.document('purchase', 100, '2026-11-11', undefined);
   // Explicitly simulate a legacy document whose payment status was never recorded.
   delete f.state.inventory.documents.find(item => item.id === unknown.id).lines[0].supplierPaymentStatus;
   delete f.state.inventory.documents.find(item => item.id === unknown.id).supplierPaymentStatus;
-  const other = f.command('supplier.save', { name: '其他供应商' });
+  const other = f.command('supplier.save', { name: '其他上下游' });
   f.document('purchase', 100, '2026-11-12', 'onAccount', other.id);
   const purchase = f.document('purchase', 100, '2026-11-13');
   const draft = f.command('document.save', { kind: 'supplierReturn', supplierId: f.supplier.id, date: '2026-11-14', lines: [{ productId: purchase.lines[0].productId, quantity: '1', unitPrice: '50' }] });

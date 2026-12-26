@@ -73,7 +73,7 @@ function migratePermissionGroup(group: PermissionGroup): PermissionGroup {
 const seeds = {
   dailyExpenseTypes: ["差旅费", "办公费"],
   reimbursers: ["王五", "赵六"],
-  suppliers: ["供应商乙", "供应商甲"],
+  suppliers: ["上下游乙", "上下游甲"],
 };
 
 function buildHelpers(
@@ -198,7 +198,7 @@ function buildCollections(): CollectionValues {
     reimbursers: [],
     suppliers: [],
     supplierDetails: {
-      供应商甲: { contact: "李四", phone: "13900000000" },
+      上下游甲: { contact: "李四", phone: "13900000000" },
       坏数据: "not-an-object",
       缺字段: { contact: 1, phone: null },
     } as unknown as SupplierDetails,

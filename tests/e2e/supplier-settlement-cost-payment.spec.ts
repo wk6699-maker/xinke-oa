@@ -21,16 +21,16 @@ type Cost = {
 };
 
 const openCost: Cost = {
-  id: 'settle-cost-open', docId: 'fee', clientId: 'client', supplier: '旧供应商', reimburser: '测试报销人',
+  id: 'settle-cost-open', docId: 'fee', clientId: 'client', supplier: '旧上下游', reimburser: '测试报销人',
   costType: '硬件成本', amount: 100, paymentStatus: 'unpaid', note: '结算页登记付款用', createdAt: '2026-12-01T00:00:00.000Z', attachments: [],
 };
 const paidCost: Cost = {
-  id: 'settle-cost-paid', docId: 'fee', clientId: 'client', supplier: '旧供应商', reimburser: '测试报销人',
+  id: 'settle-cost-paid', docId: 'fee', clientId: 'client', supplier: '旧上下游', reimburser: '测试报销人',
   costType: '硬件成本', amount: 30, paymentStatus: 'paid', note: '已付清的手工成本', createdAt: '2026-11-01T00:00:00.000Z', attachments: [],
 };
 const noSupplierCost: Cost = {
   id: 'settle-cost-nosupplier', docId: 'fee', clientId: 'client', supplier: '', reimburser: '测试报销人',
-  costType: '施工费用', amount: 20, paymentStatus: 'unpaid', note: '没有供应商的手工成本', createdAt: '2026-10-01T00:00:00.000Z', attachments: [],
+  costType: '施工费用', amount: 20, paymentStatus: 'unpaid', note: '没有上下游的手工成本', createdAt: '2026-10-01T00:00:00.000Z', attachments: [],
 };
 
 test.beforeAll(async ({ browser }) => {
@@ -111,7 +111,7 @@ test('结算页手工成本行显示「登记成本付款」，弹窗登记后�
   const dialog = page.locator('.modal.cost-payment-modal');
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('heading', { name: '登记成本付款', exact: true })).toBeVisible();
-  await expect(dialog.locator('.cost-payment-summary')).toContainText('旧供应商');
+  await expect(dialog.locator('.cost-payment-summary')).toContainText('旧上下游');
   await dialog.getByLabel('本次付款金额', { exact: true }).fill('40');
   await dialog.getByLabel('付款日期', { exact: true }).fill('2026-12-02');
   await dialog.getByLabel('付款方式', { exact: true }).selectOption(accountId);
@@ -174,7 +174,7 @@ test('结算页手工成本行显示「登记成本付款」，弹窗登记后�
   expect((await api.request(`/api/funds/ledger?accountId=${accountId}`)).body.closingMinor).toBe(90000);
 });
 
-test('已付清的手工成本行显示「查看记录」并能看到空态，没有供应商的手工成本行没有入口', async ({ page }) => {
+test('已付清的手工成本行显示「查看记录」并能看到空态，没有上下游的手工成本行没有入口', async ({ page }) => {
   test.setTimeout(90000);
   const paidNumber = await expenseNumber(paidCost.id);
   const noSupplierNumber = await expenseNumber(noSupplierCost.id);
@@ -200,7 +200,7 @@ test('没有成本付款登记权限的账号在结算页看不到「登记成�
   // 给操作员仓管角色补上结算页与成本查看权限，但不给 costPaymentCreate。
   // 前一个用例已把 openCost 付清，这里另加一笔未付清的手工成本，保证有按钮可对照。
   const freshCost: Cost = {
-    id: 'settle-cost-permission', docId: 'fee', clientId: 'client', supplier: '旧供应商', reimburser: '测试报销人',
+    id: 'settle-cost-permission', docId: 'fee', clientId: 'client', supplier: '旧上下游', reimburser: '测试报销人',
     costType: '硬件成本', amount: 50, paymentStatus: 'unpaid', note: '权限对照用的未付手工成本', createdAt: '2026-12-04T00:00:00.000Z', attachments: [],
   };
   const state = (await api.request('/api/state')).body;

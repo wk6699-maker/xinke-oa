@@ -38,11 +38,11 @@ it('uses employees and reimbursers consistently in source index and account ledg
 });
 
 it('uses the same authorized supplier and note metadata in the ledger view', () => {
-  const payload = { ...fixture(), supplierEntities: [{ id: 'supplier', name: '退款供应商' }] };
+  const payload = { ...fixture(), supplierEntities: [{ id: 'supplier', name: '退款上下游' }] };
   Object.assign(payload.inventory.refunds[0], { amount: 12, date: '2026-11-25', method: '现金', note: '退款说明' });
   const sources = fundsSourceIndex(payload, 'admin');
   const item = sources.get(key('supplierRefund', 'refund:refund'));
-  expect(item).toMatchObject({ label: '供应商退款', counterpartyName: '退款供应商', note: '退款说明' });
+  expect(item).toMatchObject({ label: '上下游退款', counterpartyName: '退款上下游', note: '退款说明' });
 });
 
 it('projects exact authorized business identities without copying business payloads', () => {
@@ -86,7 +86,7 @@ it('shows readable receipt and cost payment numbers without replacing internal i
     ...fixture(),
     clients: [{ id: 'client', company: '客户公司', name: '联系人' }],
     payments: [{ id: 'internal-payment', docId: 'sale-2026112410001-1', clientId: 'client', recordNumber: 'HK-20261125-00002', amount: 30, note: '回款备注' }],
-    costs: [{ id: 'internal-cost', docId: '202609050001', supplier: '成本供应商', paymentRecords: [{ id: 'internal-cost-payment', recordNumber: 'FK-20261125-00001', note: '付款备注' }] }],
+    costs: [{ id: 'internal-cost', docId: '202609050001', supplier: '成本上下游', paymentRecords: [{ id: 'internal-cost-payment', recordNumber: 'FK-20261125-00001', note: '付款备注' }] }],
   };
   const sources = fundsSourceIndex(payload, 'admin');
   expect(sources.get(key('customerReceipt', 'payment:internal-payment')).records[0]).toMatchObject({
@@ -94,7 +94,7 @@ it('shows readable receipt and cost payment numbers without replacing internal i
     sourceNumber: 'HK-20261125-00002', counterpartyName: '客户公司', note: '回款备注',
   });
   expect(sources.get(key('costPayment', 'cost:internal-cost-payment')).records[0]).toMatchObject({
-    sourceNumber: 'FK202611250001', counterpartyName: '成本供应商', note: '付款备注',
+    sourceNumber: 'FK202611250001', counterpartyName: '成本上下游', note: '付款备注',
   });
   expect(fundsSourceIndex(payload, 'reader').size).toBe(0);
 });
@@ -102,13 +102,13 @@ it('shows readable receipt and cost payment numbers without replacing internal i
 it('does not show UUIDs as business numbers and uses the linked refund document when available', () => {
   const id = 'a6a51d14-c0d3-4a79-83ed-cde30fc8c247';
   const payload = {
-    ...fixture(), supplierEntities: [{ id: 'supplier', name: '采购供应商' }],
+    ...fixture(), supplierEntities: [{ id: 'supplier', name: '采购上下游' }],
     inventory: { documents: [{ id: '2026112500001', kind: 'supplierReturn', recordNumber: 'GT-20261125-00001' }],
       refunds: [{ id, supplierId: 'supplier', sourceId: '2026112500001', note: '退款备注' }, { id: 'old-refund', supplierId: 'supplier' }] },
   };
   const sources = fundsSourceIndex(payload, 'admin');
   expect(sources.get(key('supplierRefund', `refund:${id}`)).records[0]).toMatchObject({
-    id, paymentId: id, sourceNumber: '2026112500001', counterpartyName: '采购供应商', note: '退款备注',
+    id, paymentId: id, sourceNumber: '2026112500001', counterpartyName: '采购上下游', note: '退款备注',
   });
   expect(sources.get(key('supplierRefund', 'refund:old-refund')).records[0].sourceNumber).toBe('');
 });

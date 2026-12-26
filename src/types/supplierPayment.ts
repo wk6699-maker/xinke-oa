@@ -1,5 +1,5 @@
 /**
- * 供应商付款命令：付款明细与资金账户拆分，带幂等 operationId。
+ * 上下游付款命令：付款明细与资金账户拆分，带幂等 operationId。
  */
 import type { InventoryAttachment } from './inventory';
 

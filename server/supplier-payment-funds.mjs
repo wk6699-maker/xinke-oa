@@ -7,7 +7,7 @@ import { replayCorrection, rememberCorrection, voidSourceFunds } from './funds-c
 const methodNames = ['银行转账', '微信支付', '支付宝', '现金'];
 const hash = (userId, command) => createHash('sha256').update(JSON.stringify({ userId, command })).digest('hex');
 
-// 票 03：付款审批模块已删除（bd37165）。带 funds 的供应商付款请求就是出纳执行落点：
+// 票 03：付款审批模块已删除（bd37165）。带 funds 的上下游付款请求就是出纳执行落点：
 // 登记业务记录与资金分录在同一个 CAS 响应里提交；不带 funds 的请求仍走原申请链路，不动资金。
 // 票 06：已入账付款的修改先作废原资金痕迹，再按新值补记；删除只作废。
 export function paySupplierWithFunds(payload, userId, command) {

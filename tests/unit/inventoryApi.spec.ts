@@ -6,15 +6,15 @@ describe('进销存业务接口', () => {
   beforeAll(async () => { api = await inventoryFixture(); }, 20000);
   afterAll(async () => { await api?.close(); });
 
-  it('迁移旧供应商并在改名后保留固定身份和联系方式', async () => {
+  it('迁移旧上下游并在改名后保留固定身份和联系方式', async () => {
     const first = await api.request('/api/inventory');
     expect(first.status).toBe(200);
     const supplier = first.body.suppliers[0];
-    expect(supplier).toMatchObject({ name: '旧供应商', contact: '联系人', phone: '123' });
-    const renamed = await api.command({ type: 'supplier.save', data: { ...supplier, name: '新供应商' } });
+    expect(supplier).toMatchObject({ name: '旧上下游', contact: '联系人', phone: '123' });
+    const renamed = await api.command({ type: 'supplier.save', data: { ...supplier, name: '新上下游' } });
     expect(renamed.status).toBe(200);
     const next = await api.request('/api/inventory');
-    expect(next.body.suppliers).toEqual([{ ...supplier, name: '新供应商' }]);
+    expect(next.body.suppliers).toEqual([{ ...supplier, name: '新上下游' }]);
   });
 
   it('维护商品并校验唯一编号和数量精度', async () => {
@@ -39,7 +39,7 @@ describe('进销存业务接口', () => {
     expect((await api.request('/api/inventory')).body.balances[0].quantity).toBe(10);
   });
 
-  it('采购按移动平均成本入库并保存供应商历史名称', async () => {
+  it('采购按移动平均成本入库并保存上下游历史名称', async () => {
     const view = (await api.request('/api/inventory')).body;
     const saved = await api.command({ type: 'document.save', data: { kind: 'purchase', supplierId: view.suppliers[0].id, date: '2026-09-01', lines: [{ productId: view.products[0].id, quantity: '10', unitPrice: '300' }] } });
     expect(saved.status).toBe(200);
@@ -48,7 +48,7 @@ describe('进销存业务接口', () => {
     expect((await api.request('/api/inventory')).body.balances[0]).toMatchObject({ quantity: 20, value: 5000, averageCost: 250 });
     await api.command({ type: 'supplier.save', data: { ...view.suppliers[0], name: '再次改名' } });
     const history = (await api.request('/api/inventory')).body.documents.find(item => item.id === saved.body.result.id);
-    expect(history.supplierName).toBe('新供应商');
+    expect(history.supplierName).toBe('新上下游');
   });
 
   it('设备入库拒绝重复序列号且保留整笔库存', async () => {
@@ -167,7 +167,7 @@ describe('进销存业务接口', () => {
     expect((await api.command({ type: 'refund.save', data: { docId: record.docId, amount: '0.01', date: '2026-10-12', method: '现金' } })).status).toBe(400);
     expect((await api.request('/api/state')).body.payload.payments.some(item => item.id === 'receipt-test')).toBe(true);
   });
-  it('供应商退货按当前成本出库，自动冲抵欠款并登记价差', async () => {
+  it('上下游退货按当前成本出库，自动冲抵欠款并登记价差', async () => {
     const view = (await api.request('/api/inventory')).body;
     const draft = await api.command({ type: 'document.save', data: { kind: 'supplierReturn', supplierId: view.suppliers[0].id, date: '2026-10-12', lines: [{ productId: view.products[0].id, quantity: '1', unitPrice: '300' }] } });
     expect(draft.status, JSON.stringify(draft.body)).toBe(200);

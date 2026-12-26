@@ -136,7 +136,7 @@ export function UnpaidCostsPanel({ initialCostId, initialPaymentId, modalOnly, o
   const payable = (cost: CostItem) => canPay && costPaymentStatus(cost) === "unpaid" && cost.amount > 0 && !!cost.supplier?.trim();
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const exportCostPayments = () => downloadCsv([
-    ['客户名称', '时间', '费用单据', '供应商', '费用类型', '成本费用', '付款状态', '已付款金额', '未付款金额', '备注', '操作员'],
+    ['客户名称', '时间', '费用单据', '上下游', '费用类型', '成本费用', '付款状态', '已付款金额', '未付款金额', '备注', '操作员'],
     ...rows.map(cost => [
       company(cost.clientId),
       cost.createdAt.slice(0, 10),
@@ -322,7 +322,7 @@ export function UnpaidCostsPanel({ initialCostId, initialPaymentId, modalOnly, o
             </div><div className="modal-actions"><button type="button" className="primary-btn" onClick={() => setFilterOpen(false)}>确定</button></div>
           </div>}
         </div>
-        <div className="search-wrap"><Search size={16} /><input type="search" aria-label="搜索成本付款" placeholder="搜索客户、供应商、单据或备注" value={search} onChange={event => { setSearch(event.target.value); resetSelection(); }} /></div>
+        <div className="search-wrap"><Search size={16} /><input type="search" aria-label="搜索成本付款" placeholder="搜索客户、上下游、单据或备注" value={search} onChange={event => { setSearch(event.target.value); resetSelection(); }} /></div>
         <select aria-label="筛选成本付款状态" value={status} onChange={event => { setStatus(event.target.value); setAmountFilter(''); setPage(1); setSelectedIds([]); }}>
           <option value="">全部状态</option><option value="paid">已付款</option><option value="unpaid">未付款</option><option value="unknown">未设置</option>
         </select>
@@ -343,7 +343,7 @@ export function UnpaidCostsPanel({ initialCostId, initialPaymentId, modalOnly, o
       </div>
       <ScrollableRecords className="unpaid-cost-table">
         {error && !payIds && <div className="red" role="alert">{error}</div>}
-        <table><thead><tr><th>选择</th><th>客户名称</th><th aria-sort={dateSort === 'desc' ? 'descending' : 'ascending'}><button type="button" className="table-sort-button" title="切换时间排序" onClick={() => { setDateSort(value => value === 'desc' ? 'asc' : 'desc'); setPage(1); }}>时间{dateSort === 'desc' ? <ArrowDown size={13} /> : <ArrowUp size={13} />}</button></th><th>费用单据</th><th>供应商</th><th>费用类型</th><th>成本费用</th><th>付款状态</th><th>备注</th><th>操作员</th><th>操作</th></tr></thead>
+        <table><thead><tr><th>选择</th><th>客户名称</th><th aria-sort={dateSort === 'desc' ? 'descending' : 'ascending'}><button type="button" className="table-sort-button" title="切换时间排序" onClick={() => { setDateSort(value => value === 'desc' ? 'asc' : 'desc'); setPage(1); }}>时间{dateSort === 'desc' ? <ArrowDown size={13} /> : <ArrowUp size={13} />}</button></th><th>费用单据</th><th>上下游</th><th>费用类型</th><th>成本费用</th><th>付款状态</th><th>备注</th><th>操作员</th><th>操作</th></tr></thead>
           <tbody>{visibleRows.map(cost => <tr key={cost.id}>
             <td><input type="checkbox" aria-label={`选择成本${cost.id}`} checked={selected.some(item => item.id === cost.id)} disabled={!payable(cost) || (!!selectedSupplier && cost.supplier?.trim() !== selectedSupplier)} onChange={event => setSelectedIds(event.target.checked ? [...selected.map(item => item.id), cost.id] : selectedIds.filter(id => id !== cost.id))} /></td>
             <td><button type="button" className="unpaid-cost-link" onClick={() => onOpenClient(cost.clientId)}>{company(cost.clientId)}</button></td><td style={{ whiteSpace: 'nowrap' }}>{Number.isFinite(Date.parse(cost.createdAt)) ? cost.createdAt.slice(0, 10) : '-'}</td><td><button type="button" className="unpaid-cost-link" onClick={() => onOpenClient(cost.clientId, cost.docId, cost.id)}>{cost.docId}</button></td><td>{cost.supplier || "未设置"}</td><td>{cost.costType || "未设置"}</td><td>{formatMoney(cost.amount)}</td>
@@ -358,7 +358,7 @@ export function UnpaidCostsPanel({ initialCostId, initialPaymentId, modalOnly, o
     </section>}
     {payIds && <Modal title={editingPayment ? "修改成本付款" : "登记成本付款"} onClose={closePayment} className="cost-payment-modal" backdropClassName="cost-payment-backdrop">
       <div className="form-grid">
-        <div className="full cost-payment-summary">供应商：{paymentCosts[0]?.supplier} · {paymentCosts.length} 笔 · 未付款 {formatMoney(total)}</div>
+        <div className="full cost-payment-summary">上下游：{paymentCosts[0]?.supplier} · {paymentCosts.length} 笔 · 未付款 {formatMoney(total)}</div>
         <div className="full record-attachments" aria-label="已有付款记录">
           <div className="record-attachments-head"><strong>付款记录</strong></div>
           {paymentHistory.length ? <ScrollableRecords className="cost-payment-history-wrap"><table className="cost-payment-history-table" aria-label="付款记录">

@@ -174,7 +174,7 @@ export const seedRecords: RecordItem[] = [
 ];
 export const seedFeeTypes = ["维护费", "加速器", "X管家"];
 export const seedCostTypes = ["硬件成本", "施工费用", "辅料费用", "差旅报销"];
-export const seedSuppliers = ["供应商一", "供应商二", "供应商三"];
+export const seedSuppliers = ["上下游一", "上下游二", "上下游三"];
 export const seedEmployees = ["乔鹏珍", "王进"];
 export const seedDailyExpenseTypes = ["办公用品", "差旅费用", "业务招待"];
 export const seedReimbursers = ["陈思远", "周敏", "刘洋"];
@@ -254,7 +254,7 @@ export const allPermissions: { key: PermissionKey; label: string }[] = [
   { key: "cost", label: "成本明细" },
   { key: "costTypes", label: "成本费用类型" },
   { key: "costReimbursers", label: "报销人" },
-  { key: "costSuppliers", label: "供应商管理" },
+  { key: "costSuppliers", label: "上下游管理" },
   { key: "costCreate", label: "添加成本" },
   { key: "costEdit", label: "修改成本费用" },
   { key: "costPaymentStatistics", label: "客户零星付款管理" },
@@ -399,7 +399,7 @@ export const seedPermissionGroups: PermissionGroup[] = [
 ];
 export function migratePermissionGroup(group: PermissionGroup): PermissionGroup {
   const permissions = new Set<PermissionKey>(upgradeInventoryPermissions(group.permissions) as PermissionKey[]);
-  // Legacy退货权限同时覆盖客户退货和供应商退货，避免升级后旧角色失去访问权限。
+  // Legacy退货权限同时覆盖客户退货和上下游退货，避免升级后旧角色失去访问权限。
   if (!permissions.has("inventoryScopedPermissions") && permissions.has("inventoryReturns")) {
     permissions.add("inventoryCustomerReturns");
     permissions.add("inventorySupplierReturns");
@@ -655,7 +655,7 @@ export function readNavigationState() {
     const storedExpensePaymentTab = isExpensePaymentTab(value.expensePaymentTab)
       ? value.expensePaymentTab
       : undefined;
-    // 票 04：客户退款管理与供应商退款管理合并成「退款管理」板块（financial + peerRefunds），
+    // 票 04：客户退款管理与上下游退款管理合并成「退款管理」板块（financial + peerRefunds），
     // 两个旧二级值读回时改写成新板块并记住当时落在哪个页签。
     //
     // 修复轮：二级键只按导航快照定夺 —— 快照记了二级视图就以它为准（迁移与页签归属都跟着它），

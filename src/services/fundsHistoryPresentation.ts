@@ -7,8 +7,8 @@ import type { FundsAccount } from '../types/funds';
 export const fundsSourceLabels: Record<string, string> = {
   customerReceipt: '客户收款',
   customerRefund: '客户退款',
-  supplierPayment: '供应商付款',
-  supplierRefund: '供应商退款',
+  supplierPayment: '上下游付款',
+  supplierRefund: '上下游退款',
   costPayment: '客户零星付款',
   payrollPayment: '工资发放',
   dailyExpensePayment: '日常费用付款',

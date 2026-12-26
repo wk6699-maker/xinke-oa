@@ -6,7 +6,7 @@ import { voidSourceFunds } from './funds-correction.mjs';
 import { fundsAccountState } from './funds-accounts.mjs';
 import { activeFundsEvent } from './funds-active-event.mjs';
 
-// 票 06：退款类来源（客户退款、供应商退款）的登记、修改与删除都走实际收付落点。
+// 票 06：退款类来源（客户退款、上下游退款）的登记、修改与删除都走实际收付落点。
 // 修改先作废原资金痕迹再按新值补记；删除只作废不补记；两者都不改动资金账的历史条目本身。
 export const actualFundsTypes = ['refund.save', 'refund.edit', 'refund.delete', 'supplierRefund.save', 'supplierRefund.edit', 'supplierRefund.delete'];
 export const actualFundsCorrectionTypes = ['refund.edit', 'refund.delete', 'supplierRefund.edit', 'supplierRefund.delete'];

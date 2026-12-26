@@ -3,7 +3,7 @@
  */
 export const inventoryTabs = [
   ['products', '商品管理'],
-  ['suppliers', '供应商'],
+  ['suppliers', '上下游'],
   ['purchase', '采购入库'],
   ['dispatch', '商品出库'],
   ['returns', '退货管理'],

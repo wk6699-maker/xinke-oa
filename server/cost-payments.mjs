@@ -40,7 +40,7 @@ function executePayment(payload, userId, command) {
   const selected = costIds.map(id => (payload.costs || []).find(cost => cost.id === id));
   if (selected.some(cost => !cost || cost.paymentStatus !== 'unpaid' || !Number.isFinite(cost.amount) || cost.amount <= 0)) invalid('所选成本已付款、已删除或金额无效，请刷新后重试', 409);
   const supplier = selected[0].supplier?.trim();
-  if (!supplier || selected.some(cost => cost.supplier?.trim() !== supplier)) invalid('只能合并同一供应商的成本');
+  if (!supplier || selected.some(cost => cost.supplier?.trim() !== supplier)) invalid('只能合并同一上下游的成本');
   const actor = payload.users.find(user => user.id === userId);
   const createdAt = new Date().toISOString();
   const paidCents = cost => (cost.paymentRecords || []).reduce((sum, record) => sum + Math.round(record.amount * 100), 0);
@@ -60,5 +60,5 @@ function executePayment(payload, userId, command) {
     }];
   });
   const byId = new Map(updated.map(cost => [cost.id, cost]));
-  return { costs: updated, payload: { ...payload, costs: payload.costs.map(cost => byId.get(cost.id) || cost), auditLogs: [{ id: operationId, userId, username: actor?.username || userId, action: 'update', entity: '成本付款', summary: `供应商 ${supplier}，登记 ${updated.length} 笔成本付款，金额 ${totalAmount.toFixed(2)}`, entityId: operationId, createdAt }, ...(payload.auditLogs || [])] } };
+  return { costs: updated, payload: { ...payload, costs: payload.costs.map(cost => byId.get(cost.id) || cost), auditLogs: [{ id: operationId, userId, username: actor?.username || userId, action: 'update', entity: '成本付款', summary: `上下游 ${supplier}，登记 ${updated.length} 笔成本付款，金额 ${totalAmount.toFixed(2)}`, entityId: operationId, createdAt }, ...(payload.auditLogs || [])] } };
 }

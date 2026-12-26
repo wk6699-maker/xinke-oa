@@ -6,12 +6,12 @@ import { inventoryFixture } from '../inventory-fixture.mjs';
  * 票 01：手工成本并入上下游付款管理。
  *
  * 覆盖：
- * - 老数据（无 sourceId、无 recordNumber）读路径补发「供应商费用单据」编号，和采购单号区分；
+ * - 老数据（无 sourceId、无 recordNumber）读路径补发「上下游费用单据」编号，和采购单号区分；
  * - 手工成本进上下游付款管理同列表，采购单行「费用类型」—、原「采购单据」列已改名「费用单据」；
- * - 供应商文本匹配同名档案就挂档案，匹配不上标「未匹配供应商」且不新建档案；
+ * - 上下游文本匹配同名档案就挂档案，匹配不上标「未匹配上下游」且不新建档案；
  * - 进销存自动生成的成本（有 sourceId）不进结算列表；
  * - 客户详情新增的手工成本（无 sourceId）立刻出现在结算列表并可点开成本详情；
- * - 供应商筛选、日期筛选、汇总金额、退货冲抵 0、CSV 导出带两类行。
+ * - 上下游筛选、日期筛选、汇总金额、退货冲抵 0、CSV 导出带两类行。
  */
 
 const APP = 'http://127.0.0.1:5282';
@@ -26,12 +26,12 @@ type Cost = {
 type ExpenseDto = { id: string; supplier: string; costType: string; amount: number; recordNumber: string };
 
 const legacyMatched: Cost = {
-  id: 'legacy-matched', docId: 'fee', clientId: 'client', supplier: '旧供应商', reimburser: '陈思远',
+  id: 'legacy-matched', docId: 'fee', clientId: 'client', supplier: '旧上下游', reimburser: '陈思远',
   costType: '硬件成本', amount: 66, paymentStatus: 'unpaid', note: '存量手工成本', createdAt: '2026-09-20T02:00:00.000Z', attachments: [],
 };
 const legacyUnmatched: Cost = {
   id: 'legacy-unmatched', docId: 'fee', clientId: 'client', supplier: '散装施工队', reimburser: '陈思远',
-  costType: '施工费用', amount: 20, paymentStatus: 'unpaid', note: '未匹配供应商的手工成本', createdAt: '2026-09-21T02:00:00.000Z', attachments: [],
+  costType: '施工费用', amount: 20, paymentStatus: 'unpaid', note: '未匹配上下游的手工成本', createdAt: '2026-09-21T02:00:00.000Z', attachments: [],
 };
 const autoExpense: Cost = {
   id: 'auto-expense', docId: 'fee', clientId: 'client', sourceId: 'auto-doc',
@@ -76,7 +76,7 @@ test.beforeAll(async () => {
   const product = await api.command({ type: 'product.save', data: { name: '费用单据并入商品', unit: '台' } });
   expect(product.status).toBe(200);
   const suppliersView = await api.request('/api/inventory');
-  const oldSupplier = suppliersView.body.suppliers.find((item: { name: string }) => item.name === '旧供应商');
+  const oldSupplier = suppliersView.body.suppliers.find((item: { name: string }) => item.name === '旧上下游');
   expect(oldSupplier).toBeTruthy();
   const saved = await api.command({
     type: 'document.save',
@@ -86,7 +86,7 @@ test.beforeAll(async () => {
   purchaseId = saved.body.result.id;
   expect((await api.command({ type: 'document.confirm', data: { id: purchaseId, version: saved.body.result.version } })).status).toBe(200);
 
-  // 读路径已补发编号：采购单号与手工成本「供应商费用单据」号都存在且互不相同。
+  // 读路径已补发编号：采购单号与手工成本「上下游费用单据」号都存在且互不相同。
   const inventory = await api.request('/api/inventory');
   purchaseNumber = inventory.body.documents.find((doc: { id: string }) => doc.id === purchaseId).recordNumber;
   const expenses: ExpenseDto[] = inventory.body.supplierExpenses;
@@ -116,7 +116,7 @@ test('手工成本从客户详情新增后立即并入上下游付款管理', as
   await page.getByRole('button', { name: '添加成本', exact: true }).click();
   const modal = page.locator('.modal').filter({ has: page.getByRole('heading', { name: /添加成本费用/ }) });
   await expect(modal).toBeVisible();
-  await modal.getByLabel('供应商', { exact: true }).selectOption('旧供应商');
+  await modal.getByLabel('上下游', { exact: true }).selectOption('旧上下游');
   await modal.getByLabel('报销人', { exact: true }).selectOption('陈思远');
   await modal.getByLabel('费用类型', { exact: true }).selectOption('硬件成本');
   await modal.getByLabel('时间选择', { exact: true }).fill('2026-11-20');
@@ -135,19 +135,19 @@ test('手工成本从客户详情新增后立即并入上下游付款管理', as
   }).toBe(true);
   const state = await api.request('/api/state');
   expect(created!.sourceId ?? '').toBe('');
-  expect(created!.supplier).toBe('旧供应商');
+  expect(created!.supplier).toBe('旧上下游');
   expect(created!.costType).toBe('硬件成本');
   expect(created!.amount).toBe(88);
-  // 服务端已补发「供应商费用单据」编号（非采购单号 CB- 前缀），不是前端临时拼的。
+  // 服务端已补发「上下游费用单据」编号（非采购单号 CB- 前缀），不是前端临时拼的。
   expect(created!.recordNumber).toMatch(/^(?!CB-)[A-Z]{2}-20261120-\d{5}$/);
   const newNumber = created!.recordNumber as string;
 
   const inventory = await api.request('/api/inventory');
   const newExpense: ExpenseDto = inventory.body.supplierExpenses.find((expense: ExpenseDto) => expense.id === created!.id);
   expect(newExpense.recordNumber).toBe(newNumber);
-  // 匹配不上同名档案的手工成本没有自动新建供应商档案。
+  // 匹配不上同名档案的手工成本没有自动新建上下游档案。
   expect(inventory.body.suppliers.some((supplier: { name: string }) => supplier.name === '散装施工队')).toBe(false);
-  expect(state.body.payload.suppliers).toEqual(['旧供应商']);
+  expect(state.body.payload.suppliers).toEqual(['旧上下游']);
   // 进销存自动生成的成本不迁移到结算列表。
   expect(inventory.body.supplierExpenses.map((expense: ExpenseDto) => expense.id)).not.toContain('auto-expense');
 
@@ -162,7 +162,7 @@ test('手工成本从客户详情新增后立即并入上下游付款管理', as
   // 采购单行：费用类型「—」，采购单号在「费用单据」列。
   const purchaseRow = settlement.locator('tbody tr').filter({ hasText: purchaseNumber });
   await expect(purchaseRow).toHaveCount(1);
-  await expect(purchaseRow.locator('td').nth(0)).toHaveText('旧供应商');
+  await expect(purchaseRow.locator('td').nth(0)).toHaveText('旧上下游');
   await expect(purchaseRow.locator('td').nth(1)).toHaveText('—');
   await expect(purchaseRow.locator('td').nth(2)).toHaveText(purchaseNumber);
   await expect(purchaseRow.locator('td').nth(3)).toHaveText('100.00');
@@ -170,10 +170,10 @@ test('手工成本从客户详情新增后立即并入上下游付款管理', as
   await expect(purchaseRow.locator('td').nth(5)).toHaveText('0.00');
   await expect(purchaseRow.locator('td').nth(6)).toHaveText('100.00');
 
-  // 新增的手工成本行：供应商档案名、费用类型、供应商费用单据号、金额。
+  // 新增的手工成本行：上下游档案名、费用类型、上下游费用单据号、金额。
   const newRow = settlement.locator('tbody tr').filter({ hasText: newNumber });
   await expect(newRow).toHaveCount(1);
-  await expect(newRow.locator('td').nth(0)).toHaveText('旧供应商');
+  await expect(newRow.locator('td').nth(0)).toHaveText('旧上下游');
   await expect(newRow.locator('td').nth(1)).toHaveText('硬件成本');
   await expect(newRow.locator('td').nth(2)).toHaveText(newNumber);
   await expect(newRow.locator('td').nth(3)).toHaveText('88.00');
@@ -203,16 +203,16 @@ test('手工成本从客户详情新增后立即并入上下游付款管理', as
   await openSettlement(sidebar);
   await expect(settlement).toBeVisible();
 
-  // 老数据手工成本行：已补发供应商费用单据号；文本匹配不上档案的标「未匹配供应商」。
+  // 老数据手工成本行：已补发上下游费用单据号；文本匹配不上档案的标「未匹配上下游」。
   const legacyRow = settlement.locator('tbody tr').filter({ hasText: legacyNumbers['legacy-matched'] });
   await expect(legacyRow).toHaveCount(1);
-  await expect(legacyRow.locator('td').nth(0)).toHaveText('旧供应商');
+  await expect(legacyRow.locator('td').nth(0)).toHaveText('旧上下游');
   await expect(legacyRow.locator('td').nth(1)).toHaveText('硬件成本');
   await expect(legacyRow.locator('td').nth(2)).toHaveText(legacyNumbers['legacy-matched']);
   await expect(legacyRow.locator('td').nth(3)).toHaveText('66.00');
-  const unmatchedRow = settlement.locator('tbody tr').filter({ hasText: '未匹配供应商' });
+  const unmatchedRow = settlement.locator('tbody tr').filter({ hasText: '未匹配上下游' });
   await expect(unmatchedRow).toHaveCount(1);
-  await expect(unmatchedRow.locator('td').nth(0)).toContainText('未匹配供应商');
+  await expect(unmatchedRow.locator('td').nth(0)).toContainText('未匹配上下游');
   await expect(unmatchedRow.locator('td').nth(1)).toHaveText('施工费用');
   await expect(unmatchedRow.locator('td').nth(2)).toHaveText(legacyNumbers['legacy-unmatched']);
   await expect(unmatchedRow.locator('td').nth(3)).toHaveText('20.00');
@@ -226,25 +226,25 @@ test('手工成本从客户详情新增后立即并入上下游付款管理', as
   await expect(summary.locator('strong').nth(2)).toHaveText('¥0.00');
   await expect(summary.locator('strong').nth(3)).toHaveText('¥274.00');
 
-  // 搜索（含费用类型列）；按供应商筛选同时命中采购单与手工成本。
+  // 搜索（含费用类型列）；按上下游筛选同时命中采购单与手工成本。
   const search = settlement.locator('input[aria-label="搜索进销存"]');
   await search.fill('施工费用');
   await expect(settlement.locator('tbody tr')).toHaveCount(1);
   await search.fill('');
   await expect(settlement.locator('tbody tr')).toHaveCount(4);
 
-  // 供应商筛选：旧供应商同时命中采购单、新手工成本与老手工成本；未匹配供应商的手工成本被排除。
-  await settlement.locator('select[aria-label="结算供应商筛选"]').selectOption({ label: '旧供应商' });
+  // 上下游筛选：旧上下游同时命中采购单、新手工成本与老手工成本；未匹配上下游的手工成本被排除。
+  await settlement.locator('select[aria-label="结算上下游筛选"]').selectOption({ label: '旧上下游' });
   await expect(settlement.locator('tbody tr')).toHaveCount(3);
   await expect(settlement.locator('tbody')).toContainText(purchaseNumber);
   await expect(settlement.locator('tbody')).toContainText(newNumber);
   await expect(settlement.locator('tbody')).toContainText(legacyNumbers['legacy-matched']);
   await expect(settlement.locator('tbody')).not.toContainText(legacyNumbers['legacy-unmatched']);
   await expect(settlement.getByLabel('上下游付款管理金额统计').locator('strong').nth(0)).toHaveText('¥254.00');
-  // 清除筛选同时清掉供应商条件，恢复全部四行。
+  // 清除筛选同时清掉上下游条件，恢复全部四行。
   await settlement.getByRole('button', { name: '清除筛选', exact: true }).click();
   await expect(settlement.locator('tbody tr')).toHaveCount(4);
-  await expect(settlement.locator('select[aria-label="结算供应商筛选"]')).toHaveValue('');
+  await expect(settlement.locator('select[aria-label="结算上下游筛选"]')).toHaveValue('');
 
   // 日期筛选：只保留手工成本（2026-09-20 ~ 2026-09-21），采购单（2026-10-02）与新增手工成本（2026-11-20）被排除。
   await settlement.getByRole('button', { name: '筛选', exact: true }).click();

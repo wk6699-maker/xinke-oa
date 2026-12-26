@@ -14,7 +14,7 @@ function fixture() {
     state = result.payload;
     return result.result;
   };
-  const supplier = command('supplier.save', { name: '供应商' });
+  const supplier = command('supplier.save', { name: '上下游' });
   const product = command('product.save', { name: '商品', unit: '台' });
   const line = { productId: product.id, quantity: '1', unitPrice: '100', supplierPaymentStatus: 'paid', paymentMethod: '现金', paymentAccountId: 'cash' };
   const save = (lines = [line]) => command('document.save', { kind: 'purchase', date: '2026-11-25', supplierId: supplier.id, lines });

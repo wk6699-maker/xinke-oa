@@ -1,5 +1,5 @@
 /**
- * 供应商管理弹窗：搜索、分页展示供应商及其联系人电话，支持新增、修改与删除。
+ * 上下游管理弹窗：搜索、分页展示上下游及其联系人电话，支持新增、修改与删除。
  */
 import { Check, Edit3, Plus, Trash2 } from "lucide-react";
 import { DashboardPagination, Modal } from "./Common";
@@ -62,14 +62,14 @@ export default function SupplierManagerModal({
 }) {
   if (!open) return null;
   return (
-    <Modal title="供应商管理" onClose={onClose} className="supplier-manager-modal">
+    <Modal title="上下游管理" onClose={onClose} className="supplier-manager-modal">
       <label className="supplier-manager-search">
-        搜索供应商
-        <input type="search" placeholder="供应商名称 / 联系人 / 电话" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} />
+        搜索上下游
+        <input type="search" placeholder="上下游名称 / 联系人 / 电话" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} />
       </label>
       <div className="supplier-manager-list">
         <div className="supplier-manager-head">
-          <span>供应商（按名称长度排序）</span>
+          <span>上下游（按名称长度排序）</span>
           <span>联系人</span>
           <span>联系电话</span>
           <span>操作</span>
@@ -93,7 +93,7 @@ export default function SupplierManagerModal({
                   }}
                   disabled={!canManage}
                   aria-label={`编辑${supplier}`}
-                  title="编辑供应商"
+                  title="编辑上下游"
                 >
                   <Edit3 size={15} />
                 </button>
@@ -102,7 +102,7 @@ export default function SupplierManagerModal({
                   onClick={() => onRemove(supplier)}
                   disabled={!canManage}
                   aria-label={`删除${supplier}`}
-                  title="删除供应商"
+                  title="删除上下游"
                 >
                   <Trash2 size={15} />
                 </button>
@@ -111,16 +111,16 @@ export default function SupplierManagerModal({
           );
         })}
       </div>
-      {matches.length === 0 && <p className="empty-state">{suppliers.length === 0 ? '暂无供应商' : '没有匹配的供应商'}</p>}
+      {matches.length === 0 && <p className="empty-state">{suppliers.length === 0 ? '暂无上下游' : '没有匹配的上下游'}</p>}
       <DashboardPagination total={matches.length} page={currentPage} pageSize={pageSize} pageCount={pageCount} onPageChange={setPage} onPageSizeChange={setPageSize} />
       <div className="supplier-add-form">
         <label>
-          供应商名称
+          上下游名称
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
             disabled={!canManage}
-            placeholder={editingSupplier ? "修改供应商名称" : "新增供应商名称"}
+            placeholder={editingSupplier ? "修改上下游名称" : "新增上下游名称"}
           />
         </label>
         <label>
@@ -147,7 +147,7 @@ export default function SupplierManagerModal({
           disabled={!canManage}
         >
           {editingSupplier ? <Check size={15} /> : <Plus size={15} />}
-          {editingSupplier ? "保存修改" : "添加供应商"}
+          {editingSupplier ? "保存修改" : "添加上下游"}
         </button>
       </div>
       <div className="modal-actions">

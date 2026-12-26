@@ -1,5 +1,5 @@
 /**
- * 供应商结算明细：展示采购应付或退货应退的结算行，支持筛选、搜索、分页、导出与金额统计。
+ * 上下游结算明细：展示采购应付或退货应退的结算行，支持筛选、搜索、分页、导出与金额统计。
  */
 import React, { useContext, useEffect, useState } from 'react';
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
@@ -14,8 +14,8 @@ export type SettlementJump = { kind: string; supplierId: string; unknown: boolea
 export type SettlementRow = { id: string; date?: string; status?: string; cells: (string | number)[]; action?: React.ReactNode; settlementAmounts?: { total: number; paid?: number; offset: number; remaining?: number }; /** 行内可点开的单元格（下标 → 打开详情） */ cellLinks?: Partial<Record<number, () => void>>; /** 手工成本行的标记，采购结算列表据此把两类行放进同一张表 */ settlementSource?: 'supplierExpense' };
 
 export function settlementColumns(kind: 'purchase' | 'supplierReturn'): string[] {
-  // 票 27：上下游付款管理页首列表头改为「上下游」（只改表头文字，不改该列数据与取值）；退款管理仍为「供应商」。
-  return kind === 'purchase' ? ['上下游', '费用类型', '费用单据', '应付', '已付款', '退货冲抵', '未付款'] : ['供应商', '退货单据', '应退', '退款已到账', '已冲抵', '供应商待退款'];
+  // 票 27：上下游付款管理页首列表头改为「上下游」（只改表头文字，不改该列数据与取值）；退款管理仍为「上下游」。
+  return kind === 'purchase' ? ['上下游', '费用类型', '费用单据', '应付', '已付款', '退货冲抵', '未付款'] : ['上下游', '退货单据', '应退', '退款已到账', '已冲抵', '上下游待退款'];
 }
 
 export function settlementTotals(rows: SettlementRow[]) {
@@ -54,7 +54,7 @@ export function SupplierSettlementDetails({ kind, rows, suppliers, supplierOptio
     amountFilter: [amountFilter, setAmountFilter],
     page: [page, setPage], pageSize: [pageSize, setPageSize],
   });
-  const title = kind === 'purchase' ? '上下游付款管理' : '供应商退款管理';
+  const title = kind === 'purchase' ? '上下游付款管理' : '上下游退款管理';
   const contentId = `supplier-settlement-${kind}`;
   const columns = settlementColumns(kind);
   useEffect(() => {
@@ -73,7 +73,7 @@ export function SupplierSettlementDetails({ kind, rows, suppliers, supplierOptio
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pages);
   const totals = settlementTotals(filtered);
-  const summaryLabels = kind === 'purchase' ? ['应付总额', '已付款', '退货冲抵', '未付款'] : ['应退总额', '退款已到账', '已冲抵', '供应商待退款'];
+  const summaryLabels = kind === 'purchase' ? ['应付总额', '已付款', '退货冲抵', '未付款'] : ['应退总额', '退款已到账', '已冲抵', '上下游待退款'];
   function exportRows() {
     const csv = [columns, ...filtered.map(row => row.cells)].map(row => row.map(value => `"${String(value).replace(/^[=+@-]/, "'$&").replaceAll('"', '""')}"`).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
@@ -91,8 +91,8 @@ export function SupplierSettlementDetails({ kind, rows, suppliers, supplierOptio
         </div><div className="modal-actions"><button type="button" className="primary-btn" onClick={() => setFilterOpen(false)}>确定</button></div>
         </div>}
       </div>
-      <div className="search-wrap"><Search size={16} /><input type="search" aria-label="搜索进销存" placeholder="搜索供应商或单据" value={search} onChange={event => setSearch(event.target.value)} /></div>
-      <select aria-label="结算供应商筛选" value={supplierId} onChange={event => setSupplierId(event.target.value)}><option value="">全部供应商</option>{supplierOptions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+      <div className="search-wrap"><Search size={16} /><input type="search" aria-label="搜索进销存" placeholder="搜索上下游或单据" value={search} onChange={event => setSearch(event.target.value)} /></div>
+      <select aria-label="结算上下游筛选" value={supplierId} onChange={event => setSupplierId(event.target.value)}><option value="">全部上下游</option>{supplierOptions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
       <select aria-label="状态筛选" value={status} onChange={event => setStatus(event.target.value)}><option value="">全部状态</option>{[...new Set(rows.map(row => row.status).filter(Boolean))].map(value => <option key={value}>{value}</option>)}</select>
       <ToolbarClear filtered={Boolean(search.trim() || status || start || end || supplierId || unknown || offsetOnly || amountFilter)} onClear={() => { setSearch(''); setStatus(''); setStart(''); setEnd(''); setSupplierId(''); setUnknown(false); setOffsetOnly(false); setAmountFilter(''); setFilterOpen(false); }} />
       <ToolbarExport onExport={exportRows} canExport={canExport} />
@@ -113,7 +113,7 @@ export function SupplierSettlementDetails({ kind, rows, suppliers, supplierOptio
       <div className="unpaid-cost-totals" aria-label={`${title}金额统计`}>
         {[totals.total, totals.paid, totals.offset, totals.remaining].map((value, index) => <span key={summaryLabels[index]}>{summaryLabels[index]}<strong style={index === 1 ? { color: 'var(--ui-success, #188568)' } : index === 3 ? { color: 'var(--ui-danger, #c63939)' } : undefined}>¥{(value / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>)}
       </div>
-      {offsetOnly && <p className="inventory-hint" role="status">当前仅显示有供应商退货冲抵的采购单据。</p>}
+      {offsetOnly && <p className="inventory-hint" role="status">当前仅显示有上下游退货冲抵的采购单据。</p>}
       {amountFilter && <p className="inventory-hint" role="status">当前仅显示有{amountFilter === 'paid' ? '已付款' : '未付款'}金额的单据（含部分付款）。</p>}
       {totals.unknown > 0 && <p className="inventory-hint">有 {totals.unknown} 笔采购单付款状态待核实，已计入应付总额，暂未计入已付款和未付款。</p>}
       <ScrollableRecords className="inventory-table-wrap"><table><thead><tr>{columns.map(column => <th key={column}>{column}</th>)}<th>操作</th></tr></thead><tbody>{filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize).map(row => <tr key={row.id}>{row.cells.map((cell, index) => <td key={index}>{row.cellLinks?.[index] ? <button type="button" className="inventory-count-link" onClick={row.cellLinks[index]}>{cell}</button> : cell}</td>)}<td>{row.action}</td></tr>)}{!filtered.length && <tr><td colSpan={columns.length + 1} className="inventory-empty">暂无记录</td></tr>}</tbody></table></ScrollableRecords>

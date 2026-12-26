@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { inventoryCommand } from '../../server/inventory.mjs';
 
 function scenario() {
-  let state = { users: [{ id: 'admin', role: '管理员' }], suppliers: ['供应商'], clients: [{ id: 'client' }], records: [], costs: [], payments: [] };
+  let state = { users: [{ id: 'admin', role: '管理员' }], suppliers: ['上下游'], clients: [{ id: 'client' }], records: [], costs: [], payments: [] };
   function command(type, data) {
     const result = inventoryCommand(state, 'admin', { type, data, operationId: crypto.randomUUID() });
     state = result.payload;
@@ -39,23 +39,23 @@ describe('进销存审核回归', () => {
     expect(s.state().payments.reduce((sum, item) => sum + item.amount, 0)).toBe(0);
     expect(() => s.command('refund.save', { docId: sale.feeDocId, amount: '1', date: '2026-11-03', method: '现金' })).toThrow('退款金额超过可退余额');
   });
-  it('供应商退货仅允许选择给全部商品供过货的供应商', () => {
+  it('上下游退货仅允许选择给全部商品供过货的上下游', () => {
     const s = scenario();
     const a = s.command('product.save', { name: '供货商品甲', unit: '台' });
     const b = s.command('product.save', { name: '供货商品乙', unit: '台' });
     const supplier = s.command('supplier.save', { name: '实际供货商' });
-    const other = s.command('supplier.save', { name: '其他供应商' });
+    const other = s.command('supplier.save', { name: '其他上下游' });
     const lines = [a, b].map(product => ({ productId: product.id, quantity: '1', unitPrice: '10' }));
     const purchase = s.save({ kind: 'purchase', supplierId: supplier.id, lines });
     const input = { kind: 'supplierReturn', supplierId: supplier.id, lines };
-    expect(() => s.save(input)).toThrow('没有该供应商的已确认供货记录');
+    expect(() => s.save(input)).toThrow('没有该上下游的已确认供货记录');
     const confirmed = s.confirm(purchase);
-    expect(() => s.save({ ...input, supplierId: other.id })).toThrow('没有该供应商的已确认供货记录');
+    expect(() => s.save({ ...input, supplierId: other.id })).toThrow('没有该上下游的已确认供货记录');
     const draft = s.save(input);
     s.command('document.reverse', { id: confirmed.id, version: confirmed.version });
-    expect(() => s.confirm(draft)).toThrow('没有该供应商的已确认供货记录');
+    expect(() => s.confirm(draft)).toThrow('没有该上下游的已确认供货记录');
     s.confirm(s.save({ kind: 'purchase', supplierId: supplier.id, lines: [lines[0]] }));
-    expect(() => s.save(input)).toThrow('没有该供应商的已确认供货记录');
+    expect(() => s.save(input)).toThrow('没有该上下游的已确认供货记录');
     s.confirm(s.save({ kind: 'purchase', supplierId: supplier.id, lines: [lines[1]] }));
     expect(s.confirm(s.save(input)).supplierId).toBe(supplier.id);
   });
@@ -102,24 +102,24 @@ describe('进销存审核回归', () => {
     const s = scenario();
     const first = s.command('product.save', { name: '已支付商品', unit: '台' });
     const second = s.command('product.save', { name: '挂账商品', unit: '台' });
-    const supplier = s.command('supplier.save', { name: '付款状态供应商' });
+    const supplier = s.command('supplier.save', { name: '付款状态上下游' });
     const draft = s.save({ kind: 'purchase', supplierId: supplier.id, lines: [
       { productId: first.id, quantity: '1', unitPrice: '20', supplierPaymentStatus: 'paid' },
       { productId: second.id, quantity: '1', unitPrice: '30' },
     ] });
     expect(draft.lines.map(line => line.supplierPaymentStatus)).toEqual(['paid', 'onAccount']);
-    expect(() => s.save({ ...draft, lines: [{ ...draft.lines[0], supplierPaymentStatus: 'invalid' }] })).toThrow('供应商付款状态不正确');
+    expect(() => s.save({ ...draft, lines: [{ ...draft.lines[0], supplierPaymentStatus: 'invalid' }] })).toThrow('上下游付款状态不正确');
     const edited = s.save({ ...draft, lines: draft.lines.map(line => ({ ...line, supplierPaymentStatus: 'onAccount' })) });
     expect(s.confirm(edited).lines.map(line => line.supplierPaymentStatus)).toEqual(['onAccount', 'onAccount']);
   });
   it('采购付款备注在保存、修改和确认后保留', () => {
     const s = scenario();
     const product = s.command('product.save', { name: '付款备注商品', unit: '台' });
-    const supplier = s.command('supplier.save', { name: '付款备注供应商' });
+    const supplier = s.command('supplier.save', { name: '付款备注上下游' });
     const draft = s.save({ kind: 'purchase', supplierId: supplier.id, supplierPaymentNote: '已付定金100元\n余款月结', lines: [{ productId: product.id, quantity: '1', unitPrice: '200' }] });
     expect(draft.supplierPaymentNote).toBe('已付定金100元\n余款月结');
     expect(draft.supplierPaymentStatus).toBe('onAccount');
-    expect(() => s.save({ ...draft, supplierPaymentStatus: 'invalid' })).toThrow('供应商付款状态不正确');
+    expect(() => s.save({ ...draft, supplierPaymentStatus: 'invalid' })).toThrow('上下游付款状态不正确');
     const edited = s.save({ ...draft, supplierPaymentStatus: 'paid', supplierPaymentNote: '已付清' });
     const { supplierPaymentStatus, ...withoutStatus } = edited;
     const saved = s.save(withoutStatus);
@@ -143,7 +143,7 @@ describe('进销存审核回归', () => {
     const s = scenario();
     const a = s.command('product.save', { code: 'A', name: '设备A', unit: '台', serialized: true });
     const b = s.command('product.save', { code: 'B', name: '设备B', unit: '台', serialized: true });
-    const supplier = s.command('supplier.save', { name: '采购供应商' });
+    const supplier = s.command('supplier.save', { name: '采购上下游' });
     const draft = s.save({ kind: 'purchase', supplierId: supplier.id, lines: [{ productId: a.id, quantity: '1', unitPrice: '10', serials: [{ serial: 'A1' }] }, { productId: b.id, quantity: '1', unitPrice: '20', serials: [{ serial: 'B1' }] }] });
     const confirmed = s.confirm(draft);
     const reversed = s.command('document.reverse', { id: confirmed.id, version: confirmed.version });

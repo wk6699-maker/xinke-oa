@@ -65,7 +65,7 @@ export function BusinessInvoiceDetails({ source, onClose }: { source: BusinessIn
     return attachments;
   }
   if (registering && data && current) return <AllocatedInvoiceDialog data={data} initialSource={current} busy={busy} error={error} onClose={() => { setRegistering(false); setError(''); }} onSave={save} onUpload={upload} />;
-  return <Modal title={customer ? '客户开票明细' : '供应商收票明细'} onClose={onClose}>
+  return <Modal title={customer ? '客户开票明细' : '上下游收票明细'} onClose={onClose}>
     <div className="invoice-form business-invoice-details">
       {linkedSource && <button type="button" onClick={() => { setLinkedSource(null); setError(''); }}>返回商品行</button>}
       <div className="business-invoice-source"><span>关联单据</span><strong>{data?.documents.find(item => item.id === selectedSource.documentId)?.recordNumber || selectedSource.documentId || selectedSource.sourceId}</strong><small>记录编号：{current?.recordNumber || data?.fees.find(item => item.id === selectedSource.sourceId)?.recordNumber || selectedSource.sourceId}</small></div>
@@ -90,7 +90,7 @@ export function BusinessInvoiceDetails({ source, onClose }: { source: BusinessIn
           </table>
         </div>}
         {!invoices.length && <p role="status">暂无发票登记</p>}
-        {current && (current.remainingMinor ?? current.expectedMinor - registered) > 0 && (current.remainingQuantity === undefined || current.remainingQuantity > 0) && data.permissions.includes('invoiceLedgerCreate') && <button type="button" onClick={() => { setError(''); setRegistering(true); }}>{customer ? '登记客户开票' : '登记供应商收票'}</button>}
+        {current && (current.remainingMinor ?? current.expectedMinor - registered) > 0 && (current.remainingQuantity === undefined || current.remainingQuantity > 0) && data.permissions.includes('invoiceLedgerCreate') && <button type="button" onClick={() => { setError(''); setRegistering(true); }}>{customer ? '登记客户开票' : '登记上下游收票'}</button>}
       </>}
     </div>
   </Modal>;

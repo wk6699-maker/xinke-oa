@@ -1,5 +1,5 @@
 /**
- * 发票台账的供应商成本行：展示成本来源的日期、供应商、发票要求与应收待收金额，并提供登记收票与查看入口。
+ * 发票台账的上下游成本行：展示成本来源的日期、上下游、发票要求与应收待收金额，并提供登记收票与查看入口。
  */
 import type { InventoryData } from '../types/inventory';
 import type { supplierCostInvoiceRows } from '../services/supplierCostInvoiceRows';

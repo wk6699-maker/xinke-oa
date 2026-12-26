@@ -99,8 +99,8 @@ test('出库商品支持输入序列号搜索和扫码回车选择', async ({ pa
   await expect(draft.getByRole('checkbox', { checked: true })).toHaveCount(2);
 });
 
-test('采购供应商默认仅显示所选商品的采购关联供应商，搜索可选择其他供应商', async ({ page }) => {
-  const product = await api.command({ type: 'product.save', data: { name: '关联供应商测试商品', unit: '台' } });
+test('采购上下游默认仅显示所选商品的采购关联上下游，搜索可选择其他上下游', async ({ page }) => {
+  const product = await api.command({ type: 'product.save', data: { name: '关联上下游测试商品', unit: '台' } });
   const supplier = await api.command({ type: 'supplier.save', data: { name: '关联供货商' } });
   const purchase = await api.command({ type: 'document.save', data: { kind: 'purchase', supplierId: supplier.body.result.id, date: '2026-11-14', lines: [{ productId: product.body.result.id, quantity: '1', unitPrice: '20' }] } });
   expect((await api.command({ type: 'document.confirm', data: { id: purchase.body.result.id, version: purchase.body.result.version } })).status).toBe(200);
@@ -113,12 +113,12 @@ test('采购供应商默认仅显示所选商品的采购关联供应商，搜�
   await sidebar.getByRole('button', { name: '采购入库', exact: true }).click();
   await page.getByRole('toolbar', { name: '采购入库筛选' }).getByRole('button', { name: '采购入库', exact: true }).click();
   const draft = page.getByRole('dialog', { name: '采购入库', exact: true });
-  await draft.getByRole('combobox', { name: '商品', exact: true }).fill('关联供应商测试商品');
-  await draft.getByRole('option', { name: '关联供应商测试商品', exact: true }).click();
-  const suppliers = draft.getByRole('listbox', { name: '供应商选择列表' });
+  await draft.getByRole('combobox', { name: '商品', exact: true }).fill('关联上下游测试商品');
+  await draft.getByRole('option', { name: '关联上下游测试商品', exact: true }).click();
+  const suppliers = draft.getByRole('listbox', { name: '上下游选择列表' });
   await expect(suppliers.getByRole('option')).toHaveText(['关联供货商']);
-  await draft.getByRole('combobox', { name: '供应商', exact: true }).fill('旧供应');
-  await expect(suppliers.getByRole('option')).toHaveText(['旧供应商']);
+  await draft.getByRole('combobox', { name: '上下游', exact: true }).fill('旧供应');
+  await expect(suppliers.getByRole('option')).toHaveText(['旧上下游']);
 });
 
 test('采购商品搜索选择、新增回填、草稿保留和手机布局', async ({ page }) => {
@@ -155,8 +155,8 @@ test('采购商品搜索选择、新增回填、草稿保留和手机布局', as
   await product.getByRole('button', { name: '保存', exact: true }).click();
   const picker = draft.getByRole('combobox', { name: '商品', exact: true });
   await expect(picker).toHaveValue('测试新商品 · MODEL-88');
-  await expect(draft.getByRole('listbox', { name: '供应商选择列表' }).getByRole('option')).toHaveCount(0);
-  await draft.getByRole('combobox', { name: '供应商', exact: true }).press('Escape');
+  await expect(draft.getByRole('listbox', { name: '上下游选择列表' }).getByRole('option')).toHaveCount(0);
+  await draft.getByRole('combobox', { name: '上下游', exact: true }).press('Escape');
   await expect(draft.getByRole('button', { name: '新增商品', exact: true })).toHaveCount(0);
   await picker.fill('MODEL-88');
   await expect(draft.getByRole('button', { name: '新增商品', exact: true })).toHaveCount(0);
@@ -181,31 +181,31 @@ test('采购商品搜索选择、新增回填、草稿保留和手机布局', as
   expect(bounds!.x).toBeGreaterThanOrEqual(0);
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390);
   await page.screenshot({ path: 'test-results/purchase-product-picker-mobile.png' });
-  const supplierPicker = draft.getByRole('combobox', { name: '供应商', exact: true });
+  const supplierPicker = draft.getByRole('combobox', { name: '上下游', exact: true });
   await supplierPicker.click();
-  await expect(draft.getByRole('listbox', { name: '供应商选择列表' }).getByRole('option')).toHaveCount(0);
-  await expect(draft.getByRole('button', { name: '新增供应商', exact: true })).toHaveCount(0);
+  await expect(draft.getByRole('listbox', { name: '上下游选择列表' }).getByRole('option')).toHaveCount(0);
+  await expect(draft.getByRole('button', { name: '新增上下游', exact: true })).toHaveCount(0);
   await supplierPicker.fill('旧供应');
-  await expect(draft.getByRole('option', { name: '旧供应商', exact: true })).toBeVisible();
-  await expect(draft.getByRole('button', { name: '新增供应商', exact: true })).toHaveCount(0);
+  await expect(draft.getByRole('option', { name: '旧上下游', exact: true })).toBeVisible();
+  await expect(draft.getByRole('button', { name: '新增上下游', exact: true })).toHaveCount(0);
   await supplierPicker.press('Enter');
-  await expect(supplierPicker).toHaveValue('旧供应商');
+  await expect(supplierPicker).toHaveValue('旧上下游');
   await supplierPicker.fill('   ');
-  await expect(draft.getByRole('listbox', { name: '供应商选择列表' }).getByRole('option')).toHaveCount(0);
-  await expect(draft.getByRole('button', { name: '新增供应商', exact: true })).toHaveCount(0);
-  await supplierPicker.fill('新增测试供应商');
-  await draft.getByRole('button', { name: '新增供应商', exact: true }).click();
-  const supplier = page.getByRole('dialog', { name: '供应商', exact: true });
-  await expect(supplier.getByLabel('名称', { exact: true })).toHaveValue('新增测试供应商');
+  await expect(draft.getByRole('listbox', { name: '上下游选择列表' }).getByRole('option')).toHaveCount(0);
+  await expect(draft.getByRole('button', { name: '新增上下游', exact: true })).toHaveCount(0);
+  await supplierPicker.fill('新增测试上下游');
+  await draft.getByRole('button', { name: '新增上下游', exact: true }).click();
+  const supplier = page.getByRole('dialog', { name: '上下游', exact: true });
+  await expect(supplier.getByLabel('名称', { exact: true })).toHaveValue('新增测试上下游');
   await supplier.getByRole('button', { name: '关闭', exact: true }).click();
   await expect(picker).toHaveValue('测试新商品 · MODEL-88');
-  await supplierPicker.fill('新增测试供应商');
-  await draft.getByRole('button', { name: '新增供应商', exact: true }).click();
+  await supplierPicker.fill('新增测试上下游');
+  await draft.getByRole('button', { name: '新增上下游', exact: true }).click();
   await supplier.getByRole('button', { name: '保存', exact: true }).click();
-  await expect(supplierPicker).toHaveValue('新增测试供应商');
+  await expect(supplierPicker).toHaveValue('新增测试上下游');
   await expect(draft.getByLabel('备注 / 原因')).toHaveValue('保留的采购备注');
   await expect(picker).toHaveValue('测试新商品 · MODEL-88');
-  await expect(draft.getByRole('button', { name: '新增供应商', exact: true })).toHaveCount(0);
+  await expect(draft.getByRole('button', { name: '新增上下游', exact: true })).toHaveCount(0);
   let uploadId = 0;
   await page.route('**/api/uploads', route => route.fulfill({ json: { attachment: { id: `attachment-${++uploadId}`, name: route.request().postDataJSON().name, url: '/uploads/test.txt' } } }));
   await expect(draft.getByRole('button', { name: '添加附件', exact: true })).toBeVisible();

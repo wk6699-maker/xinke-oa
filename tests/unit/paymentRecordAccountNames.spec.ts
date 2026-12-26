@@ -25,8 +25,8 @@ it('payment records carry the real funds account name for cost and daily expense
     // —— 成本付款：一笔现金、一笔合并了现金+银行两账户，记录应带「现金备用金」「现金备用金；工商银行基本户」——
     await api.updatePersistedPayload(payload => {
       payload.costs = [
-        { id: 'names-cost-a', clientId: 'client', docId: 'fee', amount: 60, supplier: '供应商A', paymentStatus: 'unpaid', note: '', createdAt: '2026-12-01', attachments: [] },
-        { id: 'names-cost-b', clientId: 'client', docId: 'fee', amount: 40, supplier: '供应商A', paymentStatus: 'unpaid', note: '', createdAt: '2026-12-01', attachments: [] },
+        { id: 'names-cost-a', clientId: 'client', docId: 'fee', amount: 60, supplier: '上下游A', paymentStatus: 'unpaid', note: '', createdAt: '2026-12-01', attachments: [] },
+        { id: 'names-cost-b', clientId: 'client', docId: 'fee', amount: 40, supplier: '上下游A', paymentStatus: 'unpaid', note: '', createdAt: '2026-12-01', attachments: [] },
       ];
     });
     const single = await api.request('/api/cost-payments', {

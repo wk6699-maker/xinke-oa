@@ -51,7 +51,7 @@ describe('客户已收款退货与退款', () => {
   });
   it('后续仅补货仍可撤销退货，已消耗退回库存则禁止撤销', () => {
     const s = scenario();
-    const supplier = s.command('supplier.save', { name: '供应商' });
+    const supplier = s.command('supplier.save', { name: '上下游' });
     s.confirm(s.save({ kind: 'purchase', supplierId: supplier.id, lines: [{ productId: s.product.id, quantity: '1', unitPrice: '100' }] }));
     s.command('document.reverse', { id: s.returned.id, version: s.returned.version });
     expect(s.view().balances[0].quantity).toBe(1);

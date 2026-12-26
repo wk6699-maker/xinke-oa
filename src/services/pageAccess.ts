@@ -109,7 +109,7 @@ export interface PageAccessContext {
   canViewCostPaymentStatistics: boolean;
 }
 
-/** 退款管理板块（客户退款 + 供应商退款两页签）对外可见性的并集。 */
+/** 退款管理板块（客户退款 + 上下游退款两页签）对外可见性的并集。 */
 export function canViewRefundManagement(
   context: Pick<PageAccessContext, "canAccess" | "canViewInventory">,
 ): boolean {
@@ -178,7 +178,7 @@ function canStayOnFinancialView(
   if (financialView === "reminders") return context.canAccess("financialCustomerReminders");
   // 借款还款管理已从一级页面迁入财务管理组的二级视图。
   if (financialView === "borrowing") return context.canAccess("borrowingView");
-  // 退款管理是客户退款与供应商退款合并后的板块：两个旧板块的可见性并集。
+  // 退款管理是客户退款与上下游退款合并后的板块：两个旧板块的可见性并集。
   if (financialView === "peerRefunds") return canViewRefundManagement(context);
   // 公司费用付款管理：两个付款权限键的并集，只看付款键。
   if (financialView === "expensePayments") return canViewExpensePayments(context);

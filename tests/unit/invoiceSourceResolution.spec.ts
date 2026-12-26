@@ -19,7 +19,7 @@ describe('库存发票可信来源解析', () => {
     expect(inventory).toEqual(before);
   });
 
-  it('出库需要客户和售价权限，按客户而非供应商归属', () => {
+  it('出库需要客户和售价权限，按客户而非上下游归属', () => {
     const { inventory, allocation } = fixture();
     inventory.documents[0].kind = 'dispatch';
     inventory.documents[0].lines[0].invoiceStatus = 'required';

@@ -1,5 +1,5 @@
 /**
- * 客户成本域：成本弹窗与表单、成本付款命令、发票来源与供应商选择、附件上传，以及成本删除。
+ * 客户成本域：成本弹窗与表单、成本付款命令、发票来源与上下游选择、附件上传，以及成本删除。
  */
 import { useRef, useState } from "react";
 import { randomUUID } from '../services/uuid';
@@ -27,7 +27,7 @@ import { costHasPostedPayment } from "../services/costPaymentSummary";
 export type CostDraft = {
   invoiceStatus: string;
   invoiceSupplierId: string;
-  /** 新手工成本归属的客户；客户成本页签固定为当前客户，供应商结算入口需用户选择。 */
+  /** 新手工成本归属的客户；客户成本页签固定为当前客户，上下游结算入口需用户选择。 */
   clientId: string;
   docId: string;
   supplier: string;
@@ -314,7 +314,7 @@ export function useCostDomain({
       amount <= 0 ||
       !formCost.note.trim()
     ) {
-      notify("请选择客户、供应商、报销人、费用类型并完整填写成本和备注");
+      notify("请选择客户、上下游、报销人、费用类型并完整填写成本和备注");
       return;
     }
     if (pendingCostAttachments.length) {
@@ -324,7 +324,7 @@ export function useCostDomain({
     const invoiceSupplierId = costInvoiceSupplierId(formCost.supplier, invoiceSuppliers, costModal && costModal !== 'new' ? costModal : undefined);
     if (invoiceRequirement(formCost.invoiceStatus).status === 'required' && !invoiceSupplierId
       && !(costModal && costModal !== 'new' && costModal.sourceId)) {
-      notify('当前供应商未匹配到唯一有效的供应商档案，请先完善供应商资料');
+      notify('当前上下游未匹配到唯一有效的上下游档案，请先完善上下游资料');
       return;
     }
     if (formCost.paymentStatus !== "unpaid" && !savedCostAttachments.length && !(costModal && costModal !== "new" && costModal.paymentRecords?.some(record => record.attachments.length))) {

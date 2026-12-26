@@ -35,7 +35,7 @@ export function PurchaseDocumentDetails({ document, data, can, busy, operator, o
   return <article className="dispatch-sheet">
     <div className="dispatch-sheet-heading"><h2>采购入库单</h2><span className={`dispatch-sheet-status ${confirmed ? 'is-confirmed' : ''}`}>{status}</span></div>
     <dl className="dispatch-sheet-meta">
-      <div><dt>供应商</dt><dd>{data.suppliers?.find(supplier => supplier.id === document.supplierId)?.name?.trim() || document.supplierName?.trim() || '-'}</dd></div>
+      <div><dt>上下游</dt><dd>{data.suppliers?.find(supplier => supplier.id === document.supplierId)?.name?.trim() || document.supplierName?.trim() || '-'}</dd></div>
       <div><dt>入库日期</dt><dd>{document.date || '-'}</dd></div>
       <div><dt>单据编号</dt><dd>{recordNumber(document)}</dd></div>
       <div><dt>业务经理</dt><dd>{document.employee || '-'}</dd></div>

@@ -105,7 +105,7 @@ describe('inventory actual funds boundary', () => {
     expect(fundsBalanceMinor(f.state, 'cash')).toBe(20000);
     expect(f.state.inventory.refunds).toEqual([]);
     expect(f.state.funds.events.every((event: any) => event.voided === true)).toBe(true);
-    // 供应商退款：先付清采购款，退货才可退现金。登记 60 → 改为 80 → 删除（收入类：改大后余额更高）。
+    // 上下游退款：先付清采购款，退货才可退现金。登记 60 → 改为 80 → 删除（收入类：改大后余额更高）。
     f.run('supplierPayment.add', { id: f.purchase.id, version: f.purchase.version, amount: '100', date: '2026-11-15', method: '现金', attachments: proof }, 'admin', 'paid-before-return', { version: f.state.funds.version, splits: [{ accountId: 'cash', amountMinor: 10000 }] });
     expect(fundsBalanceMinor(f.state, 'cash')).toBe(10000);
     const returned2 = f.confirm({ kind: 'supplierReturn', sourceId: f.purchase.id, supplierId: f.purchase.supplierId, lines: [{ productId: f.product.id, quantity: '1', unitPrice: '100' }] });

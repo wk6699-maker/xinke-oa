@@ -87,7 +87,7 @@ export default function CustomerCostTab({
             disabled={!canManageCostSuppliers}
           >
             <Settings size={15} />
-            供应商管理
+            上下游管理
           </button>
           <button
             className="secondary-btn small"
@@ -193,7 +193,7 @@ export default function CustomerCostTab({
           <span>关联费用</span>
           <span>成本费用</span>
           <span>累计利润</span>
-          <span>供应商发票要求</span>
+          <span>上下游发票要求</span>
           <span>备注</span>
           <span>附件</span>
           <span>操作员</span>

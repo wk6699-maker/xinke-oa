@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { backfillCostPaymentStatus, COST_PAYMENT_STATUS_BACKFILL_VERSION } from '../../server/cost-payment-status-backfill.mjs';
 import { inventoryFixture } from '../inventory-fixture.mjs';
 
-const legacy = (id: string, extra: Record<string, unknown> = {}) => ({ id, docId: 'doc', clientId: 'client', amount: 100, supplier: '旧供应商', note: '', createdAt: '2026-08-26T00:00:00.000Z', attachments: [], ...extra });
+const legacy = (id: string, extra: Record<string, unknown> = {}) => ({ id, docId: 'doc', clientId: 'client', amount: 100, supplier: '旧上下游', note: '', createdAt: '2026-08-26T00:00:00.000Z', attachments: [], ...extra });
 
 describe('历史手工成本补 paymentStatus（票 22）', () => {
   it('只给缺 paymentStatus 的手工成本补 unpaid，已有状态、库存结算成本与带付款记录的记录不动', () => {

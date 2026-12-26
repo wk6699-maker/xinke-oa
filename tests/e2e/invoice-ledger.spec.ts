@@ -152,12 +152,12 @@ test('invoice registration, attachment persistence and mobile scrolling', async 
   await expect(modal.getByLabel('开票公司', { exact: true })).toHaveCount(0);
   await modal.getByLabel('发票票种').selectOption('vat1General');
   await modal.getByLabel('发票日期').fill('2026-11-17');
-  await expect(modal.getByRole('button', { name: '新增供应商名称' })).toHaveCount(0);
-  await modal.getByRole('combobox', { name: '供应商名称' }).fill('独立收票供应商');
-  await modal.getByRole('button', { name: '新增供应商名称' }).click();
+  await expect(modal.getByRole('button', { name: '新增上下游名称' })).toHaveCount(0);
+  await modal.getByRole('combobox', { name: '上下游名称' }).fill('独立收票上下游');
+  await modal.getByRole('button', { name: '新增上下游名称' }).click();
   await modal.getByLabel('联系人').fill('联系人');
   await modal.getByRole('button', { name: '保存', exact: true }).click();
-  await expect(modal.getByRole('combobox', { name: '供应商名称' })).toHaveValue('独立收票供应商');
+  await expect(modal.getByRole('combobox', { name: '上下游名称' })).toHaveValue('独立收票上下游');
   await modal.getByLabel('发票号码').fill('MANUAL-1');
   await modal.getByLabel('发票金额').fill('101');
   await modal.getByPlaceholder('请输入发票信息或开具公司名称').fill('发票信息：测试开具公司');

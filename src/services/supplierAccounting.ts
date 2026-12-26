@@ -1,5 +1,5 @@
 /**
- * 供应商往来：汇总已确认采购的应付/已付/未付与退货的应收/已收/未收及双方冲抵额。
+ * 上下游往来：汇总已确认采购的应付/已付/未付与退货的应收/已收/未收及双方冲抵额。
  */
 import { purchaseSettlement, supplierOffsetAmount, supplierReturnRemaining } from './purchaseSettlement';
 import { supplierExpenseAmounts } from './supplierExpenseSettlement';
@@ -30,7 +30,7 @@ export function supplierAccounting(documents: InventoryDocument[], expenses: Sup
       returnOffsets += Math.round(supplierOffsetAmount(document) * 100);
     }
   }
-  // 手工成本（供应商费用单据）与采购单合并计入应付/已付/未付；没有采购退货，冲抵恒为 0。
+  // 手工成本（上下游费用单据）与采购单合并计入应付/已付/未付；没有采购退货，冲抵恒为 0。
   for (const expense of expenses) {
     expenseCount++;
     const amounts = supplierExpenseAmounts(expense);

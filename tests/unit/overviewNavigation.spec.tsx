@@ -18,7 +18,7 @@ const props: ComponentProps<typeof AppSidebar> = {
 
 it('starts with overview and finance collapsed while highlighting overview only', () => {
   const html = renderToStaticMarkup(<AppSidebar {...props} />);
-  for (const label of ['客户收款提醒', '客户利润分析', '供应商往来统计']) expect(html).not.toContain(label);
+  for (const label of ['客户收款提醒', '客户利润分析', '上下游往来统计']) expect(html).not.toContain(label);
   expect(html).not.toContain('aria-expanded="true"');
   expect(html).toMatch(/class="nav-item active"[^>]*><svg[^]*?总览/);
   expect(html).toMatch(/class="nav-item"[^>]*><svg[^]*?财务管理/);
@@ -34,5 +34,5 @@ it('keeps overview reachable for existing child-only grants without dashboard pe
 
 it('does not expose supplier statistics without inventory cost access', () => {
   const html = renderToStaticMarkup(<AppSidebar {...props} canViewInventoryCost={false} />);
-  expect(html).not.toContain('供应商往来统计');
+  expect(html).not.toContain('上下游往来统计');
 });

@@ -93,7 +93,7 @@ test('purchase payment retains its original request after a lost response and mo
   expect(saved.supplierPayments).toHaveLength(1);
   expect(saved.supplierPaidAmount).toBe(60);
   const ledger = (await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body;
-  // 票 03：供应商付款登记保存即入账，不再有待核实环节。
+  // 票 03：上下游付款登记保存即入账，不再有待核实环节。
   expect(ledger.entries).toHaveLength(1);
   expect(ledger.closingMinor).toBe(4000);
   await page.setViewportSize({ width: 1280, height: 900 });

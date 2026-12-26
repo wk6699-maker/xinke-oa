@@ -6,10 +6,10 @@ let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
 test.beforeAll(async () => {
   api = await inventoryFixture(18932, { setupPayload(payload) { payload.records[0].docId = '202611190002'; } });
-  const supplier = await api.command({ type: 'supplier.save', data: { name: '成本收票供应商' } });
+  const supplier = await api.command({ type: 'supplier.save', data: { name: '成本收票上下游' } });
   expect(supplier.status).toBe(200);
   const snapshot = (await api.request('/api/state')).body;
-  const cost = { id: 'first-cost', docId: '202611190002', clientId: 'client', amount: 1000, costType: '工程设备成本', supplier: '成本收票供应商', invoiceSupplierId: supplier.body.result.id, recordDate: '2026-11-19', invoiceRequirement: { status: 'required', invoiceType: 'vat1General' } };
+  const cost = { id: 'first-cost', docId: '202611190002', clientId: 'client', amount: 1000, costType: '工程设备成本', supplier: '成本收票上下游', invoiceSupplierId: supplier.body.result.id, recordDate: '2026-11-19', invoiceRequirement: { status: 'required', invoiceType: 'vat1General' } };
   const save = await api.request('/api/state/costs', { items: [cost,
     { ...cost, id: 'no-invoice', invoiceRequirement: { status: 'notRequired' } },
     { ...cost, id: 'unknown', invoiceRequirement: { status: 'unknown' } },
@@ -60,7 +60,7 @@ test('purchase receipts include required manual costs without counting unregiste
   await expect(modal.getByLabel('发票总金额')).toHaveValue('1000.00');
   await modal.getByLabel('发票号码', { exact: true }).fill('COST-202611190002');
   await expect(modal.locator('label').filter({ hasText: /^发票票种/ }).locator('select')).toHaveValue('vat1General');
-  await modal.getByPlaceholder('请输入发票信息或开具公司名称').fill('第一笔成本供应商收票');
+  await modal.getByPlaceholder('请输入发票信息或开具公司名称').fill('第一笔成本上下游收票');
   await modal.getByRole('button', { name: '保存登记', exact: true }).click();
   await expect(modal).toHaveCount(0);
   await expect(row).toContainText('待收 0.00');
@@ -74,19 +74,19 @@ test('purchase receipts include required manual costs without counting unregiste
   const recordCard = records.locator('.invoice-record-card');
   await expect(recordCard.locator('.invoice-record-head span')).toHaveText('已收票 ¥1,000.00 · 应收 ¥1,000.00 · 待收 ¥0.00');
   await expect(recordCard.locator('tbody tr').filter({ hasText: 'COST-202611190002' })).toHaveCount(1);
-  await expect(recordCard.locator('tbody tr').filter({ hasText: 'COST-202611190002' })).toContainText('第一笔成本供应商收票');
+  await expect(recordCard.locator('tbody tr').filter({ hasText: 'COST-202611190002' })).toContainText('第一笔成本上下游收票');
   // 只读弹窗：没有修改 / 删除按钮。
   await expect(recordCard.getByRole('button', { name: /修改发票|删除发票/ })).toHaveCount(0);
   await records.getByRole('button', { name: '关闭已收票记录', exact: true }).click();
   await expect(records).toHaveCount(0);
   const search = page.getByLabel('搜索发票台账管理', { exact: true });
-  await search.fill('第一笔成本供应商收票');
+  await search.fill('第一笔成本上下游收票');
   await expect(row).toBeVisible();
   await search.fill('不存在的发票备注');
   await expect(row).toHaveCount(0);
   await search.fill('');
   await page.getByRole('tab', { name: '采购收票记录', exact: true }).click();
-  await search.fill('第一笔成本供应商收票');
+  await search.fill('第一笔成本上下游收票');
   await expect(page.locator('.invoice-ledger tbody')).toContainText('COST-202611190002');
   await search.fill('不存在的发票备注');
   await expect(page.locator('.invoice-ledger tbody')).not.toContainText('COST-202611190002');
@@ -95,7 +95,7 @@ test('purchase receipts include required manual costs without counting unregiste
   await page.screenshot({ path: testInfo.outputPath('purchase-cost-receipt.png'), fullPage: true });
   await row.getByRole('button', { name: /查看成本明细/ }).click();
   await page.getByRole('button', { name: '查看成本发票 first-cost', exact: true }).click();
-  const details = page.locator('.modal').filter({ hasText: '供应商收票明细' });
+  const details = page.locator('.modal').filter({ hasText: '上下游收票明细' });
   const table = details.getByRole('table');
   await expect(table.getByRole('columnheader')).toHaveText(['发票号码', '开票日期', '发票税率', '本记录分配金额', '备注']);
   await expect(table.locator('tbody tr')).toHaveCount(1);
@@ -103,7 +103,7 @@ test('purchase receipts include required manual costs without counting unregiste
   await expect(table.locator('tbody tr')).toContainText('COST-202611190002');
   await expect(table.locator('tbody td').nth(2)).toHaveText('1%');
   await expect(table.locator('tbody td').nth(3)).toHaveText('¥1000.00');
-  await expect(table.locator('tbody td').nth(4)).toHaveText('第一笔成本供应商收票');
+  await expect(table.locator('tbody td').nth(4)).toHaveText('第一笔成本上下游收票');
   await page.screenshot({ path: testInfo.outputPath('invoice-details-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(table).toBeVisible();

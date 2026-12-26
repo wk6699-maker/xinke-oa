@@ -23,15 +23,15 @@ test.afterAll(async () => {
   await api?.close();
 });
 
-test('供应商标题筛选、条件关联采购、搜索排序和移动端卡片', async ({ page }) => {
+test('上下游标题筛选、条件关联采购、搜索排序和移动端卡片', async ({ page }) => {
   test.setTimeout(60000);
   const savedSuppliers = [];
-  for (const supplier of [{ name: '供应商优化甲', contact: '专属联系人', phone: '13912345678' }, { name: '供应商优化乙', contact: '', phone: '' }]) {
+  for (const supplier of [{ name: '上下游优化甲', contact: '专属联系人', phone: '13912345678' }, { name: '上下游优化乙', contact: '', phone: '' }]) {
     const response = await api.command({ type: 'supplier.save', data: supplier });
     expect(response.status).toBe(200);
     savedSuppliers.push(response.body.result);
   }
-  const product = await api.command({ type: 'product.save', data: { name: '供应商关联采购测试商品', specification: 'MODEL-LINK', unit: '台' } });
+  const product = await api.command({ type: 'product.save', data: { name: '上下游关联采购测试商品', specification: 'MODEL-LINK', unit: '台' } });
   expect(product.status).toBe(200);
   const purchase = await api.command({ type: 'document.save', data: { kind: 'purchase', supplierId: savedSuppliers[0].id, date: '2026-11-14', lines: [{ productId: product.body.result.id, quantity: '1', unitPrice: '20' }] } });
   expect(purchase.status).toBe(200);
@@ -42,42 +42,42 @@ test('供应商标题筛选、条件关联采购、搜索排序和移动端卡�
   await page.getByRole('button', { name: '进入工作台' }).click();
   const sidebar = page.locator('.app-sidebar');
   await sidebar.getByRole('button', { name: '进销存管理', exact: true }).click();
-  await sidebar.getByRole('button', { name: '供应商', exact: true }).click();
-  const toolbar = page.getByRole('toolbar', { name: '供应商筛选' });
+  await sidebar.getByRole('button', { name: '上下游', exact: true }).click();
+  const toolbar = page.getByRole('toolbar', { name: '上下游筛选' });
   await expect(toolbar).toBeVisible();
   await expect(page.getByLabel('状态筛选', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('开始日期', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '刷新', exact: true })).toHaveCount(0);
-  await expect(toolbar.getByRole('button', { name: '新增供应商', exact: true })).toBeVisible();
+  await expect(toolbar.getByRole('button', { name: '新增上下游', exact: true })).toBeVisible();
   await expect(toolbar.getByRole('button', { name: '清除筛选', exact: true })).toHaveCount(0);
-  for (const keyword of ['供应商优化甲', '专属联系人', '13912345678']) {
+  for (const keyword of ['上下游优化甲', '专属联系人', '13912345678']) {
     await toolbar.getByRole('textbox').fill(keyword);
     await expect(page.locator('.inventory-supplier-card')).toHaveCount(1);
-    await expect(page.locator('.inventory-supplier-card')).toContainText('供应商优化甲');
+    await expect(page.locator('.inventory-supplier-card')).toContainText('上下游优化甲');
   }
-  await toolbar.getByRole('textbox').fill('不存在的供应商');
-  await expect(page.getByText('未找到匹配的供应商', { exact: true })).toBeVisible();
+  await toolbar.getByRole('textbox').fill('不存在的上下游');
+  await expect(page.getByText('未找到匹配的上下游', { exact: true })).toBeVisible();
   await toolbar.getByRole('button', { name: '清除筛选', exact: true }).click();
-  await toolbar.getByRole('textbox').fill('供应商优化');
-  await expect(page.locator('.inventory-supplier-card').first()).toContainText('供应商优化甲');
-  await toolbar.getByLabel('供应商排序').selectOption('name-desc');
-  await expect(page.locator('.inventory-supplier-card').first()).toContainText('供应商优化乙');
+  await toolbar.getByRole('textbox').fill('上下游优化');
+  await expect(page.locator('.inventory-supplier-card').first()).toContainText('上下游优化甲');
+  await toolbar.getByLabel('上下游排序').selectOption('name-desc');
+  await expect(page.locator('.inventory-supplier-card').first()).toContainText('上下游优化乙');
   await expect(page.locator('.inventory-supplier-card').first()).toContainText('—');
-  const linkedSupplier = page.locator('.inventory-supplier-card').filter({ hasText: '供应商优化甲' });
-  const unlinkedSupplier = page.locator('.inventory-supplier-card').filter({ hasText: '供应商优化乙' });
+  const linkedSupplier = page.locator('.inventory-supplier-card').filter({ hasText: '上下游优化甲' });
+  const unlinkedSupplier = page.locator('.inventory-supplier-card').filter({ hasText: '上下游优化乙' });
   await expect(linkedSupplier.getByRole('button', { name: '关联采购' })).toBeVisible();
   await expect(unlinkedSupplier.getByRole('button', { name: '关联采购' })).toHaveCount(0);
   await linkedSupplier.getByRole('button', { name: '关联采购' }).click();
   await expect(page.getByText('已确认采购')).toBeVisible();
   await expect(page.locator('tbody')).toContainText(purchase.body.result.id);
-  await expect(page.locator('tbody')).not.toContainText('旧供应商');
-  await page.getByRole('button', { name: '返回供应商', exact: true }).click();
+  await expect(page.locator('tbody')).not.toContainText('旧上下游');
+  await page.getByRole('button', { name: '返回上下游', exact: true }).click();
   await expect(toolbar).toBeVisible();
-  await expect(page.locator('.inventory-supplier-card').filter({ hasText: '供应商优化甲' })).toBeVisible();
-  await expect(page.locator('.inventory-supplier-card').filter({ hasText: '供应商优化乙' })).toBeVisible();
-  await sidebar.getByRole('button', { name: '供应商', exact: true }).click();
-  await toolbar.getByRole('textbox').fill('供应商优化');
-  await toolbar.getByLabel('供应商排序').selectOption('name-desc');
+  await expect(page.locator('.inventory-supplier-card').filter({ hasText: '上下游优化甲' })).toBeVisible();
+  await expect(page.locator('.inventory-supplier-card').filter({ hasText: '上下游优化乙' })).toBeVisible();
+  await sidebar.getByRole('button', { name: '上下游', exact: true }).click();
+  await toolbar.getByRole('textbox').fill('上下游优化');
+  await toolbar.getByLabel('上下游排序').selectOption('name-desc');
   await page.screenshot({ path: 'test-results/suppliers-desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(async () => (await sidebar.boundingBox())!.x).toBeLessThan(-200);
@@ -86,7 +86,7 @@ test('供应商标题筛选、条件关联采购、搜索排序和移动端卡�
   const cards = page.locator('.inventory-supplier-card');
   expect((await cards.nth(1).boundingBox())!.y).toBeGreaterThan((await cards.first().boundingBox())!.y);
   const suppliers = (await api.request('/api/inventory')).body.suppliers;
-  for (const supplier of suppliers.filter(item => item.name.startsWith('供应商优化'))) {
+  for (const supplier of suppliers.filter(item => item.name.startsWith('上下游优化'))) {
     if (supplier.id !== savedSuppliers[0].id) {
       expect((await api.command({ type: 'supplier.delete', data: { id: supplier.id } })).status).toBe(200);
     }
@@ -243,14 +243,14 @@ test('库存管理合并入口、数量跳转设备和刷新定位', async ({ pa
   await expect(deviceRow.getByRole('button', { name: '查看出库单' })).toHaveCount(0);
 });
 
-test('供应商退货自动冲抵、剩余待退款并刷新保留关联明细', async ({ page }) => {
+test('上下游退货自动冲抵、剩余待退款并刷新保留关联明细', async ({ page }) => {
   const command = async (type: string, data: object) => {
     const response = await api.command({ type, data });
     expect(response.status, JSON.stringify(response.body)).toBe(200);
     return response.body.result;
   };
   const product = await command('product.save', { name: '冲抵测试商品', unit: '台' });
-  const supplier = await command('supplier.save', { name: '冲抵测试供应商' });
+  const supplier = await command('supplier.save', { name: '冲抵测试上下游' });
   const create = async (kind: string, price: string) => {
     const draft = await command('document.save', { kind, supplierId: supplier.id, date: '2026-11-14', lines: [{ productId: product.id, quantity: '1', unitPrice: price, supplierPaymentStatus: 'onAccount' }] });
     return command('document.confirm', { id: draft.id, version: draft.version });
@@ -264,14 +264,14 @@ test('供应商退货自动冲抵、剩余待退款并刷新保留关联明细',
   const sidebar = page.locator('.app-sidebar');
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
   await sidebar.getByRole('button', { name: '退款管理', exact: true }).click();
-  await page.getByRole('tab', { name: '供应商退款管理', exact: true }).click();
-  const returns = page.getByRole('region', { name: '供应商退款管理', exact: true });
+  await page.getByRole('tab', { name: '上下游退款管理', exact: true }).click();
+  const returns = page.getByRole('region', { name: '上下游退款管理', exact: true });
   await expect(page.getByRole('region', { name: '上下游付款管理', exact: true })).toHaveCount(0);
   const row = returns.getByRole('row').filter({ hasText: returnDoc.id });
   await expect(row.getByRole('cell').nth(4)).toHaveText('100.00');
   await expect(row.getByRole('cell').nth(5)).toHaveText('50.00');
   await row.getByRole('button', { name: '退款明细', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: '登记供应商退款到账', exact: true });
+  const dialog = page.getByRole('dialog', { name: '登记上下游退款到账', exact: true });
   await expect(dialog.getByRole('region', { name: '退货冲抵明细' })).toContainText(purchaseDoc.id);
   await expect(dialog.getByLabel('金额', { exact: true })).toHaveValue('50');
   await page.screenshot({ path: 'test-results/supplier-offset-desktop.png', fullPage: true });
@@ -293,7 +293,7 @@ test('供应商退货自动冲抵、剩余待退款并刷新保留关联明细',
   await expect(payments.getByRole('button', { name: '登记付款', exact: true })).toHaveCount(0);
 });
 
-test('客户与供应商退货草稿均可通过页面确认', async ({ page }) => {
+test('客户与上下游退货草稿均可通过页面确认', async ({ page }) => {
   test.setTimeout(60000);
   const command = async (type: string, data: object) => {
     const response = await api.command({ type, data });
@@ -303,7 +303,7 @@ test('客户与供应商退货草稿均可通过页面确认', async ({ page }) 
   const save = (data: object) => command('document.save', { date: '2026-11-14', ...data });
   const confirm = (doc: { id: string; version: number }) => command('document.confirm', { id: doc.id, version: doc.version });
   const product = await command('product.save', { name: '退货确认测试商品', unit: '台' });
-  const supplier = await command('supplier.save', { name: '退货确认测试供应商' });
+  const supplier = await command('supplier.save', { name: '退货确认测试上下游' });
   await confirm(await save({ kind: 'purchase', supplierId: supplier.id, lines: [{ productId: product.id, quantity: '2', unitPrice: '100' }] }));
   const dispatch = await confirm(await save({ kind: 'dispatch', mode: 'sale', clientId: 'client', employee: '经理', lines: [{ productId: product.id, quantity: '1', unitPrice: '200', paymentStatus: 'unpaid' }] }));
   const supplierReturn = await save({ kind: 'supplierReturn', supplierId: supplier.id, lines: [{ productId: product.id, quantity: '1', unitPrice: '100' }] });
@@ -315,7 +315,7 @@ test('客户与供应商退货草稿均可通过页面确认', async ({ page }) 
   const sidebar = page.locator('.app-sidebar');
   await sidebar.getByRole('button', { name: '进销存管理', exact: true }).click();
   await sidebar.getByRole('button', { name: '退货管理', exact: true }).click();
-  for (const [tab, doc] of [['客户退货', customerReturn], ['供应商退货', supplierReturn]] as const) {
+  for (const [tab, doc] of [['客户退货', customerReturn], ['上下游退货', supplierReturn]] as const) {
     await page.getByRole('tab', { name: tab, exact: true }).click();
     const row = page.getByRole('row').filter({ hasText: doc.id });
     await expect(row.getByRole('button', { name: '确认单据', exact: true })).toBeVisible();
@@ -334,8 +334,8 @@ test('采购与退货结算独立显示、保留筛选并支持统计跳转', as
   const account = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'settlement-tabs-refund-cash', version: accounts.version, data: { name: 'Settlement tabs cash', kind: 'cash', ownership: 'corporate', custodian: 'Company', institution: '', last4: '', currency: 'CNY', openingDate: '2026-01-01', openingBalanceMinor: 0, enabled: true, grants: [] } });
   expect(account.status, JSON.stringify(account.body)).toBe(200);
   const product = (await api.command({ type: 'product.save', data: { name: '结算分页面商品', unit: '台' } })).body.result;
-  const supplier = (await api.command({ type: 'supplier.save', data: { name: '结算分页面供应商' } })).body.result;
-  const unrelatedSupplier = (await api.command({ type: 'supplier.save', data: { name: '无供货记录供应商' } })).body.result;
+  const supplier = (await api.command({ type: 'supplier.save', data: { name: '结算分页面上下游' } })).body.result;
+  const unrelatedSupplier = (await api.command({ type: 'supplier.save', data: { name: '无供货记录上下游' } })).body.result;
   const create = async (kind: string, supplierPaymentStatus = 'onAccount') => {
     const result = await api.command({ type: 'document.save', data: { kind, supplierId: supplier.id, date: '2026-11-14', lines: [{ productId: product.id, quantity: '1', unitPrice: '5000', supplierPaymentStatus }] } });
     expect(result.status).toBe(200);
@@ -352,33 +352,33 @@ test('采购与退货结算独立显示、保留筛选并支持统计跳转', as
   const sidebar = page.locator('.app-sidebar');
   await sidebar.getByRole('button', { name: '进销存管理', exact: true }).click();
   await sidebar.getByRole('button', { name: '退货管理', exact: true }).click();
-  await page.getByRole('tab', { name: '供应商退货', exact: true }).click();
-  await page.getByRole('button', { name: '添加供应商退货', exact: true }).click();
-  const returnDialog = page.getByRole('dialog', { name: '供应商退货', exact: true });
-  await returnDialog.getByRole('combobox', { name: '供应商', exact: true }).fill(supplier.name);
+  await page.getByRole('tab', { name: '上下游退货', exact: true }).click();
+  await page.getByRole('button', { name: '添加上下游退货', exact: true }).click();
+  const returnDialog = page.getByRole('dialog', { name: '上下游退货', exact: true });
+  await returnDialog.getByRole('combobox', { name: '上下游', exact: true }).fill(supplier.name);
   await expect(returnDialog.getByRole('option', { name: supplier.name, exact: true })).toBeVisible();
   await returnDialog.getByRole('option', { name: supplier.name, exact: true }).click();
   await returnDialog.getByRole('combobox', { name: '商品', exact: true }).selectOption(product.id);
-  await expect(returnDialog.getByRole('combobox', { name: '供应商', exact: true })).toHaveValue(supplier.name);
+  await expect(returnDialog.getByRole('combobox', { name: '上下游', exact: true })).toHaveValue(supplier.name);
   await expect(returnDialog.getByRole('option', { name: supplier.name, exact: true })).toBeVisible();
   await expect(returnDialog.getByRole('option', { name: unrelatedSupplier.name, exact: true })).toHaveCount(0);
-  await returnDialog.getByRole('combobox', { name: '供应商', exact: true }).fill(unrelatedSupplier.name);
+  await returnDialog.getByRole('combobox', { name: '上下游', exact: true }).fill(unrelatedSupplier.name);
   await expect(returnDialog.getByRole('option', { name: unrelatedSupplier.name, exact: true })).toHaveCount(0);
-  await returnDialog.getByRole('combobox', { name: '供应商', exact: true }).fill(supplier.name);
+  await returnDialog.getByRole('combobox', { name: '上下游', exact: true }).fill(supplier.name);
   await expect(returnDialog.getByRole('option', { name: supplier.name, exact: true })).toBeVisible();
   await returnDialog.getByRole('button', { name: '关闭', exact: true }).click();
   await expect(sidebar.getByRole('button', { name: '结算', exact: true })).toHaveCount(0);
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
   await sidebar.getByRole('button', { name: '上下游付款管理', exact: true }).click();
   const purchase = page.getByRole('region', { name: '上下游付款管理', exact: true });
-  const returns = page.getByRole('region', { name: '供应商退款管理', exact: true });
+  const returns = page.getByRole('region', { name: '上下游退款管理', exact: true });
   const purchaseRow = purchase.getByRole('row').filter({ hasText: purchaseId });
   const returnRow = returns.getByRole('row').filter({ hasText: returnId });
   await expect(purchaseRow).toBeVisible();
   await expect(returns).toHaveCount(0);
   await expect(purchase.getByText(returnId, { exact: true })).toHaveCount(0);
   await expect(returns.getByText(purchaseId, { exact: true })).toHaveCount(0);
-  const toolbar = page.getByRole('toolbar', { name: '供应商财务筛选' });
+  const toolbar = page.getByRole('toolbar', { name: '上下游财务筛选' });
   await expect(page.locator('.page-title-with-tools')).toContainText('上下游付款管理');
   await expect(toolbar.getByLabel('状态筛选', { exact: true })).toBeVisible();
   // 搜索框已被 .search-wrap 包住，不再是 select 的直接相邻兄弟；直接断言两者同处工具栏。
@@ -402,18 +402,18 @@ test('采购与退货结算独立显示、保留筛选并支持统计跳转', as
   await expect(toolbar.getByLabel('开始日期', { exact: true })).toHaveValue('');
   await toolbar.getByRole('button', { name: '确定', exact: true }).click();
   await sidebar.getByRole('button', { name: '退款管理', exact: true }).click();
-  await page.getByRole('tab', { name: '供应商退款管理', exact: true }).click();
+  await page.getByRole('tab', { name: '上下游退款管理', exact: true }).click();
   await expect(toolbar.getByLabel('搜索进销存', { exact: true })).toHaveValue('');
   await expect(purchaseRow).toHaveCount(0);
   await expect(returnRow).toBeVisible();
   await toolbar.getByLabel('搜索进销存', { exact: true }).fill(returnId);
-  await expect(returns.getByLabel('供应商退款管理金额统计').locator('strong')).toHaveText(['¥5,000.00', '¥0.00', '¥0.00', '¥5,000.00']);
+  await expect(returns.getByLabel('上下游退款管理金额统计').locator('strong')).toHaveText(['¥5,000.00', '¥0.00', '¥0.00', '¥5,000.00']);
   const download = page.waitForEvent('download');
   await toolbar.getByRole('button', { name: '导出', exact: true }).click();
   expect((await download).suggestedFilename()).toContain('supplierReturn');
   await returnRow.getByRole('button', { name: '退款明细', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: '登记供应商退款到账' })).toBeVisible();
-  const refundDialog = page.getByRole('dialog', { name: '登记供应商退款到账' });
+  await expect(page.getByRole('dialog', { name: '登记上下游退款到账' })).toBeVisible();
+  const refundDialog = page.getByRole('dialog', { name: '登记上下游退款到账' });
   await expect(refundDialog.locator('.record-attachments').getByRole('button', { name: '添加附件' })).toBeVisible();
   await expect(refundDialog.getByLabel('退款附件', { exact: true })).toBeHidden();
   await refundDialog.getByLabel('退款附件', { exact: true }).setInputFiles([
@@ -442,10 +442,10 @@ test('采购与退货结算独立显示、保留筛选并支持统计跳转', as
   await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
   await expect(page.getByRole('tab', { name: '资金核实', exact: true })).toHaveCount(0);
   await sidebar.getByRole('button', { name: '退款管理', exact: true }).click();
-  await page.getByRole('tab', { name: '供应商退款管理', exact: true }).click();
+  await page.getByRole('tab', { name: '上下游退款管理', exact: true }).click();
   await returnRow.getByRole('button', { name: '退款明细', exact: true }).click();
   await expect(refundDialog.getByRole('link', { name: 'refund-proof.txt' })).toBeVisible();
-  // 票 06：已入账的供应商退款可以修改与删除。
+  // 票 06：已入账的上下游退款可以修改与删除。
   await expect(refundDialog.getByRole('button', { name: '删除退款记录', exact: true })).toBeVisible();
   await expect(refundDialog.getByRole('button', { name: '修改退款记录', exact: true })).toBeVisible();
   await reloadAndWaitForApp(page);
@@ -477,18 +477,18 @@ test('采购与退货结算独立显示、保留筛选并支持统计跳转', as
   await expect(paymentDialog).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: '付款明细', exact: true })).toHaveCount(0);
   await sidebar.getByRole('button', { name: '总览', exact: true }).click();
-  await sidebar.getByRole('button', { name: '供应商往来统计', exact: true }).click();
-  const summary = page.getByRole('region', { name: '供应商往来统计' });
-  await expect(page.locator('.supplier-accounting-header').getByLabel('搜索统计供应商')).toBeVisible();
+  await sidebar.getByRole('button', { name: '上下游往来统计', exact: true }).click();
+  const summary = page.getByRole('region', { name: '上下游往来统计' });
+  await expect(page.locator('.supplier-accounting-header').getByLabel('搜索统计上下游')).toBeVisible();
   await page.screenshot({ path: 'test-results/supplier-accounting-header-desktop.png', fullPage: true });
-  await expect(sidebar.getByRole('button', { name: '供应商往来管理', exact: true })).toHaveCount(0);
+  await expect(sidebar.getByRole('button', { name: '上下游往来管理', exact: true })).toHaveCount(0);
   await expect(purchase).toHaveCount(0);
   await expect(returns).toHaveCount(0);
   await summary.getByRole('button', { name: `${supplier.name}的退货单，1笔`, exact: true }).click();
   await expect(returnRow).toBeVisible();
   await expect(sidebar.getByRole('button', { name: '退款管理', exact: true })).toHaveClass(/active/);
   await expect(purchase).toHaveCount(0);
-  await sidebar.getByRole('button', { name: '供应商往来统计', exact: true }).click();
+  await sidebar.getByRole('button', { name: '上下游往来统计', exact: true }).click();
   await summary.getByRole('button', { name: `${supplier.name}的采购单，2笔`, exact: true }).click();
   await expect(purchaseRow).toBeVisible();
   await expect(sidebar.getByRole('button', { name: '上下游付款管理', exact: true })).toHaveClass(/active/);

@@ -11,7 +11,7 @@ function scenario(serialized = false) {
   const save = (data: any) => command('document.save', { date: '2026-11-24', ...data });
   const confirm = (doc: any) => command('document.confirm', { id: doc.id, version: doc.version });
   const product = command('product.save', { name: '华为服务器', unit: '台', serialized });
-  const supplier = command('supplier.save', { name: '供应商' });
+  const supplier = command('supplier.save', { name: '上下游' });
   const purchase = (price: number, quantity = 1, serials: string[] = [], freight = 0) => confirm(save({ kind: 'purchase', supplierId: supplier.id, freight, lines: [{ productId: product.id, quantity, unitPrice: price, serials: serials.map(serial => ({ serial, mac: '' })) }] }));
   const dispatch = (quantity: number, purchaseSources?: any[], deviceIds: string[] = [], sourceCosting = true) => save({ kind: 'dispatch', sourceCosting, clientId: 'client', feeDocId: 'fee', mode: 'linked', employee: '经理', lines: [{ productId: product.id, quantity, deviceIds, purchaseSources }] });
   const lots = () => state.inventory.sourceLots;

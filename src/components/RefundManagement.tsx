@@ -1,5 +1,5 @@
 /**
- * 退款管理板块：原「客户退款管理」与「供应商退款管理」两个财务组平级入口合并成一个板块。
+ * 退款管理板块：原「客户退款管理」与「上下游退款管理」两个财务组平级入口合并成一个板块。
  * 外壳照资金账户管理那套（`.inventory-page` → `.financial-record-panel` → `.supplier-accounting-header`
  * → `.funds-tabs-row`），两个页签各自承载原页面主体；页签按权限显隐，页签选择交给导航快照。
  */
@@ -41,7 +41,7 @@ export function RefundManagement({
   // 页签状态走页面快照：刷新或前进后退回到同一页签；快照恢复只切页签，不重置主体数据。
   useNavigationSnapshot('refund-management', { tab: [tab, onTabChange] });
   const tabs: RefundTabDefinition[] = [
-    { key: 'supplier', label: '供应商退款管理', visible: canViewSupplierRefunds },
+    { key: 'supplier', label: '上下游退款管理', visible: canViewSupplierRefunds },
     { key: 'customer', label: '客户退款管理', visible: canViewCustomerRefunds },
   ];
   const visibleTabs = tabs.filter((entry) => entry.visible);

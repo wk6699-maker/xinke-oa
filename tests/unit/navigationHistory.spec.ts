@@ -102,7 +102,7 @@ describe('page navigation history', () => {
     }
   });
 
-  // 票 04：客户退款管理与供应商退款管理合并成「退款管理」板块，旧快照读回时改写成新板块并记住页签。
+  // 票 04：客户退款管理与上下游退款管理合并成「退款管理」板块，旧快照读回时改写成新板块并记住页签。
   it('migrates legacy refund snapshots to the refund management block with the right tab', () => {
     const scroll = { x: 0, y: 0, panels: [] };
     const entries = migrateLegacyNavigationEntries([
@@ -228,7 +228,7 @@ describe('page navigation history', () => {
       const restored = readNavigationState();
       expect(restored.active).toBe('financial');
       expect(restored.financialView).toBe('peerRefunds');
-      // 快照说客户退款，页签就该落在客户侧，不被旧键改成供应商。
+      // 快照说客户退款，页签就该落在客户侧，不被旧键改成上下游。
       expect(restored.refundTab).toBe('customer');
     } finally {
       (globalThis as { window?: unknown }).window = previous;

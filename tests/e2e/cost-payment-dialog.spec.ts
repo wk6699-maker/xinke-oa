@@ -14,7 +14,7 @@ let vite: ChildProcess;
 let accountId = '';
 
 const cost = {
-  id: 'dialog-cost-open', docId: 'fee', clientId: 'client', supplier: '旧供应商', reimburser: '测试报销人',
+  id: 'dialog-cost-open', docId: 'fee', clientId: 'client', supplier: '旧上下游', reimburser: '测试报销人',
   costType: '硬件成本', amount: 100, paymentStatus: 'unpaid', note: '弹窗行为用例用成本', createdAt: '2026-12-01T00:00:00.000Z', attachments: [],
 };
 

@@ -215,7 +215,7 @@ function AppContent() {
       return view === 'funds' || view === 'peerRefunds' || view === 'profit' || view === 'reminders' || view === 'supplierPurchases' || view === 'borrowing' || view === 'expensePayments' ? view : 'suppliers';
     } catch { return 'suppliers'; }
   });
-  // 票 04：退款管理板块的页签（客户/供应商）；旧持久值决定首次落在哪个页签。
+  // 票 04：退款管理板块的页签（客户/上下游）；旧持久值决定首次落在哪个页签。
   const [refundTab, setRefundTab] = useState<'customer' | 'supplier'>(() => {
     if (navigation.refundTab) return navigation.refundTab;
     try {
@@ -418,11 +418,11 @@ function AppContent() {
     setInvoiceSuppliers([]);
     apiFetch('/api/customer-invoice-suppliers')
       .then(response => {
-        if (!response.ok) throw new Error('无法加载收票供应商');
+        if (!response.ok) throw new Error('无法加载收票上下游');
         return response.json();
       })
       .then(items => { if (active) setInvoiceSuppliers(items); })
-      .catch(() => { if (active) notify('无法加载收票供应商，请关闭后重试'); });
+      .catch(() => { if (active) notify('无法加载收票上下游，请关闭后重试'); });
     return () => { active = false; };
   }, [costModal, notify, setInvoiceSuppliers]);
   const { canViewCostPaymentStatistics, canCreateCostPayment, canEditCostPayment, canDeleteCostPayment, sessionPermissionGroup, canAccess, canManageClientGroups, canManageClientProvince, canManageClientCity, canManageClientDistrict, canCreateClient, canEditClient, canDeleteClient, canViewDashboard, canViewClients, canViewClientProfitAnalysis, canViewRecentClients, canViewCompanyExpenses, canViewDailyExpenses, canViewCompanyInfo, canCreateCompanyInfo, canEditCompanyInfo, canDeleteCompanyInfo, canViewCompanyInfoPassword, canManageDailyExpenseTypes, canManageDailyExpenseReimbursers, canCreateDailyExpense, canEditDailyExpense, canDeleteDailyExpense, canViewUsers, canViewFee, canViewPayment, canViewInfo, canManageFeeTypes, canManageEmployees, canManageCostTypes, canManageCostReimbursers, canManageCostSuppliers, canManageActiveReimbursers, canCreateFee, canEditFee, canEditFeePayment, canDeleteFee, canCreatePayment, canEditPaymentRecord, canDeletePayment, canViewCost, canCreateCost, canEditCost, canDeleteCost, canCreateInfo, canEditInfoRecord, canDeleteInfo } = usePermissionModule(session, permissionGroups, reimburserManagerScope);
@@ -488,7 +488,7 @@ function AppContent() {
     void saveRecord();
   }, [recordSaveRequest, saveRecord]);
   const canViewInventory = canAccess('inventory');
-  // 票 04：退款管理板块的可见性是「客户退款」与「供应商退款」两套权限的并集。
+  // 票 04：退款管理板块的可见性是「客户退款」与「上下游退款」两套权限的并集。
   const refundManagementVisible = canViewRefundManagement({ canAccess, canViewInventory });
   // 票 01：公司费用付款管理板块的可见性 = dailyExpensePay || payrollPay（不新增权限键）。
   const expensePaymentsVisible = canViewExpensePayments({ canAccess });

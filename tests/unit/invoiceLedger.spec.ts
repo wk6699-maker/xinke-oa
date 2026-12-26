@@ -39,14 +39,14 @@ describe('发票台账管理', () => {
     const state = fixture();
     const input = add();
     const first = inventoryCommand(state, 'admin', input);
-    const standalone = { type: 'invoice.add', operationId: crypto.randomUUID(), data: { standalone: true, kind: 'purchase', invoiceType: 'vat1General', partyName: '供应商', productName: '商品', date: '2026-11-17', note: '发票信息', number: input.data.number, quantity: '1', amount: '100' } };
+    const standalone = { type: 'invoice.add', operationId: crypto.randomUUID(), data: { standalone: true, kind: 'purchase', invoiceType: 'vat1General', partyName: '上下游', productName: '商品', date: '2026-11-17', note: '发票信息', number: input.data.number, quantity: '1', amount: '100' } };
     const snapshot = structuredClone(first.payload);
     expect(() => inventoryCommand(first.payload, 'admin', standalone)).toThrow('该发票号码已登记');
     expect(first.payload).toEqual(snapshot);
   });
   it('关联单据和独立登记均要求有效备注，不接受空白', () => {
     const linked = add();
-    const standalone = { ...add(), data: { ...add().data, standalone: true, kind: 'purchase', invoiceType: 'vat1General', partyName: '供应商', productName: '商品' } };
+    const standalone = { ...add(), data: { ...add().data, standalone: true, kind: 'purchase', invoiceType: 'vat1General', partyName: '上下游', productName: '商品' } };
     for (const input of [linked, standalone]) {
       for (const note of ['', '   ', '长'.repeat(501)]) {
         expect(() => inventoryCommand(fixture(), 'finance', { ...input, data: { ...input.data, note } })).toThrow('请输入发票信息或开具公司名称');
@@ -67,12 +67,12 @@ describe('发票台账管理', () => {
     expect(invoiceStockTotals(inventory, [inventory.products[1]])).toEqual([{ unit: '米', remaining: 0.3, available: 0.3 }]);
     expect(invoiceStockTotals(inventory, [])).toEqual([]);
   });
-  it('独立登记关联客户和供应商，名称以主数据为准', () => {
-    const payload = { ...fixture(), clients: [{ id: 'client', company: '现有客户' }], supplierEntities: [{ id: 'supplier', name: '现有供应商' }] };
+  it('独立登记关联客户和上下游，名称以主数据为准', () => {
+    const payload = { ...fixture(), clients: [{ id: 'client', company: '现有客户' }], supplierEntities: [{ id: 'supplier', name: '现有上下游' }] };
     const input = { type: 'invoice.add', operationId: crypto.randomUUID(), data: { standalone: true, kind: 'dispatch', clientId: 'client', partyName: '错误名称', invoiceType: 'vat1General', productName: '商品', date: '2026-11-17', note: '发票信息', number: 'LINK-1', quantity: '1', amount: '100' } };
     expect(inventoryCommand(payload, 'admin', input).result).toMatchObject({ clientId: 'client', partyName: '现有客户' });
-    expect(inventoryCommand(payload, 'admin', { ...input, data: { ...input.data, kind: 'purchase', supplierId: 'supplier' } }).result).toMatchObject({ supplierId: 'supplier', partyName: '现有供应商' });
-    expect(() => inventoryCommand(payload, 'admin', { ...input, data: { ...input.data, clientId: 'missing' } })).toThrow('客户或供应商不存在');
+    expect(inventoryCommand(payload, 'admin', { ...input, data: { ...input.data, kind: 'purchase', supplierId: 'supplier' } }).result).toMatchObject({ supplierId: 'supplier', partyName: '现有上下游' });
+    expect(() => inventoryCommand(payload, 'admin', { ...input, data: { ...input.data, clientId: 'missing' } })).toThrow('客户或上下游不存在');
   });
   it('客户开票保存开票公司，兼容历史记录并校验长度', () => {
     const inputLinked = add('sale');
@@ -89,7 +89,7 @@ describe('发票台账管理', () => {
   it('票种名称不带含字，支持6%及9%专票独立登记', () => {
     expect(Object.values(invoiceTypes)).toEqual(['1%普票', '1%专票', '3%普票', '3%专票', '6%专票', '9%专票', '13%专票']);
     for (const invoiceType of ['vat6Special', 'vat9Special']) {
-      const result = inventoryCommand(fixture(), 'finance', { type: 'invoice.add', operationId: crypto.randomUUID(), data: { standalone: true, kind: 'purchase', invoiceType, partyName: '供应商', productName: '商品', date: '2026-11-17', note: '发票信息', number: invoiceType, quantity: '1', amount: '100' } });
+      const result = inventoryCommand(fixture(), 'finance', { type: 'invoice.add', operationId: crypto.randomUUID(), data: { standalone: true, kind: 'purchase', invoiceType, partyName: '上下游', productName: '商品', date: '2026-11-17', note: '发票信息', number: invoiceType, quantity: '1', amount: '100' } });
       expect(result.result.invoiceType).toBe(invoiceType);
     }
   });

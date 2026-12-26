@@ -28,7 +28,7 @@ export function resolveCustomerInvoiceSource(payload, allocation, requirePermiss
   const partyId = configuration.type === 'fee' ? record.clientId : record.invoiceSupplierId;
   if (typeof partyId !== 'string' || !partyId.trim()) throw new Error('业务往来单位待核实');
   if (configuration.type === 'cost'
-    && (payload.supplierEntities || []).filter(item => item.id === partyId).length !== 1) throw new Error('业务供应商缺失或身份不唯一');
+    && (payload.supplierEntities || []).filter(item => item.id === partyId).length !== 1) throw new Error('业务上下游缺失或身份不唯一');
   let expectedMinor;
   try { expectedMinor = invoiceMinorUnits(record[configuration.amount]); }
   catch { throw new Error('来源业务金额待核实'); }
@@ -73,7 +73,7 @@ export function prepareCustomerInvoiceSources(current, next) {
           || requirement.invoiceType != null && invoiceRequirement({ status: 'required', invoiceType: requirement.invoiceType }).invoiceType === null) throw new Error('发票要求或票种不正确');
         if (type === 'cost' && requirement.status === 'required' && !record.sourceId && !record.sourceLineId
           && (next.supplierEntities || current.supplierEntities || []).filter(item => item.id === record.invoiceSupplierId).length !== 1) {
-          throw new Error('请选择有效的收票供应商');
+          throw new Error('请选择有效的收票上下游');
         }
       }
       const version = before?.invoiceSourceVersion ?? 0;

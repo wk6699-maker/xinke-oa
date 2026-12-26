@@ -5,7 +5,7 @@
 import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
-export function FinancialToolbar({ children, standalone, targetId = 'financial-page-tools', label = '供应商财务筛选', slot }: { children: ReactNode; standalone: boolean; targetId?: string; label?: string; slot?: HTMLElement | null }) {
+export function FinancialToolbar({ children, standalone, targetId = 'financial-page-tools', label = '上下游财务筛选', slot }: { children: ReactNode; standalone: boolean; targetId?: string; label?: string; slot?: HTMLElement | null }) {
   const [target, setTarget] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     setTarget(standalone ? document.getElementById(targetId) : null);

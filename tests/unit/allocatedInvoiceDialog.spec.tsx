@@ -56,7 +56,7 @@ it('uses the purchase supplier searchable picker for counterparties', () => {
     initialDirection: 'purchase', busy: false, error: '',
     onClose: () => {}, onSave: async () => true, onUpload: async () => [],
   }));
-  expect(purchase).toContain('placeholder="请选择或输入供应商名称"');
+  expect(purchase).toContain('placeholder="请选择或输入上下游名称"');
 });
 
 it('preselects the clicked business while offering additional businesses of the same customer', () => {

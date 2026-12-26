@@ -78,7 +78,7 @@ test('借款还款管理仍在财务组，点进去是借款还款页', async ({
   await expect(page.getByRole('region', { name: '借款还款管理', exact: true })).toBeVisible();
 });
 
-test('退款管理是财务组的单一入口，内含客户与供应商两个页签', async ({ page }) => {
+test('退款管理是财务组的单一入口，内含客户与上下游两个页签', async ({ page }) => {
   test.setTimeout(60000);
   await signIn(page);
   const sidebar = await openGroup(page, '财务管理');
@@ -86,7 +86,7 @@ test('退款管理是财务组的单一入口，内含客户与供应商两个�
   await expect(page.locator('main h2').first()).toHaveText('退款管理');
   const tabs = page.getByRole('tablist', { name: '退款管理页面', exact: true });
   await expect(tabs.getByRole('tab', { name: '客户退款管理', exact: true })).toBeVisible();
-  await expect(tabs.getByRole('tab', { name: '供应商退款管理', exact: true })).toBeVisible();
+  await expect(tabs.getByRole('tab', { name: '上下游退款管理', exact: true })).toBeVisible();
 });
 
 test('公司费用管理是台账组里的三项之一，两个页签在位且工资录入能力可见', async ({ page }) => {

@@ -5,7 +5,7 @@ import type { InventoryData } from '../types/inventory';
 
 export const profitLossEvents: Record<string, string> = {
   count: '盘点调整', scrap: '报废损失', offset: '退货冲抵采购',
-  refund: '供应商退款到账', refundDelete: '删除退款冲回', refundCorrection: '供应商退款金额更正',
+  refund: '上下游退款到账', refundDelete: '删除退款冲回', refundCorrection: '上下游退款金额更正',
 };
 
 export function profitLossTotals(items: { amount: number }[]) {

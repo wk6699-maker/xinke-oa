@@ -54,7 +54,7 @@ export function invoiceCommand(inventory, userId, type, data, helpers) {
     if (!['purchase', 'dispatch'].includes(data.kind) || !invoiceTypes[data.invoiceType]) throw new Error('请选择发票方向和票种');
     const partyId = data.kind === 'dispatch' ? data.clientId : data.supplierId;
     const party = partyId ? (data.kind === 'dispatch' ? helpers.clients || [] : helpers.suppliers || []).find(item => item.id === partyId && !item.archived) : null;
-    if (partyId && !party) throw new Error('客户或供应商不存在，请重新选择');
+    if (partyId && !party) throw new Error('客户或上下游不存在，请重新选择');
     const partyName = String(party ? data.kind === 'dispatch' ? party.company : party.name : data.partyName || '').trim();
     const productName = String(data.productName || '').trim();
     if (!partyName || partyName.length > 200 || productName.length > 200) throw new Error('请填写往来单位，名称不能超过200字');

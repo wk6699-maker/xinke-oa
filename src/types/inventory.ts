@@ -10,9 +10,9 @@ export const inventoryPermissions = [
   { key: 'inventory', label: '进销存管理' }, { key: 'inventoryCost', label: '成本价格查看' },
   { key: 'inventorySalePrice', label: '销售价格查看' }, { key: 'inventorySaleEdit', label: '销售价格修改' },
   { key: 'inventoryProducts', label: '商品维护' }, { key: 'inventoryDrafts', label: '草稿维护' },
-  { key: 'inventoryProductDelete', label: '删除商品' }, { key: 'inventorySupplierDelete', label: '删除供应商' },
+  { key: 'inventoryProductDelete', label: '删除商品' }, { key: 'inventorySupplierDelete', label: '删除上下游' },
   { key: 'inventoryReceive', label: '入库确认' }, { key: 'inventoryDispatch', label: '出库确认' },
-  { key: 'inventoryCustomerReturns', label: '客户退货管理' }, { key: 'inventorySupplierReturns', label: '供应商退货管理' },
+  { key: 'inventoryCustomerReturns', label: '客户退货管理' }, { key: 'inventorySupplierReturns', label: '上下游退货管理' },
   { key: 'inventoryReturns', label: '退货确认' }, { key: 'inventoryOpening', label: '期初库存' },
   { key: 'inventoryCount', label: '盘点' }, { key: 'inventoryRefund', label: '退款登记' },
   { key: 'inventoryReverse', label: '撤销单据' }, { key: 'inventoryDocumentDelete', label: '删除单据' }, { key: 'inventoryExport', label: '导出' },
@@ -32,7 +32,7 @@ export type SupplierOffset = { id: string; purchaseId: string; returnId: string;
 export type SupplierPayment = { id: string; amount: number; date: string; method: string; note: string; attachments?: InventoryAttachment[]; createdBy: string; createdAt: string; updatedBy?: string; updatedAt?: string; accountId?: string; fundsAccountId?: string; sourceLineId?: string; fundsSubmission?: unknown };
 
 export type InventoryDocument = { sourceCosting?: boolean; recordNumber?: string; supplierOffsets?: SupplierOffset[]; refundAmount?: number; refunded?: number; refundable?: number; refundStatus?: 'none' | 'pending' | 'partial' | 'refunded'; expectedPaymentDate?: string; createdBy?: string; confirmedBy?: string; updatedBy?: string; updatedAt?: string; id: string; kind: string; date: string; status: string; version: number; lines: InventoryLine[]; supplierId?: string; supplierName?: string; clientId?: string; feeDocId?: string; sourceId?: string; sourceVersion?: number; mode?: string; employee: string; note: string; supplierPaymentStatus?: 'paid' | 'onAccount'; supplierPaymentNote?: string; supplierPaidAmount?: number; supplierPayments?: SupplierPayment[]; freight?: number; bucket?: string; receivable?: number; received?: number; attachments?: InventoryAttachment[] };
-/** 供应商费用单据：手工成本（无来源单据）在上下游付款管理里的行数据，kind 用于脱敏时的上下文判断。 */
+/** 上下游费用单据：手工成本（无来源单据）在上下游付款管理里的行数据，kind 用于脱敏时的上下文判断。 */
 export type SupplierExpense = Pick<CostItem, 'id' | 'docId' | 'clientId' | 'supplier' | 'reimburser' | 'costType' | 'amount' | 'paymentStatus' | 'paymentRecords' | 'note' | 'createdAt' | 'attachments' | 'recordNumber'> & { kind: 'supplierExpense' };
 export type InventoryData = {
   supplierExpenses?: SupplierExpense[];

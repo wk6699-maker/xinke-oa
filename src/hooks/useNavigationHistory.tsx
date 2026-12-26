@@ -97,7 +97,7 @@ export function migrateLegacyNavigationEntries(entries: Entry[]): Entry[] {
         },
       };
     }
-    // 票 04：客户退款管理与供应商退款管理合并成「退款管理」板块（financial + peerRefunds）。
+    // 票 04：客户退款管理与上下游退款管理合并成「退款管理」板块（financial + peerRefunds）。
     // 历史快照里的两个旧二级分页读回时改写成新板块路由，并把页签选择写进快照。
     if (route[1] !== 'customerRefunds' && route[1] !== 'supplierReturns') return entry;
     const tab = route[1] === 'customerRefunds' ? 'customer' : 'supplier';

@@ -40,7 +40,7 @@ test('管理员无需分组授权即可查看所有进销存页面', async ({ pa
   expect(inventory.permissions).toContain('inventoryProductView');
   const sidebar = page.locator('.app-sidebar');
   await sidebar.getByRole('button', { name: '进销存管理', exact: true }).click();
-  for (const name of ['商品管理', '供应商', '采购入库', '商品出库', '退货管理', '库存管理', '库存损益', '库存流水', '期初与盘点']) {
+  for (const name of ['商品管理', '上下游', '采购入库', '商品出库', '退货管理', '库存管理', '库存损益', '库存流水', '期初与盘点']) {
     await sidebar.getByRole('button', { name, exact: true }).click();
     await expect(page.locator('.inventory-page')).toBeVisible();
     await expect(page.getByText('无权查看此进销存页面', { exact: true })).toHaveCount(0);
@@ -123,10 +123,10 @@ test('财务仅有已保存的成本子权限时显示菜单且可打开进销�
   await expect(menu).toBeVisible();
 });
 
-test('供应商管理支持搜索、分页、页容量和移动端显示', async ({ page }) => {
+test('上下游管理支持搜索、分页、页容量和移动端显示', async ({ page }) => {
   test.setTimeout(90000);
   const state = (await api.request('/api/state')).body;
-  state.payload.suppliers = Array.from({ length: 23 }, (_, i) => `供应商${String(i + 1).padStart(2, '0')}`);
+  state.payload.suppliers = Array.from({ length: 23 }, (_, i) => `上下游${String(i + 1).padStart(2, '0')}`);
   state.payload.supplierDetails = Object.fromEntries(state.payload.suppliers.map((name, i) => [name, { contact: `联系人${i + 1}`, phone: `1380000${String(i + 1).padStart(4, '0')}` }]));
   expect((await api.request('/api/state', { payload: state.payload }, 'PUT', { 'if-match': String(state.version) })).status).toBe(200);
   await page.goto('http://127.0.0.1:5304');
@@ -140,31 +140,31 @@ test('供应商管理支持搜索、分页、页容量和移动端显示', async
   if (await recentToggle.getAttribute('aria-expanded') === 'false') await recentToggle.click();
   await recent.getByRole('button', { name: /测试公司/ }).click();
   await page.getByRole('button', { name: '成本明细', exact: true }).click();
-  await page.getByRole('button', { name: '供应商管理', exact: true }).click();
+  await page.getByRole('button', { name: '上下游管理', exact: true }).click();
   const modal = page.locator('.supplier-manager-modal');
   const cards = modal.locator('.supplier-manager-row');
   await expect(cards).toHaveCount(10);
   await modal.getByRole('button', { name: '下一页', exact: true }).click();
   await modal.getByRole('button', { name: '下一页', exact: true }).click();
   await expect(cards).toHaveCount(3);
-  await modal.getByLabel('搜索供应商').fill('供应商23');
+  await modal.getByLabel('搜索上下游').fill('上下游23');
   await expect(cards).toHaveCount(1);
-  await expect(cards).toContainText('供应商23');
-  await modal.getByLabel('搜索供应商').fill('联系人22');
+  await expect(cards).toContainText('上下游23');
+  await modal.getByLabel('搜索上下游').fill('联系人22');
   await expect(cards).toHaveCount(1);
-  await expect(cards).toContainText('供应商22');
-  await modal.getByLabel('搜索供应商').fill('13800000021');
+  await expect(cards).toContainText('上下游22');
+  await modal.getByLabel('搜索上下游').fill('13800000021');
   await expect(cards).toHaveCount(1);
-  await expect(cards).toContainText('供应商21');
-  await modal.getByLabel('搜索供应商').fill('不存在');
-  await expect(modal.getByText('没有匹配的供应商')).toBeVisible();
-  await modal.getByLabel('搜索供应商').fill('');
+  await expect(cards).toContainText('上下游21');
+  await modal.getByLabel('搜索上下游').fill('不存在');
+  await expect(modal.getByText('没有匹配的上下游')).toBeVisible();
+  await modal.getByLabel('搜索上下游').fill('');
   await modal.getByRole('combobox').selectOption('20');
   await expect(cards).toHaveCount(20);
   await modal.getByRole('combobox').selectOption('10');
   await page.screenshot({ path: 'test-results/supplier-manager-search-desktop.png' });
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(modal.getByLabel('搜索供应商')).toBeVisible();
+  await expect(modal.getByLabel('搜索上下游')).toBeVisible();
   expect(await modal.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   await page.screenshot({ path: 'test-results/supplier-manager-search-mobile.png' });
   await modal.getByRole('button', { name: '下一页', exact: true }).scrollIntoViewIfNeeded();

@@ -31,7 +31,7 @@ describe('Finance approval navigation', () => {
     expect(html).not.toContain('付款审批');
   });
 
-  // 票 04：客户退款管理与供应商退款管理合并成财务组一项「退款管理」，排在资金账户管理之后。
+  // 票 04：客户退款管理与上下游退款管理合并成财务组一项「退款管理」，排在资金账户管理之后。
   it('keeps a single 退款管理 entry in the financial group before 资金账户管理 and 上下游付款管理', () => {
     const html = renderSidebar({
       canViewRefundManagement: true,
@@ -50,7 +50,7 @@ describe('Finance approval navigation', () => {
     expect(financialHtml).toContain('退款管理');
     // 两个旧入口消失。
     expect(financialHtml).not.toContain('客户退款管理');
-    expect(financialHtml).not.toContain('供应商退款管理');
+    expect(financialHtml).not.toContain('上下游退款管理');
     const funds = financialHtml.indexOf('资金账户管理');
     const refunds = financialHtml.indexOf('退款管理');
     const supplierPurchases = html.indexOf('上下游付款管理');

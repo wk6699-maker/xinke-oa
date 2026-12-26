@@ -19,7 +19,7 @@ describe('库存流水展示数据', () => {
     for (const query of ['model-x', 'scan-001', 'mac-001', 'sn-001', '客户公司', 'doc']) expect(details.keywords).toContain(query);
     expect(details.serials).toEqual(['SN-001', 'SCAN-001', 'MAC-001']);
   });
-  it('采购按供应商ID关联，缺少来源时仍保留流水', () => {
+  it('采购按上下游ID关联，缺少来源时仍保留流水', () => {
     const purchase = { ...data, documents: [{ ...data.documents[0], clientId: undefined, supplierId: 's' }] };
     expect(movementDetails(purchase, data.movements[0]).party).toBe('供货商');
     expect(movementDetails({ ...data, documents: [] }, data.movements[0]).document).toBeUndefined();

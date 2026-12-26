@@ -208,10 +208,10 @@ test('supplier refund records the receipt against the chosen account exactly onc
   const sidebar = page.locator('.app-sidebar');
   await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
   await sidebar.getByRole('button', { name: '退款管理', exact: true }).click();
-  await page.getByRole('tab', { name: '供应商退款管理', exact: true }).click();
+  await page.getByRole('tab', { name: '上下游退款管理', exact: true }).click();
   const row = page.locator('tr').filter({ hasText: returned.id });
-  await row.getByRole('button', { name: '登记供应商退款到账', exact: true }).click();
-  const form = page.getByRole('dialog', { name: '登记供应商退款到账', exact: true });
+  await row.getByRole('button', { name: '登记上下游退款到账', exact: true }).click();
+  const form = page.getByRole('dialog', { name: '登记上下游退款到账', exact: true });
   // 金额 / 日期 走 field() 的 cloneElement 覆盖（InventoryPanel.tsx:568），得到的是「金额」「日期」；
   // 但「方式」这一格装的是自定义组件 PaymentAccountSelect，它只用自己解构到的 label 渲染 aria-label
   // （PaymentAccountSelect.tsx:14 `aria-label={label}`），cloneElement 塞进去的 aria-label 被丢弃，
@@ -224,7 +224,7 @@ test('supplier refund records the receipt against the chosen account exactly onc
   await expect(form.getByRole('link', { name: 'supplier-refund.png', exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('supplier-refund-form.png'), fullPage: true });
   await form.getByRole('button', { name: '登记', exact: true }).click();
-  // 供应商退款只登记业务账与账户归属，登记成功即关闭弹窗，全程不弹资金收付。
+  // 上下游退款只登记业务账与账户归属，登记成功即关闭弹窗，全程不弹资金收付。
   await expect(form).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: '确认资金收付', exact: true })).toHaveCount(0);
   // /api/state 的 publicPayload 会剔除 inventory（server/access.mjs:13），库存侧的退款要从 /api/inventory 读。
@@ -236,7 +236,7 @@ test('supplier refund records the receipt against the chosen account exactly onc
   // 到账金额累加到退货单的 received 上，这是「钱去哪了」的业务凭据。
   const received = saved.documents.find((document: { id: string }) => document.id === returned.id);
   expect(received).toMatchObject({ receivable: 100, received: 60 });
-  // 票 03：供应商退款登记保存即入账，账户流水立刻出现入账分录，余额立即增加。
+  // 票 03：上下游退款登记保存即入账，账户流水立刻出现入账分录，余额立即增加。
   const ledger = (await api.request(`/api/funds/ledger?accountId=${account.body.result.account.id}`)).body;
   expect(ledger.entries).toHaveLength(1);
   expect(ledger.closingMinor).toBe(16000);

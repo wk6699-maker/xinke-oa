@@ -6,7 +6,7 @@
 //   - 只动「手工成本」：有 id、没有 sourceId（库存结算成本由 sourceId 派生状态，不写）；
 //   - 只动完全没有 paymentStatus 的记录；已有 paid/unpaid 的记录原样保留；
 //   - 已有 paymentRecords 的记录说明已有付款痕迹，不动（其状态由付款记录决定）；
-//   - 缺 supplier 的记录同样补 unpaid，但「登记成本付款」还需要供应商（需人工补录供应商）。
+//   - 缺 supplier 的记录同样补 unpaid，但「登记成本付款」还需要上下游（需人工补录上下游）。
 // 迁移只跑一次：完成后 payload.costPaymentStatusBackfill.version 落成 1，重启不再重复。
 export const COST_PAYMENT_STATUS_BACKFILL_VERSION = 1;
 

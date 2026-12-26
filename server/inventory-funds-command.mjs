@@ -76,7 +76,7 @@ export function inventoryFundsCommand(payload, userId, command) {
   if (actualFundsTypes.includes(command.type) && !refundCorrection && actualFundsOperation(payload, command) && refundWithAccount) {
     return inventoryCommand(payload, userId, command);
   }
-  // 供应商退款登记必须给出实际收付账户；客户退款仍允许只记业务。
+  // 上下游退款登记必须给出实际收付账户；客户退款仍允许只记业务。
   if (command.type === 'supplierRefund.save' && !Object.hasOwn(command, 'funds') && !refundWithAccount) {
     throw new Error('退款登记须选择到账账户');
   }
@@ -90,7 +90,7 @@ export function inventoryFundsCommand(payload, userId, command) {
     throw new Error('已入账付款须使用原资金请求重试');
   }
   if (command.type === 'supplierPayment.add' && !command.funds && payload.inventory?.documents?.find(document => document.id === command.data?.id)?.supplierPayments?.find(payment => payment.id === command.operationId)?.fundsSubmission) throw new Error('已提交付款须使用原资金请求重试');
-  // 票 06：删除已入账的供应商付款先作废原资金痕迹（余额变负会被拒），再删业务记录。
+  // 票 06：删除已入账的上下游付款先作废原资金痕迹（余额变负会被拒），再删业务记录。
   const supplierDeletion = command.type === 'supplierPayment.delete';
   let businessBase = payload;
   if (supplierDeletion) {

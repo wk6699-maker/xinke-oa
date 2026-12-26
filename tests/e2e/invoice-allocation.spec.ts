@@ -123,9 +123,9 @@ test('purchase invoice status reads the intake product line without a ledger edi
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
   await page.getByRole('tab', { name: '采购收票', exact: true }).click();
   const table = page.locator('.invoice-document-table');
-  await expect(table.getByRole('columnheader', { name: '供应商', exact: true })).toBeVisible();
+  await expect(table.getByRole('columnheader', { name: '上下游', exact: true })).toBeVisible();
   const row = table.getByRole('row').filter({ hasText: draft.body.result.id });
-  // 采购收票的列序是 单据/日期/供应商/商品/型号/数量/发票状态/…，按表头定位，
+  // 采购收票的列序是 单据/日期/上下游/商品/型号/数量/发票状态/…，按表头定位，
   // 不再用固定下标，避免再加列时错位。
   const invoiceStatus = (await table.getByRole('columnheader').allTextContents()).findIndex(header => header.trim() === '发票状态');
   expect(invoiceStatus).toBeGreaterThan(0);
@@ -144,12 +144,12 @@ test('purchase invoice status reads the intake product line without a ledger edi
   await expect(page.locator('.inventory-purchase-table').getByRole('columnheader', { name: '发票状态', exact: true })).toBeVisible();
   await expect(purchaseRow).toContainText('13%专票');
   await purchaseRow.getByRole('button', { name: '编辑', exact: true }).click();
-  const picker = page.getByRole('combobox', { name: '供应商', exact: true });
+  const picker = page.getByRole('combobox', { name: '上下游', exact: true });
   await expect(picker).toHaveValue(supplier.name);
   await expect(picker).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByRole('listbox', { name: '供应商选择列表', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('listbox', { name: '上下游选择列表', exact: true })).toHaveCount(0);
   await picker.click();
-  await expect(page.getByRole('listbox', { name: '供应商选择列表', exact: true })).toBeVisible();
+  await expect(page.getByRole('listbox', { name: '上下游选择列表', exact: true })).toBeVisible();
   const requirement = page.getByLabel('采购发票', { exact: true });
   await expect(requirement.locator('option[value="unknown"]')).toHaveCount(0);
   expect(await requirement.locator('option').allTextContents()).not.toContain('未确定');
@@ -759,15 +759,15 @@ test('manual cost requires a stable supplier and registers a purchase invoice', 
   await page.getByRole('button', { name: '成本明细', exact: true }).click();
   await page.locator('.record-grid.cost-grid').filter({ has: page.getByText('服务费', { exact: true }) }).getByRole('button', { name: '为fee添加成本费用', exact: true }).click();
   const modal = page.locator('.modal');
-  // 供应商是 select，收票供应商保存时按名称在未归档供应商里唯一匹配出 invoiceSupplierId。
-  const supplierPicker = modal.getByRole('combobox', { name: '供应商', exact: true });
+  // 上下游是 select，收票上下游保存时按名称在未归档上下游里唯一匹配出 invoiceSupplierId。
+  const supplierPicker = modal.getByRole('combobox', { name: '上下游', exact: true });
   await supplierPicker.selectOption('Manual cost supplier');
   await expect(supplierPicker).toHaveValue('Manual cost supplier');
   await modal.getByLabel('报销人', { exact: true }).selectOption({ index: 1 });
   await modal.getByLabel('费用类型', { exact: true }).selectOption({ index: 1 });
   await modal.getByLabel('成本费用（元）').fill('80');
   await modal.getByLabel('备注', { exact: true }).fill('Manual invoice cost');
-  await modal.getByLabel('供应商发票要求').selectOption('vat13Special');
+  await modal.getByLabel('上下游发票要求').selectOption('vat13Special');
   await modal.getByRole('button', { name: /保存成本/ }).click();
   await expect(modal).toHaveCount(0);
   await expect.poll(async () => (await api.request('/api/state')).body.payload.costs.find(item => item.note === 'Manual invoice cost')?.invoiceSupplierId).toBe(supplier.id);
@@ -818,7 +818,7 @@ test('inventory line invoice entry preselects exact quantities and returns to it
   await page.getByRole('button', { name: '发票明细', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '单据详情', exact: true })).toHaveCount(0);
   const modal = page.locator('.modal');
-  await modal.getByRole('button', { name: '登记供应商收票', exact: true }).click();
+  await modal.getByRole('button', { name: '登记上下游收票', exact: true }).click();
   await expect(modal.getByRole('combobox', { name: '往来单位', exact: true })).toHaveValue('Line invoice supplier');
   await expect(modal.getByLabel(`登记数量 ${purchase.lines[0].id}`, { exact: true })).toHaveValue('2');
   await expect(modal.getByLabel(`分配金额 ${purchase.lines[0].id}`, { exact: true })).toHaveValue('200.00');
@@ -826,7 +826,7 @@ test('inventory line invoice entry preselects exact quantities and returns to it
   await modal.getByLabel('备注（必填）').fill('Purchase line invoice');
   await modal.getByRole('button', { name: '保存登记', exact: true }).click();
   await expect(modal).toContainText('LINE-PURCHASE-INVOICE');
-  await expect(modal.getByRole('button', { name: '登记供应商收票', exact: true })).toHaveCount(0);
+  await expect(modal.getByRole('button', { name: '登记上下游收票', exact: true })).toHaveCount(0);
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
     expect(await modal.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
@@ -963,7 +963,7 @@ test('serialized cost references its actual purchase invoice without a second co
   await page.getByRole('button', { name: `查看成本发票 ${cost.id}`, exact: true }).click();
   const modal = page.locator('.modal');
   await modal.getByRole('button', { name: `查看关联商品行发票 ${purchase.lines[0].id}`, exact: true }).click();
-  await modal.getByRole('button', { name: '登记供应商收票', exact: true }).click();
+  await modal.getByRole('button', { name: '登记上下游收票', exact: true }).click();
   await expect(modal.getByLabel(`登记数量 ${purchase.lines[0].id}`, { exact: true })).toHaveValue('2');
   await expect(modal.getByLabel(`分配金额 ${purchase.lines[0].id}`, { exact: true })).toHaveValue('200.00');
   await modal.getByLabel('发票号码').fill('SERIAL-PURCHASE-INVOICE');

@@ -18,15 +18,15 @@ export const scopedInventoryPermissions = [
   },
   {
     "key": "inventorySupplierView",
-    "label": "供应商管理"
+    "label": "上下游管理"
   },
   {
     "key": "inventorySupplierManage",
-    "label": "供应商维护"
+    "label": "上下游维护"
   },
   {
     "key": "inventorySupplierDelete",
-    "label": "删除供应商"
+    "label": "删除上下游"
   },
   {
     "key": "inventoryPurchaseView",
@@ -102,19 +102,19 @@ export const scopedInventoryPermissions = [
   },
   {
     "key": "inventorySupplierReturnDraft",
-    "label": "供应商退货：新增及编辑草稿"
+    "label": "上下游退货：新增及编辑草稿"
   },
   {
     "key": "inventorySupplierReturnConfirm",
-    "label": "供应商退货：确认退货"
+    "label": "上下游退货：确认退货"
   },
   {
     "key": "inventorySupplierReturnCancel",
-    "label": "供应商退货：取消草稿"
+    "label": "上下游退货：取消草稿"
   },
   {
     "key": "inventorySupplierReturnDelete",
-    "label": "供应商退货：删除已取消单据"
+    "label": "上下游退货：删除已取消单据"
   },
   {
     "key": "inventoryStockView",

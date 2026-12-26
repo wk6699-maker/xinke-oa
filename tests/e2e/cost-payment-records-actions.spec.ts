@@ -22,7 +22,7 @@ type Cost = {
 };
 
 const cost: Cost = {
-  id: 'records-cost', docId: 'fee', clientId: 'client', supplier: '旧供应商', reimburser: '测试报销人',
+  id: 'records-cost', docId: 'fee', clientId: 'client', supplier: '旧上下游', reimburser: '测试报销人',
   costType: '硬件成本', amount: 50, paymentStatus: 'unpaid', note: '查看记录弹窗操作列用例', createdAt: '2026-12-01T00:00:00.000Z', attachments: [],
 };
 
@@ -200,7 +200,7 @@ test('没有修改/删除付款权限的账号在查看记录弹窗里看不到�
   test.setTimeout(120000);
   // 另加一笔已付清的手工成本，给没有 costPaymentEdit/Delete 的操作员对照。
   const fresh: Cost = {
-    id: 'records-cost-permission', docId: 'fee', clientId: 'client', supplier: '旧供应商', reimburser: '测试报销人',
+    id: 'records-cost-permission', docId: 'fee', clientId: 'client', supplier: '旧上下游', reimburser: '测试报销人',
     costType: '硬件成本', amount: 40, paymentStatus: 'unpaid', note: '权限对照用的手工成本', createdAt: '2026-12-04T00:00:00.000Z', attachments: [],
   };
   const state = (await api.request('/api/state')).body;

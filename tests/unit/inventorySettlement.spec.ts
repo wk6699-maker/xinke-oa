@@ -4,7 +4,7 @@ import { purchaseSettlement } from '../../src/services/purchaseSettlement';
 const attachments = [{ id: 'upload-1234-abcd.png', name: '付款凭证.png', url: '/uploads/upload-1234-abcd.png' }];
 
 describe('结算金额及单据范围', () => {
-  it('删除供应商退款恢复余额和损益，校验权限版本及重复请求', () => {
+  it('删除上下游退款恢复余额和损益，校验权限版本及重复请求', () => {
     const state = { users: [{ id: 'admin', role: '管理员' }], inventory: { products: [], documents: [{ id: 'return', kind: 'supplierReturn', supplierId: 'supplier', status: 'confirmed', version: 1, receivable: 500, received: 0, lines: [{ cost: 40000 }] }], refunds: [], operations: {} } };
     const saved = inventoryCommand(state, 'admin', { type: 'supplierRefund.save', operationId: 'save', data: { id: 'return', amount: '120.25', date: '2026-11-14', method: '转账', attachments } });
     const input = { type: 'supplierRefund.delete', operationId: 'delete', data: { id: 'return', version: 1, refundId: saved.result.id } };
@@ -22,7 +22,7 @@ describe('结算金额及单据范围', () => {
     expect(() => inventoryCommand(deleted.payload, 'admin', { ...input, operationId: 'missing', data: { ...input.data, version: 2 } })).toThrow('退款记录不存在');
     expect(saved.payload.inventory.refunds).toHaveLength(1);
   });
-  it('供应商分次退款保留备注和必填附件，并防止重复到账', () => {
+  it('上下游分次退款保留备注和必填附件，并防止重复到账', () => {
     const document = { id: 'return', kind: 'supplierReturn', supplierId: 'supplier', status: 'confirmed', version: 1, receivable: 500, received: 0, lines: [{ cost: 40000 }] };
     const state = { users: [{ id: 'admin', role: '管理员' }], inventory: { products: [], documents: [document], refunds: [], operations: {} } };
     const input = { type: 'supplierRefund.save', operationId: 'refund-first', data: { id: 'return', amount: '120.25', date: '2026-10-16', method: '银行转账', note: '第一笔退款', attachments } };

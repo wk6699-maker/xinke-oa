@@ -180,7 +180,7 @@
 - `tests/unit/payrollReview.spec.ts`
 - `tests/unit/payrollLegacyReadPath.spec.ts` —— 票 08：老模型记录经 `GET /api/payroll` 读路径带出归一化补出的 legacy 明细且状态仍「已发放」，幂等不产生第二条、带 64 位指纹、读路径不写库（状态版本不变）。
 - `tests/unit/permissionAdmin.spec.ts`
-- `tests/unit/permissionNameRename.spec.tsx` —— 票 16：`allPermissions` 里 `supplierPurchaseView` 的显示名改为「上下游付款管理」（键名不变、清单中不再有「供应商采购结算」）；`pageTitle(financial, supplierPurchases)` 返回「上下游付款管理」。
+- `tests/unit/permissionNameRename.spec.tsx` —— 票 16：`allPermissions` 里 `supplierPurchaseView` 的显示名改为「上下游付款管理」（键名不变、清单中不再有「上下游采购结算」）；`pageTitle(financial, supplierPurchases)` 返回「上下游付款管理」。
 - `tests/unit/payrollPanelPayments.spec.tsx` —— 票 05：工资管理页只管工资——表头九列没有发放日期、任何权限都没有行内「登记付款」、空表按九列显示「暂无工资记录」；工资条详情（静态注入 `initialDetail`）仍列出「发放日期」与「付款明细」；已发放/待发放汇总、驳回笔不计入、复制到其他月份丢付款的纯函数口径保持。
 - `tests/unit/permissionDefaults.spec.ts`
 - `tests/unit/payrollPaymentBatches.spec.ts` —— 票 04/05：工资付款多笔的展示面——批次排序、工资条与 CSV 导出按批次展开、无明细仍占一行、未登记余额行；describe 名改为「工资条详情的发放日期与笔数」，断言未变（列表侧不再有发放日期列）。
@@ -267,7 +267,7 @@
 - `tests/e2e/inventory-permission-entry.spec.ts`
 - `tests/e2e/inventory-return-list.spec.ts`
 - `tests/e2e/inventory-zoom-buttons.spec.ts`
-- `tests/e2e/inventory.spec.ts` —— 票 33：采购入库筛选用例断言列头顺序 供应商 / 日期 / 单号 / 业务类型 / 商品数量 / 状态 / 采购金额 / 付款状态 / 发票状态 / 版本 / 操作员 / 操作。
+- `tests/e2e/inventory.spec.ts` —— 票 33：采购入库筛选用例断言列头顺序 上下游 / 日期 / 单号 / 业务类型 / 商品数量 / 状态 / 采购金额 / 付款状态 / 发票状态 / 版本 / 操作员 / 操作。
 - `tests/e2e/inventoryCategories.spec.ts`
 - `tests/e2e/invoice-allocation.spec.ts`
 - `tests/e2e/customer-fee-invoice-records.spec.ts` —— 票 23 / 29：客户开票 tab 的客户费用行操作列「查看」按钮（APP 5396、fixture 19461）：打开 `.modal.customer-fee-invoice-records-modal`，标题「已开票记录 · fee」，空态汇总 0.00/1,000.00/1,000.00、9 列（备注后多「操作」列）但空态无修改/删除按钮；登记开票 1000 后待开 0.00、登记开票按钮消失但查看按钮仍在，弹窗显示 VIEW-CARD 与备注及「修改发票」「删除发票」按钮；点修改进入「更正发票登记」改备注保存后回到查看弹窗显示新备注；点删除只弹一次「确认删除这张发票？」确认框，确认后弹窗内变空态并刷新为 已开票 0.00 · 应开 1,000.00 · 待开 1,000.00，审计留 `invoice.deleteAllocated`。
@@ -277,7 +277,7 @@
 - `tests/e2e/invoice-purchase-row-actions.spec.ts` —— 票 27：采购收票页签所有行操作列都有「查看」与「登记」（不再有「登记收票」、不限未收满）；「查看」打开 `.modal.purchase-invoice-records-modal` 只读卡片（标题 `已收票记录 · 单据号`、汇总 已收票/应收/待收、无修改/删除/登记按钮）；「登记」打开多业务登记发票弹窗并预选该行，收满后按钮仍在、该行不可再选。
 - `tests/e2e/isolated-full.spec.ts`
 - `tests/e2e/mobile-layout.spec.ts`
-- `tests/e2e/navigation-reorg.spec.ts` —— 票 06 收口后的五条导航路径：发票台账管理仍在台账组、借款还款管理仍在财务组、退款管理是财务组单一入口（客户+供应商两页签）、公司费用管理是台账组三项之一（三页签且工资录入能力在位）、只有「查看本人工资条」权限的普通员工仍能看到公司费用管理并落到工资管理页签看到自己的工资条。
+- `tests/e2e/navigation-reorg.spec.ts` —— 票 06 收口后的五条导航路径：发票台账管理仍在台账组、借款还款管理仍在财务组、退款管理是财务组单一入口（客户+上下游两页签）、公司费用管理是台账组三项之一（三页签且工资录入能力在位）、只有「查看本人工资条」权限的普通员工仍能看到公司费用管理并落到工资管理页签看到自己的工资条。
 - `tests/e2e/navigation.spec.ts`
 - `tests/e2e/openingImport.spec.ts`
 - `tests/e2e/payroll-payments.spec.ts` —— 票 07/05/35（4 例）：登记付款弹窗拉上下文、拒绝超限金额、网络失败后复用同一 operationId、指纹变化提示刷新；两笔登记—核实第一笔只减一笔余额—撤销回滚—全部核实变已发放的完整链路；票 35 新增已发放行操作列图标用例：已发放行是 `aria-label="查看工资付款记录 <员工> <月份>"`、`title="查看工资付款记录"`、`.payroll-record-view` + `lucide-eye` 的查看图标（无 `.payroll-record-pay`），草稿行仍是 `.payroll-record-pay` 登记付款图标且无查看图标；点查看图标打开 `.modal.payroll-modal`，2 行已入账明细（800/200），无 `.payroll-payment-add`，2 个修改按钮，关闭后弹窗消失。付款入口从财务组公司费用付款管理的工资登记付款页签打开，工资管理页只显示状态、不显示发放日期与笔数。
@@ -290,9 +290,9 @@
 - `tests/e2e/purchaseSources.spec.ts`
 - `tests/e2e/recordAttachmentRemoval.spec.ts` —— 守「删掉一条记录上的最后一个附件后，服务端不再留着它」（#20，提交 `435f8e8`）：预置一个附件 → 在编辑弹窗里删掉它 → 保存，断言三件事：确实发出了整表 `PUT /api/state`、PUT 体里该记录的 `attachments` 是空数组（不是缺键）、落盘后重新拉服务端状态该记录不再挂着那个附件 id。它守的是端到端后果（文件本体已 DELETE，记录里也不该再留引用）；**短路逻辑本身对不对由 `tests/unit/stateMerge.spec.ts` 的四条单测探针守**，这条 e2e 不承担那个职责——退回 `435f8e8` 之前的实现它照样通过（实测）。
 - `tests/e2e/smoke.spec.ts`
-- `tests/e2e/supplier-expense-entry.spec.ts` —— 票 02 / 票 15：手工成本录入只在客户成本页签，落成供应商费用单据（SF 号），客户成本行与采购结算行显示同一个号；上下游付款管理页的「添加费用」按钮已去掉；客户零星付款管理入口与页面已下线，旧路由回落总览。
+- `tests/e2e/supplier-expense-entry.spec.ts` —— 票 02 / 票 15：手工成本录入只在客户成本页签，落成上下游费用单据（SF 号），客户成本行与采购结算行显示同一个号；上下游付款管理页的「添加费用」按钮已去掉；客户零星付款管理入口与页面已下线，旧路由回落总览。
 - `tests/e2e/supplier-expense-settlement.spec.ts` —— 票 32：上下游付款管理里手工成本行的费用单据号点击后跳客户详情成本明细（`.cost-record-select` 选中该 docId，成本行带 `cost-record-target` 高亮，不弹「费用单据详情」）；采购单行的单据号点击后跳采购入库列表并按单据 id 过滤（搜索框值为单据 id，仅 1 行，不弹「单据详情」）。
-- `tests/e2e/supplier-settlement-cost-payment.spec.ts` —— 票 12：上下游付款管理页的手工成本行在操作列显示「登记成本付款」，点开即成本付款弹窗（登记成本付款），登记后直接入账、行金额刷新；付清后按钮消失；无供应商与已付清的行不显示；没有 `costPaymentCreate` 的账号看不到按钮。
+- `tests/e2e/supplier-settlement-cost-payment.spec.ts` —— 票 12：上下游付款管理页的手工成本行在操作列显示「登记成本付款」，点开即成本付款弹窗（登记成本付款），登记后直接入账、行金额刷新；付清后按钮消失；无上下游与已付清的行不显示；没有 `costPaymentCreate` 的账号看不到按钮。
 - `tests/e2e/cost-payment-records-actions.spec.ts` —— 票 21 / 36：查看记录弹窗按权限显示操作列（8 列：7 列 + 操作）；有权限时「修改付款记录」进入登记成本付款弹窗的编辑态（回填金额与账户，改 50→30 后行显示 30/20、账户余额 970）；删除先弹 `.modal.confirm-modal`，取消保留记录，确认后查看记录弹窗不关闭、记录与合计刷新为 1 条 / ¥20.00、余额 980；没有 `costPaymentEdit`/`costPaymentDelete` 的操作员在弹窗里只有 7 列、无操作按钮。；票 36：查看记录弹窗「付款方式」列显示真实资金账户名「记录操作账户」（管理员与没有资金查看权限的操作员都一样，名称由服务端随记录下发）。
 - `tests/e2e/cost-payment-dialog.spec.ts` —— 票 17：登记成本付款窗口居中弹出且遮罩透明无模糊（`.modal-backdrop.cost-payment-backdrop` computed background rgba(0,0,0,0)、backdrop-filter none、grid place-items center，弹窗中心与视口中心偏差 ≤1px）；删除记录走界面内确认窗口 `.modal.confirm-modal`（无原生 dialog）；取消保留记录；确认删除后登记成本付款窗口不关闭、记录清空、未付款恢复 100、分录清零，再在同一窗口登记 30 元成功后关闭。
 - `tests/e2e/supplier-payment-funds.spec.ts`

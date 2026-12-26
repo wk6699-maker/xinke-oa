@@ -7,7 +7,7 @@ import { SupplierCostInvoiceRow } from '../../src/components/SupplierCostInvoice
 
 const data = {
   permissions: ['invoiceLedgerView', 'invoiceLedgerCreate'],
-  suppliers: [{ id: 'supplier', name: '测试供应商' }],
+  suppliers: [{ id: 'supplier', name: '测试上下游' }],
   invoiceManualSources: [
     { sourceType: 'cost', sourceId: 'cost-1', documentId: '202611190002', clientId: 'client', direction: 'purchase', partyId: 'supplier', expectedMinor: 100000, version: 1, label: '设备费用', invoiceType: 'vat1General' },
     { sourceType: 'fee', sourceId: 'fee-1', documentId: '202611190002', direction: 'customer' },
@@ -36,7 +36,7 @@ it('renders all eleven purchase columns, source navigation, invoice type and reg
   }));
   const html = render(data);
   expect(html.match(/<td[ >]/g)).toHaveLength(11);
-  for (const text of ['202611190002', '测试供应商', '设备费用', '1%普票', '250.00', '应收 1000.00', '待收 750.00', '登记', '查看成本明细']) expect(html).toContain(text);
+  for (const text of ['202611190002', '测试上下游', '设备费用', '1%普票', '250.00', '应收 1000.00', '待收 750.00', '登记', '查看成本明细']) expect(html).toContain(text);
   expect(render({ ...data, permissions: ['invoiceLedgerView'] })).not.toContain('登记');
   // 票 27：所有行都显示「登记」——未收满、已收满（remainingMinor=0）都保留按钮。
   expect(render(data, 0)).toContain('登记');

@@ -27,7 +27,7 @@ export const inventoryPermissions = [
   ['inventory', '进销存查看'], ['inventoryCost', '成本价格查看'],
   ['inventorySalePrice', '销售价格查看'], ['inventorySaleEdit', '销售价格修改'],
   ['inventoryProducts', '商品维护'], ['inventoryDrafts', '草稿维护'],
-  ['inventoryProductDelete', '删除商品'], ['inventorySupplierDelete', '删除供应商'],
+  ['inventoryProductDelete', '删除商品'], ['inventorySupplierDelete', '删除上下游'],
   ['inventoryReceive', '入库确认'], ['inventoryDispatch', '出库确认'],
   ['inventoryReturns', '退货确认'], ['inventoryOpening', '期初库存'],
   ['inventoryCount', '盘点'], ['inventoryRefund', '退款登记'],
@@ -199,7 +199,7 @@ export function inventoryView(payload, userId) {
     for (const balance of balances) Object.assign(inventory.documents.find(item => item.id === balance.id), balance);
     return customerSettlement(payload, fee.clientId, fee.docId);
   });
-  // 手工成本（客户零星付款管理中单独添加的成本，没有来源单据）以「供应商费用单据」并入上下游付款管理。
+  // 手工成本（客户零星付款管理中单独添加的成本，没有来源单据）以「上下游费用单据」并入上下游付款管理。
   // 进销存自动生成的成本行（带 sourceId）不进这里。
   const canSeeCost = permits(payload, userId, 'inventoryCost');
   const supplierExpenses = permits(payload, userId, 'supplierPurchaseView')
@@ -215,7 +215,7 @@ export function inventoryView(payload, userId) {
       recordNumber: cost.recordNumber, reimburser: cost.reimburser, note: cost.note, createdAt: cost.createdAt, attachments: cost.attachments,
     }))
     : [];
-  // 供应商付款的账户只保存在资金事件里；编辑付款时要能回填账户，这里按活动事件取一次。
+  // 上下游付款的账户只保存在资金事件里；编辑付款时要能回填账户，这里按活动事件取一次。
   inventory.documents = inventory.documents.map(document => document.supplierPayments?.length ? { ...document, supplierPayments: document.supplierPayments.map(payment => {
     const event = activeFundsEvent(payload, 'supplierPayment', `purchase:${document.id}:${payment.id}`);
     return event ? { ...payment, fundsAccountId: event.splits?.[0]?.accountId || '' } : payment;
@@ -292,7 +292,7 @@ function documentId(inventory, kind, date) {
 function validateReturnSupplier(inventory, supplierId, lines) {
   for (const line of lines) {
     if (!inventory.documents.some(doc => doc.kind === 'purchase' && doc.status === 'confirmed' && doc.supplierId === supplierId && doc.lines.some(item => item.productId === line.productId))) {
-      throw new Error(`${line.productName || '所选商品'}没有该供应商的已确认供货记录，请重新选择供应商`);
+      throw new Error(`${line.productName || '所选商品'}没有该上下游的已确认供货记录，请重新选择上下游`);
     }
   }
 }
@@ -340,7 +340,7 @@ function saveDocument(payload, inventory, suppliers, userId, data) {
     }
     if (data.kind === 'purchase') {
       const paymentStatus = line.supplierPaymentStatus ?? oldLine?.supplierPaymentStatus ?? data.supplierPaymentStatus ?? existing?.supplierPaymentStatus ?? (existing ? undefined : 'onAccount');
-      if (paymentStatus !== undefined && !['paid', 'onAccount'].includes(paymentStatus)) throw new Error('供应商付款状态不正确');
+      if (paymentStatus !== undefined && !['paid', 'onAccount'].includes(paymentStatus)) throw new Error('上下游付款状态不正确');
       if (paymentStatus !== undefined) result.supplierPaymentStatus = paymentStatus;
       if (paymentStatus === 'paid' && (line.paymentAccountId !== undefined || oldLine?.paymentAccountId !== undefined)) {
         result.paymentAccountId = String(line.paymentAccountId ?? oldLine?.paymentAccountId ?? '');
@@ -380,7 +380,7 @@ function saveDocument(payload, inventory, suppliers, userId, data) {
       if (line.requestedRefundAmount !== undefined && scaled(line.requestedRefundAmount, 2) > rounded(BigInt(original.amount) * BigInt(line.qty), original.qty)) throw new Error('应退金额不能超过退货商品金额');
     }
   }
-  if (['purchase', 'supplierReturn'].includes(data.kind) && !supplier) throw new Error('请选择供应商');
+  if (['purchase', 'supplierReturn'].includes(data.kind) && !supplier) throw new Error('请选择上下游');
   if (data.kind === 'supplierReturn') validateReturnSupplier(inventory, supplier.id, lines);
   if (data.kind === 'dispatch') {
     requirePermission(payload, userId, 'clients');
@@ -401,7 +401,7 @@ function saveDocument(payload, inventory, suppliers, userId, data) {
   }
   if (data.kind === 'purchase') {
     const paymentStatus = data.supplierPaymentStatus ?? existing?.supplierPaymentStatus ?? (existing ? undefined : 'onAccount');
-    if (paymentStatus !== undefined && !['paid', 'onAccount'].includes(paymentStatus)) throw new Error('供应商付款状态不正确');
+    if (paymentStatus !== undefined && !['paid', 'onAccount'].includes(paymentStatus)) throw new Error('上下游付款状态不正确');
     if (paymentStatus !== undefined) document.supplierPaymentStatus = paymentStatus;
     document.supplierPaymentNote = String(data.supplierPaymentNote ?? existing?.supplierPaymentNote ?? '');
   }
@@ -510,7 +510,7 @@ function confirmDocument(payload, inventory, userId, data) {
         if (line.deviceIds.length !== line.quantity || new Set(line.deviceIds).size !== line.deviceIds.length) throw new Error('请选择对应数量的设备');
         for (const id of line.deviceIds) {
           const device = inventory.devices.find(item => item.id === id && item.productId === line.productId && item.state === 'sellable');
-          if (!device) throw new Error('设备不可退回供应商');
+          if (!device) throw new Error('设备不可退回上下游');
           device.state = 'supplierReturned';
         }
       }
@@ -934,10 +934,10 @@ export function inventoryCommand(payload, userId, command) {
     }
   } else if (command.type === 'supplier.save') {
     requirePermission(payload, userId, 'inventorySupplierManage');
-    const name = text(data.name, '供应商名称');
+    const name = text(data.name, '上下游名称');
     const existing = suppliers.find(item => item.id === data.id);
-    if (data.id && !existing) throw new Error('供应商不存在');
-    if (suppliers.some(item => item.id !== data.id && item.name === name)) throw new Error('供应商名称重复');
+    if (data.id && !existing) throw new Error('上下游不存在');
+    if (suppliers.some(item => item.id !== data.id && item.name === name)) throw new Error('上下游名称重复');
     result = { id: existing?.id || randomUUID(), name, contact: String(data.contact || ''), phone: String(data.phone || '') };
     if (existing) Object.assign(existing, result); else suppliers.push(result);
     next.suppliers = suppliers.map(item => item.name);
@@ -945,11 +945,11 @@ export function inventoryCommand(payload, userId, command) {
   } else if (command.type === 'supplier.delete') {
     requirePermission(payload, userId, 'inventorySupplierDelete');
     const index = suppliers.findIndex(item => item.id === data.id);
-    if (index < 0) throw new Error('供应商不存在，请刷新');
+    if (index < 0) throw new Error('上下游不存在，请刷新');
     const supplier = suppliers[index];
     if (inventory.documents.some(item => item.supplierId === supplier.id || item.supplierName === supplier.name)
       || inventory.refunds.some(item => item.supplierId === supplier.id)
-      || (payload.costs || []).some(item => item.supplier === supplier.name || item.supplierId === supplier.id)) throw new Error('该供应商已关联业务记录，禁止删除');
+      || (payload.costs || []).some(item => item.supplier === supplier.name || item.supplierId === supplier.id)) throw new Error('该上下游已关联业务记录，禁止删除');
     result = { ...supplier };
     suppliers.splice(index, 1);
     next.suppliers = suppliers.map(item => item.name);
@@ -1058,7 +1058,7 @@ export function inventoryCommand(payload, userId, command) {
   } else if (command.type === 'supplierRefund.save') {
     requirePermission(payload, userId, 'inventoryCost');
     const document = inventory.documents.find(item => item.id === data.id && item.kind === 'supplierReturn' && item.status === 'confirmed');
-    if (!document) throw new Error('供应商退货单不存在');
+    if (!document) throw new Error('上下游退货单不存在');
     const amount = scaled(data.amount, 2);
     const before = scaled(document.received, 2);
     if (!amount || before + amount + supplierOffsetCents(document) > scaled(document.receivable, 2)) throw new Error('到账金额超过应收退款');
@@ -1075,7 +1075,7 @@ export function inventoryCommand(payload, userId, command) {
   } else if (command.type === 'supplierRefund.edit') {
     requirePermission(payload, userId, 'inventoryCost');
     const document = inventory.documents.find(item => item.id === data.id && item.kind === 'supplierReturn' && item.status === 'confirmed');
-    if (!document) throw new Error('供应商退货单不存在');
+    if (!document) throw new Error('上下游退货单不存在');
     const refund = inventory.refunds.find(item => item.id === data.refundId && item.sourceId === document.id && item.supplierId === document.supplierId);
     if (!refund) throw new Error('退款记录不存在');
     if (data.version !== (refund.version || 1)) throw new Error('退款记录已变更，请刷新后重试');
@@ -1105,7 +1105,7 @@ export function inventoryCommand(payload, userId, command) {
   } else if (command.type === 'supplierRefund.delete') {
     requirePermission(payload, userId, 'inventoryCost');
     const document = findDocument(inventory, data, 'confirmed');
-    if (document.kind !== 'supplierReturn') throw new Error('只能删除供应商退货单的退款记录');
+    if (document.kind !== 'supplierReturn') throw new Error('只能删除上下游退货单的退款记录');
     const refund = inventory.refunds.find(item => item.id === data.refundId && item.sourceId === document.id && item.supplierId === document.supplierId);
     if (!refund) throw new Error('退款记录不存在');
     const amount = scaled(refund.amount, 2);

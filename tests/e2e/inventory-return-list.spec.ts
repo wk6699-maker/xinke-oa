@@ -60,7 +60,7 @@ test('return filters, refund amounts, offsets and mobile scrolling', async ({ pa
   await tools.getByRole('button', { name: '确定', exact: true }).click();
   await expect(table).toContainText('暂无记录');
   await tools.getByRole('button', { name: '清除筛选' }).click();
-  await page.getByRole('tab', { name: '供应商退货', exact: true }).click();
+  await page.getByRole('tab', { name: '上下游退货', exact: true }).click();
   await expect(table.getByRole('columnheader', { name: '已冲抵', exact: true })).toBeVisible();
   await expect(table).toContainText('30.00');
   await expect(table).toContainText('20.00');

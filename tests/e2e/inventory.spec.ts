@@ -5,10 +5,10 @@ import { inventoryFixture } from '../inventory-fixture.mjs';
 let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
 
-test('供应商结算逐笔付款并保留明细', async ({ page }, testInfo) => {
+test('上下游结算逐笔付款并保留明细', async ({ page }, testInfo) => {
   test.setTimeout(120000);
   const product = (await api.command({ type: 'product.save', data: { name: '付款验收商品', unit: '台' } })).body.result;
-  const supplier = (await api.command({ type: 'supplier.save', data: { name: '付款验收供应商' } })).body.result;
+  const supplier = (await api.command({ type: 'supplier.save', data: { name: '付款验收上下游' } })).body.result;
   async function confirm(data: unknown) {
     const draft = await api.command({ type: 'document.save', data });
     expect(draft.status, JSON.stringify(draft.body)).toBe(200);
@@ -50,7 +50,7 @@ test('供应商结算逐笔付款并保留明细', async ({ page }, testInfo) =>
     await expect(payment.getByRole('link', { name, exact: true })).toBeVisible();
     await payment.getByRole('button', { name: '登记付款', exact: true }).click();
     await expect(payment).toHaveCount(0);
-    // 采购结算列：供应商 | 费用类型 | 费用单据 | 应付 | 已付款 | 退货冲抵 | 未付款（票 01 起多了「费用类型」列）。
+    // 采购结算列：上下游 | 费用类型 | 费用单据 | 应付 | 已付款 | 退货冲抵 | 未付款（票 01 起多了「费用类型」列）。
     await expect(row.getByRole('cell').nth(4)).toHaveText(total.toFixed(2));
     await expect(row.getByRole('cell').nth(6)).toHaveText((5000 - total).toFixed(2));
   }
@@ -66,7 +66,7 @@ test('供应商结算逐笔付款并保留明细', async ({ page }, testInfo) =>
   await payments.getByRole('button', { name: '关闭', exact: true }).click();
   const stored = (await api.request('/api/inventory')).body.documents.find(item => item.id === purchase.id);
   expect(stored.supplierPayments.map(item => item.amount)).toEqual([1200, 800]);
-  // 票 06：已入账的供应商付款可以删除，删除时作废原资金分录；再按原金额登记回来，后续口径不变。
+  // 票 06：已入账的上下游付款可以删除，删除时作废原资金分录；再按原金额登记回来，后续口径不变。
   const second = stored.supplierPayments[1];
   const deletion = await api.command({ type: 'supplierPayment.delete', data: { id: stored.id, version: stored.version, paymentId: second.id } });
   expect(deletion.status, JSON.stringify(deletion.body)).toBe(200);
@@ -86,15 +86,15 @@ test('供应商结算逐笔付款并保留明细', async ({ page }, testInfo) =>
   await page.reload();
   await openGroup('财务管理');
   await sidebar.getByRole('button', { name: '退款管理', exact: true }).click();
-  await page.getByRole('tab', { name: '供应商退款管理', exact: true }).click();
+  await page.getByRole('tab', { name: '上下游退款管理', exact: true }).click();
   const returnRow = page.getByRole('row').filter({ hasText: returned.id });
   // 两笔付款都已入账、仍为已付款 2000，退货 5000 因此能冲抵 3000，只剩 2000 待退。
-  // 财务视图退货行：供应商 | 退货单据 | 应退 | 退款已到账 | 已冲抵 | 供应商待退款 | 操作。
+  // 财务视图退货行：上下游 | 退货单据 | 应退 | 退款已到账 | 已冲抵 | 上下游待退款 | 操作。
   await expect(returnRow.getByRole('cell').nth(2)).toHaveText('5000.00');
   await expect(returnRow.getByRole('cell').nth(4)).toHaveText('3000.00');
   await expect(returnRow.getByRole('cell').nth(5)).toHaveText('2000.00');
-  await returnRow.getByRole('button', { name: '登记供应商退款到账', exact: true }).click();
-  const refund = page.getByRole('dialog', { name: '登记供应商退款到账', exact: true });
+  await returnRow.getByRole('button', { name: '登记上下游退款到账', exact: true }).click();
+  const refund = page.getByRole('dialog', { name: '登记上下游退款到账', exact: true });
   await refund.getByLabel('金额', { exact: true }).fill('2000');
   await refund.getByLabel('日期', { exact: true }).fill('2026-10-17');
   await refund.getByLabel('退款方式', { exact: true }).selectOption(accountId);
@@ -115,34 +115,34 @@ test('供应商结算逐笔付款并保留明细', async ({ page }, testInfo) =>
   // 票 03：两笔付款登记即入账（-2000），退款登记即入账（+2000），账本三笔分录、余额回到期初。
   expect(ledger.entries).toHaveLength(3);
   expect(ledger.closingMinor).toBe(1000000);
-  // 供应商往来统计挂在总览组下，是二级项：先展开总览才点得到。
+  // 上下游往来统计挂在总览组下，是二级项：先展开总览才点得到。
   const openSupplierAccounting = async () => {
     const overview = sidebar.getByRole('button', { name: '总览', exact: true });
     if (await overview.getAttribute('aria-expanded') !== 'true') await overview.click();
-    await sidebar.getByRole('button', { name: '供应商往来统计', exact: true }).click();
+    await sidebar.getByRole('button', { name: '上下游往来统计', exact: true }).click();
   };
   await openSupplierAccounting();
-  const accounting = page.getByRole('region', { name: '供应商往来统计', exact: true });
+  const accounting = page.getByRole('region', { name: '上下游往来统计', exact: true });
   const stat = (label: string) => accounting.locator('dl > div').filter({ has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) }).locator('dd');
-  for (const [label, value] of Object.entries({ '采购应付': '5000.00', '已付款': '2000.00', '退货冲抵': '3000.00', '未付款': '0.00', '退货应退': '5000.00', '退款已到账': '2000.00', '已冲抵': '3000.00', '供应商待退款': '0.00' })) await expect(stat(label)).toHaveText(value);
-  await accounting.getByLabel('搜索统计供应商').fill('不存在的供应商');
+  for (const [label, value] of Object.entries({ '采购应付': '5000.00', '已付款': '2000.00', '退货冲抵': '3000.00', '未付款': '0.00', '退货应退': '5000.00', '退款已到账': '2000.00', '已冲抵': '3000.00', '上下游待退款': '0.00' })) await expect(stat(label)).toHaveText(value);
+  await accounting.getByLabel('搜索统计上下游').fill('不存在的上下游');
   await expect(stat('采购应付')).toHaveText('0.00');
   await accounting.getByRole('button', { name: '清除筛选', exact: true }).click();
   await expect(stat('采购应付')).toHaveText('5000.00');
   await page.screenshot({ path: testInfo.outputPath('supplier-accounting-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(accounting.getByLabel('搜索统计供应商')).toBeVisible();
+  await expect(accounting.getByLabel('搜索统计上下游')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('supplier-accounting-mobile.png'), fullPage: true });
   await page.setViewportSize({ width: 1280, height: 900 });
   await accounting.getByRole('button', { name: `${supplier.name}的采购单，1笔`, exact: true }).click();
   await expect(row).toBeVisible();
   await expect(page.getByRole('region', { name: '上下游付款管理', exact: true })).toBeVisible();
-  // 供应商往来统计挂在总览组下，是二级项：先展开总览才点得到。
+  // 上下游往来统计挂在总览组下，是二级项：先展开总览才点得到。
   await openSupplierAccounting();
   await accounting.getByRole('button', { name: `${supplier.name}的退货单，1笔`, exact: true }).click();
   await expect(returnRow).toBeVisible();
-  await expect(page.getByRole('region', { name: '供应商退款管理', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: '上下游退款管理', exact: true })).toBeVisible();
 });
 test('期初盘点维修报废按业务筛选并组合搜索状态日期', async ({ page }) => {
   await page.route('**/api/inventory', async route => {
@@ -179,9 +179,9 @@ test('期初盘点维修报废按业务筛选并组合搜索状态日期', async
   await expect(page.locator('.inventory-table-wrap tbody tr')).toHaveCount(4);
 });
 
-test('采购入库筛选和汇总仅统计当前供应商及付款状态', async ({ page }) => {
-  const supplier = (await api.command({ type: 'supplier.save', data: { name: '采购验证供应商' } })).body.result;
-  const otherSupplier = (await api.command({ type: 'supplier.save', data: { name: '采购验证其他供应商' } })).body.result;
+test('采购入库筛选和汇总仅统计当前上下游及付款状态', async ({ page }) => {
+  const supplier = (await api.command({ type: 'supplier.save', data: { name: '采购验证上下游' } })).body.result;
+  const otherSupplier = (await api.command({ type: 'supplier.save', data: { name: '采购验证其他上下游' } })).body.result;
   const product = (await api.command({ type: 'product.save', data: { name: '采购验证设备', specification: 'PV-1', unit: '台', serialized: false } })).body.result;
   const create = async (supplierId: string, supplierPaymentStatus: 'onAccount' | 'paid') => {
     const draft = (await api.command({ type: 'document.save', data: { kind: 'purchase', supplierId, date: '2026-11-14', lines: [{ productId: product.id, quantity: '2', unitPrice: '125', supplierPaymentStatus }] } })).body.result;
@@ -197,10 +197,10 @@ test('采购入库筛选和汇总仅统计当前供应商及付款状态', async
   await page.getByRole('button', { name: '进入工作台' }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '进销存管理', exact: true }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '采购入库', exact: true }).click();
-  // 票 33：采购入库列顺序改为 供应商、日期、单号、业务类型，其余列不变。
+  // 票 33：采购入库列顺序改为 上下游、日期、单号、业务类型，其余列不变。
   const purchaseTable = page.locator('.inventory-purchase-table');
-  await expect(purchaseTable.getByRole('columnheader')).toHaveText(['供应商', '日期', '单号', '业务类型', '商品数量', '状态', '采购金额', '付款状态', '发票状态', '版本', '操作员', '操作']);
-  await page.getByLabel('采购供应商筛选').selectOption(supplier.id);
+  await expect(purchaseTable.getByRole('columnheader')).toHaveText(['上下游', '日期', '单号', '业务类型', '商品数量', '状态', '采购金额', '付款状态', '发票状态', '版本', '操作员', '操作']);
+  await page.getByLabel('采购上下游筛选').selectOption(supplier.id);
   await page.getByLabel('采购付款状态筛选').selectOption('未付款');
   const summary = page.getByRole('region', { name: '采购入库汇总' });
   await expect(summary).toContainText('1');

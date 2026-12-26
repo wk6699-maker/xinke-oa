@@ -5,12 +5,12 @@ import CostPaymentRecordsDialog from '../../src/components/CostPaymentRecordsDia
 import type { SupplierExpense } from '../../src/types/inventory';
 
 const record = (overrides: Record<string, unknown> = {}) => ({
-  id: 'p1', costIds: ['cost'], supplier: '供应商', amount: 50, totalAmount: 50, paymentDate: '2026-12-02', createdAt: '2026-12-02',
+  id: 'p1', costIds: ['cost'], supplier: '上下游', amount: 50, totalAmount: 50, paymentDate: '2026-12-02', createdAt: '2026-12-02',
   operatorId: 'admin', operatorName: '王科', attachments: [], ...overrides,
 });
 
 const expense = (records: ReturnType<typeof record>[]): SupplierExpense => ({
-  kind: 'supplierExpense', id: 'cost', docId: 'cost-1', clientId: 'client', supplier: '供应商', costType: '硬件成本', amount: 50,
+  kind: 'supplierExpense', id: 'cost', docId: 'cost-1', clientId: 'client', supplier: '上下游', costType: '硬件成本', amount: 50,
   paymentStatus: 'paid', note: '', createdAt: '2026-12-01', attachments: [], recordNumber: 'SF-20261201-00001', paymentRecords: records,
 }) as SupplierExpense;
 

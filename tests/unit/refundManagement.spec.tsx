@@ -43,9 +43,9 @@ describe('退款管理板块外壳', () => {
     expect(html).not.toContain('tab-row-with-toolbar');
     expect(html.indexOf('退款管理工具栏')).toBeLessThan(html.indexOf('role="tablist"'));
     expect(html).toContain('role="tablist"');
-    expect(html).toContain('供应商退款管理');
+    expect(html).toContain('上下游退款管理');
     expect(html).toContain('客户退款管理');
-    expect(html.indexOf('供应商退款管理')).toBeLessThan(html.indexOf('客户退款管理'));
+    expect(html.indexOf('上下游退款管理')).toBeLessThan(html.indexOf('客户退款管理'));
     // 默认落在客户页签。
     expect(html).toContain('id="refund-panel-customer"');
     expect(html).toContain('data-testid="customer-refunds-body"');
@@ -54,7 +54,7 @@ describe('退款管理板块外壳', () => {
   it('renders only the customer tab when only the customer refund permission is granted', () => {
     const html = renderRefunds({ canViewSupplierRefunds: false });
     expect(html).toContain('客户退款管理');
-    expect(html).not.toContain('供应商退款管理');
+    expect(html).not.toContain('上下游退款管理');
     expect(html).toContain('role="tablist"');
     expect(html).toContain('data-testid="customer-refunds-body"');
     expect(html).not.toContain('data-testid="supplier-refunds-body"');
@@ -68,11 +68,11 @@ describe('退款管理板块外壳', () => {
       canViewCustomerRefunds: false,
       canViewSupplierRefunds: true,
     });
-    expect(html).toContain('供应商退款管理');
+    expect(html).toContain('上下游退款管理');
     expect(html).not.toContain('客户退款管理');
     expect(html).toContain('role="tablist"');
     expect(html).toContain('data-testid="supplier-refunds-body"');
-    // 供应商页签承载 InventoryView 的 financialReturns 形态。
+    // 上下游页签承载 InventoryView 的 financialReturns 形态。
     expect(html).toContain('data-view="financialReturns"');
     expect(html).not.toContain('data-testid="customer-refunds-body"');
   });

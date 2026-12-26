@@ -6,8 +6,8 @@ function fixture() {
     users: [{ id: 'user', role: '操作员', permissionGroupId: 'group' }],
     permissionGroups: [{ id: 'group', permissions: ['inventory', 'inventoryProductDelete', 'inventorySupplierDelete'] }],
     inventory: { products: [{ id: 'p', name: '商品', code: '0001', version: 1 }], documents: [], movements: [], balances: [], devices: [], locks: [], refunds: [], operations: {} },
-    supplierEntities: [{ id: 's', name: '供应商', contact: '', phone: '' }],
-    suppliers: ['供应商'], supplierDetails: { '供应商': { contact: '', phone: '' } }, costs: [],
+    supplierEntities: [{ id: 's', name: '上下游', contact: '', phone: '' }],
+    suppliers: ['上下游'], supplierDetails: { '上下游': { contact: '', phone: '' } }, costs: [],
   };
 }
 
@@ -48,6 +48,6 @@ it('rejects stale product versions and stock balances', () => {
 
 it('rejects suppliers referenced by customer costs', () => {
   const state = fixture();
-  state.costs.push({ supplier: '供应商' });
+  state.costs.push({ supplier: '上下游' });
   expect(() => inventoryCommand(state, 'user', { type: 'supplier.delete', operationId: 'delete-cost', data: { id: 's' } })).toThrow('禁止删除');
 });

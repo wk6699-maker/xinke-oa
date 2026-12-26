@@ -3,7 +3,7 @@ import { inventoryFixture } from '../inventory-fixture.mjs';
 
 // 存量手工成本：没有 recordNumber（编号机制上线前的形状），supplier 是手填文本。
 const legacyExpense = {
-  id: 'legacy-expense', docId: 'cost-legacy', clientId: 'client', supplier: '旧供应商', costType: '硬件成本',
+  id: 'legacy-expense', docId: 'cost-legacy', clientId: 'client', supplier: '旧上下游', costType: '硬件成本',
   amount: 88, paymentStatus: 'unpaid', note: '存量手工成本', createdAt: '2026-09-24T02:00:00.000Z',
 };
 // 进销存自动生成的成本：有 sourceId，保持原样，不进上下游付款管理。
@@ -12,7 +12,7 @@ const autoExpense = {
   amount: 5, note: '自动成本', createdAt: '2026-09-25T02:00:00.000Z',
 };
 
-describe('供应商费用单据：编号补发与结算 DTO 的读写闭合', () => {
+describe('上下游费用单据：编号补发与结算 DTO 的读写闭合', () => {
   let api: Awaited<ReturnType<typeof inventoryFixture>>;
   beforeAll(async () => { api = await inventoryFixture(19877); }, 20000);
   afterAll(async () => { await api?.close(); });
@@ -26,7 +26,7 @@ describe('供应商费用单据：编号补发与结算 DTO 的读写闭合', ()
     expect(view.status).toBe(200);
     const expenses = view.body.supplierExpenses;
     expect(expenses.map((item: { id: string }) => item.id)).toEqual(['legacy-expense']);
-    expect(expenses[0]).toMatchObject({ kind: 'supplierExpense', supplier: '旧供应商', costType: '硬件成本', amount: 88 });
+    expect(expenses[0]).toMatchObject({ kind: 'supplierExpense', supplier: '旧上下游', costType: '硬件成本', amount: 88 });
     expect(expenses[0].recordNumber).toMatch(/^[A-Z]{2}-20260924-\d{5}$/);
 
     const state = await api.request('/api/state');

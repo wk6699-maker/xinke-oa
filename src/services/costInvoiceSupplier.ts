@@ -1,5 +1,5 @@
 /**
- * 成本发票供应商匹配：按名称在未归档供应商中唯一匹配，沿用已关联的供应商 id。
+ * 成本发票上下游匹配：按名称在未归档上下游中唯一匹配，沿用已关联的上下游 id。
  */
 export function costInvoiceSupplierId(
   supplierName: string,

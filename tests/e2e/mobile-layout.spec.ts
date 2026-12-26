@@ -112,11 +112,11 @@ test('其他板块手机布局巡检', async ({ page }, testInfo) => {
   page.on('pageerror', error => errors.push(error.message));
   const pages: [string, string][] = [
     ['', '总览'], ['', '客户管理'], ['', '权限管理'],
-    ...['客户收款提醒', '客户利润分析', '供应商往来统计'].map(label => ['总览', label] as [string, string]),
+    ...['客户收款提醒', '客户利润分析', '上下游往来统计'].map(label => ['总览', label] as [string, string]),
     // 票 06 收口后的侧栏全集：财务组五项（退款管理是票 04 合并后的单项），台账组三项。
     ...['资金账户管理', '退款管理', '借款还款管理', '上下游付款管理'].map(label => ['财务管理', label] as [string, string]),
     ...['发票台账管理', '公司费用管理', '公司信息管理'].map(label => ['公司台账管理', label] as [string, string]),
-    ...['商品管理', '供应商', '采购入库', '商品出库', '退货管理', '库存管理', '库存损益', '库存流水', '期初与盘点'].map(label => ['进销存管理', label] as [string, string]),
+    ...['商品管理', '上下游', '采购入库', '商品出库', '退货管理', '库存管理', '库存损益', '库存流水', '期初与盘点'].map(label => ['进销存管理', label] as [string, string]),
   ];
   for (const [groupName, label] of pages) {
     await page.getByRole('button', { name: '打开菜单', exact: true }).click();
@@ -146,7 +146,7 @@ test('其他板块手机布局巡检', async ({ page }, testInfo) => {
 test('手机采购明细底部滑块支持触摸拖动', async ({ page }) => {
   test.setTimeout(60_000);
   const product = (await api.command({ type: 'product.save', data: { name: '滑动验收商品', unit: '台' } })).body.result;
-  const supplier = (await api.command({ type: 'supplier.save', data: { name: '滑动验收供应商' } })).body.result;
+  const supplier = (await api.command({ type: 'supplier.save', data: { name: '滑动验收上下游' } })).body.result;
   const draft = (await api.command({ type: 'document.save', data: { kind: 'purchase', supplierId: supplier.id, date: '2026-10-27', lines: [{ productId: product.id, quantity: '1', unitPrice: '100', supplierPaymentStatus: 'onAccount' }] } })).body.result;
   await page.goto('http://127.0.0.1:5303');
   await page.getByLabel(/用户名|账号/).fill('admin');
@@ -245,7 +245,7 @@ test('其他板块底部滑块支持触摸拖动', async ({ page }, testInfo) =>
     { active: 'companyInfo', selector: '.company-info-table' },
     { active: 'users', selector: '.users-table' },
     { active: 'users', selector: '.audit-table' },
-    { active: 'financial', financialView: 'suppliers', selector: '[aria-label="供应商往来统计"] .inventory-table-wrap' },
+    { active: 'financial', financialView: 'suppliers', selector: '[aria-label="上下游往来统计"] .inventory-table-wrap' },
     { active: 'inventory', inventoryView: 'products', selector: '.inventory-import-preview' },
   ];
   for (const route of routes) await test.step(route.selector, async () => {
@@ -258,7 +258,7 @@ test('其他板块底部滑块支持触摸拖动', async ({ page }, testInfo) =>
       const group = sidebar.getByRole('button', { name: groupName, exact: true });
       if (await group.getAttribute('aria-expanded') !== 'true') await group.click();
     }
-    const label = route.active === 'financial' ? '供应商往来统计'
+    const label = route.active === 'financial' ? '上下游往来统计'
       : route.active === 'inventory' ? '商品管理'
       : route.active === 'clients' ? '客户管理'
       : route.active === 'dailyExpenses' ? '公司费用管理'
@@ -426,10 +426,10 @@ test('手机端主要页面和新增弹窗布局检查', async ({ browser, page:
     }
     const commands: Record<string, string[]> = {
       clients: ['添加客户'], dailyExpenses: ['添加日常费用'], companyInfo: ['添加信息记录'], users: ['添加成员', '角色权限'],
-      'client-fee': ['增加费用', '业务经理管理', '费用类型'], 'client-payment': ['添加回款'], 'client-cost': ['添加成本', '供应商管理'], 'client-info': ['添加运维资料'],
-      'inventory-products': ['新增商品', '分类管理', 'Excel导入'], 'inventory-suppliers': ['新增供应商'],
+      'client-fee': ['增加费用', '业务经理管理', '费用类型'], 'client-payment': ['添加回款'], 'client-cost': ['添加成本', '上下游管理'], 'client-info': ['添加运维资料'],
+      'inventory-products': ['新增商品', '分类管理', 'Excel导入'], 'inventory-suppliers': ['新增上下游'],
       'inventory-purchase': ['采购入库'], 'inventory-dispatch': ['商品出库'],
-      'inventory-returns': ['客户退货', '供应商退货'],
+      'inventory-returns': ['客户退货', '上下游退货'],
       'inventory-manage': ['期初库存', '盘点', '维修', '报废'],
     };
     for (const name of commands[route.name] || []) {
@@ -439,8 +439,8 @@ test('手机端主要页面和新增弹窗布局检查', async ({ browser, page:
       const modal = page.locator('.modal:visible, .inventory-dialog:visible').last();
       await expect(modal).toBeVisible();
       if (route.name === 'client-cost' && name === '添加成本') {
-        // 票 02：手工成本必须从供应商档案下拉选择（不再预填第一个供应商）。
-        await modal.getByLabel('供应商', { exact: true }).selectOption('旧供应商');
+        // 票 02：手工成本必须从上下游档案下拉选择（不再预填第一个上下游）。
+        await modal.getByLabel('上下游', { exact: true }).selectOption('旧上下游');
         const paymentStatus = modal.getByLabel('付款状态', { exact: true });
         await expect(paymentStatus).toHaveValue('unpaid');
         await paymentStatus.selectOption('paid');

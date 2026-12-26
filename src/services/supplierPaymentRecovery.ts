@@ -1,5 +1,5 @@
 /**
- * 采购付款恢复：未确认供应商付款命令的本地存储校验、读写与按操作号清除。
+ * 采购付款恢复：未确认上下游付款命令的本地存储校验、读写与按操作号清除。
  */
 import type { SupplierPaymentCommand } from '../types/supplierPayment';
 import { fundsDecimalToMinor } from './fundsMoney';

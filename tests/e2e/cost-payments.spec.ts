@@ -164,7 +164,7 @@ test('费用明细附件可上传保存并在编辑时移除', async ({ page }) 
 
 test('总览待核实笔数跳转到对应采购结算单据', async ({ page }) => {
   const product = (await api.command({ type: 'product.save', data: { name: '待核实跳转商品', unit: '台' } })).body.result;
-  const supplier = (await api.command({ type: 'supplier.save', data: { name: '待核实跳转供应商' } })).body.result;
+  const supplier = (await api.command({ type: 'supplier.save', data: { name: '待核实跳转上下游' } })).body.result;
   const saved = await api.command({ type: 'document.save', data: { kind: 'purchase', supplierId: supplier.id, date: '2026-11-16', lines: [{ productId: product.id, quantity: '1', unitPrice: '23', supplierPaymentStatus: 'onAccount' }] } });
   expect((await api.command({ type: 'document.confirm', data: { id: saved.body.result.id, version: saved.body.result.version } })).status).toBe(200);
   // Simulate a legacy purchase with no payment status without changing persisted data.
@@ -186,7 +186,7 @@ test('总览待核实笔数跳转到对应采购结算单据', async ({ page }) 
   await expect(panel).toBeVisible();
   await expect(panel.locator('tbody tr')).toHaveCount(1);
   await expect(panel.locator('tbody')).toContainText(saved.body.result.id);
-  await expect(panel.locator('tbody')).toContainText('待核实跳转供应商');
+  await expect(panel.locator('tbody')).toContainText('待核实跳转上下游');
   await expect(panel.getByRole('button', { name: '清除筛选', exact: true })).toBeVisible();
 });
 
@@ -237,7 +237,7 @@ test('总览付款与库存统计沿用结算口径并支持时间筛选和手�
   const funds = (await api.request('/api/funds/accounts')).body;
   expect((await api.request('/api/cost-payments', { operationId: 'dashboard-partial', costIds: ['dashboard-0'], amount: 8, paymentDate: '2026-10-24', attachments: [attachment], funds: { version: funds.version, method: '现金', splits: [{ accountId: fundsAccountId, amountMinor: 800 }] } })).status).toBe(200);
   const product = (await api.command({ type: 'product.save', data: { name: '总览统计商品', unit: '台' } })).body.result;
-  const supplier = (await api.command({ type: 'supplier.save', data: { name: '总览统计供应商' } })).body.result;
+  const supplier = (await api.command({ type: 'supplier.save', data: { name: '总览统计上下游' } })).body.result;
   const create = async (kind: string, unitPrice: string, supplierPaymentStatus = 'onAccount') => {
     const saved = await api.command({ type: 'document.save', data: { kind, supplierId: supplier.id, date: '2026-11-16', lines: [{ productId: product.id, quantity: '1', unitPrice, supplierPaymentStatus }] } });
     expect(saved.status).toBe(200);
@@ -255,7 +255,7 @@ test('总览付款与库存统计沿用结算口径并支持时间筛选和手�
   const clearDashboardFilters = page.locator('.welcome').getByRole('button', { name: '清除筛选', exact: true });
   await expect(clearDashboardFilters).toHaveCount(0);
   await expect(supplierTotals.locator('strong')).toHaveText(['¥240.00', '¥58.00', '¥142.00']);
-  await expect(supplierTotals).toContainText('供应商退货冲抵金额：¥40.00');
+  await expect(supplierTotals).toContainText('上下游退货冲抵金额：¥40.00');
   await expect(page.getByRole('region', { name: '客户零星付款统计', exact: true })).toHaveCount(0);
   await expect(stockTotals.locator('strong')).toHaveText(['¥50.00']);
   await page.screenshot({ path: 'test-results/dashboard-finance-desktop.png', fullPage: true });
@@ -273,7 +273,7 @@ test('总览付款与库存统计沿用结算口径并支持时间筛选和手�
   await expect(clearDashboardFilters).toHaveCount(0);
   await expect(page.getByRole('region', { name: '客户零星付款统计', exact: true })).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 900 });
-  for (const [label, count] of [['供应商应付总额', 5], ['供应商已付款', 2], ['供应商未付款', 4]] as const) {
+  for (const [label, count] of [['上下游应付总额', 5], ['上下游已付款', 2], ['上下游未付款', 4]] as const) {
     await page.getByRole('button', { name: `查看${label}明细`, exact: true }).click();
     const panel = page.getByRole('region', { name: '上下游付款管理', exact: true });
     await expect(panel.locator('tbody tr')).toHaveCount(count);
@@ -285,15 +285,15 @@ test('总览付款与库存统计沿用结算口径并支持时间筛选和手�
   await expect(page.getByRole('tablist', { name: '库存管理视图', exact: true })).toBeVisible();
   await page.goBack();
   await expect(stockTotals).toBeVisible();
-  const offsetLink = page.getByRole('button', { name: '查看供应商退货冲抵单据', exact: true });
+  const offsetLink = page.getByRole('button', { name: '查看上下游退货冲抵单据', exact: true });
   await expect(offsetLink).toHaveText('¥40.00');
   await offsetLink.click();
   const settlement = page.getByRole('region', { name: '上下游付款管理', exact: true });
   await expect(settlement).toBeVisible();
   await expect(settlement.locator('tbody tr')).toHaveCount(1);
-  await expect(settlement.locator('tbody')).toContainText('总览统计供应商');
+  await expect(settlement.locator('tbody')).toContainText('总览统计上下游');
   await expect(settlement.getByLabel('上下游付款管理金额统计').locator('strong').nth(2)).toHaveText('¥40.00');
-  await expect(settlement.getByRole('status')).toContainText('当前仅显示有供应商退货冲抵的采购单据');
+  await expect(settlement.getByRole('status')).toContainText('当前仅显示有上下游退货冲抵的采购单据');
   await settlement.getByRole('button', { name: '清除筛选', exact: true }).click();
   await expect(settlement.locator('tbody tr')).toHaveCount(5);
 });
@@ -419,7 +419,7 @@ async function seed(prefix: string) {
   state.payload.clients.push({ ...state.payload.clients[0], id: `${prefix}-client`, company: `${prefix}第二客户` });
   state.payload.records.push({ ...state.payload.records[0], id: `${prefix}-fee`, docId: `${prefix}-fee`, clientId: `${prefix}-client` });
   state.payload.records.push({ ...state.payload.records[0], id: `${prefix}-main-fee`, docId: `${prefix}-main-fee`, clientId: 'client' });
-  state.payload.costs.push(...[20, 30, 40].map((amount, i) => ({ id: `${prefix}-${i}`, clientId: i === 1 ? `${prefix}-client` : 'client', docId: i === 1 ? `${prefix}-fee` : `${prefix}-main-fee`, supplier: i === 2 ? '其他供应商' : '旧供应商', reimburser: '测试报销人', costType: '硬件成本', paymentStatus: 'unpaid', amount, note: `${prefix}成本`, createdAt: '2026-10-24T00:00:00.000Z', attachments: [] })));
+  state.payload.costs.push(...[20, 30, 40].map((amount, i) => ({ id: `${prefix}-${i}`, clientId: i === 1 ? `${prefix}-client` : 'client', docId: i === 1 ? `${prefix}-fee` : `${prefix}-main-fee`, supplier: i === 2 ? '其他上下游' : '旧上下游', reimburser: '测试报销人', costType: '硬件成本', paymentStatus: 'unpaid', amount, note: `${prefix}成本`, createdAt: '2026-10-24T00:00:00.000Z', attachments: [] })));
   const result = await api.request('/api/state', { payload: state.payload }, 'PUT', { 'if-match': String(state.version) });
   expect(result.status, JSON.stringify(result.body)).toBe(200);
 }

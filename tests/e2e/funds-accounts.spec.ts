@@ -340,7 +340,7 @@ test('purchase details reflect subsequent full payment in a document sheet', asy
     data: { name: '入库实际付款账户', kind: 'cash', ownership: 'corporate', custodian: 'Fixture', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 0, enabled: true, grants: [] },
   });
   expect(accountResult.status, JSON.stringify(accountResult.body)).toBe(200);
-  const supplier = (await api.command({ type: 'supplier.save', data: { name: '采购详情供应商' } })).body.result;
+  const supplier = (await api.command({ type: 'supplier.save', data: { name: '采购详情上下游' } })).body.result;
   const product = (await api.command({ type: 'product.save', data: { name: '采购详情服务器', specification: 'Server5000', unit: '台' } })).body.result;
   const draft = (await api.command({ type: 'document.save', data: { kind: 'purchase', supplierId: supplier.id, date: '2026-11-25', lines: [{ productId: product.id, quantity: '1', unitPrice: '5000', supplierPaymentStatus: 'onAccount', invoiceStatus: 'vat13Special' }] } })).body.result;
   const confirmed = (await api.command({ type: 'document.confirm', data: { id: draft.id, version: draft.version } })).body.result;
@@ -358,7 +358,7 @@ test('purchase details reflect subsequent full payment in a document sheet', asy
   await expect(detail.getByText('已付款', { exact: true }).first()).toBeVisible();
   await expect(detail.getByText('挂账', { exact: true })).toHaveCount(0);
   await expect(detail.getByRole('heading', { name: '采购入库单', exact: true })).toBeVisible();
-  await expect(detail.locator('.dispatch-sheet-meta dd').first()).toHaveText('采购详情供应商');
+  await expect(detail.locator('.dispatch-sheet-meta dd').first()).toHaveText('采购详情上下游');
   await expect(detail.locator('thead th')).toContainText(['序号', '商品名称', '型号', '数量', '采购单价', '采购金额', '付款账户', '发票要求', '操作']);
   await expect(detail.getByText('请选择账户', { exact: true })).toBeVisible();
   await detail.getByRole('button', { name: '修改付款账户', exact: true }).click();
@@ -425,7 +425,7 @@ test('paid purchase selects and saves a real payment account', async ({ page }) 
     data: { name: '采购付款账户', kind: 'cash', ownership: 'corporate', custodian: 'Fixture', institution: '', last4: '', currency: 'CNY', openingDate: '2026-11-01', openingBalanceMinor: 100000, enabled: true, grants: [] },
   });
   expect(created.status, JSON.stringify(created.body)).toBe(200);
-  const supplier = (await api.command({ type: 'supplier.save', data: { name: '账户测试供应商' } })).body.result;
+  const supplier = (await api.command({ type: 'supplier.save', data: { name: '账户测试上下游' } })).body.result;
   const product = (await api.command({ type: 'product.save', data: { name: '账户测试商品', unit: '台' } })).body.result;
   const accounts = (await api.request('/api/funds/accounts')).body.accounts;
   const account = accounts.find((item: { name: string }) => item.name === '采购付款账户');
@@ -440,7 +440,7 @@ test('paid purchase selects and saves a real payment account', async ({ page }) 
   const draft = page.getByRole('dialog', { name: '采购入库', exact: true });
   await draft.getByRole('combobox', { name: '商品', exact: true }).fill(product.name);
   await draft.getByRole('option', { name: product.name, exact: true }).click();
-  await draft.getByRole('combobox', { name: '供应商', exact: true }).fill(supplier.name);
+  await draft.getByRole('combobox', { name: '上下游', exact: true }).fill(supplier.name);
   await draft.getByRole('option', { name: supplier.name, exact: true }).click();
   await draft.getByLabel('单价', { exact: true }).fill('97');
   const paymentAccount = draft.getByLabel('付款账户 1', { exact: true });
@@ -484,7 +484,7 @@ test('paid purchase selects and saves a real payment account', async ({ page }) 
   await page.setViewportSize({ width: 1280, height: 900 });
   await sidebar.getByRole('button', { name: '总览', exact: true }).click();
   const overviewGroup = sidebar.locator('.nav-group').filter({ has: page.getByRole('button', { name: '总览', exact: true }) });
-  for (const name of ['客户收款提醒', '客户利润分析', '供应商往来统计']) await expect(overviewGroup.getByRole('button', { name, exact: true })).toBeVisible();
+  for (const name of ['客户收款提醒', '客户利润分析', '上下游往来统计']) await expect(overviewGroup.getByRole('button', { name, exact: true })).toBeVisible();
   await overviewGroup.getByRole('button', { name: '客户利润分析', exact: true }).click();
   await expect(sidebar.getByRole('button', { name: '总览', exact: true })).toHaveClass(/active/);
   await expect(sidebar.getByRole('button', { name: '财务管理', exact: true })).not.toHaveClass(/active/);
@@ -501,7 +501,7 @@ test('paid purchase selects and saves a real payment account', async ({ page }) 
 
 test('supplier payment source opens the filtered purchase list instead of details', async ({ page }) => {
   test.setTimeout(120000);
-  const supplier = (await api.command({ type: 'supplier.save', data: { name: '来源跳转供应商' } })).body.result;
+  const supplier = (await api.command({ type: 'supplier.save', data: { name: '来源跳转上下游' } })).body.result;
   const product = (await api.command({ type: 'product.save', data: { name: '来源跳转商品', unit: '台', serialized: false } })).body.result;
   const makePurchase = async () => {
     const result = await api.command({ type: 'document.save', data: { kind: 'purchase', supplierId: supplier.id, date: '2026-11-25', lines: [{ productId: product.id, quantity: '1', unitPrice: '100', supplierPaymentStatus: 'onAccount' }] } });
@@ -513,8 +513,8 @@ test('supplier payment source opens the filtered purchase list instead of detail
   };
   const id = await makePurchase();
   const otherId = await makePurchase();
-  const source = { type: 'supplierPayment', id: 'purchase:source', label: '供应商付款', records: [{ id: 'test-payment', documentId: id, inventoryDocumentId: id, sourceNumber: id, counterpartyName: '来源跳转供应商', date: '2026-11-25' }] };
-  await page.route('**/api/funds/ledger?*', route => route.fulfill({ json: { version: 1, from: '', to: null, openingMinor: 0, incomeMinor: 0, expenseMinor: 10000, transferInMinor: 0, transferOutMinor: 0, reversalMinor: 0, netMinor: -10000, closingMinor: 0, negativeBalance: false, entries: [{ id: 'purchase-entry', eventId: 'purchase-event', accountName: '采购付款账户', occurredOn: '2026-11-25', amountMinor: -10000, kind: 'expense', category: null, counterpartyName: '来源跳转供应商', note: '采购付款', source }] } }));
+  const source = { type: 'supplierPayment', id: 'purchase:source', label: '上下游付款', records: [{ id: 'test-payment', documentId: id, inventoryDocumentId: id, sourceNumber: id, counterpartyName: '来源跳转上下游', date: '2026-11-25' }] };
+  await page.route('**/api/funds/ledger?*', route => route.fulfill({ json: { version: 1, from: '', to: null, openingMinor: 0, incomeMinor: 0, expenseMinor: 10000, transferInMinor: 0, transferOutMinor: 0, reversalMinor: 0, netMinor: -10000, closingMinor: 0, negativeBalance: false, entries: [{ id: 'purchase-entry', eventId: 'purchase-event', accountName: '采购付款账户', occurredOn: '2026-11-25', amountMinor: -10000, kind: 'expense', category: null, counterpartyName: '来源跳转上下游', note: '采购付款', source }] } }));
   await page.goto('http://127.0.0.1:5223');
   await page.getByLabel(/用户名|账号/).fill('admin');
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
