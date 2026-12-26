@@ -3,9 +3,14 @@
  */
 import { useMemo } from "react";
 import type { PaymentItem, RecordItem } from "../types/domain";
-export function useFeeModule(records: RecordItem[], payments: PaymentItem[], clientId?: string, search = "") {
+import { sortRecordsByStart } from "../services/recordStartSort";
+export function useFeeModule(records: RecordItem[], payments: PaymentItem[], clientId?: string, search = "", startDescending = true) {
   const entries = useMemo(() => records.filter((record) => record.clientId === clientId && !record.reversed), [records, clientId]);
-  const filtered = useMemo(() => { const keyword = search.trim().toLocaleLowerCase(); if (!keyword) return entries; return entries.filter((record) => [record.employee, record.feeType, record.docId, record.projectName, record.note].some((value) => String(value || "").toLocaleLowerCase().includes(keyword))); }, [entries, search]);
+  const filtered = useMemo(() => {
+    const keyword = search.trim().toLocaleLowerCase();
+    const matches = keyword ? entries.filter((record) => [record.employee, record.feeType, record.docId, record.projectName, record.note].some((value) => String(value || "").toLocaleLowerCase().includes(keyword))) : entries;
+    return sortRecordsByStart(matches, startDescending);
+  }, [entries, search, startDescending]);
   const paidFor = (record: RecordItem) => record.paid + payments.filter((payment) => payment.docId === record.docId).reduce((sum, payment) => sum + payment.amount, 0);
   return { entries, filtered, paidFor };
 }

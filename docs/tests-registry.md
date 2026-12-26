@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：234 个文件；E2E：54 个文件。
+单元：235 个文件；E2E：55 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -204,6 +204,7 @@
 - `tests/unit/recordNumberingApi.spec.ts`
 - `tests/unit/recordOperators.spec.ts`
 - `tests/unit/recordSyncLifecycle.spec.ts` —— 守「新增费用先落盘再关窗」：无待删附件时也要等过 450ms 防抖写一次，成功才返回 true 并关窗；失败不关窗、给专门的失败文案；有待确认操作时不被写回短路挡掉。
+- `tests/unit/recordStartSort.spec.tsx` —— 票 43：客户详情费用明细 / 成本明细按开始时间排序——`sortRecordsByStart` 默认由近到远、`recordDate` 缺省回落到 `start`、空日期排最后；`useFeeModule` / `useCostModule` 接收排序方向；`FeeRecordTableHeader` 在有回调时把「开始时间」渲染为 `table-sort-button`（降序 ↓ 切换为正序，升序 ↑ 切换为倒序），无回调保持纯文本；`CustomerCostTab` 在「操作员」与「添加时间」之间放排序按钮。
 - `tests/unit/rejectedPaymentDeleteApi.spec.ts`
 - `tests/unit/reversedCostRecords.spec.tsx`
 - `tests/unit/reversedFeeRow.spec.tsx`
@@ -291,6 +292,7 @@
 - `tests/e2e/purchaseProductPicker.spec.ts`
 - `tests/e2e/purchaseSources.spec.ts`
 - `tests/e2e/recordAttachmentRemoval.spec.ts` —— 守「删掉一条记录上的最后一个附件后，服务端不再留着它」（#20，提交 `435f8e8`）：预置一个附件 → 在编辑弹窗里删掉它 → 保存，断言三件事：确实发出了整表 `PUT /api/state`、PUT 体里该记录的 `attachments` 是空数组（不是缺键）、落盘后重新拉服务端状态该记录不再挂着那个附件 id。它守的是端到端后果（文件本体已 DELETE，记录里也不该再留引用）；**短路逻辑本身对不对由 `tests/unit/stateMerge.spec.ts` 的四条单测探针守**，这条 e2e 不承担那个职责——退回 `435f8e8` 之前的实现它照样通过（实测）。
+- `tests/e2e/record-start-sort.spec.ts` —— 票 43：客户详情「费用明细」默认按开始时间由近到远（fee-new 12-10 → fee-mid 11-15 → fee → fee-old 09-05 → 旧数据只有 start 的 fee-legacy 08-28），点表头「开始时间 ↓」切为升序「开始时间 ↑」并反转顺序，再点回降序；「成本明细」汇总行同样按开始时间排序、显示所属单据的开始时间，展开后子成本行仍带所属单据开始时间且随汇总行排序；表头 title 在「切换为正序 / 切换为倒序」间切换。
 - `tests/e2e/smoke.spec.ts`
 - `tests/e2e/supplier-expense-entry.spec.ts` —— 票 02 / 票 15：手工成本录入只在客户成本页签，落成上下游费用单据（SF 号），客户成本行与采购结算行显示同一个号；上下游付款管理页的「添加费用」按钮已去掉；客户零星付款管理入口与页面已下线，旧路由回落总览。
 - `tests/e2e/supplier-expense-settlement.spec.ts` —— 票 32：上下游付款管理里手工成本行的费用单据号点击后跳客户详情成本明细（`.cost-record-select` 选中该 docId，成本行带 `cost-record-target` 高亮，不弹「费用单据详情」）；采购单行的单据号点击后跳采购入库列表并按单据 id 过滤（搜索框值为单据 id，仅 1 行，不弹「单据详情」）。

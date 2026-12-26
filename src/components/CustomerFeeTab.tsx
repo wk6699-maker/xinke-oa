@@ -44,6 +44,8 @@ export default function CustomerFeeTab({
   pageCount,
   onPageChange,
   onPageSizeChange,
+  startDescending = true,
+  onToggleStartSort,
 }: {
   canViewCost: boolean;
   canViewInfo: boolean;
@@ -79,6 +81,8 @@ export default function CustomerFeeTab({
   pageCount: number;
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
+  startDescending?: boolean;
+  onToggleStartSort?: () => void;
 }) {
   return (
     <>
@@ -134,7 +138,7 @@ export default function CustomerFeeTab({
         refundable={money(rows.reduce((sum, row) => sum + Math.max(0, paidFor(row) - row.fee), 0))}
       />
       <ScrollableRecords>
-        <FeeRecordTableHeader />
+        <FeeRecordTableHeader startDescending={startDescending} onToggleStartSort={onToggleStartSort} />
         {pageEntries.map((r) => (
             <div key={r.id}>
           <FeeRecordRow

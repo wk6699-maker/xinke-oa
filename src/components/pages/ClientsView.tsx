@@ -60,6 +60,8 @@ export function ClientsView({ ctx }: { ctx: PageAssemblyContext }) {
               onNotify={ctx.notify} auditLogs={ctx.auditLogs} users={ctx.users}
               page={ctx.detailFeePage} pageSize={ctx.detailFeePageSize} pageCount={ctx.detailFeePageCount}
               onPageChange={ctx.setDetailFeePage} onPageSizeChange={ctx.setDetailFeePageSize}
+              startDescending={ctx.feeStartDescending}
+              onToggleStartSort={() => ctx.setFeeStartDescending((current: boolean) => !current)}
             />
           ) : ctx.visibleRecordTab === "payment" ? (
             <CustomerPaymentTab
@@ -108,6 +110,8 @@ export function ClientsView({ ctx }: { ctx: PageAssemblyContext }) {
               pageEntries={ctx.detailCostPageEntries} rows={ctx.selectedCostRows}
               page={ctx.detailCostPage} pageSize={ctx.detailCostPageSize} pageCount={ctx.detailCostPageCount}
               onPageChange={ctx.setDetailCostPage} onPageSizeChange={ctx.setDetailCostPageSize}
+              startDescending={ctx.costStartDescending}
+              onToggleStartSort={() => ctx.setCostStartDescending((current: boolean) => !current)}
             />
           ) : ctx.visibleRecordTab === "info" ? (
             <CustomerInfoTab

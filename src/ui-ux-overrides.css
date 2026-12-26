@@ -183,8 +183,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   font-size: 13px;
 }
 .cost-record-select:focus-visible { border-color: var(--ui-brand); box-shadow: 0 0 0 3px rgba(23, 107, 100, .12); }
-.cost-records-table .cost-grid { grid-template-columns: 1.15fr .8fr .7fr .9fr .9fr .9fr 100px 1.2fr .8fr .7fr 90px 108px; }
-.cost-records-table .cost-grid { min-width: 1220px; }
+.cost-records-table .cost-grid { grid-template-columns: 1.15fr .8fr .7fr .9fr .9fr .9fr 100px 1.2fr .8fr .7fr 90px 90px 108px; }
+.cost-records-table .cost-grid { min-width: 1310px; }
 .cost-record-summary { background: var(--ui-surface-muted, var(--ui-surface-muted)); }
 .cost-record-summary small { display: block; margin-top: 4px; color: var(--ui-muted); font-size: 10px; }
 .cost-record-group.is-expanded { border-bottom: 2px solid var(--ui-border-strong); }

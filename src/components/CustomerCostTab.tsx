@@ -37,6 +37,8 @@ export default function CustomerCostTab({
   pageCount,
   onPageChange,
   onPageSizeChange,
+  startDescending = true,
+  onToggleStartSort,
 }: {
   canViewCost: boolean;
   canViewInfo: boolean;
@@ -62,6 +64,8 @@ export default function CustomerCostTab({
   pageCount: number;
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
+  startDescending?: boolean;
+  onToggleStartSort?: () => void;
 }) {
   return (
     <RecordPanel
@@ -197,6 +201,9 @@ export default function CustomerCostTab({
           <span>备注</span>
           <span>附件</span>
           <span>操作员</span>
+          {onToggleStartSort
+            ? <button className="table-sort-button" type="button" onClick={onToggleStartSort} title={startDescending ? "切换为正序" : "切换为倒序"}>开始时间 {startDescending ? "↓" : "↑"}</button>
+            : <span>开始时间</span>}
           <span>添加时间</span>
           <span>操作</span>
         </div>

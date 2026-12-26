@@ -264,6 +264,8 @@ function AppContent() {
   }, [selectedId, active, profitDetailScope]);
   const [search, setSearch] = useState("");
   const [feeRecordSearch, setFeeRecordSearch] = useState("");
+  const [feeStartDescending, setFeeStartDescending] = useState(true);
+  const [costStartDescending, setCostStartDescending] = useState(true);
   const registryDomainCallbacks = useRef<TypeRegistryDomainCallbacks>({
     notify: () => {},
     recordAudit: () => {},
@@ -546,6 +548,7 @@ function AppContent() {
     fundsSourceFocus: [fundsSourceFocus, setFundsSourceFocus],
     search: [search, setSearch], regionFilters: [regionFilters, setRegionFilters],
     feeRecordSearch: [feeRecordSearch, setFeeRecordSearch],
+    feeStartDescending: [feeStartDescending, setFeeStartDescending], costStartDescending: [costStartDescending, setCostStartDescending],
     clientPage: [clientPage, setClientPage], clientPageSize: [clientPageSize, setClientPageSize],
     clientsExpanded: [clientsExpanded, setClientsExpanded], expandedGroups: [expandedGroups, setExpandedGroups],
     expandedSubgroups: [expandedSubgroups, setExpandedSubgroups],
@@ -608,13 +611,13 @@ function AppContent() {
   const detailRecords = useMemo(() => detailDocId ? records.filter((record) => record.docId === detailDocId) : records, [records, detailDocId]);
   const detailCosts = useMemo(() => detailDocId ? costs.filter((cost) => cost.docId === detailDocId) : costs, [costs, detailDocId]);
   const detailPayments = useMemo(() => detailDocId ? payments.filter((payment) => payment.docId === detailDocId) : payments, [payments, detailDocId]);
-  const feeModule = useFeeModule(detailRecords, detailPayments, selected?.id, feeRecordSearch);
+  const feeModule = useFeeModule(detailRecords, detailPayments, selected?.id, feeRecordSearch, feeStartDescending);
   const selectedRecords = feeModule.entries;
   const filteredDetailFeeRecords = feeModule.filtered;
-  const costModule = useCostModule(detailCosts, detailRecords, selected?.id, costRecordSelection);
+  const costModule = useCostModule(detailCosts, detailRecords, selected?.id, costRecordSelection, costStartDescending);
   const selectedCostRecords = costModule.selectedRecords;
   const selectedCostItems = costModule.selectedCosts;
-  const costRecordKey = selectedRecords.map((record) => record.docId).join("|");
+  const costRecordKey = selectedRecords.map((record) => record.docId).sort().join("|");
   const selectedCustomerInfos = useCustomerInfoModule(customerInfos, selected?.id);
   const selectedPayments = usePaymentModule(detailPayments, selected?.id).entries;
   const selectedCostRows = useMemo(
@@ -1278,6 +1281,16 @@ function AppContent() {
     setDetailCostPage(1);
   }, [costRecordSelection, pageSnapshot.restoring, setDetailCostPage]);
 
+  useEffect(() => {
+    if (pageSnapshot.restoring) return;
+    setDetailFeePage(1);
+  }, [feeStartDescending, pageSnapshot.restoring, setDetailFeePage]);
+
+  useEffect(() => {
+    if (pageSnapshot.restoring) return;
+    setDetailCostPage(1);
+  }, [costStartDescending, pageSnapshot.restoring, setDetailCostPage]);
+
   const locatedCostId = useRef<string | null>(null);
   const expandedTargetId = useRef<string | null>(null);
   useEffect(() => {
@@ -1558,6 +1571,7 @@ function AppContent() {
     // clients
     selected, canViewRecentClients, search, canCreateClient, setSearch, openClient, regionDirectoryPanel, pageHistory,
     visibleRecordTab, canViewInfo, feeRecordSearch, canManageEmployees, setEditingEmployee, setEmployeeName, setEmployeeModalOpen,
+    feeStartDescending, setFeeStartDescending, costStartDescending, setCostStartDescending,
     canManageFeeTypes, setEditingFeeType, setFeeTypeName, setFeeTypeModalOpen, canCreateFee, openRecord, filteredDetailFeeRecords,
     detailFeePageEntries, paidFor, refundedFor, setBusinessInvoiceSource, setInventorySourceId, canEditFee, canEditFeePayment, canDeleteFee,
     openPaymentModal, removeRecord, auditLogs, users, detailFeePage, detailFeePageSize, detailFeePageCount, setDetailFeePageSize,

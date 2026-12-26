@@ -2,6 +2,7 @@
  * 客户模块共享布局：提供费用、回款、成本、运维资料页签与最近客户面板、客户详情头部等通用页面结构。
  */
 import { recordNumber } from '../services/recordNumber';
+import { recordStartKey } from '../services/recordStartSort';
 import { isLegacyReceiptReview } from '../services/fundsHistoryPresentation';
 import { costHasPostedPayment, costPaidAmount, costRemainingAmount, costPaymentStatus } from '../services/costPaymentSummary';
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -245,11 +246,14 @@ export function RecordSummary({ total, paid, unpaid, refundable, refunded }: Rec
   );
 }
 
-export function FeeRecordTableHeader() {
+export function FeeRecordTableHeader({ startDescending, onToggleStartSort }: { startDescending?: boolean; onToggleStartSort?: () => void } = {}) {
   return (
     <div className="record-grid fee-record-grid record-grid-head">
       <span>单据ID</span><span>费用类型</span><span>业务经理</span><span>费用</span>
-      <span>累计收款 / 退款</span><span>待收 / 待退</span><span>开始时间</span>
+      <span>累计收款 / 退款</span><span>待收 / 待退</span>
+      {onToggleStartSort
+        ? <button className="table-sort-button" type="button" onClick={onToggleStartSort} title={startDescending ? "切换为正序" : "切换为倒序"}>开始时间 {startDescending ? "↓" : "↑"}</button>
+        : <span>开始时间</span>}
       <span>结束时间</span><span>预计支付时间</span><span>客户发票要求</span><span>附件</span><span>备注</span><span>操作员</span><span />
     </div>
   );
@@ -429,7 +433,7 @@ export function PaymentRecordRow({ record, formatMoney, canEdit, canDelete, onEd
   );
 }
 
-export type CostRecordRowItem = { id: string; docId: string; feeType?: string; fee: number };
+export type CostRecordRowItem = { id: string; docId: string; feeType?: string; fee: number; start?: string; recordDate?: string };
 export type CostRecordItem = { sourceId?: string; invoiceRequirement?: RecordItem['invoiceRequirement']; recordNumber?: string; operatorId?: string; operatorName?: string; id: string; createdAt?: string; reimburser?: string; amount: number; costType?: string; paymentStatus?: "paid" | "unpaid"; paymentRecords?: CostPaymentRecord[]; note?: string; attachments?: RecordAttachment[] };
 export function costInvoiceRequirementLabel(cost?: CostRecordItem | null) {
   const requirement = cost?.invoiceRequirement;
@@ -468,7 +472,7 @@ export function CostRecordGroup({ record, costs, formatMoney, canCreate, onCreat
   return <div className={`cost-record-group${expanded ? " is-expanded" : ""}`}>
     <div className="record-grid cost-grid cost-record-summary">
       <div><strong>{record.docId}</strong><small>共 {costs.length} 笔成本</small></div>
-      <span>{record.feeType || "未设置"}</span><span>-</span><strong>{formatMoney(record.fee)}</strong><strong>{formatMoney(total)}</strong><strong className={profit >= 0 ? "green" : "red"}>{formatMoney(profit)}</strong><span>-</span><span>费用单据汇总</span><span>-</span><span>-</span><span>-</span>
+      <span>{record.feeType || "未设置"}</span><span>-</span><strong>{formatMoney(record.fee)}</strong><strong>{formatMoney(total)}</strong><strong className={profit >= 0 ? "green" : "red"}>{formatMoney(profit)}</strong><span>-</span><span>费用单据汇总</span><span>-</span><span>-</span><span>{recordStartKey(record) || "-"}</span><span>-</span>
       <div className="record-actions"><button className="icon-btn" disabled={!canCreate} title="添加成本费用" aria-label={`为${record.docId}添加成本费用`} onClick={() => onCreate(record.docId)}><Plus size={15} /></button><button type="button" className="icon-btn" title={expanded ? "收缩成本明细" : "展开成本明细"} aria-label={`${expanded ? "收缩" : "展开"}${record.docId}成本明细`} aria-expanded={expanded} onClick={() => onToggle?.()}>{expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button></div>
     </div>
     {expanded && children}
@@ -495,6 +499,7 @@ export function CostRecordRow({ record, cost, previousCost, index, showCreate = 
     <span className="cost-invoice-requirement">{costInvoiceRequirementLabel(cost)}</span>
     <span className="cost-note-cell">{cost?.note || "暂无备注"}{paymentReviews.map(payment => <small key={payment.id} className={payment.paymentReview?.status === 'rejected' ? 'red' : ''}>{payment.paymentReview?.status === 'rejected' ? `付款已驳回：${payment.paymentReview.rejectionReason}` : payment.paymentReview?.status === 'verified' ? '付款已入账' : '付款待补录'}</small>)}</span><RecordAttachmentLinks attachments={cost?.attachments} />
     <span>{cost ? cost.operatorName || cost.operatorId || "未记录" : "-"}</span>
+    <span>{recordStartKey(record) || "-"}</span>
     <span>{cost?.createdAt ? <time dateTime={cost.createdAt}>{cost.createdAt.slice(0, 10)}</time> : "-"}</span>
     <div className="record-actions">{cost && <><button className="icon-btn" onClick={() => onEdit(cost)} disabled={!canEdit} aria-label={`修改${record.docId}第${index + 1}笔成本费用`} title="修改成本费用"><Edit3 size={15} /></button>{invoiceAction}<button className="icon-btn danger" onClick={() => onDelete(cost)} disabled={!canDelete} aria-label={`删除${record.docId}第${index + 1}笔成本费用`} title={deleteHint || "删除成本费用"}><Trash2 size={15} /></button></>}{showCreate && index === 0 ? <button className="icon-btn" onClick={() => onCreate(record.docId)} disabled={!canCreate} aria-label={`为${record.docId}添加成本费用`} title="添加成本费用"><Plus size={15} /></button> : !invoiceAction && <span className="cost-action-placeholder" aria-hidden="true" />}</div>
   </div>;
