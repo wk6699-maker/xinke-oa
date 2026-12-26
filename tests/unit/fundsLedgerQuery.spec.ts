@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { queryFundsLedger } from '../../src/services/fundsLedgerQuery';
+import { fundsLedgerSourceOptions, queryFundsLedger } from '../../src/services/fundsLedgerQuery';
 
 const options = { query: '', accountName: '公司账户', dateOrder: 'desc' as const };
 const entry = {
@@ -50,4 +50,23 @@ it('returns a separate array for blank searches and empty results', () => {
   expect(queryFundsLedger(rows, { ...options, query: '  ' })).toEqual(rows);
   expect(queryFundsLedger(rows, options)).not.toBe(rows);
   expect(queryFundsLedger([], options)).toEqual([]);
+});
+
+it('filters by business source type without dropping undated rows or mixing keyword search', () => {
+  const receipt = entry;
+  const borrowing = { ...entry, id: 'borrow', occurredOn: '', note: '借出', source: { ...entry.source, type: 'borrowing', id: 'borrow-source', label: '借款·借出' } };
+  const transfer = { ...entry, id: 'transfer', kind: 'transferIn', source: undefined, counterpartyName: '内部调拨' };
+  const rows = [receipt, borrowing, transfer];
+  expect(queryFundsLedger(rows, { ...options, sourceType: 'receipt' }).map(row => row.id)).toEqual(['entry']);
+  expect(queryFundsLedger(rows, { ...options, sourceType: 'borrowing' }).map(row => row.id)).toEqual(['borrow']);
+  expect(queryFundsLedger(rows, { ...options, sourceType: 'supplierPayment' })).toEqual([]);
+  expect(queryFundsLedger(rows, { ...options, sourceType: '' }).map(row => row.id)).toEqual(['entry', 'transfer', 'borrow']);
+  expect(queryFundsLedger(rows, { ...options, sourceType: 'receipt', query: '借出' })).toEqual([]);
+  expect(queryFundsLedger(rows, { ...options, sourceType: 'receipt', query: '尾款' }).map(row => row.id)).toEqual(['entry']);
+});
+
+it('offers every business source type after the all-sources option', () => {
+  expect(fundsLedgerSourceOptions[0]).toEqual({ value: '', label: '全部业务来源' });
+  expect(fundsLedgerSourceOptions.map(option => option.value)).toEqual(['', 'customerReceipt', 'customerRefund', 'supplierPayment', 'supplierRefund', 'costPayment', 'payrollPayment', 'dailyExpensePayment', 'borrowing']);
+  expect(fundsLedgerSourceOptions.find(option => option.value === 'borrowing')?.label).toBe('借款');
 });

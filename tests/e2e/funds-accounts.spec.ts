@@ -81,6 +81,73 @@ test.afterAll(async () => {
   await api?.close();
 });
 
+test('ledger business source filter narrows rows, export and search, and clears with other filters', async ({ page }) => {
+  test.setTimeout(120000);
+  await page.route('**/api/funds/accounts', route => route.fulfill({ json: { version: 1, accounts: [{ id: 'source-account', version: 1, name: '来源筛选账户', kind: 'cash', ownership: 'corporate', custodian: 'Fixture', institution: '', last4: '', currency: 'CNY', enabled: true, openingDate: '2026-11-01', openingBalanceMinor: 0, effectiveRights: ['view', 'export'], grants: [] }], audit: [] } }));
+  const sourced = (id: string, occurredOn: string, type: string, label: string) => ({ id, eventId: `event-${id}`, occurredOn, accountName: '来源筛选账户', counterpartyName: `往来-${id}`, note: `备注-${id}`, amountMinor: 100, kind: 'expense', category: null, source: { type, id: `${id}-source`, label, records: [] } });
+  const entries = [
+    sourced('receipt-1', '2026-11-01', 'customerReceipt', '客户回款'),
+    sourced('receipt-2', '2026-11-02', 'customerReceipt', '客户回款'),
+    sourced('borrow-1', '2026-11-03', 'borrowing', '借款·借出'),
+    sourced('purchase-1', '2026-11-04', 'supplierPayment', '采购付款'),
+    { id: 'transfer-1', eventId: 'event-transfer-1', occurredOn: '2026-11-05', accountName: '来源筛选账户', counterpartyName: '往来-transfer-1', note: '内部转账备注', amountMinor: 100, kind: 'transferIn', category: null },
+    { id: 'fee-1', eventId: 'event-fee-1', occurredOn: '2026-11-06', accountName: '来源筛选账户', counterpartyName: '银行', note: '手续费', amountMinor: -5, kind: 'expense', category: 'transferFee' },
+  ];
+  await page.route('**/api/funds/ledger?*', route => route.fulfill({ json: { version: 1, from: '', to: null, openingMinor: 0, incomeMinor: 0, expenseMinor: 400, transferInMinor: 100, transferOutMinor: 0, reversalMinor: 0, netMinor: 400, closingMinor: 400, negativeBalance: false, entries } }));
+  await page.goto('http://127.0.0.1:5223');
+  await page.getByLabel(/用户名|账号/).fill('admin');
+  await page.locator('input[autocomplete="current-password"]').fill(api.password);
+  await page.getByRole('button', { name: '进入工作台' }).click();
+  const sidebar = page.locator('.app-sidebar');
+  await sidebar.getByRole('button', { name: '财务管理', exact: true }).click();
+  await sidebar.getByRole('button', { name: '资金账户管理', exact: true }).click();
+  const funds = page.getByRole('region', { name: '资金账户管理', exact: true });
+  await funds.getByRole('tab', { name: '账户流水', exact: true }).click();
+  const rows = funds.locator('.funds-ledger-table tbody tr');
+  const sourcePicker = funds.getByLabel('业务来源', { exact: true });
+  const accountPicker = funds.getByLabel('查看账户流水', { exact: true });
+  await expect(rows).toHaveCount(6);
+  await expect(sourcePicker).toBeVisible();
+  await expect(sourcePicker.locator('option')).toHaveText(['全部业务来源', '客户回款', '客户退款', '采购付款', '上下游退款', '成本付款', '工资发放', '日常费用付款', '借款']);
+  const accountBox = await accountPicker.boundingBox();
+  const sourceBox = await sourcePicker.boundingBox();
+  expect(sourceBox).not.toBeNull();
+  expect(accountBox).not.toBeNull();
+  expect(sourceBox!.x).toBeGreaterThanOrEqual(accountBox!.x + accountBox!.width);
+  expect(Math.abs(sourceBox!.y - accountBox!.y)).toBeLessThan(4);
+  await sourcePicker.selectOption('customerReceipt');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText('往来-receipt-2');
+  await expect(rows.nth(1)).toContainText('往来-receipt-1');
+  await sourcePicker.selectOption('borrowing');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('借款·借出');
+  await page.getByLabel('搜索资金账户').fill('备注-receipt-1');
+  await expect(rows).toHaveCount(0);
+  await expect(funds.getByText('暂无资金流水')).toBeVisible();
+  await page.getByLabel('搜索资金账户').fill('');
+  await expect(rows).toHaveCount(1);
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('.funds-page-toolbar').getByRole('button', { name: '导出', exact: true }).click();
+  const stream = await (await downloadPromise).createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
+  const csv = Buffer.concat(chunks).toString('utf8');
+  expect(csv).toContain('往来-borrow-1');
+  expect(csv).not.toContain('往来-receipt-1');
+  await funds.getByRole('tab', { name: '账户管理', exact: true }).click();
+  await expect(page.getByLabel('业务来源', { exact: true })).toHaveCount(0);
+  await funds.getByRole('tab', { name: '账户流水', exact: true }).click();
+  await expect(sourcePicker).toHaveValue('borrowing');
+  await page.locator('.funds-page-toolbar').getByRole('button', { name: '清除筛选', exact: true }).click();
+  await expect(sourcePicker).toHaveValue('');
+  await expect(rows).toHaveCount(6);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await expect(sourcePicker).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+});
+
 test.describe.configure({ mode: 'serial' });
 
 test('finance payroll and inventory code loads only when its page opens and is reused on return', async ({ page }) => {

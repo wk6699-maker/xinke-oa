@@ -1,4 +1,5 @@
 import { permits } from './inventory.mjs';
+import { fundsSourceTypeLabels } from '../shared/funds-source-types.mjs';
 import { purchasePaymentEvidence } from './purchase-payment-evidence.mjs';
 
 const permissions = {
@@ -8,11 +9,7 @@ const permissions = {
   costPayment: ['costPaymentStatistics'], payrollPayment: ['payroll'],
   dailyExpensePayment: ['dailyExpenses'], borrowing: ['borrowingView', 'borrowingEdit'],
 };
-const labels = {
-  customerReceipt: '客户回款', customerRefund: '客户退款', supplierPayment: '采购付款',
-  supplierRefund: '上下游退款', costPayment: '成本付款', payrollPayment: '工资发放',
-  dailyExpensePayment: '日常费用付款', borrowing: '借款',
-};
+const labels = fundsSourceTypeLabels;
 
 function readableNumber(value) {
   if (typeof value !== 'string') return '';

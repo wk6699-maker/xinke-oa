@@ -6,7 +6,7 @@
 .funds-tabs-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-3); border-bottom: 1px solid var(--ui-border); margin-bottom: var(--ui-space-4); }
 .funds-tabs-row .funds-page-tabs { flex: 1; border-bottom: 0; margin-bottom: 0; }
 .funds-tabs-row > button { flex-shrink: 0; }
-.funds-ledger-account-select { width: 190px; max-width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--ui-border-strong); border-radius: 4px; background: var(--ui-surface); color: var(--ui-ink-input); font-size: 14px; }
+.funds-ledger-account-select, .funds-ledger-source-select { width: 190px; max-width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--ui-border-strong); border-radius: 4px; background: var(--ui-surface); color: var(--ui-ink-input); font-size: 14px; }
 .funds-tabs-row > .funds-page-actions { margin-left: auto; flex-shrink: 0; }
 .funds-tabs-row > .funds-page-actions:empty { display: none; }
 .funds-page-tabs { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); min-width: 0; padding-block: 12px; border-bottom: 1px solid var(--ui-border); margin-bottom: var(--ui-space-4); }

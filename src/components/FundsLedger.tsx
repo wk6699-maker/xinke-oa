@@ -33,7 +33,7 @@ async function load(accountId: string, from: string, to: string, exporting = fal
   if (!response.ok) throw new Error(data.error || '资金流水读取失败');
   return data;
 }
-export function FundsLedger({ account, accounts, onClose, onOpenSource, embedded = false, userId: _userId, statisticsSlot, filterSlot, exportSlot, clearSlot, onClearQuery, query = '' }: { account?: FundsAccount; userId: string; accounts: FundsAccount[]; onSaved: () => void; onClose: () => void; onOpenSource?: (source: FundsSource, record: FundsSource['records'][number]) => void; embedded?: boolean; statisticsSlot?: HTMLElement | null; filterSlot?: HTMLElement | null; exportSlot?: HTMLElement | null; clearSlot?: HTMLElement | null; onClearQuery?: () => void; query?: string }) {
+export function FundsLedger({ account, accounts, onClose, onOpenSource, embedded = false, userId: _userId, statisticsSlot, filterSlot, exportSlot, clearSlot, onClearQuery, query = '', sourceType = '' }: { account?: FundsAccount; userId: string; accounts: FundsAccount[]; onSaved: () => void; onClose: () => void; onOpenSource?: (source: FundsSource, record: FundsSource['records'][number]) => void; embedded?: boolean; statisticsSlot?: HTMLElement | null; filterSlot?: HTMLElement | null; exportSlot?: HTMLElement | null; clearSlot?: HTMLElement | null; onClearQuery?: () => void; query?: string; sourceType?: string }) {
   const accountId = account?.id || '';
   const accountName = account?.name || '全部账户';
   const canExport = account ? account.effectiveRights?.includes('export') : accounts.length > 0 && accounts.every(item => item.effectiveRights?.includes('export'));
@@ -88,13 +88,13 @@ export function FundsLedger({ account, accounts, onClose, onOpenSource, embedded
     setExporting(true); setError('');
     try {
       const latest = await load(accountId, from, to, true);
-      const rows = [['往来单位', '实际日期', '资金账户', '类别', '金额（元）', '备注'], ...queryFundsLedger(latest.entries, { query, accountName, dateOrder }).map(entry => [entry.counterpartyName || '-', entry.occurredOn, entry.accountName || accountName, entry.category === 'transferFee' ? '转账手续费' : kinds[entry.kind] || entry.kind, fundsMinorToDecimal(entry.amountMinor), entry.note || '-'])];
+      const rows = [['往来单位', '实际日期', '资金账户', '类别', '金额（元）', '备注'], ...queryFundsLedger(latest.entries, { query, accountName, dateOrder, sourceType }).map(entry => [entry.counterpartyName || '-', entry.occurredOn, entry.accountName || accountName, entry.category === 'transferFee' ? '转账手续费' : kinds[entry.kind] || entry.kind, fundsMinorToDecimal(entry.amountMinor), entry.note || '-'])];
       downloadCsv(rows, 'funds-ledger.csv');
     } catch (cause) { setError((cause as Error).message); }
     finally { setExporting(false); }
   }
-  useEffect(() => { setPage(1); }, [query]);
-  const filtered = queryFundsLedger(report?.entries || [], { query, accountName, dateOrder });
+  useEffect(() => { setPage(1); }, [query, sourceType]);
+  const filtered = queryFundsLedger(report?.entries || [], { query, accountName, dateOrder, sourceType });
   const count = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, count);
   if (source) return <Modal title={`来源详情 · ${source.label}`} className="funds-history-modal funds-source-modal" onClose={() => setSource(null)}>
@@ -115,7 +115,7 @@ export function FundsLedger({ account, accounts, onClose, onOpenSource, embedded
     </section>)}
   </Modal>;
   const filterButton = <RecordFilter centered title="筛选账户流水" open={filterOpen} active={Boolean(from || to)} onOpenChange={setFilterOpen}><label>开始日期<input type="date" value={from} onChange={event => setFrom(event.target.value)} /></label><label>结束日期<input type="date" value={to} onChange={event => setTo(event.target.value)} /></label></RecordFilter>;
-  const clearButton = <ToolbarClear filtered={Boolean(from || to || query || accountId)} onClear={() => { setFrom(''); setTo(''); onClearQuery?.(); setFilterOpen(false); }} />;
+  const clearButton = <ToolbarClear filtered={Boolean(from || to || query || accountId || sourceType)} onClear={() => { setFrom(''); setTo(''); onClearQuery?.(); setFilterOpen(false); }} />;
   const exportButton = <ToolbarExport onExport={() => { void download(); }} disabled={!report} loading={exporting} canExport={canExport} />;
   const content = <>
     {filterSlot && createPortal(filterButton, filterSlot)}

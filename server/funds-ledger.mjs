@@ -2,8 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { fundsAccountState, requireFundsAccount } from './funds-accounts.mjs';
 import { permits } from './inventory.mjs';
 import { isVoided } from './funds-void.mjs';
+import { fundsSourceTypes } from '../shared/funds-source-types.mjs';
 
-const sourceTypes = ['customerReceipt', 'supplierPayment', 'costPayment', 'customerRefund', 'supplierRefund', 'payrollPayment', 'dailyExpensePayment', 'borrowing'];
+const sourceTypes = fundsSourceTypes;
 const fail = message => { throw new Error(message); };
 const safe = value => {
   if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER)) fail('资金金额超出安全范围');

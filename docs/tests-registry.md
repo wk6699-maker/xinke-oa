@@ -96,7 +96,7 @@
 - `tests/unit/fundsHistoryReconcile.spec.ts`
 - `tests/unit/fundsHistoryTypeFilter.spec.ts`
 - `tests/unit/fundsLedger.spec.ts`
-- `tests/unit/fundsLedgerQuery.spec.ts`
+- `tests/unit/fundsLedgerQuery.spec.ts` —— 票 45：新增「filters by business source type without dropping undated rows or mixing keyword search」（`sourceType` 过滤与关键字、空来源、无日期行共存，空串表示全部来源）与「offers every business source type after the all-sources option」（下拉选项首项「全部业务来源」，随后按固定顺序列出 8 种来源，借款标签为「借款」）。
 - `tests/unit/fundsMoney.spec.ts`
 - `tests/unit/fundsPermissions.spec.ts`
 - `tests/unit/fundsReport.spec.ts`
@@ -261,7 +261,7 @@
 - `tests/e2e/dispatch-print.spec.ts`
 - `tests/e2e/dispatch-sheet.spec.ts`
 - `tests/e2e/forms-mobile.spec.ts`
-- `tests/e2e/funds-accounts.spec.ts`
+- `tests/e2e/funds-accounts.spec.ts` —— 票 45：新增「ledger business source filter narrows rows, export and search, and clears with other filters」——「业务来源」下拉紧跟「查看账户流水」同一行，选项 9 项，选客户回款 2 行 / 借款 1 行、与搜索联用 0 行空态、导出 CSV 只含筛选后的行、切页签隐藏且值保留、清除筛选后恢复 6 行、320 宽无横向溢出。
 - `tests/e2e/funds-revoke.spec.ts`
 - `tests/e2e/funds-role-permissions.spec.ts`
 - `tests/e2e/inventory-actual-funds.spec.ts`
