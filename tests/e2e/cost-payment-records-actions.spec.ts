@@ -122,6 +122,10 @@ test('查看记录弹窗可修改与删除付款记录：修改走编辑态，�
   await expect(recordsDialog.getByRole('columnheader')).toHaveCount(8);
   await expect(recordsDialog.getByRole('button', { name: '修改付款记录', exact: true })).toHaveCount(1);
   await expect(recordsDialog.getByRole('button', { name: '删除付款记录', exact: true })).toHaveCount(1);
+  // 票 36：付款方式列直接显示真实资金账户名（「记录操作账户」），不再是占位「—」。
+  const paymentRow = recordsDialog.locator('.cost-payment-history-table tbody tr').first();
+  await expect(paymentRow.locator('td').nth(3)).toHaveText('记录操作账户');
+  await expect(paymentRow.locator('td').nth(3)).not.toHaveText('—');
 
   // 修改：关闭查看记录弹窗，打开登记成本付款弹窗的编辑态并回填原值。
   await recordsDialog.getByRole('button', { name: '修改付款记录', exact: true }).click();
@@ -219,6 +223,9 @@ test('没有修改/删除付款权限的账号在查看记录弹窗里看不到�
     await expect(recordsDialog).toBeVisible();
     await expect(recordsDialog.locator('.cost-payment-history-table tbody tr')).toHaveCount(1);
     await expect(recordsDialog.getByRole('columnheader')).toHaveCount(7);
+    // 票 36：没有资金查看权限的账号（这里只有 inventory / inventoryCost / supplierPurchaseView）
+    // 也能在付款记录弹窗里直接看到真实资金账户名——名称由服务端随记录下发，不依赖 /api/funds/accounts。
+    await expect(recordsDialog.locator('.cost-payment-history-table tbody tr').first().locator('td').nth(3)).toHaveText('记录操作账户');
     await expect(recordsDialog.getByRole('button', { name: '修改付款记录', exact: true })).toHaveCount(0);
     await expect(recordsDialog.getByRole('button', { name: '删除付款记录', exact: true })).toHaveCount(0);
     await recordsDialog.getByRole('button', { name: '关闭付款记录', exact: true }).click();

@@ -2,6 +2,9 @@ import { createHash } from 'node:crypto';
 import { fundsAccountState } from './funds-accounts.mjs';
 import { fundsBalanceMinor } from './funds-ledger.mjs';
 import { voidFundsTrace } from './funds-void.mjs';
+import { eventAccountIds } from './funds-account-names.mjs';
+
+export { eventAccountIds };
 
 const fail = message => { throw Object.assign(new Error(message), { status: 400 }); };
 
@@ -25,15 +28,6 @@ export function voidSourceFunds(payload, userId, { sourceType, sourceId, reason 
     }
   }
   return voided;
-}
-
-// 已入账事件上的账户分配快照（老事件没有这个字段，回退到分录反查）。
-export function eventAccountIds(payload, event) {
-  if (!event) return [];
-  if (Array.isArray(event.splits) && event.splits.length) return event.splits.map(split => split.accountId);
-  return [...new Set((payload?.funds?.entries || [])
-    .filter(entry => entry.eventId === event.id && entry.affectsBalance !== false)
-    .map(entry => entry.accountId))];
 }
 
 // 修改/删除请求的幂等表：同一请求编号重发时直接返回上次结果，避免再次作废已经补记的新事件。

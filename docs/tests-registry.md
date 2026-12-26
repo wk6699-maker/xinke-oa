@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：231 个文件；E2E：53 个文件。
+单元：233 个文件；E2E：53 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -41,6 +41,7 @@
 - `tests/unit/costPaymentPermissions.spec.ts`
 - `tests/unit/costPaymentRecovery.spec.ts`
 - `tests/unit/costPaymentReview.spec.ts`
+- `tests/unit/costPaymentRecordsDialog.spec.tsx` —— 票 36：成本付款记录弹窗静态渲染——「付款方式」列优先显示服务端随记录下发的 `accountName`（含多账户「现金备用金；工商银行基本户」），无 `accountName` 的老记录仍按账户 id 查账户列表（加载中显示「正在加载账户」，无账户显示「—」）；不传权限时无操作列，传了才渲染「修改付款记录」「删除付款记录」。
 - `tests/unit/costPaymentStatusBackfill.spec.ts` —— 票 22：历史手工成本缺 `paymentStatus` 时服务启动一次性补成 `unpaid`（`server/cost-payment-status-backfill.mjs` 的 `backfillCostPaymentStatus`）：只动无 `sourceId`、无 `paymentStatus`、无 `paymentRecords` 的成本，已有状态/库存结算成本/带付款记录的不动；写 `costPaymentStatusBackfill.version` 幂等；`inventoryFixture(19433)` 启动真实服务验证启动后 `/api/state` 与 `/api/inventory` 的 `supplierExpenses` 均为 `unpaid`。
 - `tests/unit/costPaymentSummary.spec.ts` —— 票 31：`costHasPostedPayment` 仅当存在 `paymentReview.status === 'verified'` 的付款记录时为真（任意 version），pending / rejected / 无 review / 无记录为假。
 - `tests/unit/costRecordRow.spec.ts` —— 票 31：有已入账付款的成本删除按钮 `title` 为「请先删除付款记录」且不 disabled，只有待核实/已驳回付款或无付款时仍为「删除成本费用」。
@@ -70,8 +71,8 @@
 - `tests/unit/dailyExpenseReconcileRevoke.spec.ts` —— 票 01 撤销核实的业务回写：只把被撤销的那笔打回待核实、清核实人与时间、版本加一，兄弟笔与工资域不受影响，费用级状态按明细重算；反向事件与幂等重放同样覆盖。
 - `tests/unit/dailyExpensePaymentMode.spec.tsx` —— 票 02 录入时说清付没付：弹窗静态渲染（未付款不渲染付款账户与付款凭证输入、已付款展开账户、无 dailyExpensePay 权限时「已付款」不可选、编辑态没有付款状态下拉）；载荷映射（未付款显式 `payment: null` 且不带账户、已付款带同额首笔、编辑无明细不付款、编辑有明细不传 payment）；真后端落库（未付款无明细且状态未付款、已付款一笔待核实、账户不存在整条不落库、同一幂等键重放不重复建费用）。
 - `tests/unit/dailyExpenseTable.spec.ts` —— 列表付款进度：已付/待付/付款状态三列按明细派生（空明细未付款、金额不足或含待核实未付清、全部核实才已付款、被驳回不计已付），「登记付款」入口仅付款权限可见；票 03 起没有编辑/删除权限（付款页签）时这两个按钮不渲染；已登记明细锁定编辑、已付款隐藏登记付款入口；票 24 起已付清且有付款权限且传了查看回调的行显示「查看」按钮；票 35 起该入口改为眼睛图标按钮（`.icon-btn`，`title="查看付款记录"`，`aria-label="查看付款记录<单据ID>"`，`lucide-eye`），不再有「查看」文字按钮。
-- `tests/unit/dailyExpensePaymentView.spec.tsx` —— 票 03 登记付款弹窗：汇总行→逐笔明细→内嵌表单的自上而下结构，明细各项字段与驳回标记、凭证链接，没有待付金额时不出现表单整块，金额边界与必填校验文案，以及网络失败重试复用同一 operationId、载荷或指纹变化才换 id。
-- `tests/unit/dailyExpensePaymentRecordsDialog.spec.tsx` —— 票 24 / 34：日常费用登记付款页签「查看」弹窗——标题 `付款记录 · docId`、费用/已付/待付/状态汇总、合计已付、7 列付款记录表（不传权限时无操作列、无修改/删除/登记按钮）、附件链接、底部「关闭付款记录」；无付款明细时显示「暂无付款记录」；票 34 起传 `canEditPayment` / `canDeletePayment` 与回调时在「状态」后出现「操作」列，每行按权限渲染「修改日常费用付款 日期」「删除日常费用付款 日期」图标按钮，只有编辑权限时没有删除按钮。
+- `tests/unit/dailyExpensePaymentView.spec.tsx` —— 票 03 登记付款弹窗：汇总行→逐笔明细→内嵌表单的自上而下结构，明细各项字段与驳回标记、凭证链接，没有待付金额时不出现表单整块，金额边界与必填校验文案，以及网络失败重试复用同一 operationId、载荷或指纹变化才换 id。票 36 起明细「方式」列显示真实资金账户名（`accountName`），不再显示方式文字。
+- `tests/unit/dailyExpensePaymentRecordsDialog.spec.tsx` —— 票 24 / 34：日常费用登记付款页签「查看」弹窗——标题 `付款记录 · docId`、费用/已付/待付/状态汇总、合计已付、7 列付款记录表（不传权限时无操作列、无修改/删除/登记按钮）、附件链接、底部「关闭付款记录」；无付款明细时显示「暂无付款记录」；票 34 起传 `canEditPayment` / `canDeletePayment` 与回调时在「状态」后出现「操作」列，每行按权限渲染「修改日常费用付款 日期」「删除日常费用付款 日期」图标按钮，只有编辑权限时没有删除按钮。票 36 起「方式」列显示 `accountName`（真实资金账户名），老记录回退显示 `method`，两者都空显示「—」。
 - `tests/unit/clientSortFallbacks.spec.ts` —— 客户排序的缺字段兜底：`sortClientsByNameLength`（客户目录树渲染路径）与 `sortProfitClients`（利润分析 useMemo）在 `company` / `name` 缺失时不抛错、记录不丢失（现场缺陷 2026-12-10：整页白屏）。
 - `tests/unit/dashboardLatestClients.spec.ts` —— 总览页最近客户排序的脏数据兜底：`company` / `createdAt` 缺失时 `sortLatestClients` 不抛错、记录不丢失、上限 100 条（现场缺陷 2026-12-10：缺 `company` 导致整页白屏）。
 - `tests/unit/dashboardOperating.spec.ts` —— 总览页经营收支口径的权限门：无「日常费用」权限时该金额为 null，且公司费用与利润一并失效（`JSON.stringify` 断言 12600 不出现）；工资未加载完不按 0 计入。
@@ -160,6 +161,7 @@
 - `tests/unit/pageAccess.spec.ts`
 - `tests/unit/passwordReset.spec.ts`
 - `tests/unit/passwords.spec.ts`
+- `tests/unit/paymentRecordAccountNames.spec.ts` —— 票 36：服务端账户名下发的 API 链路（inventoryFixture(19536)）——成本付款记录经 `/api/inventory` 的 `supplierExpenses[].paymentRecords[].accountName` 下发（现金备用金 / 多账户「现金备用金；工商银行基本户」），`/api/state` 与持久化载荷不带该派生字段；日常费用付款首笔与后续付款、修改账户后 `/api/daily-expense-payment` 的 `history` 与 `/api/state` 都带 `accountName`，整包 PUT 剥掉派生名后读路径重新投影，账户改名后账户名跟随。
 - `tests/unit/paymentAccountSelect.spec.tsx`
 - `tests/unit/paymentChanges.spec.ts`
 - `tests/unit/paymentInvoiceEntry.spec.tsx`
@@ -251,7 +253,7 @@
 - `tests/e2e/customer-refund-management.spec.ts`
 - `tests/e2e/customer-returns.spec.ts`
 - `tests/e2e/daily-expense-toolbar.spec.ts`
-- `tests/e2e/daily-expense-payment-records.spec.ts` —— 票 24 / 34 / 35（APP 5397、fixture 19462，3 例）：①日常费用登记付款页签已付清行有查看图标按钮（票 35 起 `aria-label="查看付款记录<单据ID>"`、`title="查看付款记录"`、`.icon-btn` + `lucide-eye`，无「登记付款」），未付清行只有「登记付款」没有「查看付款记录…」入口；点查看图标打开 `.modal.daily-expense-payment-records-modal`，标题 `付款记录 · docId`、汇总 费用金额/已付金额/待付金额/已付款、合计已付、8 列记录表（含「操作」）、1 行已入账记录、管理员可见修改/删除按钮；「关闭付款记录」关闭后列表不变；②管理员在弹窗里点修改 → 查看弹窗关闭、登记付款弹窗进入「修改付款」编辑态并回填原值（金额/日期/方式/备注/凭证）→ 改日期与备注保存 → 记录与台账更新且余额不变 → 重新查看点删除 → 取消不动数据 → 确认删除后弹窗不关闭、汇总与合计刷新为未付款、台账恢复、关闭后行不再有「查看付款记录…」入口；③只有 `dailyExpenses` + `dailyExpensePay` 权限的 operator 查看时仍为 7 列、无修改/删除按钮。
+- `tests/e2e/daily-expense-payment-records.spec.ts` —— 票 24 / 34 / 35 / 36（APP 5397、fixture 19462，3 例）：①日常费用登记付款页签已付清行有查看图标按钮（票 35 起 `aria-label="查看付款记录<单据ID>"`、`title="查看付款记录"`、`.icon-btn` + `lucide-eye`，无「登记付款」），未付清行只有「登记付款」没有「查看付款记录…」入口；点查看图标打开 `.modal.daily-expense-payment-records-modal`，标题 `付款记录 · docId`、汇总 费用金额/已付金额/待付金额/已付款、合计已付、8 列记录表（含「操作」）、1 行已入账记录、管理员可见修改/删除按钮；「关闭付款记录」关闭后列表不变；②管理员在弹窗里点修改 → 查看弹窗关闭、登记付款弹窗进入「修改付款」编辑态并回填原值（金额/日期/方式/备注/凭证）→ 改日期与备注保存 → 记录与台账更新且余额不变 → 重新查看点删除 → 取消不动数据 → 确认删除后弹窗不关闭、汇总与合计刷新为未付款、台账恢复、关闭后行不再有「查看付款记录…」入口；③只有 `dailyExpenses` + `dailyExpensePay` 权限的 operator 查看时仍为 7 列、无修改/删除按钮。；票 36：付款记录弹窗与登记付款弹窗明细表的「方式」列都显示真实资金账户名「日常费用查看账户」（管理员与只有查看+登记付款权限的操作员一致）。
 - `tests/e2e/diagnosticsPanel.spec.ts`
 - `tests/e2e/dispatch-print.spec.ts`
 - `tests/e2e/dispatch-sheet.spec.ts`
@@ -291,7 +293,7 @@
 - `tests/e2e/supplier-expense-entry.spec.ts` —— 票 02 / 票 15：手工成本录入只在客户成本页签，落成供应商费用单据（SF 号），客户成本行与采购结算行显示同一个号；上下游付款管理页的「添加费用」按钮已去掉；客户零星付款管理入口与页面已下线，旧路由回落总览。
 - `tests/e2e/supplier-expense-settlement.spec.ts` —— 票 32：上下游付款管理里手工成本行的费用单据号点击后跳客户详情成本明细（`.cost-record-select` 选中该 docId，成本行带 `cost-record-target` 高亮，不弹「费用单据详情」）；采购单行的单据号点击后跳采购入库列表并按单据 id 过滤（搜索框值为单据 id，仅 1 行，不弹「单据详情」）。
 - `tests/e2e/supplier-settlement-cost-payment.spec.ts` —— 票 12：上下游付款管理页的手工成本行在操作列显示「登记成本付款」，点开即成本付款弹窗（登记成本付款），登记后直接入账、行金额刷新；付清后按钮消失；无供应商与已付清的行不显示；没有 `costPaymentCreate` 的账号看不到按钮。
-- `tests/e2e/cost-payment-records-actions.spec.ts` —— 票 21：查看记录弹窗按权限显示操作列（8 列：7 列 + 操作）；有权限时「修改付款记录」进入登记成本付款弹窗的编辑态（回填金额与账户，改 50→30 后行显示 30/20、账户余额 970）；删除先弹 `.modal.confirm-modal`，取消保留记录，确认后查看记录弹窗不关闭、记录与合计刷新为 1 条 / ¥20.00、余额 980；没有 `costPaymentEdit`/`costPaymentDelete` 的操作员在弹窗里只有 7 列、无操作按钮。
+- `tests/e2e/cost-payment-records-actions.spec.ts` —— 票 21 / 36：查看记录弹窗按权限显示操作列（8 列：7 列 + 操作）；有权限时「修改付款记录」进入登记成本付款弹窗的编辑态（回填金额与账户，改 50→30 后行显示 30/20、账户余额 970）；删除先弹 `.modal.confirm-modal`，取消保留记录，确认后查看记录弹窗不关闭、记录与合计刷新为 1 条 / ¥20.00、余额 980；没有 `costPaymentEdit`/`costPaymentDelete` 的操作员在弹窗里只有 7 列、无操作按钮。；票 36：查看记录弹窗「付款方式」列显示真实资金账户名「记录操作账户」（管理员与没有资金查看权限的操作员都一样，名称由服务端随记录下发）。
 - `tests/e2e/cost-payment-dialog.spec.ts` —— 票 17：登记成本付款窗口居中弹出且遮罩透明无模糊（`.modal-backdrop.cost-payment-backdrop` computed background rgba(0,0,0,0)、backdrop-filter none、grid place-items center，弹窗中心与视口中心偏差 ≤1px）；删除记录走界面内确认窗口 `.modal.confirm-modal`（无原生 dialog）；取消保留记录；确认删除后登记成本付款窗口不关闭、记录清空、未付款恢复 100、分录清零，再在同一窗口登记 30 元成功后关闭。
 - `tests/e2e/supplier-payment-funds.spec.ts`
 - `tests/e2e/supplierSettlementTabs.spec.ts`

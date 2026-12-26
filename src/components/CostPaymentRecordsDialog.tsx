@@ -48,6 +48,8 @@ export default function CostPaymentRecordsDialog({ expense, onClose, canEditPaym
   const records = expense.paymentRecords || [];
   const total = records.reduce((sum, record) => sum + record.totalAmount, 0);
   const accountName = (record: CostPaymentRecord) => {
+    // 票 36：服务端随付款记录下发的真实资金账户名优先；老数据没有该字段时仍按账户 id 查账户列表。
+    if (record.accountName) return record.accountName;
     const accountId = record.fundsAccountId || record.paymentReview?.accountId;
     if (!accountId) return '—';
     const name = accounts?.accounts.find(account => account.id === accountId)?.name;

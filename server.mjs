@@ -144,9 +144,13 @@ function normalizeIncomingPayload(currentPayload, incomingPayload, userId) {
   // 这些字段只是 publicPayload 从资金事件派生的展示值，整包保存时直接丢弃，
   // 真正的已入账保护由资金事件与 protectReconciledFundsHistory 负责。
   for (const cost of next.costs || []) {
-    if (cost.paymentRecords) cost.paymentRecords = cost.paymentRecords.map(({ paymentReview, fundsAccountId, ...payment }) => payment);
+    if (cost.paymentRecords) cost.paymentRecords = cost.paymentRecords.map(({ paymentReview, fundsAccountId, accountName, ...payment }) => payment);
   }
   next.payments = (next.payments || []).map(({ receiptReview, fundsAccountId, ...payment }) => payment);
+  // 票 36：accountName 与 paymentReview/fundsAccountId 一样是读路径派生的展示值，整包保存时丢弃。
+  for (const expense of next.dailyExpenses || []) {
+    if (expense.paymentRecords) expense.paymentRecords = expense.paymentRecords.map(({ accountName, ...payment }) => payment);
+  }
   if (next.inventory && Array.isArray(next.inventory.documents)) {
     next.inventory = { ...next.inventory, documents: next.inventory.documents.map(document => document.supplierPayments?.length ? { ...document, supplierPayments: document.supplierPayments.map(({ fundsAccountId, ...payment }) => payment) } : document) };
   }

@@ -6,6 +6,7 @@ import { stampRecordOperators } from './record-operators.mjs';
 import { syncInventoryCustomerRecords } from './inventory-customer-records.mjs';
 import { customerSettlement, customerReturnBalances } from './customer-refunds.mjs';
 import { activeFundsEvent } from './funds-active-event.mjs';
+import { fundsEventAccountNames } from './funds-account-names.mjs';
 import { invoicePermissions, invoiceTypes } from '../shared/invoice-ledger.mjs';
 import { invoiceCommand, recordInvoiceChange } from './invoice-ledger.mjs';
 import { correctLegacyInvoice, legacyInvoiceHistory } from './legacy-invoice-correction.mjs';
@@ -204,7 +205,13 @@ export function inventoryView(payload, userId) {
   const supplierExpenses = permits(payload, userId, 'supplierPurchaseView')
     ? (payload.costs || []).filter(cost => cost?.id && !cost.sourceId).map(cost => ({
       kind: 'supplierExpense', id: cost.id, docId: cost.docId, clientId: cost.clientId, supplier: cost.supplier || '', costType: cost.costType || '',
-      amount: cost.amount, paymentStatus: cost.paymentStatus, paymentRecords: canSeeCost ? cost.paymentRecords : undefined,
+      amount: cost.amount, paymentStatus: cost.paymentStatus,
+      // 票 36：付款记录界面的「付款方式」列直接显示真实资金账户名。成本付款的账户只保存在资金事件里，
+      // 这里按活动事件取账户并翻译成名称随记录一起下发（多账户分摊按「；」连接），不再依赖前端另取账户列表。
+      paymentRecords: canSeeCost ? cost.paymentRecords?.map(payment => {
+        const accountName = fundsEventAccountNames(payload, activeFundsEvent(payload, 'costPayment', `cost:${payment.id}`));
+        return accountName ? { ...payment, accountName } : payment;
+      }) : undefined,
       recordNumber: cost.recordNumber, reimburser: cost.reimburser, note: cost.note, createdAt: cost.createdAt, attachments: cost.attachments,
     }))
     : [];

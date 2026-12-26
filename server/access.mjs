@@ -33,6 +33,11 @@ function publicPayload(payload, userId) {
       const fundsAccountId = posted ? (posted.splits?.[0]?.accountId || '') : '';
       return { ...payment, ...(costPaymentReviewView(payload, payment.id) ? { paymentReview: costPaymentReviewView(payload, payment.id) } : {}), ...(fundsAccountId ? { fundsAccountId } : {}) };
     }) } : {}) })),
+    // 票 36：日常费用付款记录同样随记录下发真实资金账户名，付款记录界面「付款方式」列直接显示账户。
+    dailyExpenses: (publicState.dailyExpenses || []).map(expense => expense.paymentRecords?.length ? { ...expense, paymentRecords: expense.paymentRecords.map(payment => {
+      const account = payment.accountId ? (funds?.accounts || []).find(item => item.id === payment.accountId) : null;
+      return account ? { ...payment, accountName: account.name } : payment;
+    }) } : expense),
     ...(payload.inventory && !['cost', 'clientProfitAnalysis', 'inventoryCost', 'costPaymentStatistics'].some(permission => permits(payload, userId, permission)) ? { costs: [] } : {}),
     users: Array.isArray(payload.users) ? payload.users.map(publicUser) : [],
     companyInfoEntries: Array.isArray(payload.companyInfoEntries)

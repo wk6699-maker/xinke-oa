@@ -59,7 +59,7 @@ export function DailyExpensePaymentRecordsDialog({ expense, onClose, canEditPaym
           <tbody>{history.map(payment => <tr key={payment.id}>
             <td>{payment.date}</td>
             <td>{payment.amount.toFixed(2)}</td>
-            <td>{payment.method}</td>
+            <td>{payment.accountName || payment.method || '—'}</td>
             <td>{payment.note || '-'}</td>
             <td>{payment.attachments?.length ? <div className="cost-payment-history-attachments">{payment.attachments.map(file => <a className="icon-btn" key={file.id} href={file.url} title={`打开付款凭证 ${file.name}`} aria-label={`打开付款凭证 ${file.name}`} target="_blank" rel="noreferrer"><Paperclip size={15} /></a>)}</div> : '-'}</td>
             <td>{payment.operatorName || payment.operatorId || '-'}</td>

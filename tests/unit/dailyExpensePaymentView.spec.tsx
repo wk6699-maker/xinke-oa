@@ -16,7 +16,7 @@ import { dailyExpensePaymentOperation, dailyExpensePaymentSubmitIssue, type Dail
 import type { Attachment } from '../../src/types/domain';
 
 const proof: Attachment = { id: 'upload-aaaa1111bbbb.png', name: 'proof.png', url: '/uploads/upload-aaaa1111bbbb.png', mime: 'image/png', size: 128 };
-const payment = { id: 'payment', amount: 50, date: '2026-11-26', method: '现金', note: '报销', attachments: [proof], operatorId: 'admin', operatorName: 'Admin' };
+const payment = { id: 'payment', amount: 50, date: '2026-11-26', method: '现金', accountId: 'acct-cash', accountName: '现金备用金', note: '报销', attachments: [proof], operatorId: 'admin', operatorName: 'Admin' };
 
 const draft = (overrides: Partial<DailyExpensePaymentDraft> = {}): DailyExpensePaymentDraft => ({
   amount: '50', date: '2026-11-26', method: '现金', note: '', attachments: [proof], accountId: '', ...overrides,
@@ -61,7 +61,9 @@ it('lists each payment with its own date, amount, method, vouchers and reject ve
   for (const label of ['付款日期', '金额', '方式', '备注', '附件', '经办人', '状态']) expect(html).toContain(label);
   expect(html).toContain('2026-11-26');
   expect(html).toContain('50.00');
-  expect(html).toContain('现金');
+  // 票 36：明细的「方式」列显示真实资金账户名，不再显示方式文字。
+  expect(html).toContain('现金备用金');
+  expect(html).not.toContain('<td>现金</td>');
   expect(html).toContain('报销');
   expect(html).toContain('href="/uploads/upload-aaaa1111bbbb.png"');
   expect(html).toContain('Admin');

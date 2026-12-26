@@ -29,6 +29,8 @@ type Context = {
   remainingMinor: number;
   status: DailyExpensePaymentStatus;
   accountId: string | null;
+  /** 票 36：服务端随上下文下发的付款明细，每行带真实资金账户名。 */
+  history?: PaymentRecord[];
 };
 
 export type DailyExpensePaymentSummary = Pick<Context, 'amountMinor' | 'paidMinor' | 'remainingMinor' | 'status'>;
@@ -92,7 +94,7 @@ export function DailyExpensePaymentView({ docId, expenseType, reimburser, summar
       {history.map(payment => <tr key={payment.id}>
         <td>{payment.date}</td>
         <td>{payment.amount.toFixed(2)}</td>
-        <td>{payment.method}</td>
+        <td>{payment.accountName || payment.method || '—'}</td>
         <td>{payment.note || '-'}</td>
         <td><div className="record-attachments">{payment.attachments?.length ? payment.attachments.map(file => <a key={file.id} href={file.url} target="_blank" rel="noreferrer" title={file.name}><Paperclip size={13} />{file.name}</a>) : <span>-</span>}</div></td>
         <td>{payment.operatorName || payment.operatorId || '-'}</td>
@@ -233,7 +235,9 @@ export function DailyExpensePayment({ expense, onClose, onSaved, canEditPayment 
   const summary: DailyExpensePaymentSummary | undefined = context
     ? { amountMinor: context.amountMinor, paidMinor: context.paidMinor, remainingMinor: context.remainingMinor, status: context.status }
     : totals;
-  const history = expense ? [...(expense.paymentRecords || []), ...extraRecords.filter(item => !(expense.paymentRecords || []).some(payment => payment.id === item.id))] : [];
+  // 票 36：上下文里的明细带账户名，加载完成后以它为准；未加载时用页面已有的记录兜底。
+  const history = context?.history
+    ?? (expense ? [...(expense.paymentRecords || []), ...extraRecords.filter(item => !(expense.paymentRecords || []).some(payment => payment.id === item.id))] : []);
   return <>
     {expense && <DailyExpensePaymentView
       docId={expense.docId}

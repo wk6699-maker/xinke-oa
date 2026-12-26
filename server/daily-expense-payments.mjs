@@ -108,8 +108,14 @@ export function dailyExpensePaymentView(payload, userId, id, permits) {
   const amountMinor = decimalToMinor(String(expense.amount));
   const { paidMinor, status } = dailyExpensePaymentTotals(expense);
   if (!Number.isSafeInteger(paidMinor) || paidMinor < 0 || paidMinor > amountMinor) throw new Error('历史付款金额异常，请先核实');
+  // 票 36：明细行直接带上账户名称（与票 26 工资付款一致），弹窗的「方式」列显示真实资金账户名。
+  const accountNames = new Map((payload.funds?.accounts || []).map(account => [account.id, account.name]));
+  const history = (Array.isArray(expense.paymentRecords) ? expense.paymentRecords : []).map(payment => ({
+    ...payment,
+    accountName: payment.accountId ? accountNames.get(payment.accountId) || '' : '',
+  }));
   // accountId 是保存费用时选定的账户；登记后续付款时若资金请求里没带账户，就回退到它。
-  return { id, docId: expense.docId, amountMinor, paidMinor, remainingMinor: amountMinor - paidMinor, status, accountId: expense.accountId ?? null, fingerprint: signature(expense) };
+  return { id, docId: expense.docId, amountMinor, paidMinor, remainingMinor: amountMinor - paidMinor, status, accountId: expense.accountId ?? null, fingerprint: signature(expense), history };
 }
 
 export function payDailyExpense(payload, userId, command, { permits, paymentAttachments }) {

@@ -8,8 +8,8 @@ const proof = { id: 'upload-a', name: 'proof.png', url: '/uploads/upload-a', mim
 const base: DailyExpense = {
   id: 'expense', docId: '2026121400001', recordDate: '2026-12-14', expenseType: '办公用品', reimburser: '刘洋', amount: 500, note: '备注',
   paymentRecords: [
-    { id: 'p1', amount: 200, date: '2026-12-14', method: '现金', note: '第一次', attachments: [proof], status: 'verified' as never, operatorName: '王科' },
-    { id: 'p2', amount: 300, date: '2026-12-20', method: '银行转账', note: '', attachments: [], status: 'verified' as never, operatorName: '王科' },
+    { id: 'p1', amount: 200, date: '2026-12-14', method: '现金', accountId: 'acct-cash', accountName: '现金备用金', note: '第一次', attachments: [proof], status: 'verified' as never, operatorName: '王科' },
+    { id: 'p2', amount: 300, date: '2026-12-20', method: '银行转账', accountId: 'acct-bank', accountName: '工商银行基本户', note: '', attachments: [], status: 'verified' as never, operatorName: '王科' },
   ],
 };
 
@@ -80,4 +80,17 @@ it('only offers the edit action when the caller can edit but cannot delete', () 
   expect(html).toContain('>操作</th>');
   expect(html).toContain('aria-label="修改日常费用付款 2026-12-14"');
   expect(html).not.toContain('删除日常费用付款');
+});
+
+it('shows the real funds account name in the 方式 column, falling back to the method only for legacy rows', () => {
+  const html = render();
+  // 票 36：有 accountName 的行显示账户名，不再显示「现金」「银行转账」这类方式文字。
+  expect(html).toContain('<td>现金备用金</td>');
+  expect(html).toContain('<td>工商银行基本户</td>');
+  expect(html).not.toContain('<td>现金</td>');
+  expect(html).not.toContain('<td>银行转账</td>');
+  const legacy = render({ ...base, paymentRecords: [{ id: 'old', amount: 50, date: '2026-12-01', method: '现金', note: '', attachments: [] }] });
+  expect(legacy).toContain('<td>现金</td>');
+  const nameless = render({ ...base, paymentRecords: [{ id: 'none', amount: 50, date: '2026-12-01', method: '', note: '', attachments: [] }] });
+  expect(nameless).toContain('<td>—</td>');
 });

@@ -115,6 +115,8 @@ test('a fully paid expense has a view button that opens its read-only payment re
   await expect(dialog.locator('table[aria-label="付款记录"] tbody tr')).toContainText('2026-12-14');
   await expect(dialog.locator('table[aria-label="付款记录"] tbody tr')).toContainText('100.00');
   await expect(dialog.locator('table[aria-label="付款记录"] tbody tr')).toContainText('已入账');
+  // 票 36：付款记录「方式」列显示真实资金账户名（日常费用查看账户），不再显示方式文字「现金」。
+  await expect(dialog.locator('table[aria-label="付款记录"] tbody tr td').nth(2)).toHaveText('日常费用查看账户');
   // 票 34：管理员有 dailyExpenseEdit / dailyExpenseDelete，操作列每行两个按钮。
   await expect(dialog.getByRole('button', { name: '修改日常费用付款 2026-12-14', exact: true })).toHaveCount(1);
   await expect(dialog.getByRole('button', { name: '删除日常费用付款 2026-12-14', exact: true })).toHaveCount(1);
@@ -182,6 +184,8 @@ test('an admin edits and deletes a payment from the records dialog', async ({ pa
   const detailTable = payment.locator('table[aria-label="日常费用付款明细表"] tbody tr');
   await expect(detailTable).toContainText('2026-12-15');
   await expect(detailTable).toContainText('修改后的备注');
+  // 票 36：登记付款弹窗里的明细表「方式」列同样显示真实资金账户名。
+  await expect(detailTable.locator('td').nth(2)).toHaveText('日常费用查看账户');
 
   let state = (await api.request('/api/state')).body;
   const record = state.payload.dailyExpenses.find((item: { id: string }) => item.id === expense.id).paymentRecords[0];
@@ -250,6 +254,8 @@ test('an operator without edit or delete permission sees no action column', asyn
     const dialog = page.locator('.modal.daily-expense-payment-records-modal');
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('columnheader')).toHaveText(['付款日期', '金额', '方式', '备注', '附件', '经办人', '状态']);
+    // 票 36：没有资金查看权限的操作员也看到真实资金账户名（服务端随记录下发）。
+    await expect(dialog.locator('table[aria-label="付款记录"] tbody tr td').nth(2)).toHaveText('日常费用查看账户');
     await expect(dialog.getByRole('button', { name: /修改日常费用付款|删除日常费用付款/ })).toHaveCount(0);
     await dialog.getByRole('button', { name: '关闭付款记录', exact: true }).click();
     await expect(dialog).toHaveCount(0);
