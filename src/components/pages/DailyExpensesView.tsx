@@ -5,6 +5,8 @@ import { DailyExpensePayment } from "../DailyExpensePayment";
 import { DailyExpensePaymentRecordsDialog } from "../DailyExpensePaymentRecordsDialog";
 import { expensePaymentToolbarContext } from "../expensePaymentToolbar";
 import { boardHeaderToolbarContext } from "../boardHeaderToolbar";
+import { deleteDailyExpensePayment } from "../../services/dailyExpensePayment";
+import { randomUUID } from "../../services/uuid";
 
 /**
  * 日常费用列表本体：列表、登记付款弹窗与它们依赖的上下文都收在这里，
@@ -28,9 +30,13 @@ export function DailyExpensesPanel({ ctx, heading, paymentOnly = false }: { ctx:
     : null;
   // 票 24：已付清的行点「查看」打开只读付款记录弹窗；同样按 id 取列表里的最新一份。
   const [viewExpenseId, setViewExpenseId] = useState<string | null>(null);
+  // 票 34：在「查看」弹窗里点「修改」时，记下要修改的那一笔付款，关掉查看弹窗后进入付款弹窗的编辑态。
+  const [editPaymentId, setEditPaymentId] = useState<string | null>(null);
   const viewExpense = viewExpenseId
     ? ctx.dailyExpenses?.find((entry: { id: string }) => entry.id === viewExpenseId) ?? null
     : null;
+  const canEditPayment = ctx.canAccess("dailyExpenseEdit") && ctx.session?.role !== "查看者";
+  const canDeletePayment = ctx.canAccess("dailyExpenseDelete") && ctx.session?.role !== "查看者";
   return (
     <>
       <DailyExpensesPage
@@ -60,7 +66,10 @@ export function DailyExpensesPanel({ ctx, heading, paymentOnly = false }: { ctx:
         canDelete={!paymentOnly && ctx.canDeleteDailyExpense}
         dateDescending={ctx.dailyExpenseDateDescending}
         onToggleDateSort={ctx.toggleDailyExpenseDateSort}
-        onPay={ctx.setDailyExpensePayment}
+        onPay={(expense: { id: string }) => {
+          setEditPaymentId(null);
+          ctx.setDailyExpensePayment(expense);
+        }}
         onView={canPay ? (expense: { id: string }) => setViewExpenseId(expense.id) : undefined}
         onEdit={ctx.openDailyExpenseModal}
         onDelete={ctx.removeDailyExpense}
@@ -75,14 +84,32 @@ export function DailyExpensesPanel({ ctx, heading, paymentOnly = false }: { ctx:
         toolbarEmbedded={toolbar.embedded}
       />
       {viewExpense && (
-        <DailyExpensePaymentRecordsDialog expense={viewExpense} onClose={() => setViewExpenseId(null)} />
+        <DailyExpensePaymentRecordsDialog
+          expense={viewExpense}
+          onClose={() => setViewExpenseId(null)}
+          canEditPayment={canEditPayment}
+          canDeletePayment={canDeletePayment}
+          onEditPayment={(payment) => {
+            setViewExpenseId(null);
+            setEditPaymentId(payment.id);
+            ctx.setDailyExpensePayment(viewExpense);
+          }}
+          onDeletePayment={async (payment) => {
+            await deleteDailyExpensePayment(ctx.apiFetch, viewExpense.id, payment.id, randomUUID);
+            await ctx.serverSync.pollNow();
+          }}
+        />
       )}
       {canPay && (
         <DailyExpensePayment
           expense={paymentExpense}
-          canEditPayment={ctx.canAccess("dailyExpenseEdit") && ctx.session?.role !== "查看者"}
-          canDeletePayment={ctx.canAccess("dailyExpenseDelete") && ctx.session?.role !== "查看者"}
-          onClose={() => ctx.setDailyExpensePayment(null)}
+          canEditPayment={canEditPayment}
+          canDeletePayment={canDeletePayment}
+          initialPaymentId={editPaymentId ?? undefined}
+          onClose={() => {
+            setEditPaymentId(null);
+            ctx.setDailyExpensePayment(null);
+          }}
           onSaved={() => {
             void ctx.serverSync.pollNow();
           }}

@@ -73,3 +73,17 @@
   gap: var(--ui-space-1);
   min-width: 0;
 }
+
+/* 票 34：有修改/删除权限时追加的操作列，样式与登记付款弹窗的操作列一致。 */
+.daily-expense-payment-records-modal .cost-payment-history-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  width: max-content;
+}
+
+.daily-expense-payment-records-modal .cost-payment-history-actions .icon-btn {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+}

@@ -71,7 +71,7 @@
 - `tests/unit/dailyExpensePaymentMode.spec.tsx` —— 票 02 录入时说清付没付：弹窗静态渲染（未付款不渲染付款账户与付款凭证输入、已付款展开账户、无 dailyExpensePay 权限时「已付款」不可选、编辑态没有付款状态下拉）；载荷映射（未付款显式 `payment: null` 且不带账户、已付款带同额首笔、编辑无明细不付款、编辑有明细不传 payment）；真后端落库（未付款无明细且状态未付款、已付款一笔待核实、账户不存在整条不落库、同一幂等键重放不重复建费用）。
 - `tests/unit/dailyExpenseTable.spec.ts` —— 列表付款进度：已付/待付/付款状态三列按明细派生（空明细未付款、金额不足或含待核实未付清、全部核实才已付款、被驳回不计已付），「登记付款」入口仅付款权限可见；票 03 起没有编辑/删除权限（付款页签）时这两个按钮不渲染；已登记明细锁定编辑、已付款隐藏登记付款入口；票 24 起已付清且有付款权限且传了查看回调的行显示「查看」按钮。
 - `tests/unit/dailyExpensePaymentView.spec.tsx` —— 票 03 登记付款弹窗：汇总行→逐笔明细→内嵌表单的自上而下结构，明细各项字段与驳回标记、凭证链接，没有待付金额时不出现表单整块，金额边界与必填校验文案，以及网络失败重试复用同一 operationId、载荷或指纹变化才换 id。
-- `tests/unit/dailyExpensePaymentRecordsDialog.spec.tsx` —— 票 24：日常费用登记付款页签「查看」只读弹窗——标题 `付款记录 · docId`、费用/已付/待付/状态汇总、合计已付、7 列付款记录表（无操作列、无修改/删除/登记按钮）、附件链接、底部「关闭付款记录」；无付款明细时显示「暂无付款记录」。
+- `tests/unit/dailyExpensePaymentRecordsDialog.spec.tsx` —— 票 24 / 34：日常费用登记付款页签「查看」弹窗——标题 `付款记录 · docId`、费用/已付/待付/状态汇总、合计已付、7 列付款记录表（不传权限时无操作列、无修改/删除/登记按钮）、附件链接、底部「关闭付款记录」；无付款明细时显示「暂无付款记录」；票 34 起传 `canEditPayment` / `canDeletePayment` 与回调时在「状态」后出现「操作」列，每行按权限渲染「修改日常费用付款 日期」「删除日常费用付款 日期」图标按钮，只有编辑权限时没有删除按钮。
 - `tests/unit/clientSortFallbacks.spec.ts` —— 客户排序的缺字段兜底：`sortClientsByNameLength`（客户目录树渲染路径）与 `sortProfitClients`（利润分析 useMemo）在 `company` / `name` 缺失时不抛错、记录不丢失（现场缺陷 2026-12-10：整页白屏）。
 - `tests/unit/dashboardLatestClients.spec.ts` —— 总览页最近客户排序的脏数据兜底：`company` / `createdAt` 缺失时 `sortLatestClients` 不抛错、记录不丢失、上限 100 条（现场缺陷 2026-12-10：缺 `company` 导致整页白屏）。
 - `tests/unit/dashboardOperating.spec.ts` —— 总览页经营收支口径的权限门：无「日常费用」权限时该金额为 null，且公司费用与利润一并失效（`JSON.stringify` 断言 12600 不出现）；工资未加载完不按 0 计入。
@@ -251,7 +251,7 @@
 - `tests/e2e/customer-refund-management.spec.ts`
 - `tests/e2e/customer-returns.spec.ts`
 - `tests/e2e/daily-expense-toolbar.spec.ts`
-- `tests/e2e/daily-expense-payment-records.spec.ts` —— 票 24（APP 5397、fixture 19462）：日常费用登记付款页签已付清行有「查看」按钮（无「登记付款」），未付清行只有「登记付款」没有「查看」；点「查看」打开 `.modal.daily-expense-payment-records-modal`，标题 `付款记录 · docId`、汇总 费用金额/已付金额/待付金额/已付款、合计已付、7 列记录表、1 行已入账记录、无操作列与修改/删除/登记按钮；「关闭付款记录」关闭后列表不变。
+- `tests/e2e/daily-expense-payment-records.spec.ts` —— 票 24 / 34（APP 5397、fixture 19462，3 例）：①日常费用登记付款页签已付清行有「查看」按钮（无「登记付款」），未付清行只有「登记付款」没有「查看」；点「查看」打开 `.modal.daily-expense-payment-records-modal`，标题 `付款记录 · docId`、汇总 费用金额/已付金额/待付金额/已付款、合计已付、8 列记录表（含「操作」）、1 行已入账记录、管理员可见修改/删除按钮；「关闭付款记录」关闭后列表不变；②管理员在弹窗里点修改 → 查看弹窗关闭、登记付款弹窗进入「修改付款」编辑态并回填原值（金额/日期/方式/备注/凭证）→ 改日期与备注保存 → 记录与台账更新且余额不变 → 重新查看点删除 → 取消不动数据 → 确认删除后弹窗不关闭、汇总与合计刷新为未付款、台账恢复、关闭后行不再有「查看」；③只有 `dailyExpenses` + `dailyExpensePay` 权限的 operator 查看时仍为 7 列、无修改/删除按钮。
 - `tests/e2e/diagnosticsPanel.spec.ts`
 - `tests/e2e/dispatch-print.spec.ts`
 - `tests/e2e/dispatch-sheet.spec.ts`

@@ -123,7 +123,7 @@ export function DailyExpensePaymentView({ docId, expenseType, reimburser, summar
   </div></div>;
 }
 
-export function DailyExpensePayment({ expense, onClose, onSaved, canEditPayment = false, canDeletePayment = false }: { expense: DailyExpense | null; onClose: () => void; onSaved: () => void; canEditPayment?: boolean; canDeletePayment?: boolean }) {
+export function DailyExpensePayment({ expense, onClose, onSaved, canEditPayment = false, canDeletePayment = false, initialPaymentId }: { expense: DailyExpense | null; onClose: () => void; onSaved: () => void; canEditPayment?: boolean; canDeletePayment?: boolean; initialPaymentId?: string }) {
   const expenseId = expense?.id ?? '';
   const [context, setContext] = useState<Context>();
   const [extraRecords, setExtraRecords] = useState<PaymentRecord[]>([]);
@@ -135,10 +135,12 @@ export function DailyExpensePayment({ expense, onClose, onSaved, canEditPayment 
   const [error, setError] = useState('');
   const locked = useRef(false);
   const pending = useRef<DailyExpensePendingOperation | undefined>(undefined);
+  const handledInitialPaymentRef = useRef<string | null>(null);
   useEffect(() => {
     let live = true;
     setContext(undefined); setError(''); setExtraRecords([]); setFormOpen(false); setEditing(null); setDraft(emptyDraft('', expense?.method));
     pending.current = undefined;
+    handledInitialPaymentRef.current = null;
     if (!expenseId) return;
     void loadContext(expenseId).then(value => { if (live) { setContext(value); setDraft(emptyDraft(fundsMinorToDecimal(value.remainingMinor), expense?.method, value.accountId ?? '')); } }).catch(cause => { if (live) setError((cause as Error).message); });
     return () => { live = false; };
@@ -175,6 +177,17 @@ export function DailyExpensePayment({ expense, onClose, onSaved, canEditPayment 
       note: payment.note || '', attachments: [...(payment.attachments || [])], accountId: payment.accountId || '',
     });
   }
+  const openEditRef = useRef(openEdit);
+  openEditRef.current = openEdit;
+  // 票 34：从「付款记录」查看弹窗点「修改」进入编辑态：等上下文加载完成后，找到对应付款记录并回填表单。
+  useEffect(() => {
+    if (!initialPaymentId || !canEditPayment || !context || locked.current) return;
+    if (handledInitialPaymentRef.current === initialPaymentId) return;
+    const payment = (expense?.paymentRecords || []).find(item => item.id === initialPaymentId);
+    if (!payment) return;
+    handledInitialPaymentRef.current = initialPaymentId;
+    openEditRef.current(payment);
+  }, [initialPaymentId, canEditPayment, context, expense]);
   async function remove(payment: PaymentRecord) {
     if (!context || locked.current) return;
     if (!window.confirm(`确定删除这笔 ${payment.amount.toFixed(2)} 元的日常费用付款吗？删除后原资金分录作废、账户余额同步恢复。`)) return;

@@ -13,8 +13,15 @@ const base: DailyExpense = {
   ],
 };
 
-function render(expense: DailyExpense = base) {
-  return renderToStaticMarkup(createElement(DailyExpensePaymentRecordsDialog, { expense, onClose: () => {} }));
+type Actions = {
+  canEditPayment?: boolean;
+  canDeletePayment?: boolean;
+  onEditPayment?: (payment: NonNullable<DailyExpense['paymentRecords']>[number]) => void;
+  onDeletePayment?: (payment: NonNullable<DailyExpense['paymentRecords']>[number]) => Promise<void>;
+};
+
+function render(expense: DailyExpense = base, actions: Actions = {}) {
+  return renderToStaticMarkup(createElement(DailyExpensePaymentRecordsDialog, { expense, onClose: () => {}, ...actions }));
 }
 
 it('shows the read-only payment records and totals of this expense without any action column', () => {
@@ -47,5 +54,30 @@ it('keeps the empty state when a paid expense has no payment records at all', ()
   expect(html).toContain('暂无付款记录');
   expect(html).not.toContain('>操作</th>');
   expect(html).not.toContain('修改日常费用付款');
+  expect(html).not.toContain('删除日常费用付款');
+});
+
+it('adds edit and delete buttons after the status column when the caller passes permissions and handlers', () => {
+  const html = render(base, { canEditPayment: true, canDeletePayment: true, onEditPayment: () => {}, onDeletePayment: async () => {} });
+  expect(html).toContain('>操作</th>');
+  expect(html.indexOf('>状态</th>')).toBeLessThan(html.indexOf('>操作</th>'));
+  expect(html).toContain('aria-label="修改日常费用付款 2026-12-14"');
+  expect(html).toContain('aria-label="删除日常费用付款 2026-12-14"');
+  expect(html).toContain('aria-label="修改日常费用付款 2026-12-20"');
+  expect(html).toContain('aria-label="删除日常费用付款 2026-12-20"');
+  expect(html).not.toContain('daily-expense-payment-form');
+});
+
+it('keeps the action column read-only when the caller has no permission flags', () => {
+  const html = render(base, { onEditPayment: () => {}, onDeletePayment: async () => {} });
+  expect(html).not.toContain('>操作</th>');
+  expect(html).not.toContain('修改日常费用付款');
+  expect(html).not.toContain('删除日常费用付款');
+});
+
+it('only offers the edit action when the caller can edit but cannot delete', () => {
+  const html = render(base, { canEditPayment: true, onEditPayment: () => {} });
+  expect(html).toContain('>操作</th>');
+  expect(html).toContain('aria-label="修改日常费用付款 2026-12-14"');
   expect(html).not.toContain('删除日常费用付款');
 });

@@ -4,6 +4,7 @@
  */
 import { dailyExpensePaymentTotals, type DailyExpensePaymentStatus } from '../../shared/payment-status.mjs';
 import { fundsDecimalToMinor, fundsMinorToDecimal } from './fundsMoney';
+import type { ApiFetch } from './moduleSyncQueue';
 import type { DailyExpense } from '../types/domain';
 import type { InventoryAttachment } from '../types/inventory';
 
@@ -83,4 +84,40 @@ export function dailyExpensePaymentOperation(
   const signature = JSON.stringify(data);
   const operationId = previous?.signature === signature ? previous.operationId : newOperationId();
   return { data, signature, operationId };
+}
+
+export type DailyExpensePaymentContext = {
+  id: string;
+  docId: string;
+  fingerprint: string;
+  amountMinor: number;
+  paidMinor: number;
+  remainingMinor: number;
+  status: DailyExpensePaymentStatus;
+  accountId: string | null;
+};
+
+async function paymentRequest<T>(apiFetch: ApiFetch, url: string, body?: unknown): Promise<T> {
+  const response = await apiFetch(url, body === undefined
+    ? { headers: { accept: 'application/json' } }
+    : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error === 'FORBIDDEN' ? '没有日常费用付款权限' : result.error || '请求失败');
+  return result;
+}
+
+export const loadDailyExpensePaymentContext = (apiFetch: ApiFetch, id: string) =>
+  paymentRequest<DailyExpensePaymentContext>(apiFetch, `/api/daily-expense-payment?id=${encodeURIComponent(id)}`);
+
+/**
+ * 票 34：「付款记录」查看弹窗里删除一笔日常费用付款。
+ * 先取最新上下文拿指纹（读到的上下文过时服务端会 409 拒绝），再发 dailyExpense.payment.delete 命令；
+ * 成功后由调用方刷新列表，让弹窗里的汇总与明细按最新数据重算。
+ */
+export async function deleteDailyExpensePayment(apiFetch: ApiFetch, expenseId: string, paymentId: string, newOperationId: () => string) {
+  const latest = await loadDailyExpensePaymentContext(apiFetch, expenseId);
+  await paymentRequest(apiFetch, '/api/inventory/commands', {
+    type: 'dailyExpense.payment.delete', operationId: newOperationId(),
+    data: { id: latest.id, paymentId, fingerprint: latest.fingerprint },
+  });
 }

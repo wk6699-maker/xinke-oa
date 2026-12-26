@@ -4,13 +4,16 @@ import { inventoryFixture } from '../inventory-fixture.mjs';
 
 /**
  * 票 24：公司费用付款管理「日常费用登记付款」页签——已完成付款（已付清）的行在操作列有「查看」按钮，
- * 点击打开只读的「付款记录」弹窗（交互与客户费用行「已开票记录」的「查看」一致：独立弹窗、只读、底部关闭）。
- * 未付清的行仍然只有「登记付款」，没有「查看」。
+ * 点击打开「付款记录」弹窗（独立弹窗、底部关闭）。未付清的行仍然只有「登记付款」，没有「查看」。
+ * 票 34：弹窗按权限加「操作」列——有 dailyExpenseEdit / dailyExpenseDelete 时出现修改与删除按钮；
+ * 修改关闭查看弹窗并进入登记付款弹窗的编辑态，删除在查看弹窗内二次确认后刷新记录与合计；
+ * 没有这两个权限的账号看不到操作列。
  */
 
 const APP = 'http://127.0.0.1:5397';
 let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
+let accountId = '';
 let paidDocId = '';
 let paidExpenseId = '';
 let unpaidDocId = '';
@@ -24,7 +27,7 @@ test.beforeAll(async () => {
     data: { name: '日常费用查看账户', kind: 'cash', ownership: 'corporate', custodian: '测试', institution: '', last4: '', currency: 'CNY', openingDate: '2026-01-01', openingBalanceMinor: 100000, enabled: true, grants: [] },
   });
   expect(account.status, JSON.stringify(account.body)).toBe(200);
-  const accountId = (await api.request('/api/funds/accounts')).body.accounts.find((item: { name: string }) => item.name === '日常费用查看账户').id;
+  accountId = account.body.result.account.id;
   const proof = await api.request('/api/uploads', { name: '付款凭证.txt', mime: 'text/plain', dataUrl: 'data:text/plain;base64,cHJvb2Y=' });
   expect([200, 201], JSON.stringify(proof.body)).toContain(proof.status);
   // 已付清：保存时带首笔付款（全额、已入账）。
@@ -67,9 +70,9 @@ test.afterAll(async () => {
   await api?.close();
 });
 
-async function openDailyBoard(page: import('@playwright/test').Page) {
+async function openDailyBoard(page: import('@playwright/test').Page, username = 'admin') {
   await page.goto(APP);
-  await page.getByLabel(/用户名|账号/).fill('admin');
+  await page.getByLabel(/用户名|账号/).fill(username);
   await page.locator('input[autocomplete="current-password"]').fill(api.password);
   await page.getByRole('button', { name: '进入工作台' }).click();
   const sidebar = page.locator('.app-sidebar');
@@ -106,13 +109,14 @@ test('a fully paid expense has a view button that opens its read-only payment re
   await expect(dialog.locator('.daily-expense-payment-summary')).toContainText('待付金额¥0.00');
   await expect(dialog.locator('.daily-expense-payment-summary')).toContainText('已付款');
   await expect(dialog.locator('.record-attachments-head')).toContainText('合计已付 ¥100.00');
-  await expect(dialog.getByRole('columnheader')).toHaveText(['付款日期', '金额', '方式', '备注', '附件', '经办人', '状态']);
+  await expect(dialog.getByRole('columnheader')).toHaveText(['付款日期', '金额', '方式', '备注', '附件', '经办人', '状态', '操作']);
   await expect(dialog.locator('table[aria-label="付款记录"] tbody tr')).toHaveCount(1);
   await expect(dialog.locator('table[aria-label="付款记录"] tbody tr')).toContainText('2026-12-14');
   await expect(dialog.locator('table[aria-label="付款记录"] tbody tr')).toContainText('100.00');
   await expect(dialog.locator('table[aria-label="付款记录"] tbody tr')).toContainText('已入账');
-  await expect(dialog.getByRole('button', { name: /修改日常费用付款|删除日常费用付款|登记付款/ })).toHaveCount(0);
-  await expect(dialog.getByRole('columnheader', { name: '操作', exact: true })).toHaveCount(0);
+  // 票 34：管理员有 dailyExpenseEdit / dailyExpenseDelete，操作列每行两个按钮。
+  await expect(dialog.getByRole('button', { name: '修改日常费用付款 2026-12-14', exact: true })).toHaveCount(1);
+  await expect(dialog.getByRole('button', { name: '删除日常费用付款 2026-12-14', exact: true })).toHaveCount(1);
 
   await dialog.getByRole('button', { name: '关闭付款记录', exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -120,4 +124,138 @@ test('a fully paid expense has a view button that opens its read-only payment re
   // 查看不影响列表与付款状态。
   await expect(paidRow).toContainText('已付款');
   expect(paidExpenseId).toBeTruthy();
+});
+
+async function voucher(name: string) {
+  const result = await api.request('/api/uploads', { name, mime: 'text/plain', dataUrl: `data:text/plain;base64,${Buffer.from(name).toString('base64')}` });
+  expect([200, 201], JSON.stringify(result.body)).toContain(result.status);
+  return result.body.attachment;
+}
+
+const ledger = async () => (await api.request(`/api/funds/ledger?accountId=${accountId}`)).body;
+
+test('an admin edits and deletes a payment from the records dialog', async ({ page }) => {
+  test.setTimeout(180000);
+  // 另起一笔已付清费用，避免影响上一条用例的数据。
+  const proof = await voucher('付款凭证2.txt');
+  const saved = await api.request('/api/inventory/commands', {
+    type: 'dailyExpense.save', operationId: 'daily-view-actions',
+    data: {
+      amount: '100', recordDate: '2026-12-14', expenseType: '办公用品', reimburser: '刘洋', note: '查看弹窗操作列用例', attachments: [proof],
+      accountId, method: '现金',
+      payment: { amount: '100', date: '2026-12-14', method: '现金', accountId, attachments: [proof], note: '首笔付款' },
+    },
+  });
+  expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+  const expense = (await api.request('/api/state')).body.payload.dailyExpenses.find((item: { note: string }) => item.note === '查看弹窗操作列用例');
+  const docId = expense.docId;
+  // 1000 元开户余额，先有 beforeAll 那笔已付清 100，再加这笔 100 → 800。
+  expect((await ledger()).closingMinor).toBe(80000);
+  expect((await ledger()).entries).toHaveLength(2);
+
+  const daily = await openDailyBoard(page);
+  const row = daily.locator('.daily-expense-row').filter({ hasText: docId });
+  await expect(row).toContainText('已付款');
+  await row.getByRole('button', { name: '查看', exact: true }).click();
+  const dialog = page.locator('.modal.daily-expense-payment-records-modal');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('columnheader')).toHaveText(['付款日期', '金额', '方式', '备注', '附件', '经办人', '状态', '操作']);
+  await expect(dialog.getByRole('button', { name: '修改日常费用付款 2026-12-14', exact: true })).toHaveCount(1);
+  await expect(dialog.getByRole('button', { name: '删除日常费用付款 2026-12-14', exact: true })).toHaveCount(1);
+
+  // 修改：关闭查看弹窗，打开登记付款弹窗的编辑态并回填原值（与票 21 成本付款一致）。
+  await dialog.getByRole('button', { name: '修改日常费用付款 2026-12-14', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  const payment = page.getByRole('dialog', { name: '日常费用付款明细', exact: true });
+  await expect(payment).toBeVisible();
+  await expect(payment.locator('h4')).toHaveText('修改付款');
+  await expect(payment.getByLabel('付款金额', { exact: true })).toHaveValue('100');
+  await expect(payment.getByLabel('付款日期', { exact: true })).toHaveValue('2026-12-14');
+  await expect(payment.getByLabel('日常费用付款方式', { exact: true })).toHaveValue(accountId);
+  await expect(payment.getByLabel('付款备注', { exact: true })).toHaveValue('首笔付款');
+  await expect(payment.locator('.attachment-list').getByRole('link', { name: '付款凭证2.txt', exact: true })).toBeVisible();
+  await payment.getByLabel('付款日期', { exact: true }).fill('2026-12-15');
+  await payment.getByLabel('付款备注', { exact: true }).fill('修改后的备注');
+  await payment.getByRole('button', { name: '保存修改', exact: true }).click();
+  await expect(payment.locator('.daily-expense-payment-form')).toHaveCount(0);
+  const detailTable = payment.locator('table[aria-label="日常费用付款明细表"] tbody tr');
+  await expect(detailTable).toContainText('2026-12-15');
+  await expect(detailTable).toContainText('修改后的备注');
+
+  let state = (await api.request('/api/state')).body;
+  const record = state.payload.dailyExpenses.find((item: { id: string }) => item.id === expense.id).paymentRecords[0];
+  expect(record).toMatchObject({ amount: 100, date: '2026-12-15', note: '修改后的备注', status: 'verified' });
+  expect((await ledger()).entries).toHaveLength(2);
+  // 原分录已作废重记：12-14 只剩 beforeAll 那笔的 1 条（本笔的旧分录没有残留），本笔在 12-15 新增 1 条。
+  expect((await ledger()).entries.filter((entry: { amountMinor: number; occurredOn: string }) => entry.amountMinor === -10000 && entry.occurredOn === '2026-12-15')).toHaveLength(1);
+  expect((await ledger()).entries.filter((entry: { amountMinor: number; occurredOn: string }) => entry.amountMinor === -10000 && entry.occurredOn === '2026-12-14')).toHaveLength(1);
+  expect((await ledger()).closingMinor).toBe(80000);
+
+  // 关掉付款弹窗，回到列表：仍是已付款，可再次「查看」。
+  await payment.getByRole('button', { name: '关闭日常费用付款', exact: true }).click();
+  await expect(payment).toHaveCount(0);
+  await expect(row).toContainText('已付款');
+  await row.getByRole('button', { name: '查看', exact: true }).click();
+  await expect(dialog).toBeVisible();
+
+  // 删除：弹窗内二次确认，取消不动数据，确认后查看弹窗不关闭并刷新记录与合计。
+  await dialog.getByRole('button', { name: '删除日常费用付款 2026-12-15', exact: true }).click();
+  const confirm = page.locator('.modal.confirm-modal');
+  await expect(confirm).toBeVisible();
+  await expect(confirm.getByRole('heading', { name: '删除日常费用付款', exact: true })).toBeVisible();
+  await expect(confirm.locator('.confirm-message')).toHaveText('确定删除这笔 100.00 元的日常费用付款吗？删除后原资金分录作废、账户余额同步恢复。');
+  await confirm.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('table[aria-label="付款记录"] tbody tr')).toHaveCount(1);
+
+  await dialog.getByRole('button', { name: '删除日常费用付款 2026-12-15', exact: true }).click();
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole('button', { name: '确认删除', exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('.daily-expense-payment-summary')).toContainText('已付金额¥0.00');
+  await expect(dialog.locator('.daily-expense-payment-summary')).toContainText('待付金额¥100.00');
+  await expect(dialog.locator('.daily-expense-payment-summary')).toContainText('未付款');
+  await expect(dialog.locator('.record-attachments-head')).toContainText('合计已付 ¥0.00');
+  await expect(dialog.getByText('暂无付款记录')).toBeVisible();
+
+  state = (await api.request('/api/state')).body;
+  expect(state.payload.dailyExpenses.find((item: { id: string }) => item.id === expense.id).paymentRecords || []).toHaveLength(0);
+  expect((await ledger()).entries).toHaveLength(1);
+  expect((await ledger()).closingMinor).toBe(90000);
+
+  await dialog.getByRole('button', { name: '关闭付款记录', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(row).not.toContainText('已付款');
+  await expect(row.getByRole('button', { name: '查看', exact: true })).toHaveCount(0);
+});
+
+test('an operator without edit or delete permission sees no action column', async ({ browser }) => {
+  test.setTimeout(120000);
+  const state = (await api.request('/api/state')).body;
+  const original = [...state.payload.permissionGroups[0].permissions];
+  // 只给日常费用查看与登记付款权限，不给 dailyExpenseEdit / dailyExpenseDelete。
+  state.payload.permissionGroups[0].permissions = ['dailyExpenses', 'dailyExpensePay'];
+  const put = await api.request('/api/state', { payload: state.payload }, 'PUT', { 'if-match': String(state.version) });
+  expect(put.status, JSON.stringify(put.body)).toBe(200);
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  try {
+    const daily = await openDailyBoard(page, 'operator');
+    const row = daily.locator('.daily-expense-row').filter({ hasText: paidDocId });
+    await expect(row).toContainText('已付款');
+    await row.getByRole('button', { name: '查看', exact: true }).click();
+    const dialog = page.locator('.modal.daily-expense-payment-records-modal');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('columnheader')).toHaveText(['付款日期', '金额', '方式', '备注', '附件', '经办人', '状态']);
+    await expect(dialog.getByRole('button', { name: /修改日常费用付款|删除日常费用付款/ })).toHaveCount(0);
+    await dialog.getByRole('button', { name: '关闭付款记录', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    await context.close();
+    const latest = (await api.request('/api/state')).body;
+    latest.payload.permissionGroups[0].permissions = original;
+    await api.request('/api/state', { payload: latest.payload }, 'PUT', { 'if-match': String(latest.version) });
+  }
 });
