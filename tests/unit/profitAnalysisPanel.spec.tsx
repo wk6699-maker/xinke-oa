@@ -4,7 +4,7 @@ import { ProfitAnalysisPanel } from '../../src/components/ProfitAnalysisPanel';
 import type { ProfitAnalysisRow } from '../../src/services/profitAnalysis';
 
 const row: ProfitAnalysisRow = {
-  id: 'fee-1', clientId: 'client', docId: 'FK-1', startDate: '2026-12-01', endDate: '2026-12-02',
+  id: 'fee-1', clientId: 'client', docId: 'FK-1', projectName: '演示项目', startDate: '2026-12-01', endDate: '2026-12-02',
   client: '甲公司', feeType: '技术服务', employee: '张三',
   revenue: 300, received: 120, cost: 30, profit: 270, arrears: 180, note: '',
 };
@@ -43,5 +43,12 @@ describe('利润分析面板的已收款标签与列', () => {
     expect(dataLabels.slice(dataLabels.indexOf('营收'), dataLabels.indexOf('营收') + 5))
       .toEqual(['营收', '已收', '欠款', '成本', '利润']);
     expect(html).toContain('data-label="已收">¥120.00<');
+  });
+
+  it('费用单据列在单据 id 下面显示项目名称，没有项目名时不显示小字', () => {
+    const html = renderToStaticMarkup(<ProfitAnalysisPanel {...props} />);
+    expect(html).toContain('<div class="profit-doc-cell" data-label="费用单据"><strong>FK-1</strong><small>演示项目</small></div>');
+    const withoutProject = renderToStaticMarkup(<ProfitAnalysisPanel {...props} rows={[{ ...row, projectName: '' }]} exportRows={[{ ...row, projectName: '' }]} />);
+    expect(withoutProject).toContain('<div class="profit-doc-cell" data-label="费用单据"><strong>FK-1</strong></div>');
   });
 });

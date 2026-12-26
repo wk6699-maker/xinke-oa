@@ -1171,7 +1171,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .records-table .record-grid > div:not(.record-actions) strong,
 .records-table .record-grid small,
 .profit-analysis-table .profit-analysis-row > span,
-.profit-analysis-table .profit-analysis-row > strong {
+.profit-analysis-table .profit-analysis-row > strong,
+.profit-analysis-table .profit-doc-cell strong,
+.profit-analysis-table .profit-doc-cell small {
   color: var(--ui-ink-black) !important;
 }
 

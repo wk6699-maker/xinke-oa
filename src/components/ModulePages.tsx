@@ -433,7 +433,7 @@ export function PaymentRecordRow({ record, formatMoney, canEdit, canDelete, onEd
   );
 }
 
-export type CostRecordRowItem = { id: string; docId: string; feeType?: string; fee: number; start?: string; recordDate?: string };
+export type CostRecordRowItem = { id: string; docId: string; projectName?: string; feeType?: string; fee: number; start?: string; recordDate?: string };
 export type CostRecordItem = { sourceId?: string; invoiceRequirement?: RecordItem['invoiceRequirement']; recordNumber?: string; operatorId?: string; operatorName?: string; id: string; createdAt?: string; reimburser?: string; amount: number; costType?: string; paymentStatus?: "paid" | "unpaid"; paymentRecords?: CostPaymentRecord[]; note?: string; attachments?: RecordAttachment[] };
 export function costInvoiceRequirementLabel(cost?: CostRecordItem | null) {
   const requirement = cost?.invoiceRequirement;
@@ -471,7 +471,7 @@ export function CostRecordGroup({ record, costs, formatMoney, canCreate, onCreat
   const profit = calculateCostProfit(record.fee, total);
   return <div className={`cost-record-group${expanded ? " is-expanded" : ""}`}>
     <div className="record-grid cost-grid cost-record-summary">
-      <div><strong>{record.docId}</strong><small>共 {costs.length} 笔成本</small></div>
+      <div><strong>{record.docId}</strong>{record.projectName && <small>{record.projectName}</small>}<small>共 {costs.length} 笔成本</small></div>
       <span>{record.feeType || "未设置"}</span><span>-</span><strong>{formatMoney(record.fee)}</strong><strong>{formatMoney(total)}</strong><strong className={profit >= 0 ? "green" : "red"}>{formatMoney(profit)}</strong><span>-</span><span>费用单据汇总</span><span>-</span><span>-</span><span>{recordStartKey(record) || "-"}</span><span>-</span>
       <div className="record-actions"><button className="icon-btn" disabled={!canCreate} title="添加成本费用" aria-label={`为${record.docId}添加成本费用`} onClick={() => onCreate(record.docId)}><Plus size={15} /></button><button type="button" className="icon-btn" title={expanded ? "收缩成本明细" : "展开成本明细"} aria-label={`${expanded ? "收缩" : "展开"}${record.docId}成本明细`} aria-expanded={expanded} onClick={() => onToggle?.()}>{expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button></div>
     </div>

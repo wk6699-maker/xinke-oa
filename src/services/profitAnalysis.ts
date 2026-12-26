@@ -9,6 +9,7 @@ export type ProfitAnalysisRow = {
   id: string;
   clientId: string;
   docId: string;
+  projectName: string;
   startDate: string;
   endDate: string;
   client: string;
@@ -96,6 +97,7 @@ export function buildProfitAnalysisRows({
         id: record.id,
         clientId: record.clientId,
         docId: record.docId,
+        projectName: record.projectName || "",
         startDate: record.recordDate || record.start,
         endDate: record.end || "",
         client: clientsById.get(record.clientId)?.company || "未知客户",

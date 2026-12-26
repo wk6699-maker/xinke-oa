@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：235 个文件；E2E：55 个文件。
+单元：235 个文件；E2E：56 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -45,7 +45,7 @@
 - `tests/unit/costPaymentRecordsDialog.spec.tsx` —— 票 36：成本付款记录弹窗静态渲染——「付款方式」列优先显示服务端随记录下发的 `accountName`（含多账户「现金备用金；工商银行基本户」），无 `accountName` 的老记录仍按账户 id 查账户列表（加载中显示「正在加载账户」，无账户显示「—」）；不传权限时无操作列，传了才渲染「修改付款记录」「删除付款记录」。
 - `tests/unit/costPaymentStatusBackfill.spec.ts` —— 票 22：历史手工成本缺 `paymentStatus` 时服务启动一次性补成 `unpaid`（`server/cost-payment-status-backfill.mjs` 的 `backfillCostPaymentStatus`）：只动无 `sourceId`、无 `paymentStatus`、无 `paymentRecords` 的成本，已有状态/库存结算成本/带付款记录的不动；写 `costPaymentStatusBackfill.version` 幂等；`inventoryFixture(19433)` 启动真实服务验证启动后 `/api/state` 与 `/api/inventory` 的 `supplierExpenses` 均为 `unpaid`。
 - `tests/unit/costPaymentSummary.spec.ts` —— 票 31：`costHasPostedPayment` 仅当存在 `paymentReview.status === 'verified'` 的付款记录时为真（任意 version），pending / rejected / 无 review / 无记录为假。
-- `tests/unit/costRecordRow.spec.ts` —— 票 31：有已入账付款的成本删除按钮 `title` 为「请先删除付款记录」且不 disabled，只有待核实/已驳回付款或无付款时仍为「删除成本费用」。
+- `tests/unit/costRecordRow.spec.ts` —— 票 31：有已入账付款的成本删除按钮 `title` 为「请先删除付款记录」且不 disabled，只有待核实/已驳回付款或无付款时仍为「删除成本费用」。票 44：成本明细汇总行在单据 id 下显示项目名称（`<strong>docId</strong><small>项目名</small><small>共 N 笔成本</small>`），无项目名时不渲染多余小字。
 - `tests/unit/costRecordEntries.spec.ts` —— 成本明细分页条目：未展开只留汇总行、展开后成本行紧跟汇总行并各占一条、带序号与截至上一条的累计成本；创建时间与 co 序号排序；按成本 id 找条目下标与所属单据。
 - `tests/unit/csvExport.spec.ts`
 - `tests/unit/customerCleanupSweep.spec.ts` —— 守每 5 秒清理扫描的短路判据：队列为空/全终态/仍在退避时都不该进入整包读；退避到期的那一刻必须唤醒重试；缺 `nextAttemptAt` 的 pending 任务按立即到期处理，不能被短路饿死。
@@ -191,8 +191,8 @@
 - `tests/unit/payrollAttachmentPicker.spec.ts` —— 付款凭证上传前先复制文件快照：`input.files` 是活引用，清空 `input.value` 会让它原地变空，所以必须在清空之前 `Array.from`，否则凭证上传静默失败。
 - `tests/unit/payrollEditorPayment.spec.tsx` —— 票 05：登记工资弹窗只管工资——没有款项状态下拉、没有任何付款字段（金额/日期/账户/凭证）、提交按钮固定「确定提交」、基本信息行只有工资月份与员工（编辑已有记录同样）、无 `payrollPay` 权限也不出现「已付款」选项与提示、保存默认落草稿且 `paymentRecords` 为空、九项工资标签仍在。
 - `tests/unit/productImport.spec.ts`
-- `tests/unit/profitAnalysis.spec.ts` —— 客户利润分析纯函数：行内「已收款」取费用结算的 `received`（同单据同客户的回款合计），汇总按 营收/已收款/欠款/成本/利润 五项累加。
-- `tests/unit/profitAnalysisPanel.spec.tsx` —— 客户利润分析面板：统计标签顺序 营收、已收款、欠款、成本、利润；表头与数据行顺序 营收、已收、欠款、成本、利润。
+- `tests/unit/profitAnalysis.spec.ts` —— 客户利润分析纯函数：行内「已收款」取费用结算的 `received`（同单据同客户的回款合计），汇总按 营收/已收款/欠款/成本/利润 五项累加。票 44：把 `record.projectName` 带入利润分析行，没有项目名时为空串。
+- `tests/unit/profitAnalysisPanel.spec.tsx` —— 客户利润分析面板：统计标签顺序 营收、已收款、欠款、成本、利润；表头与数据行顺序 营收、已收、欠款、成本、利润。票 44：费用单据列在单据 id 下面显示项目名称，没有项目名时不显示小字。
 - `tests/unit/payrollReconcileRevoke.spec.ts` —— 票 02：核实结果的更正落到笔——撤销核实与删除已驳回付款只作用于那一笔，其他笔与记录状态按明细重算。
 - `tests/unit/productScan.spec.ts`
 - `tests/unit/purchaseDocumentDetails.spec.tsx`
@@ -292,6 +292,7 @@
 - `tests/e2e/purchaseProductPicker.spec.ts`
 - `tests/e2e/purchaseSources.spec.ts`
 - `tests/e2e/recordAttachmentRemoval.spec.ts` —— 守「删掉一条记录上的最后一个附件后，服务端不再留着它」（#20，提交 `435f8e8`）：预置一个附件 → 在编辑弹窗里删掉它 → 保存，断言三件事：确实发出了整表 `PUT /api/state`、PUT 体里该记录的 `attachments` 是空数组（不是缺键）、落盘后重新拉服务端状态该记录不再挂着那个附件 id。它守的是端到端后果（文件本体已 DELETE，记录里也不该再留引用）；**短路逻辑本身对不对由 `tests/unit/stateMerge.spec.ts` 的四条单测探针守**，这条 e2e 不承担那个职责——退回 `435f8e8` 之前的实现它照样通过（实测）。
+- `tests/e2e/record-project-name.spec.ts` —— 票 44：客户详情「成本明细」汇总行在单据 id 下面显示项目名称（`small` 依次为项目名、共 1 笔成本），无项目名的单据只有「共 1 笔成本」；「客户利润分析」行同样在单据 id 下显示项目名称，无项目名不渲染小字。
 - `tests/e2e/record-start-sort.spec.ts` —— 票 43：客户详情「费用明细」默认按开始时间由近到远（fee-new 12-10 → fee-mid 11-15 → fee → fee-old 09-05 → 旧数据只有 start 的 fee-legacy 08-28），点表头「开始时间 ↓」切为升序「开始时间 ↑」并反转顺序，再点回降序；「成本明细」汇总行同样按开始时间排序、显示所属单据的开始时间，展开后子成本行仍带所属单据开始时间且随汇总行排序；表头 title 在「切换为正序 / 切换为倒序」间切换。
 - `tests/e2e/smoke.spec.ts`
 - `tests/e2e/supplier-expense-entry.spec.ts` —— 票 02 / 票 15：手工成本录入只在客户成本页签，落成上下游费用单据（SF 号），客户成本行与采购结算行显示同一个号；上下游付款管理页的「添加费用」按钮已去掉；客户零星付款管理入口与页面已下线，旧路由回落总览。

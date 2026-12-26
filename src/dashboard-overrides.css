@@ -374,8 +374,12 @@
 .profit-analysis-row:last-child { border-bottom: 0; }
 .profit-analysis-head { min-height: 34px; color: #8b9996; background: var(--ui-surface-muted); font-size: 10px; }
 .profit-analysis-row > span,
-.profit-analysis-row > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profit-analysis-row > strong,
+.profit-analysis-row > .profit-doc-cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profit-analysis-row > strong { color: #2d4140; font-weight: 600; }
+.profit-analysis-row > .profit-doc-cell { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.profit-doc-cell strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #2d4140; font-weight: 600; }
+.profit-doc-cell small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8b9996; font-size: 10px; font-weight: 400; line-height: 1.3; }
 .profit-analysis-row > .profit-analysis-note { grid-column: 1 / -1; white-space: pre-wrap; overflow-wrap: anywhere; }
 .profit-analysis-note::before { content: "备注："; color: #8b9996; }
 .profit-client-link { width: 30px; height: 30px; justify-self: end; }
@@ -414,9 +418,14 @@
   .profit-analysis-head { display: none; }
   .profit-analysis-row:not(.profit-analysis-head) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; padding: 11px 12px; }
   .profit-analysis-row:not(.profit-analysis-head) > span,
-  .profit-analysis-row:not(.profit-analysis-head) > strong { display: grid; gap: 3px; overflow: visible; white-space: normal; }
+  .profit-analysis-row:not(.profit-analysis-head) > strong,
+  .profit-analysis-row:not(.profit-analysis-head) > .profit-doc-cell { display: grid; gap: 3px; overflow: visible; white-space: normal; }
   .profit-analysis-row:not(.profit-analysis-head) > span::before,
-  .profit-analysis-row:not(.profit-analysis-head) > strong::before { content: attr(data-label); color: #8b9996; font-size: 10px; font-weight: 400; }
+  .profit-analysis-row:not(.profit-analysis-head) > strong::before,
+  .profit-analysis-row:not(.profit-analysis-head) > .profit-doc-cell::before { content: attr(data-label); color: #8b9996; font-size: 10px; font-weight: 400; }
+  .profit-analysis-row:not(.profit-analysis-head) > .profit-doc-cell { justify-items: start; }
+  .profit-analysis-row:not(.profit-analysis-head) .profit-doc-cell strong,
+  .profit-analysis-row:not(.profit-analysis-head) .profit-doc-cell small { white-space: normal; overflow-wrap: anywhere; text-align: left; }
   .company-expense-analysis-panel { margin-top: 14px; }
   .company-expense-filter-bar { grid-template-columns: 1fr; }
   .company-expense-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -63,6 +63,17 @@ describe("cost record cumulative profit", () => {
     expect(expanded).toContain('<span class="cost-invoice-requirement">13%专票</span>');
     expect(expanded.match(/13%专票/g)).toHaveLength(1);
   });
+  it('shows the fee project name under the document id in the cost summary', () => {
+    const renderGroup = (projectName?: string) => renderToStaticMarkup(createElement(CostRecordGroup, {
+      record: { id: 'fee', docId: 'doc', projectName, fee: 100 },
+      costs: [{ id: 'one', amount: 10 }], formatMoney: String, canCreate: false,
+      onCreate: () => {}, children: createElement('div', null, 'child'),
+    }));
+    const html = renderGroup('演示项目');
+    expect(html).toContain('<div><strong>doc</strong><small>演示项目</small><small>共 1 笔成本</small></div>');
+    expect(renderGroup()).toContain('<div><strong>doc</strong><small>共 1 笔成本</small></div>');
+    expect(renderGroup('')).toContain('<div><strong>doc</strong><small>共 1 笔成本</small></div>');
+  });
   it('marks an expanded group so the summary and its child cost rows stand apart', () => {
     const record = { id: 'fee', docId: 'doc', fee: 100 };
     const html = renderToStaticMarkup(createElement(CostRecordGroup, {

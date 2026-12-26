@@ -90,8 +90,8 @@ describe('利润分析行与汇总带已收款', () => {
 
   it('汇总营收、已收款、欠款、成本与利润五项', () => {
     const rows: ProfitAnalysisRow[] = [
-      { id: 'a', clientId: 'client', docId: 'A', startDate: '2026-12-01', endDate: '', client: '甲', feeType: '技术', employee: '张三', revenue: 300, received: 100, cost: 30, profit: 270, arrears: 200, note: '' },
-      { id: 'b', clientId: 'client', docId: 'B', startDate: '2026-12-02', endDate: '', client: '甲', feeType: '技术', employee: '张三', revenue: 200, received: 250, cost: 20, profit: 180, arrears: 0, note: '' },
+      { id: 'a', clientId: 'client', docId: 'A', projectName: '', startDate: '2026-12-01', endDate: '', client: '甲', feeType: '技术', employee: '张三', revenue: 300, received: 100, cost: 30, profit: 270, arrears: 200, note: '' },
+      { id: 'b', clientId: 'client', docId: 'B', projectName: '', startDate: '2026-12-02', endDate: '', client: '甲', feeType: '技术', employee: '张三', revenue: 200, received: 250, cost: 20, profit: 180, arrears: 0, note: '' },
     ];
     expect(summarizeProfitAnalysis(rows)).toEqual({
       revenue: 500,
@@ -100,6 +100,20 @@ describe('利润分析行与汇总带已收款', () => {
       profit: 450,
       arrears: 200,
     });
+  });
+
+  it('把费用单据的项目名称带入利润分析行，没有项目名时为空串', () => {
+    const rows = buildProfitAnalysisRows({
+      records: [fee({ projectName: '演示项目' }), fee({ id: 'fee-2', docId: 'FK-2' })],
+      clientsById,
+      paymentsByDocId: new Map(),
+      costsByDocId: new Map(),
+      filters,
+      search: '',
+      arrearsOnly: false,
+      zeroCostOnly: false,
+    });
+    expect(rows.map((row) => [row.docId, row.projectName])).toEqual([['FK-1', '演示项目'], ['FK-2', '']]);
   });
 
   it('空列表汇总为全零', () => {
