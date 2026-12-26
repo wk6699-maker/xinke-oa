@@ -33,9 +33,14 @@ test.afterAll(async () => {
 
 const openLedger = async (page: import('@playwright/test').Page) => {
   await page.goto('http://127.0.0.1:5395');
-  await page.getByLabel(/用户名|账号/).fill('admin');
-  await page.locator('input[autocomplete="current-password"]').fill(api.password);
-  await page.getByRole('button', { name: '进入工作台' }).click();
+  // 首次调用要登录；同一测试内再次调用时页面已是登录态，直接进台账。
+  const login = page.getByLabel(/用户名|账号/);
+  await page.locator('input[autocomplete="current-password"], .app-sidebar').first().waitFor();
+  if (await login.count()) {
+    await login.fill('admin');
+    await page.locator('input[autocomplete="current-password"]').fill(api.password);
+    await page.getByRole('button', { name: '进入工作台' }).click();
+  }
   const group = page.locator('.app-sidebar').getByRole('button', { name: '公司台账管理', exact: true });
   if (await group.getAttribute('aria-expanded') !== 'true') await group.click();
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
@@ -66,42 +71,33 @@ test('registered customer invoice appears in the allocation dialog record card',
   await expect(card.locator('.invoice-record-head strong')).toHaveText('已开票记录');
   await expect(card.locator('.invoice-record-head span')).toHaveText('已开票 ¥500.00 · 应开 ¥1,000.00 · 待开 ¥500.00');
   await expect(card.locator('tbody tr').filter({ hasText: 'MANUAL-CARD' })).toHaveCount(1);
-  await expect(card.getByRole('button', { name: '修改发票 MANUAL-CARD', exact: true })).toBeVisible();
-  await expect(card.getByRole('button', { name: '删除发票 MANUAL-CARD', exact: true })).toBeVisible();
-
-  await card.getByRole('button', { name: '修改发票 MANUAL-CARD', exact: true }).click();
-  const editModal = page.locator('.modal');
-  await expect(editModal.locator('h3')).toHaveText('更正发票登记');
-  // 票 38：更正弹窗与登记弹窗同布局（六字段三列、记录卡片置顶），金额可改、业务来源表保留，更正原因不出现。
-  await expect(editModal.getByLabel('更正原因')).toHaveCount(0);
-  await expect(editModal.getByPlaceholder('搜索单据、商品、型号或费用记录')).toBeVisible();
-  await expect(editModal.getByLabel('发票总金额')).not.toHaveAttribute('readonly', '');
-  const gridColumns = await editModal.locator('.invoice-form-grid').evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length);
-  expect(gridColumns).toBe(3);
-  const fieldTops = await editModal.locator('.invoice-form-grid > label').evaluateAll(elements => elements.map(element => Math.round(element.getBoundingClientRect().top)));
-  expect(new Set(fieldTops).size).toBe(2);
-  // 已开票记录卡片置于弹窗最上面（表单字段之前）。
-  const cardBeforeFields = await editModal.evaluate(element => {
+  // 票 40：记录卡片纯只读——8 列、无「操作」列、无修改 / 删除 / 作废按钮。
+  await expect(card.getByRole('columnheader')).toHaveCount(8);
+  await expect(card.getByRole('columnheader', { name: '操作', exact: true })).toHaveCount(0);
+  await expect(card.getByRole('button')).toHaveCount(0);
+  await expect(card.getByRole('button', { name: /修改发票|删除发票/ })).toHaveCount(0);
+  // 记录卡片仍置于弹窗最上面（表单字段之前），与登记表单同布局。
+  const cardBeforeFields = await page.locator('.modal').evaluate(element => {
     const record = element.querySelector('.invoice-record-card');
     const grid = element.querySelector('.invoice-form-grid');
     return Boolean(record && grid && (record.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING));
   });
   expect(cardBeforeFields).toBe(true);
-  await editModal.getByLabel('备注（必填）').fill('卡片验证改');
-  await editModal.getByRole('button', { name: '保存登记', exact: true }).click();
+  const gridColumns = await page.locator('.modal .invoice-form-grid').evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length);
+  expect(gridColumns).toBe(3);
+  await page.locator('.modal').getByRole('button', { name: '关闭', exact: true }).click();
   await expect(page.locator('.modal')).toHaveCount(0);
-  await row.getByRole('button', { name: '登记开票', exact: true }).click();
-  await expect(page.locator('.modal').locator('.invoice-record-card tbody tr').filter({ hasText: 'MANUAL-CARD' })).toContainText('卡片验证改');
-  // 更正沿用原业务分配：金额与来源不变。
-  const edited = (await api.request('/api/inventory')).body;
-  const editedInvoice = edited.invoiceModel.invoices.find((item: { number?: string }) => item.number === 'MANUAL-CARD');
-  expect(editedInvoice.amountMinor).toBe(50000);
-  expect(edited.invoiceModel.allocations.filter((item: { invoiceId: string }) => item.invoiceId === editedInvoice.id)).toEqual([
+  // 查看登记不会改动发票：金额、备注、业务来源分配与版本原样保留。
+  const saved = (await api.request('/api/inventory')).body;
+  const savedInvoice = saved.invoiceModel.invoices.find((item: { number?: string }) => item.number === 'MANUAL-CARD');
+  expect(savedInvoice.amountMinor).toBe(50000);
+  expect(savedInvoice.version).toBe(invoice.version);
+  expect(saved.invoiceModel.allocations.filter((item: { invoiceId: string }) => item.invoiceId === savedInvoice.id)).toEqual([
     expect.objectContaining({ sourceType: 'fee', sourceId: 'fee', documentId: 'fee', amountMinor: 50000 }),
   ]);
 });
 
-test('voiding and deleting an invoice from the record card leaves the empty state', async ({ page }) => {
+test('record card is read-only and a voided invoice removed via API leaves the empty state', async ({ page }) => {
   test.setTimeout(90000);
   let state = (await api.request('/api/inventory')).body;
   for (const invoice of state.invoiceModel.invoices.filter((item: { direction: string }) => item.direction === 'customer')) {
@@ -127,22 +123,34 @@ test('voiding and deleting an invoice from the record card leaves the empty stat
   const row = page.locator('tr[data-fee-source="fee"]');
   await row.getByRole('button', { name: '登记开票', exact: true }).click();
   const card = page.locator('.modal').locator('.invoice-record-card');
-  await card.getByRole('button', { name: '删除发票 MANUAL-CARD2', exact: true }).click();
-  // 票 27：点删除只弹一次简单确认，确认后一步完成作废并删除，保留作废审计记录。
-  const deleteModal = page.locator('.modal-backdrop').last();
-  await expect(deleteModal.locator('h3')).toHaveText('删除发票');
-  await expect(deleteModal).toContainText('确认删除这张发票？');
-  await expect(deleteModal.getByLabel('作废原因')).toHaveCount(0);
-  await deleteModal.getByRole('button', { name: '确认删除', exact: true }).click();
-  await expect(card.locator('tbody tr')).toHaveCount(1);
-  await expect(card.getByText('暂无已开票记录')).toBeVisible();
-  await expect(card.locator('.invoice-record-head span')).toHaveText('已开票 ¥0.00 · 应开 ¥1,000.00 · 待开 ¥1,000.00');
+  // 票 40：记录卡片不再提供删除 / 作废按钮，只有只读的 8 列记录表。
+  await expect(card.locator('tbody tr').filter({ hasText: 'MANUAL-CARD2' })).toHaveCount(1);
+  await expect(card.getByRole('button')).toHaveCount(0);
+  await expect(card.getByRole('columnheader')).toHaveCount(8);
+  await expect(card.getByRole('columnheader', { name: '操作', exact: true })).toHaveCount(0);
+  await page.locator('.modal').getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  // 前端已无作废 / 删除入口，改由接口作废并删除已作废登记（保留作废审计记录）。
+  const beforeVoid = (await api.request('/api/inventory')).body;
+  const invoice2 = beforeVoid.invoiceModel.invoices.find((item: { number?: string }) => item.number === 'MANUAL-CARD2');
+  const voided = await api.command({ type: 'invoice.voidAllocated', data: { invoiceId: invoice2.id, invoiceVersion: invoice2.version, registryVersion: beforeVoid.invoiceRegistryVersion, reason: '删除发票' } });
+  expect(voided.status, JSON.stringify(voided.body)).toBe(200);
+  const afterVoid = (await api.request('/api/inventory')).body;
+  const entry = afterVoid.invoiceEntries.find((item: { registryInvoiceId: string; voidedAt?: string }) => item.registryInvoiceId === invoice2.id && item.voidedAt);
+  const deleted = await api.command({ type: 'invoice.deleteVoided', data: { entryId: entry.id, registryInvoiceId: invoice2.id, registryVersion: afterVoid.invoiceRegistryVersion } });
+  expect(deleted.status, JSON.stringify(deleted.body)).toBe(200);
+  await openLedger(page);
+  await row.getByRole('button', { name: '登记开票', exact: true }).click();
+  const emptyCard = page.locator('.modal').locator('.invoice-record-card');
+  await expect(emptyCard.locator('tbody tr')).toHaveCount(1);
+  await expect(emptyCard.getByText('暂无已开票记录')).toBeVisible();
+  await expect(emptyCard.locator('.invoice-record-head span')).toHaveText('已开票 ¥0.00 · 应开 ¥1,000.00 · 待开 ¥1,000.00');
 
   const body = (await api.request('/api/inventory')).body;
   expect(body.invoiceModel.invoices.filter((item: { number?: string }) => item.number === 'MANUAL-CARD2')).toHaveLength(0);
   const persisted = await api.readPersistedPayload();
-  const audit = persisted.inventory.invoiceRegistry.audit.find((event: { type: string }) => event.type === 'invoice.deleteAllocated');
+  // 前端已无删除按钮（旧按钮走 invoice.deleteAllocated）；现在经 API 先作废再 deleteVoided，审计记录随之为 deleteVoided。
+  const audit = persisted.inventory.invoiceRegistry.audit.find((event: { type: string; snapshot?: { invoice?: { number?: string } } }) => event.type === 'invoice.deleteVoided' && event.snapshot?.invoice?.number === 'MANUAL-CARD2');
   expect(audit).toBeTruthy();
-  expect(audit.reason).toBe('删除发票');
   expect(audit.snapshot.invoice).toMatchObject({ status: 'voided', voidedBy: audit.actorId });
 });

@@ -8,7 +8,7 @@ const customerSource = { sourceType: 'fee' as const, sourceId: 'fee', documentId
 
 function render(overrides: Partial<InventoryData> = {}, source = customerSource) {
   const data = {
-    permissions: ['invoiceLedgerView', 'invoiceLedgerEdit', 'invoiceLedgerVoid', 'invoiceLedgerDelete', 'inventoryDispatchView', 'inventorySalePrice', 'clients'],
+    permissions: ['invoiceLedgerView', 'invoiceLedgerCreate', 'inventoryDispatchView', 'inventorySalePrice', 'clients'],
     clients: [{ id: 'client', company: 'Customer A' }], suppliers: [], products: [], documents: [], invoiceEntries: [],
     invoiceManualSources: [customerSource],
     invoiceRegistryVersion: 7,
@@ -31,11 +31,13 @@ it('shows registered customer invoices with the registered expected and remainin
   expect(html).toContain('已开票 ¥500.00 · 应开 ¥1,000.00 · 待开 ¥500.00');
   expect(html).toContain('MANUAL-1');
   expect(html).toContain('已开一半');
-  expect(html).toContain('aria-label="修改发票 MANUAL-1"');
-  expect(html).toContain('aria-label="删除发票 MANUAL-1"');
+  // 票 40：记录卡片纯只读，没有修改 / 删除按钮，也没有「操作」列。
+  expect(html).not.toContain('aria-label="修改发票 MANUAL-1"');
+  expect(html).not.toContain('aria-label="删除发票 MANUAL-1"');
+  expect(html).not.toContain('>操作<');
 });
 
-it('keeps voided invoices visible and offers delete instead of edit', () => {
+it('keeps voided invoices visible without any edit or delete action', () => {
   const html = render({
     invoiceModel: {
       schemaVersion: 2,
@@ -44,8 +46,9 @@ it('keeps voided invoices visible and offers delete instead of edit', () => {
     },
   });
   expect(html).toContain('已作废');
-  expect(html).toContain('aria-label="删除发票 MANUAL-1"');
+  expect(html).not.toContain('aria-label="删除发票 MANUAL-1"');
   expect(html).not.toContain('aria-label="修改发票 MANUAL-1"');
+  expect(html).not.toContain('>操作<');
 });
 
 it('shows the empty state when the counterparty has no invoice records', () => {

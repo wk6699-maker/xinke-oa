@@ -13,19 +13,20 @@ let api: Awaited<ReturnType<typeof inventoryFixture>>;
 let vite: ChildProcess;
 let receiptAccountId: string;
 
-async function checkCorrectionRecoveryLayout(page: Page, testInfo: TestInfo) {
-  const retry = page.getByRole('button', { name: '重试原更正请求', exact: true });
-  for (const width of [320, 390, 430]) {
-    await page.setViewportSize({ width, height: 844 });
-    await retry.scrollIntoViewIfNeeded();
-    await expect(retry).toBeInViewport();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-    const banner = await retry.locator('..').boundingBox();
-    expect(banner).not.toBeNull();
-    expect(banner!.x).toBeGreaterThanOrEqual(0);
-    expect(banner!.x + banner!.width).toBeLessThanOrEqual(width + 1);
-    await page.screenshot({ path: testInfo.outputPath(`correction-recovery-${width}.png`) });
+/** 票 40：历史发票记录只能「查看」，详情弹窗纯只读——无输入控件、无修改 / 作废 / 删除按钮，窄屏不横向溢出。 */
+async function expectReadOnlyInvoiceDetail(page: Page, testInfo: TestInfo, expected: string[]) {
+  const modal = page.locator('.modal.invoice-detail-modal');
+  await expect(modal).toBeVisible();
+  await expect(modal.getByRole('heading', { name: '发票详情', exact: true })).toBeVisible();
+  for (const text of expected) await expect(modal).toContainText(text);
+  await expect(modal.locator('input, select, textarea')).toHaveCount(0);
+  await expect(modal.getByRole('button', { name: /修改|作废|删除/ })).toHaveCount(0);
+  for (const width of [1280, 320, 390, 430]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await modal.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+    if (width === 320) await page.screenshot({ path: testInfo.outputPath('invoice-detail-320.png') });
   }
+  await page.setViewportSize({ width: 1280, height: 900 });
 }
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({ browser }) => {
@@ -243,7 +244,7 @@ test('dispatch invoice status is editable at source and read only in ledger', as
   await expect(page.locator('.invoice-document-table').getByRole('row').filter({ hasText: unknownDraft.id })).toHaveCount(0);
 });
 
-test('voided invoice deletion persists and invoice history actions use icons', async ({ page }) => {
+test('invoice history rows open a read-only detail and voided invoices stay listed', async ({ page }, testInfo) => {
   // 本用例两次 reload；232 全量长跑时 Chromium 会跨 test 累积资源耗尽，
   // helper 会卸载重载重试，需要比默认 30s 更宽的预算（单跑 15.6s）。
   test.setTimeout(90_000);
@@ -267,21 +268,29 @@ test('voided invoice deletion persists and invoice history actions use icons', a
   // 采购收票记录没有「客户费用单据」「商品出库单据」两列（InvoiceLedger.tsx:179），
   // 12 个数据列加 1 个操作列共 13 个单元格。
   await expect(row.getByRole('cell')).toHaveCount(13);
-  for (const name of ['修改', '作废']) {
-    const button = row.getByRole('button', { name, exact: true });
-    await expect(button).toHaveText('');
-    await expect(button.locator('svg')).toHaveCount(1);
-    await expect(button).toHaveAttribute('title', name);
-  }
-  await expect(row.getByRole('button', { name: '删除', exact: true })).toHaveCount(0);
+  // 票 40：操作列只剩「查看」一个图标按钮，修改 / 作废 / 删除入口全部移除。
+  await expect(row.getByRole('button', { name: /修改|作废|删除/ })).toHaveCount(0);
+  const view = row.getByRole('button', { name: '查看', exact: true });
+  await expect(view).toHaveText('');
+  await expect(view.locator('svg')).toHaveCount(1);
+  await expect(view).toHaveAttribute('title', '查看');
+  await view.click();
+  await expectReadOnlyInvoiceDetail(page, testInfo, ['DELETE-VOID-TEST', '有效', 'Fixture']);
+  await page.locator('.modal.invoice-detail-modal').getByRole('button', { name: '关闭发票详情', exact: true }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
   expect((await api.command({ type: 'invoice.void', data: { entryId: saved.body.result.id, reason: 'Fixture deletion' } })).status).toBe(200);
   await reloadAndWaitForApp(page);
-  page.once('dialog', dialog => dialog.accept());
-  await row.getByRole('button', { name: '删除', exact: true }).click();
-  await expect(row).toHaveCount(0);
+  await page.getByRole('tab', { name: '采购收票记录', exact: true }).click();
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText('已作废');
+  await row.getByRole('button', { name: '查看', exact: true }).click();
+  await expectReadOnlyInvoiceDetail(page, testInfo, ['DELETE-VOID-TEST', '已作废', '作废原因：Fixture deletion']);
+  await page.locator('.modal.invoice-detail-modal').getByRole('button', { name: '关闭发票详情', exact: true }).click();
   await reloadAndWaitForApp(page);
   await expect(page.getByRole('tab', { name: '采购收票记录', exact: true })).toBeVisible();
-  await expect(row).toHaveCount(0);
+  await page.getByRole('tab', { name: '采购收票记录', exact: true }).click();
+  await expect(row).toHaveCount(1);
+  await expect(row.getByRole('button', { name: '删除', exact: true })).toHaveCount(0);
 });
 
 test('required customer fee appears in customer invoicing tab and opens selected registration', async ({ page }) => {
@@ -375,8 +384,8 @@ test('receipt method selects named funds accounts without allocation fields', as
   }
 });
 
-test('legacy standalone invoice correction preserves history and exact retry', async ({ page }, testInfo) => {
-  test.setTimeout(120000);
+test('legacy standalone invoice opens a read-only detail instead of a correction form', async ({ page }, testInfo) => {
+  test.setTimeout(90000);
   const added = await api.request('/api/inventory/commands', { type: 'invoice.add', operationId: crypto.randomUUID(), data: { standalone: true, kind: 'purchase', invoiceType: 'vat3Special', partyName: 'Correction supplier', productName: 'Legacy item', quantity: '1', amount: '100', number: 'LEGACY-CORRECTION', date: '2026-11-23', note: 'Original evidence' } });
   expect(added.status, JSON.stringify(added.body)).toBe(200);
   await page.goto('http://127.0.0.1:5219');
@@ -386,49 +395,28 @@ test('legacy standalone invoice correction preserves history and exact retry', a
   await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
   await openSidebarGroup(page, '公司台账管理');
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
-  // 更正入口是历史记录行上的「修改」图标（InvoiceLedger.tsx:272 → setLegacyEditId），
-  // 台账工具栏没有「选择更正旧登记或独立发票」下拉。
   await page.getByRole('tab', { name: '采购收票记录', exact: true }).click();
   const legacyRow = page.getByRole('row').filter({ hasText: 'LEGACY-CORRECTION' });
-  await legacyRow.getByRole('button', { name: '修改', exact: true }).click();
-  const modal = page.locator('.modal');
-  await modal.getByLabel('发票金额', { exact: true }).fill('120');
-  await modal.getByLabel('更正原因', { exact: true }).fill('Verified invoice amount');
-  for (const width of [1280, 320, 390, 430]) {
-    await page.setViewportSize({ width, height: 900 });
-    expect(await modal.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-    await expect(modal.getByRole('button', { name: '保存更正' })).toBeInViewport();
-    if (width === 320) await page.screenshot({ path: testInfo.outputPath('legacy-correction-320.png') });
-  }
-  const requests: unknown[] = [];
-  await page.route('**/api/inventory/commands', async route => {
-    const input = route.request().postDataJSON();
-    if (input.type !== 'invoice.correctLegacy') return route.continue();
-    requests.push(input);
-    if (requests.length === 1) { expect((await route.fetch()).ok()).toBe(true); await route.abort('failed'); }
-    else await route.continue();
-  });
-  await modal.getByRole('button', { name: '保存更正' }).click();
-  await expect(modal.getByRole('alert')).toBeVisible();
-  await reloadAndWaitForApp(page);
-  await checkCorrectionRecoveryLayout(page, testInfo);
-  await page.getByRole('button', { name: '重试原更正请求', exact: true }).click();
-  await expect(page.getByRole('button', { name: '重试原更正请求', exact: true })).toHaveCount(0);
-  await expect(modal).toHaveCount(0);
-  expect(requests).toHaveLength(2);
-  expect(requests[0]).toEqual(requests[1]);
-  // 变更记录弹窗在实现里没有打开入口（InvoiceLedger.tsx:247 的 historyInvoiceId 从未被 set），
-  // 改用接口核对更正前后的金额与原因。
+  // 票 40：旧独立登记的更正表单已下线，历史行只提供「查看」，弹窗纯只读。
+  await expect(legacyRow.getByRole('button', { name: /修改|作废|删除/ })).toHaveCount(0);
+  await legacyRow.getByRole('button', { name: '查看', exact: true }).click();
+  await expectReadOnlyInvoiceDetail(page, testInfo, ['LEGACY-CORRECTION', '100.00', '有效', '登记类型', '独立登记', 'Original evidence', '独立登记发票，无业务来源分配']);
+  const modal = page.locator('.modal.invoice-detail-modal');
+  await expect(modal.getByRole('button', { name: '保存更正', exact: true })).toHaveCount(0);
+  await modal.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  // 查看不会改动发票数据。
   const saved = (await api.request('/api/inventory')).body;
-  const history = (saved.invoiceHistory || []).filter(event => event.snapshot.invoice.id === added.body.result.id);
-  expect(history.some(event => event.type === 'invoice.correctLegacy' && event.reason === 'Verified invoice amount')).toBe(true);
-  expect(history.some(event => event.before?.invoice.amountMinor === 10000)).toBe(true);
-  expect(history.some(event => event.snapshot.invoice.amountMinor === 12000)).toBe(true);
+  const entry = saved.invoiceEntries.find(item => item.id === added.body.result.id);
   expect(saved.invoiceEntries.filter(item => item.id === added.body.result.id)).toHaveLength(1);
-  expect(saved.invoiceEntries.find(item => item.id === added.body.result.id).version).toBe(2);
+  expect(entry.amount).toBe(100);
+  expect(entry.voidedAt).toBeUndefined();
+  // 只有新增登记这一条历史，没有更正（invoice.correctLegacy）记录。
+  const legacyHistory = (saved.invoiceHistory || []).filter(event => event.snapshot.invoice.id === added.body.result.id);
+  expect(legacyHistory.map(event => event.type)).toEqual(['invoice.add']);
 });
 
-test('manual fee invoice allocates amounts without product quantities', async ({ page }) => {
+test('manual fee invoice allocates amounts without product quantities', async ({ page }, testInfo) => {
   test.setTimeout(90000);
   const snapshot = (await api.request('/api/state')).body;
   // 前面的用例会往 records 里加条目，PUT 是全量替换，所以按 id 取目标记录、其余原样带回，
@@ -522,26 +510,19 @@ test('manual fee invoice allocates amounts without product quantities', async ({
   const allocation = state.invoiceModel.allocations.find(item => item.invoiceId === invoice.id);
   expect(allocation.sourceType).toBe('fee');
   expect(allocation).not.toHaveProperty('quantityUnits');
-  // 更正入口是历史记录行上的「修改」图标（InvoiceLedger.tsx:272 → setEditInvoiceId），台账工具栏没有更正下拉。
-  await page.getByRole('row').filter({ hasText: 'MANUAL-BROWSER' }).getByRole('button', { name: '修改', exact: true }).click();
-  await expect(modal).toContainText('更正发票登记');
-  // 票 27：更正弹窗不再有「更正原因」输入。
-  await expect(modal.getByLabel('更正原因', { exact: true })).toHaveCount(0);
-  await expect(modal.getByLabel('发票总金额', { exact: true })).not.toHaveAttribute('readonly', '');
-  await modal.getByLabel('备注（必填）').fill('Verified manual fee invoice');
-  await modal.getByRole('button', { name: '保存登记', exact: true }).click();
-  await expect(modal).toHaveCount(0);
-  // 变更记录弹窗没有打开入口（InvoiceLedger.tsx:247 的 historyInvoiceId 从未被 set），改用接口核对。
-  const corrected = (await api.request('/api/inventory')).body;
-  const correctionHistory = (corrected.invoiceHistory || []).filter(event => event.snapshot.invoice.id === invoice.id);
-  const correctionEvent = correctionHistory.find(event => event.type === 'invoice.updateAllocated');
-  expect(correctionEvent?.snapshot.invoice.note).toBe('Verified manual fee invoice');
-  expect(correctionEvent?.reason).toBe('');
-  const correctedInvoice = corrected.invoiceModel.invoices.find(item => item.id === invoice.id);
-  expect(correctedInvoice.version).toBe(invoice.version + 1);
-  // 票 27：更正只改备注，金额与业务来源原样沿用。
-  expect(correctedInvoice.amountMinor).toBe(10000);
-  expect(corrected.invoiceModel.allocations.filter(item => item.invoiceId === invoice.id)).toEqual([
+  // 票 40：客户开票记录操作列不再提供修改 / 作废 / 删除，只保留只读「查看」。
+  const historyRow = page.getByRole('row').filter({ hasText: 'MANUAL-BROWSER' });
+  await expect(historyRow.getByRole('button', { name: /修改|作废|删除/ })).toHaveCount(0);
+  await historyRow.getByRole('button', { name: '查看', exact: true }).click();
+  await expectReadOnlyInvoiceDetail(page, testInfo, ['MANUAL-BROWSER', '100.00', '有效', '客户开票', '业务来源分配', record.id, '100.00', 'Manual fee invoice']);
+  await page.locator('.modal.invoice-detail-modal').getByRole('button', { name: '关闭发票详情', exact: true }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  // 查看不会改动发票：版本、金额与业务来源分配原样保留。
+  const viewed = (await api.request('/api/inventory')).body;
+  const viewedInvoice = viewed.invoiceModel.invoices.find(item => item.id === invoice.id);
+  expect(viewedInvoice.version).toBe(invoice.version);
+  expect(viewedInvoice.amountMinor).toBe(10000);
+  expect(viewed.invoiceModel.allocations.filter(item => item.invoiceId === invoice.id)).toEqual([
     expect.objectContaining({ sourceType: 'fee', sourceId: record.id, documentId: record.docId, amountMinor: 10000 }),
   ]);
   expect((await api.request('/api/state')).body.payload.records.find(item => item.id === record.id).amount).toBe(updated.amount);
@@ -775,16 +756,21 @@ test('manual cost requires a stable supplier and registers a purchase invoice', 
   await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
   await openSidebarGroup(page, '公司台账管理');
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
-  await page.getByRole('button', { name: '多业务登记发票', exact: true }).click();
-  await modal.getByLabel('登记类型', { exact: true }).selectOption('purchase');
-  const partyPicker = modal.getByRole('combobox', { name: '往来单位', exact: true });
-  await partyPicker.fill('Manual cost supplier');
-  await modal.getByRole('option', { name: 'Manual cost supplier', exact: true }).click();
+  // 票 40：工具栏「多业务登记发票」已删除，登记从成本行的行内「登记」入口进入，并预选该行来源。
+  await page.getByRole('tab', { name: '采购收票', exact: true }).click();
+  await expect(page.getByRole('button', { name: '多业务登记发票', exact: true })).toHaveCount(0);
+  const costRow = page.locator(`tr[data-cost-source="${cost.id}"]`);
+  await expect(costRow).toHaveCount(1);
+  await costRow.getByRole('button', { name: '登记', exact: true }).click();
+  await expect(modal).toContainText('多业务登记发票');
+  await expect(modal.getByLabel('登记类型', { exact: true })).toHaveValue('purchase');
+  await expect(modal.getByRole('combobox', { name: '往来单位', exact: true })).toHaveValue('Manual cost supplier');
   await modal.getByLabel('发票号码').fill('MANUAL-COST-BROWSER');
   await modal.getByLabel('发票总金额').fill('80');
   await modal.getByLabel('备注（必填）').fill('Manual cost purchase invoice');
-  await modal.getByRole('checkbox', { name: `选择 fee ${cost.id}`, exact: true }).check();
-  await modal.getByLabel(`分配金额 ${cost.id}`, { exact: true }).fill('80');
+  const costCheckbox = modal.getByRole('checkbox', { name: `选择 ${cost.docId} ${cost.id}`, exact: true });
+  await expect(costCheckbox).toBeChecked();
+  await expect(modal.getByLabel(`分配金额 ${cost.id}`, { exact: true })).toHaveValue('80.00');
   await modal.getByRole('button', { name: '保存登记' }).click();
   await expect(modal).toHaveCount(0);
   const inventory = (await api.request('/api/inventory')).body;
@@ -983,7 +969,7 @@ test('serialized cost references its actual purchase invoice without a second co
   expect((await api.request('/api/state')).body.payload.costs.find(item => item.id === cost.id)).toEqual(cost);
 });
 
-test('allocated invoice keeps retries exact, shares attachments and voids all allocations', async ({ page }, testInfo) => {
+test('allocated invoice keeps retries exact, shares attachments and shows read-only details after void', async ({ page }, testInfo) => {
   test.setTimeout(90000);
   const command = async (type: string, data: unknown) => {
     const response = await api.command({ type, data });
@@ -1007,15 +993,18 @@ test('allocated invoice keeps retries exact, shares attachments and voids all al
   await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
   await openSidebarGroup(page, '公司台账管理');
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
-  await page.getByRole('button', { name: '多业务登记发票', exact: true }).click();
+  // 票 40：工具栏「多业务登记发票」已删除；从采购收票商品行的「登记」进入并预选该行，再勾选第二行。
+  await expect(page.getByRole('button', { name: '多业务登记发票', exact: true })).toHaveCount(0);
+  await page.getByRole('tab', { name: '采购收票', exact: true }).click();
+  const firstLine = draft.lines[0];
+  await page.locator('.invoice-document-table tr').filter({ hasText: draft.id }).first().getByRole('button', { name: '登记', exact: true }).click();
   const modal = page.locator('.modal');
-  // 往来单位已改成 InventorySearchPicker（combobox）：输入名称后点选同名选项。
-  await modal.getByLabel('往来单位').fill('Allocation supplier');
-  await modal.getByRole('option', { name: 'Allocation supplier', exact: true }).click();
+  await expect(modal.getByRole('combobox', { name: '往来单位', exact: true })).toHaveValue('Allocation supplier');
+  await expect(modal.getByRole('checkbox', { name: `选择 ${draft.id} ${firstLine.id}`, exact: true })).toBeChecked();
   await modal.getByLabel('发票号码').fill('ALLOC-2026');
   await modal.getByLabel('发票总金额').fill('500');
   await modal.getByLabel('备注（必填）').fill('Allocation evidence');
-  for (const line of draft.lines) await modal.getByRole('checkbox', { name: `选择 ${draft.id} ${line.id}`, exact: true }).check();
+  for (const line of draft.lines.slice(1)) await modal.getByRole('checkbox', { name: `选择 ${draft.id} ${line.id}`, exact: true }).check();
   await modal.locator('input[type=file]').setInputFiles({ name: 'allocation.txt', mimeType: 'text/plain', buffer: Buffer.from('allocation evidence') });
   await expect(modal.getByRole('link', { name: 'allocation.txt' })).toBeVisible();
   for (const width of [320, 390, 430, 1280]) {
@@ -1058,76 +1047,39 @@ test('allocated invoice keeps retries exact, shares attachments and voids all al
   const response = await page.request.get(new URL((await attachment.getAttribute('href'))!, page.url()).href);
   expect(response.ok()).toBe(true);
   expect(await response.text()).toBe('allocation evidence');
-  // 更正入口改成历史页签每行的「修改」按钮（InvoiceLedger.tsx 的 aria-label="修改"），
-  // 不再是顶部的「选择更正发票」下拉。
+  // 票 40：历史行只剩「查看」，详情弹窗只读展示两条业务来源分配、备注与附件。
   const historyRow = page.getByRole('row').filter({ hasText: 'ALLOC-2026' }).first();
-  await historyRow.getByRole('button', { name: '修改', exact: true }).click();
-  await expect(modal).toContainText('更正发票登记');
-  // 票 38：更正弹窗与登记弹窗同布局，金额可改、业务来源表保留用于调整分配；更正原因仍不出现。
-  await expect(modal.getByPlaceholder('搜索单据、商品、型号或费用记录')).toBeVisible();
-  await expect(modal.getByLabel('更正原因', { exact: true })).toHaveCount(0);
-  await expect(modal.getByLabel('发票总金额')).toHaveValue('500.00');
-  await expect(modal.getByLabel('发票总金额')).not.toHaveAttribute('readonly', '');
-  await modal.getByLabel('备注（必填）').fill('Corrected allocation evidence');
-  const editRequests: unknown[] = [];
-  await page.route('**/api/inventory/commands', async route => {
-    const input = route.request().postDataJSON();
-    if (input.type !== 'invoice.updateAllocated') { await route.continue(); return; }
-    editRequests.push(input);
-    if (editRequests.length === 1) {
-      expect((await route.fetch()).ok()).toBe(true);
-      await route.abort('failed');
-    } else await route.continue();
-  });
-  await modal.getByRole('button', { name: '保存登记', exact: true }).click();
-  await expect(modal.getByRole('alert')).toBeVisible();
-  await expect(modal.getByRole('button', { name: '保存登记', exact: true })).toBeEnabled();
-  await reloadAndWaitForApp(page);
-  await checkCorrectionRecoveryLayout(page, testInfo);
-  await page.getByRole('button', { name: '重试原更正请求', exact: true }).click();
-  await expect(page.getByRole('button', { name: '重试原更正请求', exact: true })).toHaveCount(0);
-  await expect(modal).toHaveCount(0);
-  expect(editRequests).toHaveLength(2);
-  expect(editRequests[0]).toEqual(editRequests[1]);
-  await page.unroute('**/api/inventory/commands');
-  await expect(page.locator('.invoice-statistics strong').nth(0)).toHaveText('500.00');
-  // 变更记录弹窗（historyInvoiceId）已无入口，历史页签直接呈现更正后的行与附件。
-  // 行内金额是本行分配额（沿用原分配 200 + 300），发票总额看上方统计。
+  await expect(historyRow.getByRole('button', { name: /修改|作废|删除/ })).toHaveCount(0);
   await expect(historyRow).toContainText('300.00');
-  const historyAttachment = historyRow.getByRole('link', { name: 'allocation.txt' }).first();
-  expect((await page.request.get(new URL((await historyAttachment.getAttribute('href'))!, page.url()).href)).ok()).toBe(true);
-  const stateAfterEdit = (await api.request('/api/inventory')).body;
-  const editEvent = (stateAfterEdit.invoiceHistory || []).find(event => event.type === 'invoice.updateAllocated' && event.snapshot.invoice.number === 'ALLOC-2026');
-  expect(editEvent?.snapshot.invoice.note).toContain('Corrected allocation evidence');
-  expect(editEvent?.reason).toBe('');
-  // 更正沿用原业务分配：金额与两条分配都不变。
-  const editedInvoice = stateAfterEdit.invoiceModel.invoices.find(item => item.number === 'ALLOC-2026');
-  expect(editedInvoice.amountMinor).toBe(50000);
-  expect(stateAfterEdit.invoiceModel.allocations.filter(item => item.invoiceId === editedInvoice.id).map(item => item.amountMinor).sort((a, b) => a - b)).toEqual([20000, 30000]);
-  await historyRow.getByRole('button', { name: '作废', exact: true }).click();
-  await expect(modal).toContainText('作废整张发票及所有分配');
-  await modal.getByLabel('作废原因').fill('Correction');
-  const voidRequests: unknown[] = [];
-  await page.route('**/api/inventory/commands', async route => {
-    const input = route.request().postDataJSON();
-    if (input.type !== 'invoice.voidAllocated') { await route.continue(); return; }
-    voidRequests.push(input);
-    if (voidRequests.length === 1) {
-      expect((await route.fetch()).ok()).toBe(true);
-      await route.abort('failed');
-    } else await route.continue();
-  });
-  await modal.getByRole('button', { name: '确认作废', exact: true }).click();
-  await expect(modal.getByRole('alert')).toBeVisible();
-  await expect(modal.getByRole('button', { name: '确认作废', exact: true })).toBeEnabled();
-  await modal.getByRole('button', { name: '确认作废', exact: true }).click();
-  await expect(modal).toHaveCount(0);
-  expect(voidRequests).toHaveLength(2);
-  expect(voidRequests[0]).toEqual(voidRequests[1]);
-  await expect(page.getByRole('button', { name: '作废', exact: true })).toHaveCount(0);
+  await historyRow.getByRole('button', { name: '查看', exact: true }).click();
+  // 历史行是每条商品行一条登记，第一条分配 200.00 的那行就是正在查看的这一行。
+  await expectReadOnlyInvoiceDetail(page, testInfo, ['ALLOC-2026', '200.00', '有效', '业务来源分配', draft.id, firstLine.id, draft.lines[1].id, '300.00', 'Allocation evidence', 'allocation.txt']);
+  const detailModal = page.locator('.modal.invoice-detail-modal');
+  const detailAttachment = detailModal.getByRole('link', { name: 'allocation.txt' });
+  expect((await page.request.get(new URL((await detailAttachment.getAttribute('href'))!, page.url()).href)).ok()).toBe(true);
+  await detailModal.getByRole('button', { name: '关闭发票详情', exact: true }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  // 查看只读：发票金额、两条分配与版本都不变。
+  const viewed = (await api.request('/api/inventory')).body;
+  const viewedInvoice = viewed.invoiceModel.invoices.find(item => item.number === 'ALLOC-2026');
+  expect(viewedInvoice.amountMinor).toBe(50000);
+  expect(viewed.invoiceModel.allocations.filter(item => item.invoiceId === viewedInvoice.id).map(item => item.amountMinor).sort((a, b) => a - b)).toEqual([20000, 30000]);
+  expect(viewedInvoice.version).toBe(1);
+  // 票 40：前端不再提供作废入口，改由接口作废整张主票及全部业务分配；界面核对只读结果。
+  const voided = await api.command({ type: 'invoice.voidAllocated', data: { invoiceId: viewedInvoice.id, registryVersion: viewed.invoiceRegistryVersion, reason: 'Correction' } });
+  expect(voided.status, JSON.stringify(voided.body)).toBe(200);
   await reloadAndWaitForApp(page);
-  const state = await api.request('/api/inventory');
-  const rows = state.body.invoiceEntries.filter(entry => entry.number === 'ALLOC-2026');
+  await page.getByRole('tab', { name: '采购收票记录', exact: true }).click();
+  await page.getByRole('textbox', { name: '搜索发票台账管理', exact: true }).fill('ALLOC-2026');
+  await expect(page.locator('.invoice-ledger tbody tr')).toHaveCount(2);
+  await expect(page.locator('.invoice-ledger tbody')).toContainText('已作废');
+  const voidedRow = page.getByRole('row').filter({ hasText: 'ALLOC-2026' }).first();
+  await expect(voidedRow.getByRole('button', { name: /修改|作废|删除/ })).toHaveCount(0);
+  await voidedRow.getByRole('button', { name: '查看', exact: true }).click();
+  await expectReadOnlyInvoiceDetail(page, testInfo, ['ALLOC-2026', '已作废', '作废原因：Correction']);
+  await page.locator('.modal.invoice-detail-modal').getByRole('button', { name: '关闭发票详情', exact: true }).click();
+  const state = (await api.request('/api/inventory')).body;
+  const rows = state.invoiceEntries.filter(entry => entry.number === 'ALLOC-2026');
   expect(rows).toHaveLength(2);
   expect(rows.every(entry => entry.voidedAt)).toBe(true);
   expect(errors).toEqual([]);

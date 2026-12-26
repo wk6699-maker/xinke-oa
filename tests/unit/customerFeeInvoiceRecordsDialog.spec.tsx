@@ -6,16 +6,7 @@ import type { InventoryData } from '../../src/types/inventory';
 
 const feeSource = { sourceType: 'fee' as const, sourceId: 'fee', documentId: 'fee-doc', direction: 'customer' as const, partyId: 'client', expectedMinor: 100000, registeredMinor: 100000, remainingMinor: 0, version: 1, label: '工程施工', invoiceType: 'vat3General', date: '2026-11-15', recordNumber: 'SF-1' };
 
-type Actions = {
-  canEditInvoice?: boolean;
-  canDeleteInvoice?: boolean;
-  canDeleteVoided?: boolean;
-  onEditInvoice?: (invoiceId: string) => void;
-  onDeleteInvoice?: (invoiceId: string) => Promise<boolean>;
-  onDeleteVoided?: (invoiceId: string) => Promise<boolean>;
-};
-
-function render(overrides: Partial<InventoryData> = {}, source = feeSource, actions: Actions = {}) {
+function render(overrides: Partial<InventoryData> = {}, source = feeSource) {
   const data = {
     permissions: ['invoiceLedgerView', 'invoiceLedgerEdit', 'invoiceLedgerVoid', 'invoiceLedgerDelete'],
     clients: [{ id: 'client', company: 'Customer A' }], suppliers: [], products: [], documents: [], invoiceEntries: [],
@@ -35,10 +26,10 @@ function render(overrides: Partial<InventoryData> = {}, source = feeSource, acti
     },
     ...overrides,
   } as unknown as InventoryData;
-  return renderToStaticMarkup(createElement(CustomerFeeInvoiceRecordsDialog, { source, data, onClose: () => {}, ...actions }));
+  return renderToStaticMarkup(createElement(CustomerFeeInvoiceRecordsDialog, { source, data, onClose: () => {} }));
 }
 
-it('shows only this fee record\'s invoices, the totals and stays read-only when the caller passes no action handlers', () => {
+it('shows only this fee record\'s invoices and the totals, read-only', () => {
   const html = render();
   expect(html).toContain('已开票记录 · fee-doc');
   expect(html).toContain('已开票 ¥1,000.00 · 应开 ¥1,000.00 · 待开 ¥0.00');
@@ -58,23 +49,16 @@ it('keeps the view entry readable when the record has no invoice yet (totals onl
   expect(html).not.toContain('>操作<');
 });
 
-it('adds edit and delete buttons after the note column when the caller passes permissions and handlers', () => {
-  const html = render({}, feeSource, { canEditInvoice: true, canDeleteInvoice: true, canDeleteVoided: true, onEditInvoice: () => {}, onDeleteInvoice: async () => true, onDeleteVoided: async () => true });
-  expect(html).toContain('>操作<');
-  expect(html).toContain('aria-label="修改发票 MANUAL-1"');
-  expect(html).toContain('aria-label="删除发票 MANUAL-1"');
-  expect(html).not.toContain('修改发票 OTHER-1');
-  expect(html.indexOf('>备注<')).toBeLessThan(html.indexOf('>操作<'));
-});
-
-it('keeps the action column read-only when the caller has no permission flags', () => {
-  const html = render({}, feeSource, { onEditInvoice: () => {}, onDeleteInvoice: async () => true, onDeleteVoided: async () => true });
+it('stays read-only even when the user has invoice edit, void and delete permissions', () => {
+  const html = render();
   expect(html).not.toContain('>操作<');
   expect(html).not.toContain('修改发票');
   expect(html).not.toContain('删除发票');
+  expect(html).not.toContain('登记发票');
+  expect(html.indexOf('>备注<')).toBeGreaterThan(-1);
 });
 
-it('only offers the delete action for a voided invoice when the caller can delete voided records but not active ones', () => {
+it('keeps voided invoices visible but read-only', () => {
   const html = render({ invoiceModel: {
     schemaVersion: 2,
     invoices: [
@@ -86,9 +70,10 @@ it('only offers the delete action for a voided invoice when the caller can delet
       { id: 'allocation-3', invoiceId: 'invoice-3', sourceType: 'fee', sourceId: 'fee', documentId: 'fee-doc', amountMinor: 100000 },
     ],
     issues: [],
-  } }, feeSource, { canDeleteVoided: true, onDeleteVoided: async () => true });
-  expect(html).toContain('>操作<');
-  expect(html).toContain('aria-label="删除发票 MANUAL-1"');
-  expect(html).not.toContain('aria-label="删除发票 MANUAL-2"');
+  } });
+  expect(html).toContain('MANUAL-1');
+  expect(html).toContain('已作废');
+  expect(html).not.toContain('>操作<');
   expect(html).not.toContain('修改发票');
+  expect(html).not.toContain('删除发票');
 });

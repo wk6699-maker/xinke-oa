@@ -1,15 +1,11 @@
 /**
  * 发票记录卡片：展示某个方向 / 往来单位（或某条客户费用记录）的已开票 / 已收票记录与汇总。
- * 票 14 起用于「多业务登记发票」弹窗；票 23 起客户费用行操作列的「查看」弹窗复用同一张卡片。
- * 票 27 起删除 active 发票只弹一次简单确认，确认后一步完成作废并删除（保留作废审计记录）。
- * 传入操作回调（修改 / 删除）时显示操作列，不传则只读展示。
+ * 票 40 起纯只读：不再提供修改、作废、删除或登记操作，仅在「登记发票」弹窗与记录查看弹窗中展示。
  */
-import { useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Paperclip, Pencil, Trash2 } from 'lucide-react';
+import { Paperclip } from 'lucide-react';
 import { invoiceTypes } from '../../shared/invoice-ledger.mjs';
 import type { InvoiceMaster } from '../../shared/invoice-model.mjs';
-import { Modal, ScrollableRecords } from './Common';
+import { ScrollableRecords } from './Common';
 
 export type InvoiceRecordDirection = 'purchase' | 'customer';
 
@@ -20,78 +16,37 @@ export type InvoiceRecordCardProps = {
   expectedMinor: number;
   remainingMinor: number;
   allocatedMinor: (invoice: InvoiceMaster) => number;
-  disabled?: boolean;
-  registryVersion?: number;
-  canEditInvoice?: boolean;
-  /** 一步删除 active 发票（作废 + 删除）需要同时具备作废与删除权限。 */
-  canDeleteInvoice?: boolean;
-  canDeleteVoided?: boolean;
-  onRegister?: () => void;
-  onEditInvoice?: (invoiceId: string) => void;
-  onDeleteInvoice?: (invoiceId: string) => Promise<boolean>;
-  onDeleteVoided?: (invoiceId: string) => Promise<boolean>;
 };
 
-export function InvoiceRecordCard({ direction, invoices, registeredMinor, expectedMinor, remainingMinor, allocatedMinor, disabled = false, canEditInvoice = false, canDeleteInvoice = false, canDeleteVoided = false, onRegister, onEditInvoice, onDeleteInvoice, onDeleteVoided }: InvoiceRecordCardProps) {
-  const [pendingDelete, setPendingDelete] = useState<InvoiceMaster | null>(null);
-  const [recordError, setRecordError] = useState('');
-  const [recordBusy, setRecordBusy] = useState(false);
+export function InvoiceRecordCard({ direction, invoices, registeredMinor, expectedMinor, remainingMinor, allocatedMinor }: InvoiceRecordCardProps) {
   const title = direction === 'purchase' ? '已收票记录' : '已开票记录';
   const verb = direction === 'purchase' ? '已收票' : '已开票';
   const money = (minor: number) => (minor / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const canAct = canEditInvoice || canDeleteInvoice || canDeleteVoided;
-  const confirmDelete = async () => {
-    if (!pendingDelete) return;
-    setRecordError('');
-    setRecordBusy(true);
-    try {
-      const voided = pendingDelete.status === 'voided';
-      const removed = voided ? onDeleteVoided?.(pendingDelete.id) : onDeleteInvoice?.(pendingDelete.id);
-      if (!removed) throw new Error('缺少删除入口');
-      if (await removed) setPendingDelete(null);
-    } catch (cause) { setRecordError((cause as Error).message); }
-    finally { setRecordBusy(false); }
-  };
-  return <>
-    <div className="invoice-record-card" aria-label={title}>
-      <div className="invoice-record-head">
-        <strong>{title}</strong>
-        <span>{`${verb} ¥${money(registeredMinor)} · ${direction === 'purchase' ? '应收' : '应开'} ¥${money(expectedMinor)} · ${direction === 'purchase' ? '待收' : '待开'} ¥${money(remainingMinor)}`}</span>
-        {onRegister && <button type="button" className="secondary-btn small" aria-label="登记发票" title="登记发票" disabled={disabled} onClick={() => onRegister()}>登记</button>}
-      </div>
-      <ScrollableRecords>
-        <table className="invoice-record-table" aria-label={title}>
-          <thead><tr>{['发票号码', '发票日期', '发票票种', '发票金额', '已分配金额', '状态', '附件', '备注', ...(canAct ? ['操作'] : [])].map(label => <th key={label}>{label}</th>)}</tr></thead>
-          <tbody>
-            {invoices.map(invoice => {
-              const voided = invoice.status === 'voided';
-              return <tr key={invoice.id}>
-                <td>{invoice.number || '-'}</td>
-                <td>{invoice.date || '-'}</td>
-                <td>{invoice.invoiceType ? invoiceTypes[invoice.invoiceType] || invoice.invoiceType : '-'}</td>
-                <td>{(invoice.amountMinor / 100).toFixed(2)}</td>
-                <td>{(allocatedMinor(invoice) / 100).toFixed(2)}</td>
-                <td>{voided ? '已作废' : '有效'}</td>
-                <td>{(invoice.attachments || []).map(file => <a key={file.id} href={file.url} target="_blank" rel="noreferrer" title={file.name} aria-label={file.name}><Paperclip size={16} /></a>)}</td>
-                <td>{invoice.note || '-'}</td>
-                {canAct && <td>
-                  {canEditInvoice && !voided && <button type="button" className="icon-btn invoice-history-action" aria-label={`修改发票 ${invoice.number || invoice.id}`} title="修改发票" disabled={disabled} onClick={() => onEditInvoice?.(invoice.id)}><Pencil size={16} /></button>}
-                  {voided ? (canDeleteVoided && <button type="button" className="icon-btn invoice-history-action" aria-label={`删除发票 ${invoice.number || invoice.id}`} title="删除发票" disabled={disabled} onClick={() => { setRecordError(''); setPendingDelete(invoice); }}><Trash2 size={16} /></button>)
-                    : (canDeleteInvoice && <button type="button" className="icon-btn invoice-history-action" aria-label={`删除发票 ${invoice.number || invoice.id}`} title="删除发票" disabled={disabled} onClick={() => { setRecordError(''); setPendingDelete(invoice); }}><Trash2 size={16} /></button>)}
-                </td>}
-              </tr>;
-            })}
-            {!invoices.length && <tr><td colSpan={canAct ? 9 : 8}>暂无{title}</td></tr>}
-          </tbody>
-        </table>
-      </ScrollableRecords>
+  return <div className="invoice-record-card" aria-label={title}>
+    <div className="invoice-record-head">
+      <strong>{title}</strong>
+      <span>{`${verb} ¥${money(registeredMinor)} · ${direction === 'purchase' ? '应收' : '应开'} ¥${money(expectedMinor)} · ${direction === 'purchase' ? '待收' : '待开'} ¥${money(remainingMinor)}`}</span>
     </div>
-    {/* 二级确认弹窗走 portal 挂到 body：卡片可能嵌在「多业务登记发票」的 form 里，不能嵌套 form。 */}
-    {pendingDelete && typeof document !== 'undefined' && createPortal(<Modal title="删除发票" className="confirm-modal" backdropClassName="confirm-backdrop" onClose={() => { if (!recordBusy) setPendingDelete(null); }}>
-      <p className="confirm-message">确认删除这张发票？</p>
-      <p className="confirm-message">{pendingDelete.status === 'voided' ? `已作废的发票 ${pendingDelete.number || pendingDelete.id} 将被永久删除，删除后不可恢复。` : `发票 ${pendingDelete.number || pendingDelete.id} 将作废并删除，全部分配记录一并移除，删除后不可恢复。`}</p>
-      {recordError && <p role="alert">{recordError}</p>}
-      <div className="modal-actions"><button type="button" className="secondary-btn" disabled={recordBusy} onClick={() => setPendingDelete(null)}>取消</button><button type="button" className="primary-btn" disabled={recordBusy} onClick={() => void confirmDelete()}><Trash2 size={16} />确认删除</button></div>
-    </Modal>, document.body)}
-  </>;
+    <ScrollableRecords>
+      <table className="invoice-record-table" aria-label={title}>
+        <thead><tr>{['发票号码', '发票日期', '发票票种', '发票金额', '已分配金额', '状态', '附件', '备注'].map(label => <th key={label}>{label}</th>)}</tr></thead>
+        <tbody>
+          {invoices.map(invoice => {
+            const voided = invoice.status === 'voided';
+            return <tr key={invoice.id}>
+              <td>{invoice.number || '-'}</td>
+              <td>{invoice.date || '-'}</td>
+              <td>{invoice.invoiceType ? invoiceTypes[invoice.invoiceType] || invoice.invoiceType : '-'}</td>
+              <td>{(invoice.amountMinor / 100).toFixed(2)}</td>
+              <td>{(allocatedMinor(invoice) / 100).toFixed(2)}</td>
+              <td>{voided ? '已作废' : '有效'}</td>
+              <td>{(invoice.attachments || []).map(file => <a key={file.id} href={file.url} target="_blank" rel="noreferrer" title={file.name} aria-label={file.name}><Paperclip size={16} /></a>)}</td>
+              <td>{invoice.note || '-'}</td>
+            </tr>;
+          })}
+          {!invoices.length && <tr><td colSpan={8}>暂无{title}</td></tr>}
+        </tbody>
+      </table>
+    </ScrollableRecords>
+  </div>;
 }

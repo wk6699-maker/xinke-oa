@@ -132,3 +132,18 @@
 /* 票 27：采购收票行的「已收票记录」查看弹窗，与客户开票的查看弹窗同宽。 */
 .modal.purchase-invoice-records-modal { width: min(860px, calc(100vw - 24px)); }
 .purchase-invoice-records-modal .invoice-record-card { margin-top: var(--ui-space-2); }
+/* 票 40：历史发票记录操作列「查看」打开的只读详情弹窗。 */
+.modal.invoice-detail-modal { width: min(640px, calc(100vw - 24px)); padding: var(--ui-space-4); }
+.modal.invoice-detail-modal > .modal-head { min-height: 36px; margin-bottom: 10px; align-items: center; }
+.invoice-detail-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 0; }
+.invoice-detail-fields > div { display: grid; gap: 2px; min-width: 0; }
+.invoice-detail-fields dt { color: var(--ui-ink-soft); font-size: var(--ui-font-label); }
+.invoice-detail-fields dd { margin: 0; overflow-wrap: anywhere; }
+.invoice-detail-section { display: grid; gap: 4px; }
+.invoice-detail-section h4 { margin: 0; font-size: var(--ui-font-label); color: var(--ui-ink-soft); font-weight: 600; }
+.invoice-detail-section p { margin: 0; overflow-wrap: anywhere; }
+.invoice-detail-allocations { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.invoice-detail-allocations li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 8px; border-radius: 4px; background: var(--ui-surface-muted); }
+.invoice-detail-allocations strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.invoice-detail .modal-actions { display: flex; justify-content: flex-end; gap: var(--ui-space-2); }
+@media (max-width: 480px) { .invoice-detail-fields { grid-template-columns: minmax(0, 1fr); } }

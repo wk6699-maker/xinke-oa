@@ -1,5 +1,5 @@
 /**
- * 发票分配登记对话框：把一张发票的金额分配到采购入库、客户费用、商品出库等多条业务来源，并支持更正已登记的发票。
+ * 发票分配登记对话框：把一张发票的金额分配到采购入库、客户费用、商品出库等多条业务来源（票 40 起只保留新建登记，不再支持更正已登记发票）。
  */
 import { Fragment, useRef, useState, type FormEvent } from 'react';
 import './InvoiceLedger.css';
@@ -14,25 +14,23 @@ import type { InvoiceSourceSelection } from '../services/businessInvoiceSources'
 import { InvoiceRecordCard } from './InvoiceRecordCard';
 
 export type ManualInvoiceSource = NonNullable<InventoryData['invoiceManualSources']>[number];
-type Props = { data: InventoryData; initialSource?: InvoiceSourceSelection; initialDirection?: 'purchase' | 'customer'; editInvoiceId?: string; busy: boolean; error: string; onClose: () => void; onSave: (payload: unknown) => Promise<boolean>; onUpload: (files: FileList) => Promise<InventoryAttachment[]>; onRegister?: () => void; onEditInvoice?: (invoiceId: string) => void; onDeleteInvoice?: (invoiceId: string) => Promise<boolean>; onDeleteVoided?: (invoiceId: string) => Promise<boolean> };
+type Props = { data: InventoryData; initialSource?: InvoiceSourceSelection; initialDirection?: 'purchase' | 'customer'; busy: boolean; error: string; onClose: () => void; onSave: (payload: unknown) => Promise<boolean>; onUpload: (files: FileList) => Promise<InventoryAttachment[]> };
 type SourceRow = { key: string; documentId: string; displayId?: string; searchText?: string; invoiceType?: string; sourceId: string; sourceType: 'purchaseLine' | 'dispatchLine' | 'fee' | 'cost'; version: number; category: string; detail: string; groupId?: string; groupLabel?: string; amount: number; quantity: number | null; precision: number };
 const sourceKey = (sourceType: string, documentId: string | undefined, sourceId: string) => JSON.stringify([sourceType, documentId, sourceId]);
 
-export function AllocatedInvoiceDialog({ data, initialSource, initialDirection, editInvoiceId, busy, error, onClose, onSave, onUpload, onRegister, onEditInvoice, onDeleteInvoice, onDeleteVoided }: Props) {
+export function AllocatedInvoiceDialog({ data, initialSource, initialDirection, busy, error, onClose, onSave, onUpload }: Props) {
   const activeIds = new Set((data.invoiceModel?.invoices || []).filter(item => item.status === 'active').map(item => item.id));
   const initialRegistered = initialSource ? (data.invoiceModel?.allocations || []).filter(item => activeIds.has(item.invoiceId) && item.sourceType === initialSource.sourceType && item.sourceId === initialSource.sourceId && item.documentId === initialSource.documentId).reduce((sum, item) => sum + item.amountMinor, 0) : 0;
   const initialAmount = initialSource ? Math.max(0, initialSource.remainingMinor ?? initialSource.expectedMinor - initialRegistered) / 100 : 0;
-  const editing = Boolean(editInvoiceId);
-  const [original] = useState(() => data.invoiceModel?.invoices.find(item => item.id === editInvoiceId));
   const [sourceData, setSourceData] = useState(data);
-  const [direction, setDirection] = useState<string>(original?.direction || initialSource?.direction || initialDirection || 'purchase');
-  const [partyId, setPartyId] = useState(original?.partyId || initialSource?.partyId || '');
+  const [direction, setDirection] = useState<string>(initialSource?.direction || initialDirection || 'purchase');
+  const [partyId, setPartyId] = useState(initialSource?.partyId || '');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
-  const [form, setForm] = useState({ date: original?.date || new Date().toLocaleDateString('sv-SE'), number: original?.number || '', invoiceType: original?.invoiceType || '', note: original?.note || '', amount: original ? (original.amountMinor / 100).toFixed(2) : initialSource ? initialAmount.toFixed(2) : '' });
-  const [selected, setSelected] = useState<Record<string, { amount: string; quantity: string }>>(() => initialSource && !editInvoiceId && initialAmount > 0 ? { [sourceKey(initialSource.sourceType, initialSource.documentId, initialSource.sourceId)]: { amount: initialAmount.toFixed(2), quantity: initialSource.remainingQuantity === undefined ? '' : String(initialSource.remainingQuantity) } } : Object.fromEntries((data.invoiceModel?.allocations || []).filter(item => item.invoiceId === editInvoiceId).map(item => [sourceKey(item.sourceType, item.documentId, item.sourceId), { amount: (item.amountMinor / 100).toFixed(2), quantity: String((item.quantityUnits || 0) / 10 ** (item.quantityPrecision || 0)) }])));
+  const [form, setForm] = useState({ date: new Date().toLocaleDateString('sv-SE'), number: '', invoiceType: '', note: '', amount: initialSource ? initialAmount.toFixed(2) : '' });
+  const [selected, setSelected] = useState<Record<string, { amount: string; quantity: string }>>(() => initialSource && initialAmount > 0 ? { [sourceKey(initialSource.sourceType, initialSource.documentId, initialSource.sourceId)]: { amount: initialAmount.toFixed(2), quantity: initialSource.remainingQuantity === undefined ? '' : String(initialSource.remainingQuantity) } } : {});
   const [localError, setLocalError] = useState('');
-  const [files, setFiles] = useState<InventoryAttachment[]>(original?.attachments || []);
+  const [files, setFiles] = useState<InventoryAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
   const pending = useRef<{ key: string; payload: unknown } | null>(null);
   const disabled = busy || uploading;
@@ -40,10 +38,9 @@ export function AllocatedInvoiceDialog({ data, initialSource, initialDirection, 
   const permissions = kind === 'purchase' ? ['inventoryPurchaseView', 'inventoryCost'] : ['inventoryDispatchView', 'inventorySalePrice', 'clients'];
   const allowed = permissions.every(key => data.permissions.includes(key));
   const parties = kind === 'purchase' ? data.suppliers.map(item => ({ id: item.id, name: item.name })) : data.clients.map(item => ({ id: item.id, name: item.company }));
-  const originallyAllocated = (sourceType: string, documentId: string, sourceId: string) => Boolean(editInvoiceId && (sourceData.invoiceModel?.allocations || []).some(item => item.invoiceId === editInvoiceId && item.sourceType === sourceType && item.documentId === documentId && item.sourceId === sourceId));
-  const inventorySources: SourceRow[] = allowed ? sourceData.documents.filter(doc => doc.kind === kind && doc.status === 'confirmed' && (kind === 'purchase' ? doc.supplierId : doc.clientId) === partyId).flatMap(document => document.lines.filter(line => line.id && invoiceRequired(line.invoiceStatus) && (kind === 'purchase' || document.mode === 'sale' || originallyAllocated('dispatchLine', document.id, line.id))).map(line => {
+  const inventorySources: SourceRow[] = allowed ? sourceData.documents.filter(doc => doc.kind === kind && doc.status === 'confirmed' && (kind === 'purchase' ? doc.supplierId : doc.clientId) === partyId).flatMap(document => document.lines.filter(line => line.id && invoiceRequired(line.invoiceStatus) && (kind === 'purchase' || document.mode === 'sale')).map(line => {
     const product = sourceData.products.find(item => item.id === line.productId);
-    const totals = invoiceLineTotals((sourceData.invoiceEntries || []).filter(entry => !editInvoiceId || entry.registryInvoiceId !== editInvoiceId), document.id, line.productId, line.id, document.lines.filter(item => item.productId === line.productId).length === 1);
+    const totals = invoiceLineTotals(sourceData.invoiceEntries || [], document.id, line.productId, line.id, document.lines.filter(item => item.productId === line.productId).length === 1);
     const sourceType = kind === 'purchase' ? 'purchaseLine' : 'dispatchLine';
     const linkedFee = document.mode === 'linked' && document.feeDocId ? sourceData.fees.find(fee => fee.docId === document.feeDocId && fee.clientId === document.clientId) : undefined;
     const category = kind === 'purchase' ? '采购入库' : document.mode === 'linked' ? '关联费用单出库' : document.mode === 'sale' ? '独立商品销售' : '商品出库';
@@ -52,8 +49,8 @@ export function AllocatedInvoiceDialog({ data, initialSource, initialDirection, 
       category, detail, searchText: [product?.name, line.productName, product?.specification].filter(Boolean).join(' '), ...(kind === 'dispatch' && document.mode === 'linked' && document.feeDocId ? { groupId: document.feeDocId, groupLabel: linkedFee?.feeType } : {}), ...(document.mode === 'sale' && document.feeDocId ? { displayId: document.feeDocId } : {}), precision: product?.precision ?? 0,
       amount: Math.max(0, ((line.amount ?? 0) - totals.amount) / 100), quantity: Math.max(0, Number(line.quantity) - totals.quantity / 1000) };
   })) : [];
-  const activeInvoiceIds = new Set((sourceData.invoiceModel?.invoices || []).filter(item => item.status === 'active' && item.id !== editInvoiceId).map(item => item.id));
-  const manualSources: SourceRow[] = (sourceData.invoiceManualSources || []).filter(source => source.direction === direction && source.partyId === partyId && (direction !== 'customer' || source.sourceType === 'fee' || originallyAllocated(source.sourceType, source.documentId, source.sourceId))).map(source => {
+  const activeInvoiceIds = new Set((sourceData.invoiceModel?.invoices || []).filter(item => item.status === 'active').map(item => item.id));
+  const manualSources: SourceRow[] = (sourceData.invoiceManualSources || []).filter(source => source.direction === direction && source.partyId === partyId && (direction !== 'customer' || source.sourceType === 'fee')).map(source => {
     const registered = (sourceData.invoiceModel?.allocations || []).filter(item => activeInvoiceIds.has(item.invoiceId) && item.sourceType === source.sourceType && item.sourceId === source.sourceId && item.documentId === source.documentId).reduce((sum, item) => sum + item.amountMinor, 0);
     return { ...source, key: sourceKey(source.sourceType, source.documentId, source.sourceId), category: source.sourceType === 'fee' ? '客户费用' : '客户成本', detail: source.label, ...(source.sourceType === 'fee' ? { groupId: source.documentId, groupLabel: source.label } : {}), amount: Math.max(0, source.expectedMinor - registered) / 100, quantity: null, precision: 0 };
   });
@@ -68,9 +65,6 @@ export function AllocatedInvoiceDialog({ data, initialSource, initialDirection, 
     groups.set(group, [...(groups.get(group) || []), row]);
   }
   const rows = [...groups.values()].flatMap(group => [...group.filter(row => row.sourceType === 'fee'), ...group.filter(row => row.sourceType !== 'fee')]);
-  const canEditInvoice = data.permissions.includes('invoiceLedgerEdit');
-  const canVoidInvoice = data.permissions.includes('invoiceLedgerVoid');
-  const canDeleteVoided = data.permissions.includes('invoiceLedgerDelete');
   const recordInvoices = (data.invoiceModel?.invoices || []).filter(item => item.direction === direction && item.partyId === partyId);
   const recordRegisteredMinor = recordInvoices.filter(item => item.status === 'active').reduce((sum, item) => sum + item.amountMinor, 0);
   const recordExpectedMinor = (data.invoiceManualSources || []).filter(source => source.direction === direction && source.partyId === partyId).reduce((sum, source) => sum + source.expectedMinor, 0);
@@ -84,7 +78,7 @@ export function AllocatedInvoiceDialog({ data, initialSource, initialDirection, 
     event.preventDefault(); setLocalError('');
     if (disabled) return;
     try {
-      if (!editing && !parties.some(item => item.id === partyId)) throw new Error('请搜索并选择往来单位');
+      if (!parties.some(item => item.id === partyId)) throw new Error('请搜索并选择往来单位');
       if (!invoiceType || !invoiceTypes[invoiceType]) throw new Error('请选择发票票种');
       const key = JSON.stringify({ direction, partyId, form, selected, files });
       // A lost response must retry the exact source and registry versions.
@@ -101,7 +95,7 @@ export function AllocatedInvoiceDialog({ data, initialSource, initialDirection, 
           });
       if (!allocations.length) throw new Error('请选择业务来源');
       if (allocations.reduce((sum, item) => sum + item.amountMinor, 0) !== invoiceMinorUnits(form.amount)) throw new Error('业务分配合计必须等于发票金额');
-      const payload = { ...form, invoiceType, direction, amountMinor: invoiceMinorUnits(form.amount), allocations, attachments: files, registryVersion: sourceData.invoiceRegistryVersion || 1, ...(editInvoiceId ? { invoiceId: editInvoiceId, invoiceVersion: sourceData.invoiceModel?.invoices.find(item => item.id === editInvoiceId)?.version } : {}) };
+      const payload = { ...form, invoiceType, direction, amountMinor: invoiceMinorUnits(form.amount), allocations, attachments: files, registryVersion: sourceData.invoiceRegistryVersion || 1 };
       pending.current = { key, payload };
       if (await onSave(payload)) onClose();
     } catch (cause) { setLocalError((cause as Error).message); }
@@ -113,22 +107,14 @@ export function AllocatedInvoiceDialog({ data, initialSource, initialDirection, 
     catch (cause) { setLocalError((cause as Error).message); }
     finally { setUploading(false); }
   };
-  const partyName = parties.find(item => item.id === partyId)?.name || partyId || '-';
-  const directionLabel = direction === 'purchase' ? '采购收票' : '客户开票';
-  const canDeleteInvoice = canVoidInvoice && canDeleteVoided;
-  const recordCard = partyId ? <InvoiceRecordCard direction={direction === 'purchase' ? 'purchase' : 'customer'} invoices={recordInvoices} registeredMinor={recordRegisteredMinor} expectedMinor={recordExpectedMinor} remainingMinor={recordRemainingMinor} allocatedMinor={recordAllocatedMinor} disabled={disabled} registryVersion={data.invoiceRegistryVersion || 1} canEditInvoice={canEditInvoice} canDeleteInvoice={canDeleteInvoice} canDeleteVoided={canDeleteVoided} onRegister={editInvoiceId ? onRegister : undefined} onEditInvoice={onEditInvoice} onDeleteInvoice={onDeleteInvoice} onDeleteVoided={onDeleteVoided} /> : <div className="invoice-record-card" aria-label={direction === 'purchase' ? '已收票记录' : '已开票记录'}><div className="invoice-record-head"><strong>{direction === 'purchase' ? '已收票记录' : '已开票记录'}</strong><span>请先选择往来单位</span></div></div>;
-  return <Modal title={editInvoiceId ? '更正发票登记' : '多业务登记发票'} onClose={() => { if (!disabled) onClose(); }}>
+  const recordCard = partyId ? <InvoiceRecordCard direction={direction === 'purchase' ? 'purchase' : 'customer'} invoices={recordInvoices} registeredMinor={recordRegisteredMinor} expectedMinor={recordExpectedMinor} remainingMinor={recordRemainingMinor} allocatedMinor={recordAllocatedMinor} /> : <div className="invoice-record-card" aria-label={direction === 'purchase' ? '已收票记录' : '已开票记录'}><div className="invoice-record-head"><strong>{direction === 'purchase' ? '已收票记录' : '已开票记录'}</strong><span>请先选择往来单位</span></div></div>;
+  return <Modal title="多业务登记发票" onClose={() => { if (!disabled) onClose(); }}>
     <form className="invoice-form invoice-allocation-form" onSubmit={save}>
       <fieldset disabled={disabled}>
         {recordCard}
         <div className="invoice-form-grid">
-          {editing ? <>
-            <label>登记类型<input aria-label="登记类型" readOnly value={directionLabel} /></label>
-            <label>往来单位<input aria-label="往来单位" readOnly value={partyName} /></label>
-          </> : <>
-            <label>登记类型<select aria-label="登记类型" value={direction} onChange={event => { setDirection(event.target.value); setPartyId(''); setSelected({}); setPage(1); }}><option value="purchase">采购收票</option><option value="customer">客户开票</option></select></label>
-            <label>往来单位<InventorySearchPicker key={direction} name="往来单位" placeholder={kind === 'purchase' ? '请选择或输入上下游名称' : '请选择或输入客户名称'} options={parties} value={partyId} onChange={id => { if (id !== partyId) { setPartyId(id); setSelected({}); setPage(1); } }} /></label>
-          </>}
+          <label>登记类型<select aria-label="登记类型" value={direction} onChange={event => { setDirection(event.target.value); setPartyId(''); setSelected({}); setPage(1); }}><option value="purchase">采购收票</option><option value="customer">客户开票</option></select></label>
+          <label>往来单位<InventorySearchPicker key={direction} name="往来单位" placeholder={kind === 'purchase' ? '请选择或输入上下游名称' : '请选择或输入客户名称'} options={parties} value={partyId} onChange={id => { if (id !== partyId) { setPartyId(id); setSelected({}); setPage(1); } }} /></label>
           <label>发票号码<input required maxLength={100} value={form.number} onChange={event => setForm({ ...form, number: event.target.value })} /></label>
           <label>发票日期<input required type="date" value={form.date} onChange={event => setForm({ ...form, date: event.target.value })} /></label>
           <label>发票票种<select required value={invoiceType} onChange={event => setForm({ ...form, invoiceType: event.target.value })}><option value="" disabled>{selectedTypes.size > 1 ? '业务票种不一致，请选择' : '请选择发票票种'}</option>{Object.entries(invoiceTypes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
@@ -156,7 +142,7 @@ export function AllocatedInvoiceDialog({ data, initialSource, initialDirection, 
         <div className="invoice-files">{files.map(file => <span key={file.id}><a href={file.url} target="_blank" rel="noreferrer">{file.name}</a><button type="button" className="icon-btn" aria-label={`移除${file.name}`} onClick={() => setFiles(current => current.filter(item => item.id !== file.id))}><X size={14} /></button></span>)}</div>
       </fieldset>
       {(localError || error) && <p role="alert">{localError || error}</p>}
-      <footer><button disabled={disabled}>{disabled ? '处理中…' : '保存登记'}</button>{!editing && (localError || error) && <button type="button" disabled={disabled} onClick={() => { pending.current = null; setSourceData(data); setSelected({}); setLocalError(''); }}>更新业务来源</button>}</footer>
+      <footer><button disabled={disabled}>{disabled ? '处理中…' : '保存登记'}</button>{(localError || error) && <button type="button" disabled={disabled} onClick={() => { pending.current = null; setSourceData(data); setSelected({}); setLocalError(''); }}>更新业务来源</button>}</footer>
     </form>
   </Modal>;
 }
