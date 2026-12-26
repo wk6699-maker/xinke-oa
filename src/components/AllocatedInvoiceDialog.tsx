@@ -11,6 +11,7 @@ import { invoiceLineTotals, invoiceRequired, invoiceTypes } from '../../shared/i
 import { invoiceMinorUnits, invoiceQuantityUnits } from '../../shared/invoice-model.mjs';
 import type { InvoiceMaster } from '../../shared/invoice-model.mjs';
 import type { InvoiceSourceSelection } from '../services/businessInvoiceSources';
+import { followInvoiceTotalAmount, invoiceAllocationAmountMinor } from '../services/invoiceAllocationAmounts';
 import { InvoiceRecordCard } from './InvoiceRecordCard';
 
 export type ManualInvoiceSource = NonNullable<InventoryData['invoiceManualSources']>[number];
@@ -74,6 +75,20 @@ export function AllocatedInvoiceDialog({ data, initialSource, initialDirection, 
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   const visibleRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  // 票 39：改「发票总金额」时，已勾选业务来源的分配金额按当前比例跟着重算（逐行不超过可登记金额）。
+  const changeTotalAmount = (amount: string) => {
+    setForm({ ...form, amount });
+    const totalMinor = invoiceAllocationAmountMinor(amount);
+    if (totalMinor === null) return;
+    const allocations = Object.entries(selected).flatMap(([key, values]) => {
+      const source = sources.find(item => item.key === key);
+      if (!source) return [];
+      return [{ key, amountMinor: invoiceAllocationAmountMinor(values.amount) ?? 0, maxMinor: Math.round(source.amount * 100) }];
+    });
+    const followed = followInvoiceTotalAmount(totalMinor, allocations);
+    if (!followed) return;
+    setSelected(current => Object.fromEntries(Object.entries(current).map(([key, values]) => [key, followed[key] === undefined ? values : { ...values, amount: (followed[key] / 100).toFixed(2) }])));
+  };
   const save = async (event: FormEvent) => {
     event.preventDefault(); setLocalError('');
     if (disabled) return;
@@ -118,7 +133,7 @@ export function AllocatedInvoiceDialog({ data, initialSource, initialDirection, 
           <label>发票号码<input required maxLength={100} value={form.number} onChange={event => setForm({ ...form, number: event.target.value })} /></label>
           <label>发票日期<input required type="date" value={form.date} onChange={event => setForm({ ...form, date: event.target.value })} /></label>
           <label>发票票种<select required value={invoiceType} onChange={event => setForm({ ...form, invoiceType: event.target.value })}><option value="" disabled>{selectedTypes.size > 1 ? '业务票种不一致，请选择' : '请选择发票票种'}</option>{Object.entries(invoiceTypes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-          <label>发票总金额<input required type="number" min="0.01" step="0.01" value={form.amount} onChange={event => setForm({ ...form, amount: event.target.value })} /></label>
+          <label>发票总金额<input required type="number" min="0.01" step="0.01" value={form.amount} onChange={event => changeTotalAmount(event.target.value)} /></label>
         </div>
         <label>业务来源<input placeholder="搜索单据、商品、型号或费用记录" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
         {!allowed && !manualSources.length && <p role="status">无权查看该方向的库存业务来源</p>}

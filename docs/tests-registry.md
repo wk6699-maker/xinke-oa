@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：233 个文件；E2E：53 个文件。
+单元：234 个文件；E2E：53 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -129,6 +129,7 @@
 - `tests/unit/inventoryScopedPermissions.spec.ts`
 - `tests/unit/inventorySettlement.spec.ts`
 - `tests/unit/inventorySources.spec.ts`
+- `tests/unit/invoiceAllocationAmounts.spec.ts` —— 票 39：改发票总金额时已勾选业务来源的分配金额按当前比例跟着重算（`followInvoiceTotalAmount`：按比例分摊、逐行封顶可登记金额后溢出再分、合计精确等于总金额、全 0 时按可登记金额比例、总金额非法或无行返回 null；`invoiceAllocationAmountMinor` 元转分与非法输入返回 null）。
 - `tests/unit/invoiceAllocationAudit.spec.ts`
 - `tests/unit/invoiceAllocationValidation.spec.ts`
 - `tests/unit/invoiceBusinessLinks.spec.ts`
@@ -269,7 +270,7 @@
 - `tests/e2e/inventory-zoom-buttons.spec.ts`
 - `tests/e2e/inventory.spec.ts` —— 票 33：采购入库筛选用例断言列头顺序 上下游 / 日期 / 单号 / 业务类型 / 商品数量 / 状态 / 采购金额 / 付款状态 / 发票状态 / 版本 / 操作员 / 操作。
 - `tests/e2e/inventoryCategories.spec.ts`
-- `tests/e2e/invoice-allocation.spec.ts` —— 票 40：登记只从行内入口进入（工具栏「多业务登记发票」已删）；历史行操作列只剩图标「查看」，打开只读发票详情（无输入控件、无修改/作废/删除按钮）；作废与删除改由 API 触发，弹窗仍展示已作废发票与作废原因。
+- `tests/e2e/invoice-allocation.spec.ts` —— 票 39 / 40：登记只从行内入口进入（工具栏「多业务登记发票」已删）；历史行操作列只剩图标「查看」，打开只读发票详情（无输入控件、无修改/作废/删除按钮）；作废与删除改由 API 触发，弹窗仍展示已作废发票与作废原因。末尾「changing the invoice total amount makes checked allocations follow it」：勾选两条来源（200.00 / 300.00）后改发票总金额 450 → 分配 180.00 / 270.00、改 100 → 40.00 / 60.00、改 600（超过可登记合计）各自封顶 200.00 / 300.00，保存后 amountMinor 45000 与分配 [18000,27000]；更正弹窗里改 300 → 120.00 / 180.00，保存后 amountMinor 30000 与分配 [12000,18000]。
 - `tests/e2e/customer-fee-invoice-records.spec.ts` —— 票 23 / 29 / 40：客户开票 tab 的客户费用行操作列「查看」按钮（APP 5396、fixture 19461）：打开 `.modal.customer-fee-invoice-records-modal`，标题「已开票记录 · fee」，空态汇总 0.00/1,000.00/1,000.00、8 列无「操作」列；登记开票 1000 后待开 0.00、登记开票按钮消失但查看按钮仍在，弹窗显示 VIEW-CARD 与备注、纯只读（无输入控件、无修改/作废/删除按钮）；作废与删除经 API（invoice.voidAllocated → invoice.deleteVoided）后重开弹窗变空态并刷新为 已开票 0.00 · 应开 1,000.00 · 待开 1,000.00，审计留 `invoice.deleteVoided`。
 - `tests/e2e/invoice-allocation-record-card.spec.ts` —— 票 40：记录卡片纯只读（8 列、无操作列、无按钮）；作废与删除经 API（invoice.voidAllocated → invoice.deleteVoided）后卡片回到空态，审计为 deleteVoided。
 - `tests/e2e/invoice-ledger.spec.ts` —— 票 40：作废独立登记发票改经 API 触发；查看该行详情为只读（已作废 + 作废原因），无修改/作废按钮。
