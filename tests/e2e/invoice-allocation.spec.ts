@@ -1132,3 +1132,76 @@ test('allocated invoice keeps retries exact, shares attachments and voids all al
   expect(rows.every(entry => entry.voidedAt)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('changing the invoice total amount makes checked allocations follow it', async ({ page }) => {
+  test.setTimeout(120000);
+  const command = async (type: string, data: unknown) => {
+    const response = await api.command({ type, data });
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
+    return response.body.result;
+  };
+  const product = await command('product.save', { name: 'Follow amount product', unit: '台' });
+  const secondProduct = await command('product.save', { name: 'Follow amount product two', unit: '台' });
+  const supplier = await command('supplier.save', { name: 'Follow amount supplier' });
+  const draft = await command('document.save', { kind: 'purchase', date: '2026-11-22', supplierId: supplier.id, lines: [
+    { productId: product.id, quantity: '2', unitPrice: '100', invoiceStatus: 'vat13Special' },
+    { productId: secondProduct.id, quantity: '3', unitPrice: '100', invoiceStatus: 'vat13Special' },
+  ] });
+  await command('document.confirm', { id: draft.id, version: draft.version });
+  await page.goto('http://127.0.0.1:5219');
+  await page.getByLabel(/用户名|账号/).fill('admin');
+  await page.locator('input[autocomplete="current-password"]').fill(api.password);
+  await page.getByRole('button', { name: '进入工作台' }).click();
+  await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
+  await openSidebarGroup(page, '公司台账管理');
+  await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
+  await page.getByRole('button', { name: '多业务登记发票', exact: true }).click();
+  const modal = page.locator('.modal');
+  await modal.getByLabel('往来单位').fill('Follow amount supplier');
+  await modal.getByRole('option', { name: 'Follow amount supplier', exact: true }).click();
+  await modal.getByLabel('发票号码').fill('FOLLOW-2026');
+  const [firstLine, secondLine] = draft.lines;
+  const firstAmount = modal.getByLabel(`分配金额 ${firstLine.id}`, { exact: true });
+  const secondAmount = modal.getByLabel(`分配金额 ${secondLine.id}`, { exact: true });
+  await modal.getByRole('checkbox', { name: `选择 ${draft.id} ${firstLine.id}`, exact: true }).check();
+  await modal.getByRole('checkbox', { name: `选择 ${draft.id} ${secondLine.id}`, exact: true }).check();
+  await expect(firstAmount).toHaveValue('200.00');
+  await expect(secondAmount).toHaveValue('300.00');
+  // 票 39：改发票总金额，已勾选的两条来源按 200:300 的比例跟着重算。
+  await modal.getByLabel('发票总金额').fill('450');
+  await expect(firstAmount).toHaveValue('180.00');
+  await expect(secondAmount).toHaveValue('270.00');
+  await modal.getByLabel('发票总金额').fill('100');
+  await expect(firstAmount).toHaveValue('40.00');
+  await expect(secondAmount).toHaveValue('60.00');
+  // 总金额超过两条来源的可登记合计（200 + 300）时各自封顶，不会被放大到可登记金额以上。
+  await modal.getByLabel('发票总金额').fill('600');
+  await expect(firstAmount).toHaveValue('200.00');
+  await expect(secondAmount).toHaveValue('300.00');
+  await modal.getByLabel('发票总金额').fill('450');
+  await expect(firstAmount).toHaveValue('180.00');
+  await expect(secondAmount).toHaveValue('270.00');
+  await modal.getByLabel('备注（必填）').fill('Follow amount evidence');
+  await modal.getByRole('button', { name: '保存登记', exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  const saved = (await api.request('/api/inventory')).body;
+  const invoice = saved.invoiceModel.invoices.find(item => item.number === 'FOLLOW-2026');
+  expect(invoice.amountMinor).toBe(45000);
+  expect(saved.invoiceModel.allocations.filter(item => item.invoiceId === invoice.id).map(item => item.amountMinor).sort((a, b) => a - b)).toEqual([18000, 27000]);
+  // 更正弹窗里改发票总金额同样联动：450 → 300，分配跟着变成 120.00 与 180.00。
+  await page.getByRole('tab', { name: '采购收票记录', exact: true }).click();
+  await page.getByRole('textbox', { name: '搜索发票台账管理', exact: true }).fill('FOLLOW-2026');
+  await page.getByRole('row').filter({ hasText: 'FOLLOW-2026' }).first().getByRole('button', { name: '修改', exact: true }).click();
+  await expect(modal).toContainText('更正发票登记');
+  await expect(firstAmount).toHaveValue('180.00');
+  await expect(secondAmount).toHaveValue('270.00');
+  await modal.getByLabel('发票总金额').fill('300');
+  await expect(firstAmount).toHaveValue('120.00');
+  await expect(secondAmount).toHaveValue('180.00');
+  await modal.getByRole('button', { name: '保存登记', exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  const corrected = (await api.request('/api/inventory')).body;
+  const edited = corrected.invoiceModel.invoices.find(item => item.number === 'FOLLOW-2026');
+  expect(edited.amountMinor).toBe(30000);
+  expect(corrected.invoiceModel.allocations.filter(item => item.invoiceId === edited.id).map(item => item.amountMinor).sort((a, b) => a - b)).toEqual([12000, 18000]);
+});
