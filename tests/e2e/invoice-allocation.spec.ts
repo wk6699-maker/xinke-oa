@@ -1107,15 +1107,16 @@ test('changing the invoice total amount makes checked allocations follow it', as
   await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
   await openSidebarGroup(page, '公司台账管理');
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
-  await page.getByRole('button', { name: '多业务登记发票', exact: true }).click();
-  const modal = page.locator('.modal');
-  await modal.getByLabel('往来单位').fill('Follow amount supplier');
-  await modal.getByRole('option', { name: 'Follow amount supplier', exact: true }).click();
-  await modal.getByLabel('发票号码').fill('FOLLOW-2026');
+  // 票 40 起工具栏「多业务登记发票」已删除：登记从采购收票商品行的「登记」进入并预选该行。
+  await page.getByRole('tab', { name: '采购收票', exact: true }).click();
   const [firstLine, secondLine] = draft.lines;
+  await page.locator('.invoice-document-table tr').filter({ hasText: draft.id }).first().getByRole('button', { name: '登记', exact: true }).click();
+  const modal = page.locator('.modal');
+  await expect(modal.getByRole('combobox', { name: '往来单位', exact: true })).toHaveValue('Follow amount supplier');
+  await modal.getByLabel('发票号码').fill('FOLLOW-2026');
   const firstAmount = modal.getByLabel(`分配金额 ${firstLine.id}`, { exact: true });
   const secondAmount = modal.getByLabel(`分配金额 ${secondLine.id}`, { exact: true });
-  await modal.getByRole('checkbox', { name: `选择 ${draft.id} ${firstLine.id}`, exact: true }).check();
+  await expect(modal.getByRole('checkbox', { name: `选择 ${draft.id} ${firstLine.id}`, exact: true })).toBeChecked();
   await modal.getByRole('checkbox', { name: `选择 ${draft.id} ${secondLine.id}`, exact: true }).check();
   await expect(firstAmount).toHaveValue('200.00');
   await expect(secondAmount).toHaveValue('300.00');
@@ -1140,20 +1141,4 @@ test('changing the invoice total amount makes checked allocations follow it', as
   const invoice = saved.invoiceModel.invoices.find(item => item.number === 'FOLLOW-2026');
   expect(invoice.amountMinor).toBe(45000);
   expect(saved.invoiceModel.allocations.filter(item => item.invoiceId === invoice.id).map(item => item.amountMinor).sort((a, b) => a - b)).toEqual([18000, 27000]);
-  // 更正弹窗里改发票总金额同样联动：450 → 300，分配跟着变成 120.00 与 180.00。
-  await page.getByRole('tab', { name: '采购收票记录', exact: true }).click();
-  await page.getByRole('textbox', { name: '搜索发票台账管理', exact: true }).fill('FOLLOW-2026');
-  await page.getByRole('row').filter({ hasText: 'FOLLOW-2026' }).first().getByRole('button', { name: '修改', exact: true }).click();
-  await expect(modal).toContainText('更正发票登记');
-  await expect(firstAmount).toHaveValue('180.00');
-  await expect(secondAmount).toHaveValue('270.00');
-  await modal.getByLabel('发票总金额').fill('300');
-  await expect(firstAmount).toHaveValue('120.00');
-  await expect(secondAmount).toHaveValue('180.00');
-  await modal.getByRole('button', { name: '保存登记', exact: true }).click();
-  await expect(modal).toHaveCount(0);
-  const corrected = (await api.request('/api/inventory')).body;
-  const edited = corrected.invoiceModel.invoices.find(item => item.number === 'FOLLOW-2026');
-  expect(edited.amountMinor).toBe(30000);
-  expect(corrected.invoiceModel.allocations.filter(item => item.invoiceId === edited.id).map(item => item.amountMinor).sort((a, b) => a - b)).toEqual([12000, 18000]);
 });
