@@ -3,6 +3,7 @@
  * 「已收票 / 应收 / 待收」汇总，卡片样式与「多业务登记发票」弹窗里的已收票记录卡片一致。
  */
 import { invoiceTypes } from '../../shared/invoice-ledger.mjs';
+import { invoiceQuantityThousandths } from '../../shared/invoice-model.mjs';
 import type { InventoryData } from '../types/inventory';
 import { Modal } from './Common';
 import { InvoiceRecordCard } from './InvoiceRecordCard';
@@ -25,9 +26,18 @@ export function PurchaseInvoiceRecordsDialog({ source, data, onClose }: { source
   const invoices = (data.invoiceModel?.invoices || []).filter(invoice => invoice.direction === 'purchase' && invoice.partyId === source.partyId
     && (data.invoiceModel?.allocations || []).some(allocation => allocation.invoiceId === invoice.id && sameSource(allocation)));
   const allocatedMinor = (invoice: (typeof invoices)[number]) => (data.invoiceModel?.allocations || []).filter(item => item.invoiceId === invoice.id && sameSource(item)).reduce((sum, item) => sum + item.amountMinor, 0);
+  // 票 41：该发票对本采购来源的登记数量（历史数量按各自精度换算到千分位）；无数量登记返回 null。
+  const allocatedQuantity = (invoice: (typeof invoices)[number]) => {
+    let total: number | null = null;
+    for (const item of (data.invoiceModel?.allocations || []).filter(allocation => allocation.invoiceId === invoice.id && sameSource(allocation))) {
+      const units = invoiceQuantityThousandths(item.quantityUnits ?? NaN, item.quantityPrecision ?? NaN);
+      if (units !== null) total = (total ?? 0) + units;
+    }
+    return total;
+  };
   return <Modal title={`已收票记录 · ${source.documentId}`} onClose={onClose} className="purchase-invoice-records-modal">
     <p className="invoice-record-meta">{[source.label?.trim() || '采购业务', source.invoiceType && invoiceTypes[source.invoiceType] || '需要发票', `采购单据 ${source.documentId}`].join(' · ')}</p>
-    <InvoiceRecordCard direction="purchase" invoices={invoices} registeredMinor={source.registeredMinor} expectedMinor={source.expectedMinor} remainingMinor={source.remainingMinor} allocatedMinor={allocatedMinor} />
+    <InvoiceRecordCard direction="purchase" invoices={invoices} registeredMinor={source.registeredMinor} expectedMinor={source.expectedMinor} remainingMinor={source.remainingMinor} allocatedMinor={allocatedMinor} allocatedQuantity={allocatedQuantity} />
     <div className="modal-actions"><button type="button" className="secondary-btn" aria-label="关闭已收票记录" onClick={onClose}>关闭</button></div>
   </Modal>;
 }

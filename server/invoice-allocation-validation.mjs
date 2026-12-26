@@ -52,8 +52,12 @@ export function validateInvoiceAllocationProposal(model, proposal, sources, requ
         || !positiveInteger(allocation.quantityUnits) || allocation.quantityPrecision !== source.quantityPrecision) throw new Error('业务分配数量或精度不正确');
       let previousUnits = 0n;
       for (const item of existing) {
-        if (!Number.isSafeInteger(item.quantityUnits) || item.quantityUnits < 0 || item.quantityPrecision !== source.quantityPrecision) throw new Error('历史发票数量待核实');
-        previousUnits += BigInt(item.quantityUnits);
+        if (!Number.isSafeInteger(item.quantityUnits) || item.quantityUnits < 0 || ![0, 1, 2, 3].includes(item.quantityPrecision)) throw new Error('历史发票数量待核实');
+        // 票 41：采购登记数量改为千分位精度后，按商品精度登记的历史数量需换算后累计；
+        // 客户开票仍要求精度一致，不做放宽。
+        const scale = source.quantityPrecision - item.quantityPrecision;
+        if (scale < 0 || (scale > 0 && source.sourceType !== 'purchaseLine')) throw new Error('历史发票数量待核实');
+        previousUnits += BigInt(item.quantityUnits) * 10n ** BigInt(scale);
       }
       if (previousUnits + BigInt(allocation.quantityUnits) > BigInt(source.quantityUnits)) throw new Error('累计发票数量不能超过业务数量');
     } else if (allocation.quantityUnits != null || allocation.quantityPrecision != null) {

@@ -28,11 +28,12 @@ export function businessInvoiceSource(data: InventoryData, source: BusinessInvoi
   const products = data.products.filter(item => item.id === line.productId);
   if (products.length !== 1) return;
   const product = products[0];
-  const quantity = Number(line.quantity);
-  if (!product || !Number.isFinite(quantity) || quantity <= 0) return;
+  if (!product || !Number.isFinite(Number(line.quantity)) || Number(line.quantity) <= 0) return;
   try { invoiceQuantityUnits(line.quantity, product.precision); } catch { return; }
+  // 票 41：采购收票登记数量按千分位精度计算剩余；客户开票仍按商品精度。
+  const quantity = purchase ? Math.round(Number(line.quantity) * 1000) : Number(line.quantity);
   // Include legacy registrations in the same remaining quota as native allocations.
   const totals = invoiceLineTotals(data.invoiceEntries || [], document.id, line.productId, line.id, document.lines.filter(item => item.productId === line.productId).length === 1);
   return { ...source, recordNumber: line.recordNumber, direction: purchase ? 'purchase' : 'customer', partyId, expectedMinor: line.amount!, version: document.version,
-    label: `${product.name} ${product.specification}`, remainingMinor: Math.max(0, line.amount! - totals.amount), remainingQuantity: Math.max(0, quantity - totals.quantity / 1000) };
+    label: `${product.name} ${product.specification}`, remainingMinor: Math.max(0, line.amount! - totals.amount), remainingQuantity: purchase ? Math.max(0, quantity - totals.quantity) / 1000 : Math.max(0, quantity - totals.quantity / 1000) };
 }

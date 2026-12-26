@@ -8,6 +8,8 @@ export const invoiceModelVersion: 2;
 export function invoiceRequirement(value?: string | { status?: string; invoiceType?: string }): InvoiceRequirement;
 export function invoiceMinorUnits(value: string | number): number;
 export function invoiceQuantityUnits(value: string | number, precision: number): number;
+export function invoiceQuantityThousandths(quantityUnits: number, quantityPrecision: number): number | null;
+export function formatInvoiceQuantity(quantityUnits: number): string;
 export function invoiceSourceQuantityProgress(model: InvoiceModel, source: InvoiceSource, expectedUnits: number, precision: number): { expectedUnits: number; precision: number; registeredUnits: number; unknownAllocations: number; remainingUnits: number | null; excessUnits: number; status: 'unknown' | 'pending' | 'partial' | 'registered' };
 export function legacyInvoiceModel(inventory: { invoiceEntries?: InvoiceEntry[]; documents?: (Omit<InventoryDocument, 'lines'> & { lines: (InventoryDocument['lines'][number] & { id?: string })[] })[] }): InvoiceModel;
 export function invoiceModelTotals(model: InvoiceModel): { purchaseMinor: number; customerMinor: number; standalonePurchaseMinor: number; standaloneCustomerMinor: number };

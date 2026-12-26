@@ -16,7 +16,7 @@ function fixture() {
 
 const allocate = () => ({ type: 'invoice.allocate', operationId: crypto.randomUUID(), data: {
   registryVersion: 1, direction: 'purchase', number: 'N-1', amountMinor: 16000, note: 'Invoice', invoiceType: 'vat13Special', date: '2026-11-21',
-  allocations: ['one', 'two'].map(sourceId => ({ sourceType: 'purchaseLine', sourceId, documentId: 'doc', version: 1, amountMinor: 8000, quantityUnits: 8, quantityPrecision: 0 })),
+  allocations: ['one', 'two'].map(sourceId => ({ sourceType: 'purchaseLine', sourceId, documentId: 'doc', version: 1, amountMinor: 8000, quantityUnits: 8000, quantityPrecision: 3 })),
 } });
 const legacy = () => ({ type: 'invoice.add', operationId: crypto.randomUUID(), data: { documentId: 'doc', productId: 'p', lineId: 'one', version: 1, quantity: '1', amount: '10', number: 'L-1', note: 'Legacy', date: '2026-11-21' } });
 

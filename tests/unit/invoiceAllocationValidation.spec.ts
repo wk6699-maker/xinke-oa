@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { validateInvoiceAllocationProposal } from '../../server/invoice-allocation-validation.mjs';
 
 function fixture() {
-  const sources = ['one', 'two'].map(sourceId => ({ sourceType: 'purchaseLine', sourceId, documentId: 'doc', direction: 'purchase', partyId: 'supplier', expectedMinor: 10000, version: 2, quantityUnits: 10, quantityPrecision: 0 }));
-  const proposal = { direction: 'purchase', number: ' INV-1 ', amountMinor: 15000, allocations: sources.map(source => ({ sourceType: source.sourceType, sourceId: source.sourceId, documentId: source.documentId, version: source.version, amountMinor: 7500, quantityUnits: 5, quantityPrecision: 0 })) };
+  // 票 41：采购登记数量统一为千分位精度（3 位小数）。
+  const sources = ['one', 'two'].map(sourceId => ({ sourceType: 'purchaseLine', sourceId, documentId: 'doc', direction: 'purchase', partyId: 'supplier', expectedMinor: 10000, version: 2, quantityUnits: 10000, quantityPrecision: 3 }));
+  const proposal = { direction: 'purchase', number: ' INV-1 ', amountMinor: 15000, allocations: sources.map(source => ({ sourceType: source.sourceType, sourceId: source.sourceId, documentId: source.documentId, version: source.version, amountMinor: 7500, quantityUnits: 5000, quantityPrecision: 3 })) };
   const model = { invoices: [], allocations: [] };
   return { sources, proposal, model };
 }
@@ -59,7 +60,7 @@ describe('多业务发票分配提交预检（不写库）', () => {
   it('历史有效分配计入上限，作废分配不占用', () => {
     const { proposal, sources } = fixture();
     const invoice = { id: 'old', number: 'old', amountMinor: 3000, status: 'active' };
-    const allocation = { ...proposal.allocations[0], id: 'allocation', invoiceId: 'old', amountMinor: 3000, quantityUnits: 1 };
+    const allocation = { ...proposal.allocations[0], id: 'allocation', invoiceId: 'old', amountMinor: 3000, quantityUnits: 1000 };
     expect(() => validateInvoiceAllocationProposal({ invoices: [invoice], allocations: [allocation] }, proposal, sources, vi.fn())).toThrow('不能超过业务金额');
     expect(() => validateInvoiceAllocationProposal({ invoices: [{ ...invoice, status: 'voided' }], allocations: [allocation] }, proposal, sources, vi.fn())).not.toThrow();
   });
@@ -67,11 +68,27 @@ describe('多业务发票分配提交预检（不写库）', () => {
   it('数量超额、缺失历史数量和精度不一致均拒绝', () => {
     const { proposal, sources } = fixture();
     const invoice = { id: 'old', number: 'old', amountMinor: 100, status: 'active' };
-    const allocation = { ...proposal.allocations[0], id: 'allocation', invoiceId: 'old', amountMinor: 100, quantityUnits: 6 };
+    const allocation = { ...proposal.allocations[0], id: 'allocation', invoiceId: 'old', amountMinor: 100, quantityUnits: 6000 };
     expect(() => validateInvoiceAllocationProposal({ invoices: [invoice], allocations: [allocation] }, proposal, sources, vi.fn())).toThrow('不能超过业务数量');
     expect(() => validateInvoiceAllocationProposal({ invoices: [invoice], allocations: [{ ...allocation, quantityUnits: undefined }] }, proposal, sources, vi.fn())).toThrow('历史发票数量待核实');
-    proposal.allocations[0].quantityPrecision = 3;
+    proposal.allocations[0].quantityPrecision = 2;
     expect(() => validateInvoiceAllocationProposal({ invoices: [], allocations: [] }, proposal, sources, vi.fn())).toThrow('精度不正确');
+  });
+
+  it('采购历史分配按商品精度保存的数量换算为千分位后累计', () => {
+    const { proposal, sources } = fixture();
+    const invoice = { id: 'old', number: 'old', amountMinor: 100, status: 'active' };
+    // 历史采购登记按商品精度 0 记了 1 件；本次再登记 5 件，业务共 10 件，应允许。
+    const legacy = { ...proposal.allocations[0], id: 'allocation', invoiceId: 'old', amountMinor: 100, quantityUnits: 1, quantityPrecision: 0 };
+    expect(() => validateInvoiceAllocationProposal({ invoices: [invoice], allocations: [legacy] }, proposal, sources, vi.fn())).not.toThrow();
+    // 历史 6 件 + 本次 5 件 = 11 件，超过业务 10 件，拒绝。
+    const over = { ...legacy, quantityUnits: 6 };
+    expect(() => validateInvoiceAllocationProposal({ invoices: [invoice], allocations: [over] }, proposal, sources, vi.fn())).toThrow('不能超过业务数量');
+    // 客户开票仍要求精度一致：出库来源精度 2 时，历史精度 0 的分配不能被放宽换算。
+    const dispatch = { ...sources[0], sourceType: 'dispatchLine', direction: 'customer', partyId: 'client', quantityPrecision: 2, quantityUnits: 1000 };
+    const dispatchProposal = { ...proposal, direction: 'customer', allocations: [{ ...proposal.allocations[0], sourceType: 'dispatchLine', quantityPrecision: 2, quantityUnits: 100 }] };
+    const dispatchLegacy = { ...dispatchProposal.allocations[0], id: 'allocation', invoiceId: 'old', amountMinor: 100, quantityUnits: 1, quantityPrecision: 0 };
+    expect(() => validateInvoiceAllocationProposal({ invoices: [invoice], allocations: [dispatchLegacy] }, dispatchProposal, [dispatch], vi.fn())).toThrow('历史发票数量待核实');
   });
 
   it('不接受不安全整数、负金额或独立票混合业务分配', () => {

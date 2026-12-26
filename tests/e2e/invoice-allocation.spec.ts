@@ -822,7 +822,7 @@ test('inventory line invoice entry preselects exact quantities and returns to it
   const inventory = (await api.request('/api/inventory')).body;
   const invoice = inventory.invoiceModel.invoices.find(item => item.number === 'LINE-PURCHASE-INVOICE');
   expect(inventory.invoiceModel.allocations.filter(item => item.invoiceId === invoice.id)).toEqual([
-    expect.objectContaining({ sourceType: 'purchaseLine', documentId: purchase.id, sourceId: purchase.lines[0].id, amountMinor: 20000, quantityUnits: 2 }),
+    expect.objectContaining({ sourceType: 'purchaseLine', documentId: purchase.id, sourceId: purchase.lines[0].id, amountMinor: 20000, quantityUnits: 2000, quantityPrecision: 3 }),
   ]);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole('dialog', { name: '单据详情', exact: true }).getByRole('button', { name: '关闭', exact: true }).click();
@@ -964,7 +964,7 @@ test('serialized cost references its actual purchase invoice without a second co
   const inventory = (await api.request('/api/inventory')).body;
   const invoice = inventory.invoiceModel.invoices.find(item => item.number === 'SERIAL-PURCHASE-INVOICE');
   expect(inventory.invoiceModel.allocations.filter(item => item.invoiceId === invoice.id)).toEqual([
-    expect.objectContaining({ sourceType: 'purchaseLine', sourceId: purchase.lines[0].id, documentId: purchase.id, amountMinor: 20000, quantityUnits: 2 }),
+    expect.objectContaining({ sourceType: 'purchaseLine', sourceId: purchase.lines[0].id, documentId: purchase.id, amountMinor: 20000, quantityUnits: 2000, quantityPrecision: 3 }),
   ]);
   expect((await api.request('/api/state')).body.payload.costs.find(item => item.id === cost.id)).toEqual(cost);
 });
@@ -1141,4 +1141,82 @@ test('changing the invoice total amount makes checked allocations follow it', as
   const invoice = saved.invoiceModel.invoices.find(item => item.number === 'FOLLOW-2026');
   expect(invoice.amountMinor).toBe(45000);
   expect(saved.invoiceModel.allocations.filter(item => item.invoiceId === invoice.id).map(item => item.amountMinor).sort((a, b) => a - b)).toEqual([18000, 27000]);
+});
+
+test('purchase invoice quantity accepts three decimals and shows it in received records', async ({ page }) => {
+  test.setTimeout(120000);
+  const command = async (type: string, data: unknown) => {
+    const response = await api.command({ type, data });
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
+    return response.body.result;
+  };
+  // 商品精度为 0（只能整件入库），票 41 后采购登记数量仍可按千分位小数登记，上限不变。
+  const product = await command('product.save', { name: 'Decimal quantity product', specification: 'DEC-01', unit: '台', precision: 0 });
+  const supplier = await command('supplier.save', { name: 'Decimal quantity supplier' });
+  const draft = await command('document.save', { kind: 'purchase', date: '2026-11-25', supplierId: supplier.id, lines: [
+    { productId: product.id, quantity: '10', unitPrice: '10', invoiceStatus: 'vat13Special' },
+  ] });
+  await command('document.confirm', { id: draft.id, version: draft.version });
+
+  await page.goto('http://127.0.0.1:5219');
+  await page.getByLabel(/用户名|账号/).fill('admin');
+  await page.locator('input[autocomplete="current-password"]').fill(api.password);
+  await page.getByRole('button', { name: '进入工作台' }).click();
+  await page.locator('.app-sidebar').getByRole('button', { name: '财务管理', exact: true }).click();
+  await openSidebarGroup(page, '公司台账管理');
+  await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
+  await page.getByRole('tab', { name: '采购收票', exact: true }).click();
+  await page.getByRole('textbox', { name: '搜索发票台账管理', exact: true }).fill(draft.id);
+  const table = page.locator('.invoice-document-table');
+  const row = table.getByRole('row').filter({ hasText: draft.id });
+  await expect(row).toHaveCount(1);
+  await row.getByRole('button', { name: '登记', exact: true }).click();
+  const dialog = page.locator('.invoice-allocation-form');
+  await expect(dialog).toBeVisible();
+  const lineId = draft.lines[0].id;
+  const quantityInput = dialog.getByLabel(`登记数量 ${lineId}`, { exact: true });
+  await expect(quantityInput).toHaveValue('10');
+  await expect(quantityInput).toHaveAttribute('min', '0.001');
+  await expect(quantityInput).toHaveAttribute('step', '0.001');
+  await expect(quantityInput).toHaveAttribute('max', '10');
+  await quantityInput.fill('0.1');
+  await dialog.getByLabel('发票总金额').fill('1');
+  await expect(dialog.getByLabel(`分配金额 ${lineId}`, { exact: true })).toHaveValue('1.00');
+  await dialog.getByLabel('发票号码').fill('DECIMAL-QTY-1');
+  await dialog.getByLabel('备注（必填）').fill('采购数量三位小数');
+  await dialog.getByRole('button', { name: '保存登记', exact: true }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+
+  const inventory = (await api.request('/api/inventory')).body;
+  const invoice = inventory.invoiceModel.invoices.find((item: { number?: string }) => item.number === 'DECIMAL-QTY-1');
+  expect(inventory.invoiceModel.allocations.filter((item: { invoiceId: string }) => item.invoiceId === invoice.id)).toEqual([
+    expect.objectContaining({ sourceType: 'purchaseLine', documentId: draft.id, sourceId: lineId, amountMinor: 100, quantityUnits: 100, quantityPrecision: 3 }),
+  ]);
+
+  // 采购收票行的「查看」弹窗：已收票记录多一列「登记数量」，显示 0.1。
+  await row.getByRole('button', { name: '查看', exact: true }).click();
+  const records = page.locator('.modal.purchase-invoice-records-modal');
+  await expect(records).toBeVisible();
+  const card = records.locator('.invoice-record-card');
+  await expect(card.getByRole('columnheader')).toHaveText(['发票号码', '发票日期', '发票票种', '发票金额', '已分配金额', '登记数量', '状态', '附件', '备注']);
+  const recordRow = card.locator('tbody tr').filter({ hasText: 'DECIMAL-QTY-1' });
+  await expect(recordRow).toHaveCount(1);
+  await expect(recordRow.locator('td').nth(5)).toHaveText('0.1');
+  await records.getByRole('button', { name: '关闭已收票记录', exact: true }).click();
+  await expect(records).toHaveCount(0);
+
+  // 再次登记：剩余可登记数量 = 10 - 0.1 = 9.9，预选数量也是 9.9；超过上限 10 仍被输入约束拦住。
+  await row.getByRole('button', { name: '登记', exact: true }).click();
+  const reopened = page.locator('.invoice-allocation-form');
+  await expect(reopened).toBeVisible();
+  await expect(reopened.getByRole('checkbox', { name: `选择 ${draft.id} ${lineId}`, exact: true })).toBeChecked();
+  const again = reopened.getByLabel(`登记数量 ${lineId}`, { exact: true });
+  await expect(again).toHaveValue('9.9');
+  await expect(again).toHaveAttribute('max', '9.9');
+  await again.fill('10.1');
+  expect(await again.evaluate((element: HTMLInputElement) => element.validity.rangeOverflow)).toBe(true);
+  await again.fill('0.2');
+  expect(await again.evaluate((element: HTMLInputElement) => element.validity.valid)).toBe(true);
+  await page.locator('.modal').getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
 });

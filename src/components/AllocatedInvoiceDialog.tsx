@@ -8,7 +8,7 @@ import { Modal, ScrollableRecords } from './Common';
 import { InventorySearchPicker } from './PurchaseProductPicker';
 import type { InventoryAttachment, InventoryData } from '../types/inventory';
 import { invoiceLineTotals, invoiceRequired, invoiceTypes } from '../../shared/invoice-ledger.mjs';
-import { invoiceMinorUnits, invoiceQuantityUnits } from '../../shared/invoice-model.mjs';
+import { invoiceMinorUnits, invoiceQuantityThousandths, invoiceQuantityUnits } from '../../shared/invoice-model.mjs';
 import type { InvoiceMaster } from '../../shared/invoice-model.mjs';
 import type { InvoiceSourceSelection } from '../services/businessInvoiceSources';
 import { followInvoiceTotalAmount, invoiceAllocationAmountMinor } from '../services/invoiceAllocationAmounts';
@@ -47,8 +47,8 @@ export function AllocatedInvoiceDialog({ data, initialSource, initialDirection, 
     const category = kind === 'purchase' ? '采购入库' : document.mode === 'linked' ? '关联费用单出库' : document.mode === 'sale' ? '独立商品销售' : '商品出库';
     const detail = document.mode === 'linked' ? `出库单第 ${document.lines.indexOf(line) + 1} 项商品` : [product?.name || line.productName || '', product?.specification || ''].filter(Boolean).join(' · ');
     return { key: sourceKey(sourceType, document.id, line.id!), documentId: document.id, sourceId: line.id!, sourceType, version: document.version, invoiceType: line.invoiceStatus,
-      category, detail, searchText: [product?.name, line.productName, product?.specification].filter(Boolean).join(' '), ...(kind === 'dispatch' && document.mode === 'linked' && document.feeDocId ? { groupId: document.feeDocId, groupLabel: linkedFee?.feeType } : {}), ...(document.mode === 'sale' && document.feeDocId ? { displayId: document.feeDocId } : {}), precision: product?.precision ?? 0,
-      amount: Math.max(0, ((line.amount ?? 0) - totals.amount) / 100), quantity: Math.max(0, Number(line.quantity) - totals.quantity / 1000) };
+      category, detail, searchText: [product?.name, line.productName, product?.specification].filter(Boolean).join(' '), ...(kind === 'dispatch' && document.mode === 'linked' && document.feeDocId ? { groupId: document.feeDocId, groupLabel: linkedFee?.feeType } : {}), ...(document.mode === 'sale' && document.feeDocId ? { displayId: document.feeDocId } : {}), precision: kind === 'purchase' ? 3 : product?.precision ?? 0,
+      amount: Math.max(0, ((line.amount ?? 0) - totals.amount) / 100), quantity: kind === 'purchase' ? Math.max(0, Math.round(Number(line.quantity) * 1000) - totals.quantity) / 1000 : Math.max(0, Number(line.quantity) - totals.quantity / 1000) };
   })) : [];
   const activeInvoiceIds = new Set((sourceData.invoiceModel?.invoices || []).filter(item => item.status === 'active').map(item => item.id));
   const manualSources: SourceRow[] = (sourceData.invoiceManualSources || []).filter(source => source.direction === direction && source.partyId === partyId && (direction !== 'customer' || source.sourceType === 'fee')).map(source => {
@@ -71,6 +71,15 @@ export function AllocatedInvoiceDialog({ data, initialSource, initialDirection, 
   const recordExpectedMinor = (data.invoiceManualSources || []).filter(source => source.direction === direction && source.partyId === partyId).reduce((sum, source) => sum + source.expectedMinor, 0);
   const recordRemainingMinor = Math.max(0, recordExpectedMinor - recordRegisteredMinor);
   const recordAllocatedMinor = (invoice: InvoiceMaster) => (data.invoiceModel?.allocations || []).filter(item => item.invoiceId === invoice.id).reduce((sum, item) => sum + item.amountMinor, 0);
+  // 票 41：登记弹窗的已收票记录是往来单位级，登记数量汇总该发票全部带数量的分配（换算到千分位）。
+  const recordAllocatedQuantity = (invoice: InvoiceMaster) => {
+    let total: number | null = null;
+    for (const item of (data.invoiceModel?.allocations || []).filter(allocation => allocation.invoiceId === invoice.id)) {
+      const units = invoiceQuantityThousandths(item.quantityUnits ?? NaN, item.quantityPrecision ?? NaN);
+      if (units !== null) total = (total ?? 0) + units;
+    }
+    return total;
+  };
   const pageSize = 5;
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const currentPage = Math.min(page, pageCount);
@@ -122,7 +131,7 @@ export function AllocatedInvoiceDialog({ data, initialSource, initialDirection, 
     catch (cause) { setLocalError((cause as Error).message); }
     finally { setUploading(false); }
   };
-  const recordCard = partyId ? <InvoiceRecordCard direction={direction === 'purchase' ? 'purchase' : 'customer'} invoices={recordInvoices} registeredMinor={recordRegisteredMinor} expectedMinor={recordExpectedMinor} remainingMinor={recordRemainingMinor} allocatedMinor={recordAllocatedMinor} /> : <div className="invoice-record-card" aria-label={direction === 'purchase' ? '已收票记录' : '已开票记录'}><div className="invoice-record-head"><strong>{direction === 'purchase' ? '已收票记录' : '已开票记录'}</strong><span>请先选择往来单位</span></div></div>;
+  const recordCard = partyId ? <InvoiceRecordCard direction={direction === 'purchase' ? 'purchase' : 'customer'} invoices={recordInvoices} registeredMinor={recordRegisteredMinor} expectedMinor={recordExpectedMinor} remainingMinor={recordRemainingMinor} allocatedMinor={recordAllocatedMinor} allocatedQuantity={recordAllocatedQuantity} /> : <div className="invoice-record-card" aria-label={direction === 'purchase' ? '已收票记录' : '已开票记录'}><div className="invoice-record-head"><strong>{direction === 'purchase' ? '已收票记录' : '已开票记录'}</strong><span>请先选择往来单位</span></div></div>;
   return <Modal title="多业务登记发票" onClose={() => { if (!disabled) onClose(); }}>
     <form className="invoice-form invoice-allocation-form" onSubmit={save}>
       <fieldset disabled={disabled}>

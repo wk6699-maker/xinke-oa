@@ -40,14 +40,19 @@ export function resolveInventoryInvoiceSources(inventory, allocations, requirePe
     if (typeof partyId !== 'string' || !partyId.trim()) throw new Error('业务往来单位缺失，请先核实');
     const products = (inventory.products || []).filter(product => product.id === line.productId);
     if (products.length !== 1 || ![0, 1, 2, 3].includes(products[0].precision)) throw new Error('来源商品或数量精度待核实');
+    // 票 41：采购收票的登记数量统一按千分位精度（3 位小数）开放，不受商品精度限制；
+    // 单据数量本身仍按商品精度校验。客户开票（出库）维持商品精度不变。
+    const quantityPrecision = kind === 'purchase' ? 3 : products[0].precision;
     let quantityUnits;
-    try { quantityUnits = invoiceQuantityUnits(line.quantity, products[0].precision); }
-    catch { throw new Error('来源商品数量待核实'); }
+    try {
+      invoiceQuantityUnits(line.quantity, products[0].precision);
+      quantityUnits = invoiceQuantityUnits(line.quantity, quantityPrecision);
+    } catch { throw new Error('来源商品数量待核实'); }
     return {
       sourceType: allocation.sourceType, sourceId: line.id, documentId: document.id,
       direction: kind === 'purchase' ? 'purchase' : 'customer', partyId,
       expectedMinor: line.amount, version: document.version,
-      quantityUnits, quantityPrecision: products[0].precision,
+      quantityUnits, quantityPrecision,
     };
   });
 }

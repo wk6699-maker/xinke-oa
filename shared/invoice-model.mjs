@@ -26,6 +26,19 @@ export function invoiceQuantityUnits(value, precision) {
   return Number(result);
 }
 
+// 票 41：历史登记数量按各自保存的精度记录；汇总展示时统一换算为千分位单位（返回 null 表示无法换算）。
+export function invoiceQuantityThousandths(quantityUnits, quantityPrecision) {
+  if (!Number.isSafeInteger(quantityUnits) || quantityUnits < 0 || ![0, 1, 2, 3].includes(quantityPrecision)) return null;
+  const result = quantityUnits * 10 ** (3 - quantityPrecision);
+  return Number.isSafeInteger(result) ? result : null;
+}
+
+// 千分位单位的数量格式化为去掉多余尾零的小数文本（如 100 → '0.1'，2000 → '2'）。
+export function formatInvoiceQuantity(quantityUnits) {
+  if (!Number.isSafeInteger(quantityUnits) || quantityUnits < 0) return '-';
+  return String(quantityUnits / 1000);
+}
+
 // A read-only projection: never assign IDs to legacy business lines or mutate state.
 export function legacyInvoiceModel(inventory) {
   const invoices = [];

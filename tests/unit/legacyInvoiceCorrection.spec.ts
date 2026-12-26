@@ -63,7 +63,7 @@ describe('旧登记与独立发票更正', () => {
         registryVersion: inventoryView(first.payload, 'admin').invoiceRegistryVersion,
         direction: 'purchase', number: 'NATIVE', amountMinor: 70000,
         note: '分配登记', invoiceType: 'vat3Special', date: '2026-11-23',
-        allocations: [{ sourceType: 'purchaseLine', sourceId: 'line', documentId: 'purchase', version: 2, amountMinor: 70000, quantityUnits: 7, quantityPrecision: 0 }],
+        allocations: [{ sourceType: 'purchaseLine', sourceId: 'line', documentId: 'purchase', version: 2, amountMinor: 70000, quantityUnits: 7000, quantityPrecision: 3 }],
       },
     });
     const before = structuredClone(allocated.payload);

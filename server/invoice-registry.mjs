@@ -53,8 +53,11 @@ export function bootstrapInvoiceRegistry(inventory) {
     const products = (inventory.products || []).filter(item => item.id === line?.productId);
     if (products.length !== 1) continue;
     try {
-      allocation.quantityUnits = invoiceQuantityUnits(entry.quantity, products[0].precision);
-      allocation.quantityPrecision = products[0].precision;
+      // 票 41：采购历史数量按千分位精度重建；客户开票（出库）沿用商品精度。
+      const precision = allocation.sourceType === 'purchaseLine' ? 3 : products[0].precision;
+      invoiceQuantityUnits(entry.quantity, products[0].precision);
+      allocation.quantityUnits = invoiceQuantityUnits(entry.quantity, precision);
+      allocation.quantityPrecision = precision;
     } catch { /* Missing or malformed historical quantities remain unknown. */ }
   }
   return {

@@ -9,7 +9,7 @@ function fixture() {
   const command = { operationId: 'op', version: 1, data: {
     direction: 'purchase', number: ' INV-1 ', amountMinor: 15000,
     date: '2026-11-21', invoiceType: 'vat13Special', note: 'Invoice information',
-    allocations: ['one', 'two'].map(sourceId => ({ sourceType: 'purchaseLine', sourceId, documentId: 'doc', version: 3, amountMinor: 7500, quantityUnits: 5, quantityPrecision: 0 })),
+    allocations: ['one', 'two'].map(sourceId => ({ sourceType: 'purchaseLine', sourceId, documentId: 'doc', version: 3, amountMinor: 7500, quantityUnits: 5000, quantityPrecision: 3 })),
   } };
   return { inventory, command, helpers: { requirePermission: vi.fn() } };
 }
@@ -45,7 +45,7 @@ describe('Versioned invoice registry candidate transitions', () => {
     const noReason = updateAllocatedInvoice(saved.inventory, 'actor', { ...request, operationId: 'edit-no-reason', data: { ...request.data, reason: '' } }, helpers);
     expect(noReason.result.invoice.version).toBe(2);
     expect(() => updateAllocatedInvoice(saved.inventory, 'actor', { ...request, version: 1 }, helpers)).toThrow('版本已变化');
-    const second = registerAllocatedInvoice(saved.inventory, 'actor', { ...command, operationId: 'second', version: 2, data: { ...command.data, number: 'INV-2', amountMinor: 5000, allocations: command.data.allocations.map(item => ({ ...item, amountMinor: 2500, quantityUnits: 1 })) } }, helpers);
+    const second = registerAllocatedInvoice(saved.inventory, 'actor', { ...command, operationId: 'second', version: 2, data: { ...command.data, number: 'INV-2', amountMinor: 5000, allocations: command.data.allocations.map(item => ({ ...item, amountMinor: 2500, quantityUnits: 1000 })) } }, helpers);
     expect(() => updateAllocatedInvoice(second.inventory, 'actor', { ...request, version: 3, data: { ...request.data, number: 'INV-2' } }, helpers)).toThrow('已登记');
     expect(() => updateAllocatedInvoice(second.inventory, 'actor', { ...request, version: 3, data: { ...request.data, amountMinor: 18000, allocations: command.data.allocations.map(item => ({ ...item, amountMinor: 9000 })) } }, helpers)).toThrow('不能超过业务金额');
   });
@@ -177,7 +177,7 @@ describe('Versioned invoice registry candidate transitions', () => {
     const history = [{ id: 'old', number: 'INV-1', amount: 100, quantity: 10, kind: 'purchase', documentId: 'doc', productId: 'product', lineId: 'one', voidedAt: '2026-11-20' }];
     const state = { ...inventory, invoiceEntries: history };
     const store = bootstrapInvoiceRegistry(state);
-    expect(store.model.allocations[0]).toMatchObject({ quantityUnits: 10, quantityPrecision: 0 });
+    expect(store.model.allocations[0]).toMatchObject({ quantityUnits: 10000, quantityPrecision: 3 });
     const saved = registerAllocatedInvoice(state, 'actor', command, helpers);
     expect(saved.inventory.invoiceRegistry.model.invoices).toHaveLength(2);
     expect(saved.inventory.invoiceRegistry.legacyEntries).toEqual(history);

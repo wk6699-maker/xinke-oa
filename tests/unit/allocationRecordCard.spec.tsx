@@ -70,3 +70,39 @@ it('titles the purchase direction as received invoice records', () => {
   expect(html).toContain('已收票记录');
   expect(html).toContain('暂无已收票记录');
 });
+
+it('shows the registered quantity column for purchase records only, with legacy precision normalised', () => {
+  const source = { sourceType: 'cost' as const, sourceId: 'cost', documentId: 'cost-doc', direction: 'purchase' as const, partyId: 'supplier', expectedMinor: 100000, version: 1, label: '施工费用' };
+  const data = {
+    permissions: ['invoiceLedgerView', 'invoiceLedgerCreate', 'inventoryPurchaseView', 'inventoryCost'], clients: [], products: [], documents: [], invoiceEntries: [],
+    suppliers: [{ id: 'supplier', name: 'Supplier A' }], invoiceManualSources: [source], invoiceRegistryVersion: 3,
+    invoiceModel: {
+      schemaVersion: 2,
+      invoices: [
+        { id: 'invoice-new', direction: 'purchase', amountMinor: 50000, status: 'active', version: 2, number: 'PURCHASE-1', date: '2026-12-01', invoiceType: 'vat3General', note: '按件登记', partyId: 'supplier', attachments: [] },
+        { id: 'invoice-legacy', direction: 'purchase', amountMinor: 20000, status: 'active', version: 2, number: 'PURCHASE-2', date: '2026-12-02', invoiceType: 'vat3General', note: '历史精度', partyId: 'supplier', attachments: [] },
+      ],
+      allocations: [
+        { id: 'allocation-new', invoiceId: 'invoice-new', sourceType: 'cost', sourceId: 'cost', documentId: 'cost-doc', amountMinor: 50000, quantityUnits: 1500, quantityPrecision: 3 },
+        { id: 'allocation-legacy', invoiceId: 'invoice-legacy', sourceType: 'cost', sourceId: 'cost', documentId: 'cost-doc', amountMinor: 20000, quantityUnits: 2, quantityPrecision: 0 },
+      ],
+      issues: [],
+    },
+  } as unknown as InventoryData;
+  const html = renderToStaticMarkup(createElement(AllocatedInvoiceDialog, {
+    data, initialSource: source, busy: false, error: '', onClose: () => {}, onSave: async () => true, onUpload: async () => [],
+  }));
+  expect(html).toContain('登记数量');
+  const rows = html.match(/<tbody>.*<\/tbody>/)?.[0] || '';
+  // 新登记 1500 千分位 = 1.5；历史按商品精度 0 记的 2 件换算为 2。
+  expect(rows).toMatch(/PURCHASE-1<\/td>.*?<\/td><td>1\.5<\/td>/);
+  expect(rows).toMatch(/PURCHASE-2<\/td>.*?<\/td><td>2<\/td>/);
+});
+
+it('does not show the registered quantity column for customer invoice records', () => {
+  const html = render();
+  // 「登记数量」只出现在下方业务来源表里；记录卡片表头不含该列。
+  const card = html.match(/<table class="invoice-record-table"[^>]*>.*?<\/thead>/)?.[0] || '';
+  expect(card).not.toContain('登记数量');
+  expect(card).toContain('已分配金额');
+});

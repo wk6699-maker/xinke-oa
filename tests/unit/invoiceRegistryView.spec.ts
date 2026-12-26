@@ -13,7 +13,7 @@ function fixture() {
   };
   const registry = bootstrapInvoiceRegistry(inventory);
   registry.model.invoices.push({ id: 'native', direction: 'purchase', status: 'active', amountMinor: 8000, number: 'N-1', createdBy: 'actor' });
-  registry.model.allocations.push({ id: 'allocation', invoiceId: 'native', documentId: 'doc', sourceType: 'purchaseLine', sourceId: 'line', amountMinor: 8000, quantityUnits: 8, quantityPrecision: 0 });
+  registry.model.allocations.push({ id: 'allocation', invoiceId: 'native', documentId: 'doc', sourceType: 'purchaseLine', sourceId: 'line', amountMinor: 8000, quantityUnits: 8000, quantityPrecision: 3 });
   return { ...inventory, invoiceRegistry: registry };
 }
 
@@ -33,7 +33,7 @@ describe('Legacy and native invoice read compatibility', () => {
     expect(inventory.invoiceRegistry.version).toBe(2);
     expect(invoiceRegistryEntries(inventory)).toHaveLength(2);
     expect(invoiceModelTotals(inventory.invoiceRegistry.model).purchaseMinor).toBe(9000);
-    expect(inventory.invoiceRegistry.model.allocations.find(item => item.invoiceId === 'old')).toMatchObject({ quantityUnits: 1 });
+    expect(inventory.invoiceRegistry.model.allocations.find(item => item.invoiceId === 'old')).toMatchObject({ quantityUnits: 1000, quantityPrecision: 3 });
     expect(inventory.invoiceEntries).toHaveLength(1);
   });
 

@@ -4,7 +4,7 @@ import { validateInvoiceAllocationProposal } from '../../server/invoice-allocati
 
 function fixture() {
   const inventory = { products: [{ id: 'product', precision: 2 }], documents: [{ id: 'doc', kind: 'purchase', status: 'confirmed', version: 3, supplierId: 'supplier', clientId: 'client', lines: [{ id: 'line', productId: 'product', amount: 10000, quantity: '2.50', invoiceStatus: 'included' }] }] };
-  const allocation = { sourceType: 'purchaseLine', sourceId: 'line', documentId: 'doc', version: 3, amountMinor: 5000, quantityUnits: 125, quantityPrecision: 2 };
+  const allocation = { sourceType: 'purchaseLine', sourceId: 'line', documentId: 'doc', version: 3, amountMinor: 5000, quantityUnits: 1250, quantityPrecision: 3 };
   return { inventory, allocation };
 }
 
@@ -14,9 +14,17 @@ describe('库存发票可信来源解析', () => {
     const before = structuredClone(inventory);
     const access = vi.fn();
     const result = resolveInventoryInvoiceSources(inventory, [{ ...allocation, expectedMinor: 999999, partyId: 'forged', direction: 'customer' }], access);
-    expect(result).toEqual([{ sourceType: 'purchaseLine', sourceId: 'line', documentId: 'doc', direction: 'purchase', partyId: 'supplier', expectedMinor: 10000, version: 3, quantityUnits: 250, quantityPrecision: 2 }]);
+    expect(result).toEqual([{ sourceType: 'purchaseLine', sourceId: 'line', documentId: 'doc', direction: 'purchase', partyId: 'supplier', expectedMinor: 10000, version: 3, quantityUnits: 2500, quantityPrecision: 3 }]);
     expect(access.mock.calls.map(call => call[0])).toEqual(['invoiceLedgerView', 'invoiceLedgerCreate', 'inventoryPurchaseView', 'inventoryCost']);
     expect(inventory).toEqual(before);
+  });
+
+  it('采购登记数量按千分位精度开放，不受商品精度限制', () => {
+    const { inventory, allocation } = fixture();
+    inventory.products[0].precision = 0;
+    inventory.documents[0].lines[0].quantity = '2';
+    const [source] = resolveInventoryInvoiceSources(inventory, [{ ...allocation, quantityUnits: 500, quantityPrecision: 3 }], vi.fn());
+    expect(source).toMatchObject({ quantityUnits: 2000, quantityPrecision: 3 });
   });
 
   it('出库需要客户和售价权限，按客户而非上下游归属', () => {
@@ -25,7 +33,7 @@ describe('库存发票可信来源解析', () => {
     inventory.documents[0].lines[0].invoiceStatus = 'required';
     const access = vi.fn();
     const [source] = resolveInventoryInvoiceSources(inventory, [{ ...allocation, sourceType: 'dispatchLine' }], access);
-    expect(source).toMatchObject({ direction: 'customer', partyId: 'client' });
+    expect(source).toMatchObject({ direction: 'customer', partyId: 'client', quantityUnits: 250, quantityPrecision: 2 });
     expect(access.mock.calls.map(call => call[0])).toContain('clients');
     expect(access.mock.calls.map(call => call[0])).toContain('inventorySalePrice');
   });

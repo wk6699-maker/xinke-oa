@@ -4,6 +4,7 @@
  */
 import { Paperclip } from 'lucide-react';
 import { invoiceTypes } from '../../shared/invoice-ledger.mjs';
+import { formatInvoiceQuantity } from '../../shared/invoice-model.mjs';
 import type { InvoiceMaster } from '../../shared/invoice-model.mjs';
 import { ScrollableRecords } from './Common';
 
@@ -16,11 +17,15 @@ export type InvoiceRecordCardProps = {
   expectedMinor: number;
   remainingMinor: number;
   allocatedMinor: (invoice: InvoiceMaster) => number;
+  /** 票 41：采购已收票记录的「登记数量」（千分位单位，null 表示无数量登记）；仅采购方向传入时显示该列。 */
+  allocatedQuantity?: (invoice: InvoiceMaster) => number | null;
 };
 
-export function InvoiceRecordCard({ direction, invoices, registeredMinor, expectedMinor, remainingMinor, allocatedMinor }: InvoiceRecordCardProps) {
+export function InvoiceRecordCard({ direction, invoices, registeredMinor, expectedMinor, remainingMinor, allocatedMinor, allocatedQuantity }: InvoiceRecordCardProps) {
   const title = direction === 'purchase' ? '已收票记录' : '已开票记录';
   const verb = direction === 'purchase' ? '已收票' : '已开票';
+  const showQuantity = direction === 'purchase' && Boolean(allocatedQuantity);
+  const columns = ['发票号码', '发票日期', '发票票种', '发票金额', '已分配金额', ...(showQuantity ? ['登记数量'] : []), '状态', '附件', '备注'];
   const money = (minor: number) => (minor / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return <div className="invoice-record-card" aria-label={title}>
     <div className="invoice-record-head">
@@ -29,22 +34,24 @@ export function InvoiceRecordCard({ direction, invoices, registeredMinor, expect
     </div>
     <ScrollableRecords>
       <table className="invoice-record-table" aria-label={title}>
-        <thead><tr>{['发票号码', '发票日期', '发票票种', '发票金额', '已分配金额', '状态', '附件', '备注'].map(label => <th key={label}>{label}</th>)}</tr></thead>
+        <thead><tr>{columns.map(label => <th key={label}>{label}</th>)}</tr></thead>
         <tbody>
           {invoices.map(invoice => {
             const voided = invoice.status === 'voided';
+            const quantity = showQuantity ? allocatedQuantity!(invoice) : null;
             return <tr key={invoice.id}>
               <td>{invoice.number || '-'}</td>
               <td>{invoice.date || '-'}</td>
               <td>{invoice.invoiceType ? invoiceTypes[invoice.invoiceType] || invoice.invoiceType : '-'}</td>
               <td>{(invoice.amountMinor / 100).toFixed(2)}</td>
               <td>{(allocatedMinor(invoice) / 100).toFixed(2)}</td>
+              {showQuantity && <td>{quantity === null ? '-' : formatInvoiceQuantity(quantity)}</td>}
               <td>{voided ? '已作废' : '有效'}</td>
               <td>{(invoice.attachments || []).map(file => <a key={file.id} href={file.url} target="_blank" rel="noreferrer" title={file.name} aria-label={file.name}><Paperclip size={16} /></a>)}</td>
               <td>{invoice.note || '-'}</td>
             </tr>;
           })}
-          {!invoices.length && <tr><td colSpan={8}>暂无{title}</td></tr>}
+          {!invoices.length && <tr><td colSpan={columns.length}>暂无{title}</td></tr>}
         </tbody>
       </table>
     </ScrollableRecords>
