@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：234 个文件；E2E：53 个文件。
+单元：234 个文件；E2E：54 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -22,7 +22,7 @@
 - `tests/unit/borrowingContracts.spec.ts`
 - `tests/unit/borrowingLedgerRender.spec.tsx`
 - `tests/unit/borrowingPermissions.spec.ts`
-- `tests/unit/borrowingQuery.spec.ts`
+- `tests/unit/borrowingQuery.spec.ts` —— 票 42：新增「summarizes only the records that survive the current filters」——按关键字、状态、日期筛选后对 `filterBorrowingRecords` 的结果调用 `borrowingSummary`，断言借出未收回、借入未归还与待补录笔数都只反映当前筛选结果（全量 100 / 1000、搜「李四」0 / 1000、搜「张三」100 / 0、状态待补录 0 / 0 且待补录 1 笔、日期起止、无命中归零）。
 - `tests/unit/borrowingRecords.spec.ts`
 - `tests/unit/borrowingReview.spec.ts`
 - `tests/unit/businessInvoiceSources.spec.ts`
@@ -245,6 +245,7 @@
 
 ## tests/e2e
 
+- `tests/e2e/borrowing-stats-filter.spec.ts` —— 票 42（APP 5399、fixture 19464，1 例）：借款还款管理页的「借出未收回」「借入未归还」统计与待补录提示跟随关键字、状态、日期筛选——造数 2 个借还人 4 条记录（其中王科的归还改为待补录）：全量 4 行，借出未收回 100.00 元（张敏借出 600 − 收回 500）/ 借入未归还 1000.00 元（王科借入 1000，归还待补录不计），提示 1 笔待补录；搜「王科」2 行、统计 0.00 / 1000.00、仍提示 1 笔；搜「张敏」2 行、100.00 / 0.00、无待补录提示；搜不存在的关键字空态「暂无借款记录」、两项 0.00；清除筛选恢复全量；状态「待补录」1 行、两项 0.00 且提示 1 笔；状态「已入账」3 行、100.00 / 1000.00 无提示；日期 2026-12-20 ~ 2026-12-31 2 行、0.00 / 1000.00；日期截止 2026-12-11 1 行、600.00 / 0.00；清除筛选恢复 100.00 / 1000.00。
 - `tests/e2e/business.spec.ts`
 - `tests/e2e/clientTimestampOwnership.spec.ts` —— 守「客户端不伪造服务端时间戳」在真实链路上成立：挂 `page.on('request')` 截 PUT 请求体，断言请求发出前那一刻记录里没有客户端自盖的 `operatorUpdatedAt`；编辑已有费用不覆盖服务端已给的值；本地新建在服务端确认前显示操作员而不是 `Invalid Date`。
 - `tests/e2e/company-expense-payments.spec.ts` —— 票 03：台账组公司费用管理只剩日常费用/工资管理两页签且日常费用无登记付款按钮；财务组公司费用付款管理默认停在日常费用登记付款（只有筛选/搜索/导出与登记付款，无新建/编辑/删除），工资登记付款页签保留各列并能登记付款；票 25 起表头在实发工资后依次为已发工资、未发工资（登记前实发 ¥1,000.00 / 已发 ¥0.00 / 未发 ¥1,000.00，登记 300 后已发 ¥300.00 / 未发 ¥700.00）；两类资金来源编号都落到新板块对应页签并定位到那一条。

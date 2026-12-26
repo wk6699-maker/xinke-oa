@@ -6,6 +6,7 @@ import {
   emptyBorrowingFilters,
   filterBorrowingRecords,
   sortBorrowingRecords,
+  type BorrowingFilters,
 } from '../../src/services/borrowingQuery';
 import type { Borrower } from '../../src/types/domain';
 import type { BorrowingAccount, BorrowingRecord } from '../../src/services/borrowingApi';
@@ -81,6 +82,30 @@ describe('borrowing ledger query', () => {
       pendingCount: 1,
       verifiedCount: 3,
     });
+  });
+
+  it('summarizes only the records that survive the current filters', () => {
+    const records = [
+      record({ id: 'r1', type: '借出', borrowerId: 'b1', amountMinor: 60000, status: 'verified', occurredOn: '2026-12-10' }),
+      record({ id: 'r2', type: '收回', borrowerId: 'b1', amountMinor: 50000, status: 'verified', occurredOn: '2026-12-12' }),
+      record({ id: 'r3', type: '借入', borrowerId: 'b2', amountMinor: 100000, status: 'verified', occurredOn: '2026-12-20' }),
+      record({ id: 'r4', type: '归还', borrowerId: 'b2', amountMinor: 50000, status: 'pending', occurredOn: '2026-12-22' }),
+    ];
+    const summarized = (filters: BorrowingFilters) => borrowingSummary(filterBorrowingRecords(records, filters, borrowers, accounts));
+    // 全量：借出 600 − 收回 500 = 100；借入 1000 − 归还 0（待补录不计）= 1000；待补录 1 笔。
+    expect(summarized(emptyBorrowingFilters)).toMatchObject({ lentOutstandingMinor: 10000, borrowedOutstandingMinor: 100000, pendingCount: 1 });
+    // 搜索「李四」（b2）：只剩李四的借入 1000 与待补录的归还，借出未收回 0，待补录 1 笔。
+    expect(summarized({ ...emptyBorrowingFilters, keyword: '李四' })).toMatchObject({ lentOutstandingMinor: 0, borrowedOutstandingMinor: 100000, pendingCount: 1 });
+    // 搜索「张三」（b1）：只剩张三的借出 600 与收回 500，借入未归还 0，无待补录提示。
+    expect(summarized({ ...emptyBorrowingFilters, keyword: '张三' })).toMatchObject({ lentOutstandingMinor: 10000, borrowedOutstandingMinor: 0, pendingCount: 0 });
+    // 状态「待补录」：已入账金额全部归零，只提示 1 笔。
+    expect(summarized({ ...emptyBorrowingFilters, status: 'pending' })).toMatchObject({ lentOutstandingMinor: 0, borrowedOutstandingMinor: 0, pendingCount: 1 });
+    // 日期 2026-12-20 起：只剩李四的借入 1000 与待补录的归还，借出未收回 0。
+    expect(summarized({ ...emptyBorrowingFilters, start: '2026-12-20' })).toMatchObject({ lentOutstandingMinor: 0, borrowedOutstandingMinor: 100000, pendingCount: 1 });
+    // 日期截止 2026-12-11：只剩张三的借出 600，借入未归还 0。
+    expect(summarized({ ...emptyBorrowingFilters, end: '2026-12-11' })).toMatchObject({ lentOutstandingMinor: 60000, borrowedOutstandingMinor: 0, pendingCount: 0 });
+    // 关键字无命中：列表为空，两项统计归零。
+    expect(summarized({ ...emptyBorrowingFilters, keyword: '不存在的人' })).toMatchObject({ lentOutstandingMinor: 0, borrowedOutstandingMinor: 0, pendingCount: 0 });
   });
 
   it('builds CSV rows with the page column order and Chinese headers', () => {

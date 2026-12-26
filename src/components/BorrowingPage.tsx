@@ -93,7 +93,7 @@ export default function BorrowingPage({ canEdit, canExport, apiFetch, initialKey
     [list, filters],
   );
   const sorted = useMemo(() => sortBorrowingRecords(filtered, sortKey, direction), [filtered, sortKey, direction]);
-  const summary = useMemo(() => borrowingSummary(list?.records || []), [list]);
+  const summary = useMemo(() => borrowingSummary(filtered), [filtered]);
   const pageCount = Math.max(1, Math.ceil(sorted.length / pageSize));
   const safePage = Math.min(page, pageCount);
   const current = sorted.slice((safePage - 1) * pageSize, safePage * pageSize);
