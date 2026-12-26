@@ -72,10 +72,10 @@ test('registered customer invoice appears in the allocation dialog record card',
   await card.getByRole('button', { name: '修改发票 MANUAL-CARD', exact: true }).click();
   const editModal = page.locator('.modal');
   await expect(editModal.locator('h3')).toHaveText('更正发票登记');
-  // 票 27：更正弹窗不再有「更正原因」「业务来源」表格，金额只读；六字段按两行三列。
+  // 票 38：更正弹窗与登记弹窗同布局（六字段三列、记录卡片置顶），金额可改、业务来源表保留，更正原因不出现。
   await expect(editModal.getByLabel('更正原因')).toHaveCount(0);
-  await expect(editModal.getByPlaceholder('搜索单据、商品、型号或费用记录')).toHaveCount(0);
-  await expect(editModal.getByLabel('发票总金额')).toHaveAttribute('readonly', '');
+  await expect(editModal.getByPlaceholder('搜索单据、商品、型号或费用记录')).toBeVisible();
+  await expect(editModal.getByLabel('发票总金额')).not.toHaveAttribute('readonly', '');
   const gridColumns = await editModal.locator('.invoice-form-grid').evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length);
   expect(gridColumns).toBe(3);
   const fieldTops = await editModal.locator('.invoice-form-grid > label').evaluateAll(elements => elements.map(element => Math.round(element.getBoundingClientRect().top)));

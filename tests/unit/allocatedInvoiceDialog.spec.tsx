@@ -87,7 +87,7 @@ it('shows customer fees and independent sales but excludes linked dispatches', (
   expect(html).not.toContain('data-invoice-child="sale-fee"');
 });
 
-it('corrects an allocated invoice without the business source table, change reason or editable amount', () => {
+it('corrects an allocated invoice with editable amount and business sources, keeping the three column layout', () => {
   const data = {
     ...inventory,
     permissions: ['invoiceLedgerView', 'invoiceLedgerEdit', 'invoiceLedgerVoid', 'invoiceLedgerDelete', 'inventoryDispatchView', 'inventorySalePrice', 'clients'],
@@ -103,16 +103,38 @@ it('corrects an allocated invoice without the business source table, change reas
     data, editInvoiceId: 'invoice-1', busy: false, error: '', onClose: () => {}, onSave: async () => true, onUpload: async () => [],
   }));
   expect(html).toContain('更正发票登记');
-  expect(html).toContain('invoice-form-grid invoice-allocation-grid-edit');
+  expect(html).toContain('invoice-form-grid');
   expect(html).not.toContain('更正原因');
-  expect(html).not.toContain('业务来源');
-  expect(html).not.toContain('搜索单据、商品、型号或费用记录');
-  expect(html).not.toContain('业务来源分页');
+  expect(html).toContain('搜索单据、商品、型号或费用记录');
+  expect(html).toContain('业务来源分页');
   expect(html).toContain('aria-label="登记类型" readOnly="" value="客户开票"');
   expect(html).toContain('aria-label="往来单位" readOnly="" value="Customer A"');
-  expect(html).toMatch(/<label>发票总金额<input[^>]*readOnly=""/);
+  expect(html).toMatch(/<label>发票号码<input[^>]*value="MANUAL-EDIT"[^>]*>/);
+  expect(html).not.toMatch(/<label>发票号码<input[^>]*readOnly/);
+  expect(html).toMatch(/<label>发票总金额<input[^>]*value="100.00"[^>]*>/);
+  expect(html).not.toMatch(/<label>发票总金额<input[^>]*readOnly/);
   // 记录卡片在表单字段之前，且「保存登记」按钮仍在。
   expect(html.indexOf('invoice-record-card')).toBeLessThan(html.indexOf('invoice-form-grid'));
   expect(html).toContain('保存登记');
   expect(html).not.toContain('更新业务来源');
+});
+
+it('uses the same three column layout with the record card on top for new invoice registration', () => {
+  const data = {
+    ...inventory,
+    permissions: ['invoiceLedgerView', 'invoiceLedgerCreate', 'inventoryDispatchView', 'inventorySalePrice', 'clients'],
+    invoiceRegistryVersion: 1,
+    invoiceModel: { schemaVersion: 2, invoices: [], allocations: [], issues: [] },
+    invoiceManualSources: [{ sourceType: 'fee', sourceId: 'fee', documentId: 'fee-doc', direction: 'customer', partyId: 'client', expectedMinor: 10000, version: 1, label: '工程施工' }],
+  } as unknown as InventoryData;
+  const source = businessInvoiceSource(data, { sourceType: 'fee', documentId: 'fee-doc', sourceId: 'fee' });
+  const html = renderToStaticMarkup(createElement(AllocatedInvoiceDialog, {
+    data, initialSource: source, busy: false, error: '', onClose: () => {}, onSave: async () => true, onUpload: async () => [],
+  }));
+  expect(html).toContain('多业务登记发票');
+  expect(html).toContain('invoice-form-grid');
+  expect(html).toContain('搜索单据、商品、型号或费用记录');
+  expect(html.indexOf('invoice-record-card')).toBeLessThan(html.indexOf('invoice-form-grid'));
+  expect(html).toMatch(/<label>发票总金额<input[^>]*value="100.00"[^>]*>/);
+  expect(html).not.toMatch(/<label>发票总金额<input[^>]*readOnly/);
 });

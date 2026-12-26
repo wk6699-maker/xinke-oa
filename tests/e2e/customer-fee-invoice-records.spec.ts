@@ -101,8 +101,8 @@ test('the view dialog opens the correction dialog from its edit button and the n
   const editModal = page.locator('.modal');
   await expect(editModal.locator('h3')).toHaveText('更正发票登记');
   await expect(editModal.getByLabel('更正原因')).toHaveCount(0);
-  await expect(editModal.getByPlaceholder('搜索单据、商品、型号或费用记录')).toHaveCount(0);
-  await expect(editModal.getByLabel('发票总金额')).toHaveAttribute('readonly', '');
+  await expect(editModal.getByPlaceholder('搜索单据、商品、型号或费用记录')).toBeVisible();
+  await expect(editModal.getByLabel('发票总金额')).not.toHaveAttribute('readonly', '');
   const gridColumns = await editModal.locator('.invoice-form-grid').evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length);
   expect(gridColumns).toBe(3);
   await editModal.getByLabel('备注（必填）').fill('查看弹窗修改');

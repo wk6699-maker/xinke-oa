@@ -92,7 +92,7 @@
 .invoice-upload { cursor: pointer; width: fit-content; padding: 6px 10px; border: 1px solid var(--ui-border); border-radius: 4px; }
 .invoice-upload input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .invoice-upload:focus-within { outline: 2px solid var(--ui-brand-link); }
-.invoice-form > footer { margin: 0; padding-top: 2px; }
+.invoice-form > footer { display: flex; justify-content: flex-end; gap: var(--ui-space-2); margin: 0; padding-top: 2px; }
 .invoice-files:empty { display: none; }
 .invoice-files { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); }
 .invoice-files span { display: inline-flex; align-items: center; min-width: 0; }
@@ -124,15 +124,11 @@
 .invoice-record-meta { margin: 0 0 var(--ui-space-2); color: var(--ui-ink-soft); font-size: var(--ui-font-label); }
 .modal.customer-fee-invoice-records-modal { width: min(860px, calc(100vw - 24px)); }
 .customer-fee-invoice-records-modal .invoice-record-card { margin-top: var(--ui-space-2); }
-/* 票 27：更正发票登记弹窗六字段按两行三列，窄屏回退单列；只读字段用浅底区分。 */
-.invoice-form-grid.invoice-allocation-grid-edit { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* 票 38：多业务登记发票（采购收票 / 客户开票）与更正发票登记同布局，六字段两行三列，窄屏回退；只读字段用浅底区分。 */
+.invoice-allocation-form .invoice-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 600px) { .invoice-allocation-form .invoice-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .invoice-allocation-form .invoice-form-grid { grid-template-columns: minmax(0, 1fr); } }
 .invoice-allocation-form input[readonly] { color: var(--ui-ink-soft); background: var(--ui-surface-muted); }
-@media (max-width: 600px) {
-  .invoice-form-grid.invoice-allocation-grid-edit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 480px) {
-  .invoice-form-grid.invoice-allocation-grid-edit { grid-template-columns: minmax(0, 1fr); }
-}
 /* 票 27：采购收票行的「已收票记录」查看弹窗，与客户开票的查看弹窗同宽。 */
 .modal.purchase-invoice-records-modal { width: min(860px, calc(100vw - 24px)); }
 .purchase-invoice-records-modal .invoice-record-card { margin-top: var(--ui-space-2); }

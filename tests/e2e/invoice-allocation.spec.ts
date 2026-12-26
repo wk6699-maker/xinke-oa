@@ -80,7 +80,7 @@ test('business invoice pagination preserves selections and amounts across search
   await page.locator('.invoice-document-table').getByRole('row').filter({ hasText: documents[0].id }).getByRole('button', { name: '登记', exact: true }).click();
   const dialog = page.locator('.invoice-allocation-form');
   const pagination = dialog.getByRole('navigation', { name: '业务来源分页' });
-  const sourceTable = dialog.locator('table').first();
+  const sourceTable = dialog.locator('table.invoice-source-table');
   await expect(sourceTable.locator('tbody tr')).toHaveCount(5);
   await expect(dialog.getByRole('checkbox', { name: `选择 ${documents[0].id} ${documents[0].lineId}`, exact: true })).toBeChecked();
   await dialog.getByLabel(`分配金额 ${documents[0].lineId}`, { exact: true }).fill('80');
@@ -527,7 +527,7 @@ test('manual fee invoice allocates amounts without product quantities', async ({
   await expect(modal).toContainText('更正发票登记');
   // 票 27：更正弹窗不再有「更正原因」输入。
   await expect(modal.getByLabel('更正原因', { exact: true })).toHaveCount(0);
-  await expect(modal.getByLabel('发票总金额', { exact: true })).toHaveAttribute('readonly', '');
+  await expect(modal.getByLabel('发票总金额', { exact: true })).not.toHaveAttribute('readonly', '');
   await modal.getByLabel('备注（必填）').fill('Verified manual fee invoice');
   await modal.getByRole('button', { name: '保存登记', exact: true }).click();
   await expect(modal).toHaveCount(0);
@@ -1063,11 +1063,11 @@ test('allocated invoice keeps retries exact, shares attachments and voids all al
   const historyRow = page.getByRole('row').filter({ hasText: 'ALLOC-2026' }).first();
   await historyRow.getByRole('button', { name: '修改', exact: true }).click();
   await expect(modal).toContainText('更正发票登记');
-  // 票 27：更正弹窗去掉业务来源表格与更正原因，发票总金额只读，保存时沿用原业务分配。
-  await expect(modal.getByPlaceholder('搜索单据、商品、型号或费用记录')).toHaveCount(0);
+  // 票 38：更正弹窗与登记弹窗同布局，金额可改、业务来源表保留用于调整分配；更正原因仍不出现。
+  await expect(modal.getByPlaceholder('搜索单据、商品、型号或费用记录')).toBeVisible();
   await expect(modal.getByLabel('更正原因', { exact: true })).toHaveCount(0);
   await expect(modal.getByLabel('发票总金额')).toHaveValue('500.00');
-  await expect(modal.getByLabel('发票总金额')).toHaveAttribute('readonly', '');
+  await expect(modal.getByLabel('发票总金额')).not.toHaveAttribute('readonly', '');
   await modal.getByLabel('备注（必填）').fill('Corrected allocation evidence');
   const editRequests: unknown[] = [];
   await page.route('**/api/inventory/commands', async route => {
