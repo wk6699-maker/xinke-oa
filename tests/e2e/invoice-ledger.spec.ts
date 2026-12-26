@@ -182,23 +182,20 @@ test('invoice registration, attachment persistence and mobile scrolling', async 
   await page.reload();
   await page.getByRole('tab', { name: '采购收票记录', exact: true }).click();
   await expect(page.locator('.invoice-ledger tbody')).not.toContainText('MANUAL-13');
-  // 票 40：历史记录操作列不再提供修改 / 作废 / 删除，只保留「查看」；作废改由接口触发，界面核对只读结果。
+  // 票 47：历史记录操作列改为「修改」「删除」两个图标按钮，不再有只读「查看」。
   const historyRow = page.locator('.invoice-ledger tbody tr').filter({ hasText: 'MANUAL-1' }).filter({ hasNotText: 'MANUAL-13' });
-  await expect(historyRow.getByRole('button', { name: '修改', exact: true })).toHaveCount(0);
+  await expect(historyRow.getByRole('button', { name: '查看', exact: true })).toHaveCount(0);
   await expect(historyRow.getByRole('button', { name: '作废', exact: true })).toHaveCount(0);
+  await expect(historyRow.getByRole('button', { name: '修改', exact: true })).toBeVisible();
+  await expect(historyRow.getByRole('button', { name: '删除', exact: true })).toBeVisible();
   const entry = (await api.request('/api/inventory')).body.invoiceEntries.find((item: { number: string }) => item.number === 'MANUAL-1');
   expect((await api.command({ type: 'invoice.void', data: { entryId: entry.id, reason: '测试作废独立记录' } })).status).toBe(200);
   await page.reload();
   await page.getByRole('tab', { name: '采购收票记录', exact: true }).click();
   await expect(page.locator('.invoice-ledger tbody')).toContainText('已作废');
-  await historyRow.getByRole('button', { name: '查看', exact: true }).click();
-  await expect(page.locator('.modal')).toContainText('发票详情');
-  await expect(page.locator('.modal')).toContainText('已作废');
-  await expect(page.locator('.modal')).toContainText('作废原因：测试作废独立记录');
-  await expect(page.locator('.modal').locator('input, select, textarea')).toHaveCount(0);
-  await expect(page.locator('.modal').getByRole('button', { name: '保存更正', exact: true })).toHaveCount(0);
-  await page.locator('.modal').getByRole('button', { name: '关闭发票详情', exact: true }).click();
-  await expect(page.locator('.modal')).toHaveCount(0);
+  // 已作废的记录不再可改，只剩「删除」。
+  await expect(historyRow.getByRole('button', { name: '修改', exact: true })).toHaveCount(0);
+  await expect(historyRow.getByRole('button', { name: '删除', exact: true })).toBeVisible();
   await page.locator('.invoice-ledger .records-scroll-viewport').evaluate(element => { element.scrollLeft = 0; });
   await page.screenshot({ path: 'test-results/invoice-ledger-desktop.png', fullPage: true });
   for (const width of [320, 390, 430]) {
