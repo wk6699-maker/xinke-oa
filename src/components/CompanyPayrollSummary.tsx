@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Banknote, Search } from "lucide-react";
+import { Banknote, Eye, Search } from "lucide-react";
 import { ToolbarClear, ToolbarExport } from "./ui";
 import { DashboardPagination, ScrollableRecords } from "./Common";
 import RecordFilter from "./RecordFilter";
@@ -69,6 +69,7 @@ export function CompanyPayrollSummary({
   formatMoney,
   canPay,
   onPay,
+  onView,
   reloadToken = 0,
   sourceId,
   onClearSource,
@@ -80,6 +81,8 @@ export function CompanyPayrollSummary({
   /** 能否登记工资付款；与「登记付款」列的显隐一一对应。 */
   canPay?: boolean;
   onPay?: (record: PayrollRecord) => void;
+  /** 票 35：给了查看回调时，已发放行用查看图标打开付款记录弹窗（与日常费用付款列表一致）。 */
+  onView?: (record: PayrollRecord) => void;
   /** 变化即重新拉取工资记录：登记完一笔付款后由外层递增。 */
   reloadToken?: number;
   /** 从账户流水页带来的定位记录 id：只显示这一条。 */
@@ -323,15 +326,27 @@ export function CompanyPayrollSummary({
             <span data-label="状态">{statusLabels[record.status]}</span>
             {canPay && (
               <div className="record-actions">
-                <button
-                  type="button"
-                  className="icon-btn payroll-record-pay"
-                  title="登记工资付款"
-                  aria-label="登记付款"
-                  onClick={() => onPay?.(record)}
-                >
-                  <Banknote size={15} />
-                </button>
+                {record.status === "paid" && onView ? (
+                  <button
+                    type="button"
+                    className="icon-btn payroll-record-view"
+                    title="查看工资付款记录"
+                    aria-label={`查看工资付款记录 ${record.employeeName} ${record.month}`}
+                    onClick={() => onView(record)}
+                  >
+                    <Eye size={15} />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="icon-btn payroll-record-pay"
+                    title="登记工资付款"
+                    aria-label="登记付款"
+                    onClick={() => onPay?.(record)}
+                  >
+                    <Banknote size={15} />
+                  </button>
+                )}
               </div>
             )}
           </div>

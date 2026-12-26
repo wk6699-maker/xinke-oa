@@ -300,3 +300,34 @@ test('已入账工资付款可修改与删除：原分录作废、新值补记�
   expect((await payrollRecord('改删员工')).paymentRecords).toEqual([]);
   await expect(dialog.locator('.payroll-payment-add')).toBeVisible();
 });
+
+test('已发放行的操作列是查看图标：点开只读付款记录，未付清行仍是登记付款图标', async ({ page }) => {
+  test.setTimeout(120000);
+  await signIn(page);
+  await openBoardPayroll(page);
+  // 上一个用例把「仓管」的两笔工资付清（800 + 200），状态已发放。
+  const paidRow = boardRow(page, '仓管');
+  await expect(paidRow.locator('[data-label="状态"]')).toHaveText('已发放');
+  const view = paidRow.getByRole('button', { name: `查看工资付款记录 仓管 ${MONTH}`, exact: true });
+  await expect(view).toBeVisible();
+  await expect(view).toHaveAttribute('title', '查看工资付款记录');
+  await expect(view.locator('svg.lucide-eye')).toBeVisible();
+  await expect(paidRow.locator('.payroll-record-pay')).toHaveCount(0);
+  await expect(paidRow.getByRole('button', { name: '登记付款', exact: true })).toHaveCount(0);
+  // 未付清（草稿）行仍是登记付款图标，没有查看图标。
+  const draftRow = boardRow(page, '改删员工');
+  await expect(draftRow.locator('[data-label="状态"]')).toHaveText('草稿');
+  await expect(draftRow.locator('.payroll-record-pay')).toBeVisible();
+  await expect(draftRow.getByRole('button', { name: `查看工资付款记录 改删员工 ${MONTH}`, exact: true })).toHaveCount(0);
+  // 点查看图标：打开工资付款弹窗，显示两笔已入账明细；已付清不再出现登记付款入口。
+  await view.click();
+  const dialog = page.locator('.modal.payroll-modal');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('.payroll-payment-list tbody tr')).toHaveCount(2);
+  await expect(dialog.locator('.payroll-payment-list')).toContainText('800.00');
+  await expect(dialog.locator('.payroll-payment-list')).toContainText('200.00');
+  await expect(dialog.locator('.payroll-payment-add')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: /修改工资付款/ })).toHaveCount(2);
+  await dialog.locator('.small-btn').filter({ hasText: '关闭' }).click();
+  await expect(dialog).toHaveCount(0);
+});

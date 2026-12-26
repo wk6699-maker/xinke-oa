@@ -1,9 +1,9 @@
 /**
  * 日常费用明细表：按日期排序列出费用单据、金额、已付/待付金额与付款状态，提供登记付款、编辑与删除操作。
  * 附件列已下掉（台账组与付款页签都不显示）；已付清的行不再给「登记付款」按钮，
- * 改为「查看」入口（票 24：点击交互与已开票记录的「查看」一致，打开只读付款记录弹窗）。
+ * 改为「查看」图标入口（票 24：点击交互与已开票记录的「查看」一致，打开只读付款记录弹窗；票 35：文字改图标）。
  */
-import { Banknote, Edit3, Trash2 } from 'lucide-react';
+import { Banknote, Edit3, Eye, Trash2 } from 'lucide-react';
 import type { DailyExpense } from '../types/domain';
 import { dailyExpenseStatusLabels, dailyExpenseTotals } from '../services/dailyExpensePayment';
 import { ScrollableRecords } from './Common';
@@ -16,7 +16,7 @@ type Props = {
   onPay: (expense: DailyExpense) => void;
   onEdit: (expense: DailyExpense) => void;
   onDelete: (id: string) => void;
-  /** 票 24：给了查看回调才渲染「查看」按钮；只对已付清的行显示。 */
+  /** 票 24：给了查看回调才渲染查看图标；只对已付清的行显示（票 35：文字改图标）。 */
   onView?: (expense: DailyExpense) => void;
 };
 
@@ -48,7 +48,7 @@ export function DailyExpenseTable({ expenses, permissions, dateDescending, onTog
             <span>{expense.operatorName || expense.operatorId || '未记录'}</span>
             <div className="record-actions">
               {permissions.pay && totals.status !== 'paid' && <button className="icon-btn" title="登记付款" aria-label={`登记付款${expense.docId}`} onClick={() => onPay(expense)}><Banknote size={15} /></button>}
-              {permissions.pay && onView && totals.status === 'paid' && <button type="button" onClick={() => onView(expense)}>查看</button>}
+              {permissions.pay && onView && totals.status === 'paid' && <button type="button" className="icon-btn" title="查看付款记录" aria-label={`查看付款记录${expense.docId}`} onClick={() => onView(expense)}><Eye size={15} /></button>}
               {/* 票 02：没有录入权限的付款页签里不渲染编辑/删除按钮（票 03 e2e 按「没有入口」断言）。 */}
               {permissions.edit && <button className="icon-btn" onClick={() => onEdit(expense)} disabled={!canEdit} aria-label={`编辑${expense.docId}`} title="编辑日常费用"><Edit3 size={15} /></button>}
               {permissions.delete && <button className="icon-btn danger" onClick={() => onDelete(expense.id)} disabled={!!payments.length} aria-label={`删除${expense.docId}`} title="删除日常费用"><Trash2 size={15} /></button>}

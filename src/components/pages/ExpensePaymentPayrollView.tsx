@@ -25,6 +25,7 @@ export function ExpensePaymentPayrollPanel({ ctx }: { ctx: PageAssemblyContext }
           formatMoney={ctx.money}
           canPay={canPay}
           onPay={setPaying}
+          onView={setPaying}
           reloadToken={reloadToken}
           sourceId={sourceId}
           onClearSource={() => ctx.setFundsSourceFocus(null)}

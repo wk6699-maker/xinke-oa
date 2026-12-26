@@ -32,7 +32,7 @@
 - `tests/unit/companyExpensePaymentBoard.spec.tsx` —— 票 01：财务组新增「公司费用付款管理」板块与侧栏六项顺序、入口只对 `dailyExpensePay || payrollPay` 可见、两页签按权限过滤与默认页签、`pageAccess` 准入与回退、标题映射、导航快照读写（含旧 `payrollRecords` 页签与历史条目迁移）。
 - `tests/unit/companyExpensePaymentsPage.spec.tsx` —— 票 03：台账组公司费用管理只剩两个页签（日常费用/工资管理）、页签行沿用 `.funds-page-tabs`、工资管理页签渲染注入的完整面板、无工资权限时页签栏消失、旧 `payrollRecords` 页签值回落日常费用。
 - `tests/unit/companyExpensePayrollTab.spec.tsx` —— 票 05：只有 payrollOwn 权限的账号也能进「工资管理」页签且该页签挂懒加载工资面板；接入参数与独立工资管理页同口径（canAccess 原样透传、userId=会话、查看者只读、改动走 pollNow）；无工资权限/无台账权限时整页与页签行的降级。
-- `tests/unit/companyPayrollSummaryRender.spec.tsx` —— 费用统计页两个工资口径的静态渲染：工资费用按应计全计、已发放只累加已核实明细，三态标签不再出现「待核实 / 待登记付款 / 已驳回」；票 25 起表头在实发工资之后依次为已发工资、未发工资、状态（紧挨着），与操作列。
+- `tests/unit/companyPayrollSummaryRender.spec.tsx` —— 费用统计页两个工资口径的静态渲染：工资费用按应计全计、已发放只累加已核实明细，三态标签不再出现「待核实 / 待登记付款 / 已驳回」；票 25 起表头在实发工资之后依次为已发工资、未发工资、状态（紧挨着），与操作列；票 35 起无 `canPay` 时仍不渲染操作列与 `.payroll-record-pay`。
 - `tests/unit/confirmedPayment.spec.ts`
 - `tests/unit/costInvoiceSupplier.spec.ts`
 - `tests/unit/costPaymentFunds.spec.ts`
@@ -69,7 +69,7 @@
 - `tests/unit/dailyExpensePaymentChainApi.spec.ts` —— 票 01 第二层链路：录费用并登记首笔 60 → 状态未付清且余额未动 → 核实第一笔 → 余额只减 60 → 再登记第二笔 30 → 撤销第一笔核实 → 余额回滚为原值、反向分录留痕、费用状态按剩余明细重算。
 - `tests/unit/dailyExpenseReconcileRevoke.spec.ts` —— 票 01 撤销核实的业务回写：只把被撤销的那笔打回待核实、清核实人与时间、版本加一，兄弟笔与工资域不受影响，费用级状态按明细重算；反向事件与幂等重放同样覆盖。
 - `tests/unit/dailyExpensePaymentMode.spec.tsx` —— 票 02 录入时说清付没付：弹窗静态渲染（未付款不渲染付款账户与付款凭证输入、已付款展开账户、无 dailyExpensePay 权限时「已付款」不可选、编辑态没有付款状态下拉）；载荷映射（未付款显式 `payment: null` 且不带账户、已付款带同额首笔、编辑无明细不付款、编辑有明细不传 payment）；真后端落库（未付款无明细且状态未付款、已付款一笔待核实、账户不存在整条不落库、同一幂等键重放不重复建费用）。
-- `tests/unit/dailyExpenseTable.spec.ts` —— 列表付款进度：已付/待付/付款状态三列按明细派生（空明细未付款、金额不足或含待核实未付清、全部核实才已付款、被驳回不计已付），「登记付款」入口仅付款权限可见；票 03 起没有编辑/删除权限（付款页签）时这两个按钮不渲染；已登记明细锁定编辑、已付款隐藏登记付款入口；票 24 起已付清且有付款权限且传了查看回调的行显示「查看」按钮。
+- `tests/unit/dailyExpenseTable.spec.ts` —— 列表付款进度：已付/待付/付款状态三列按明细派生（空明细未付款、金额不足或含待核实未付清、全部核实才已付款、被驳回不计已付），「登记付款」入口仅付款权限可见；票 03 起没有编辑/删除权限（付款页签）时这两个按钮不渲染；已登记明细锁定编辑、已付款隐藏登记付款入口；票 24 起已付清且有付款权限且传了查看回调的行显示「查看」按钮；票 35 起该入口改为眼睛图标按钮（`.icon-btn`，`title="查看付款记录"`，`aria-label="查看付款记录<单据ID>"`，`lucide-eye`），不再有「查看」文字按钮。
 - `tests/unit/dailyExpensePaymentView.spec.tsx` —— 票 03 登记付款弹窗：汇总行→逐笔明细→内嵌表单的自上而下结构，明细各项字段与驳回标记、凭证链接，没有待付金额时不出现表单整块，金额边界与必填校验文案，以及网络失败重试复用同一 operationId、载荷或指纹变化才换 id。
 - `tests/unit/dailyExpensePaymentRecordsDialog.spec.tsx` —— 票 24 / 34：日常费用登记付款页签「查看」弹窗——标题 `付款记录 · docId`、费用/已付/待付/状态汇总、合计已付、7 列付款记录表（不传权限时无操作列、无修改/删除/登记按钮）、附件链接、底部「关闭付款记录」；无付款明细时显示「暂无付款记录」；票 34 起传 `canEditPayment` / `canDeletePayment` 与回调时在「状态」后出现「操作」列，每行按权限渲染「修改日常费用付款 日期」「删除日常费用付款 日期」图标按钮，只有编辑权限时没有删除按钮。
 - `tests/unit/clientSortFallbacks.spec.ts` —— 客户排序的缺字段兜底：`sortClientsByNameLength`（客户目录树渲染路径）与 `sortProfitClients`（利润分析 useMemo）在 `company` / `name` 缺失时不抛错、记录不丢失（现场缺陷 2026-12-10：整页白屏）。
@@ -251,7 +251,7 @@
 - `tests/e2e/customer-refund-management.spec.ts`
 - `tests/e2e/customer-returns.spec.ts`
 - `tests/e2e/daily-expense-toolbar.spec.ts`
-- `tests/e2e/daily-expense-payment-records.spec.ts` —— 票 24 / 34（APP 5397、fixture 19462，3 例）：①日常费用登记付款页签已付清行有「查看」按钮（无「登记付款」），未付清行只有「登记付款」没有「查看」；点「查看」打开 `.modal.daily-expense-payment-records-modal`，标题 `付款记录 · docId`、汇总 费用金额/已付金额/待付金额/已付款、合计已付、8 列记录表（含「操作」）、1 行已入账记录、管理员可见修改/删除按钮；「关闭付款记录」关闭后列表不变；②管理员在弹窗里点修改 → 查看弹窗关闭、登记付款弹窗进入「修改付款」编辑态并回填原值（金额/日期/方式/备注/凭证）→ 改日期与备注保存 → 记录与台账更新且余额不变 → 重新查看点删除 → 取消不动数据 → 确认删除后弹窗不关闭、汇总与合计刷新为未付款、台账恢复、关闭后行不再有「查看」；③只有 `dailyExpenses` + `dailyExpensePay` 权限的 operator 查看时仍为 7 列、无修改/删除按钮。
+- `tests/e2e/daily-expense-payment-records.spec.ts` —— 票 24 / 34 / 35（APP 5397、fixture 19462，3 例）：①日常费用登记付款页签已付清行有查看图标按钮（票 35 起 `aria-label="查看付款记录<单据ID>"`、`title="查看付款记录"`、`.icon-btn` + `lucide-eye`，无「登记付款」），未付清行只有「登记付款」没有「查看付款记录…」入口；点查看图标打开 `.modal.daily-expense-payment-records-modal`，标题 `付款记录 · docId`、汇总 费用金额/已付金额/待付金额/已付款、合计已付、8 列记录表（含「操作」）、1 行已入账记录、管理员可见修改/删除按钮；「关闭付款记录」关闭后列表不变；②管理员在弹窗里点修改 → 查看弹窗关闭、登记付款弹窗进入「修改付款」编辑态并回填原值（金额/日期/方式/备注/凭证）→ 改日期与备注保存 → 记录与台账更新且余额不变 → 重新查看点删除 → 取消不动数据 → 确认删除后弹窗不关闭、汇总与合计刷新为未付款、台账恢复、关闭后行不再有「查看付款记录…」入口；③只有 `dailyExpenses` + `dailyExpensePay` 权限的 operator 查看时仍为 7 列、无修改/删除按钮。
 - `tests/e2e/diagnosticsPanel.spec.ts`
 - `tests/e2e/dispatch-print.spec.ts`
 - `tests/e2e/dispatch-sheet.spec.ts`
@@ -278,7 +278,7 @@
 - `tests/e2e/navigation-reorg.spec.ts` —— 票 06 收口后的五条导航路径：发票台账管理仍在台账组、借款还款管理仍在财务组、退款管理是财务组单一入口（客户+供应商两页签）、公司费用管理是台账组三项之一（三页签且工资录入能力在位）、只有「查看本人工资条」权限的普通员工仍能看到公司费用管理并落到工资管理页签看到自己的工资条。
 - `tests/e2e/navigation.spec.ts`
 - `tests/e2e/openingImport.spec.ts`
-- `tests/e2e/payroll-payments.spec.ts` —— 票 07/05：登记付款弹窗拉上下文、拒绝超限金额、网络失败后复用同一 operationId、指纹变化提示刷新；两笔登记—核实第一笔只减一笔余额—撤销回滚—全部核实变已发放的完整链路。付款入口从财务组公司费用付款管理的工资登记付款页签打开，工资管理页只显示状态、不显示发放日期与笔数。
+- `tests/e2e/payroll-payments.spec.ts` —— 票 07/05/35（4 例）：登记付款弹窗拉上下文、拒绝超限金额、网络失败后复用同一 operationId、指纹变化提示刷新；两笔登记—核实第一笔只减一笔余额—撤销回滚—全部核实变已发放的完整链路；票 35 新增已发放行操作列图标用例：已发放行是 `aria-label="查看工资付款记录 <员工> <月份>"`、`title="查看工资付款记录"`、`.payroll-record-view` + `lucide-eye` 的查看图标（无 `.payroll-record-pay`），草稿行仍是 `.payroll-record-pay` 登记付款图标且无查看图标；点查看图标打开 `.modal.payroll-modal`，2 行已入账明细（800/200），无 `.payroll-payment-add`，2 个修改按钮，关闭后弹窗消失。付款入口从财务组公司费用付款管理的工资登记付款页签打开，工资管理页只显示状态、不显示发放日期与笔数。
 - `tests/e2e/payroll-submit.spec.ts` —— 票 05：保存工资只产生草稿、从财务组公司费用付款管理的工资登记付款页签登记一笔付款才转「未付清」、资金核实后转「已发放」；工资管理页没有发放日期列与行内付款入口。
 - `tests/e2e/payroll.spec.ts` —— 总览公司费用把未付清工资计入并随月份筛选；工资页登记、筛选、导出、刷新与移动端滑动，登记付款改走财务组公司费用付款管理的工资登记付款页签（票 03）。
 - `tests/e2e/productImport.spec.ts`

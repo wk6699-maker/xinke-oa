@@ -140,12 +140,17 @@ it('keeps the management toolbar out of the payment-only daily expense page', as
   expect(ledger).not.toContain(`aria-label="登记付款${expense.docId}"`);
 });
 
-it('offers a view button for a fully paid expense when a view handler is given', () => {
+it('offers a view icon for a fully paid expense when a view handler is given', () => {
   const paid = { ...expense, paymentRecords: [{ ...payment, status: 'verified' }] } as DailyExpense;
   const html = render(paid, true, () => {});
-  expect(html).toContain('<button type="button">查看</button>');
+  // 票 35：已付清行的「查看」文字入口改成眼睛图标按钮（与未付清行的登记付款图标同形）。
+  expect(html).toContain(`aria-label="查看付款记录${expense.docId}"`);
+  expect(html).toContain('title="查看付款记录"');
+  expect(html).toContain('class="icon-btn"');
+  expect(html).toContain('lucide-eye');
+  expect(html).not.toContain('>查看</button>');
   expect(html).not.toContain(`aria-label="登记付款${expense.docId}"`);
-  // 未付清、部分付款、待补录、被驳回、无明细都不给「查看」，仍给「登记付款」。
+  // 未付清、部分付款、待补录、被驳回、无明细都不给查看图标，仍给「登记付款」。
   for (const record of [
     expense,
     { ...expense, paymentRecords: [{ ...payment, amount: 20, status: 'verified' }] },
@@ -153,11 +158,12 @@ it('offers a view button for a fully paid expense when a view handler is given',
     { ...expense, paymentRecords: [{ ...payment, status: 'rejected' }] },
   ] as DailyExpense[]) {
     const row = render(record, true, () => {});
-    expect(row).not.toContain('<button type="button">查看</button>');
+    expect(row).not.toContain(`aria-label="查看付款记录${expense.docId}"`);
+    expect(row).not.toContain('lucide-eye');
     expect(row).toContain(`aria-label="登记付款${expense.docId}"`);
   }
-  // 没给查看回调（台账组日常费用列表）时，已付清行也不出现「查看」。
-  expect(render(paid)).not.toContain('>查看</button>');
-  // 没有付款权限（查看者）时也不渲染查看按钮。
-  expect(render(paid, false, () => {})).not.toContain('>查看</button>');
+  // 没给查看回调（台账组日常费用列表）时，已付清行也不出现查看图标。
+  expect(render(paid)).not.toContain(`aria-label="查看付款记录${expense.docId}"`);
+  // 没有付款权限（查看者）时也不渲染查看图标。
+  expect(render(paid, false, () => {})).not.toContain(`aria-label="查看付款记录${expense.docId}"`);
 });

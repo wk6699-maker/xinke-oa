@@ -5,6 +5,7 @@ import { inventoryFixture } from '../inventory-fixture.mjs';
 /**
  * 票 24：公司费用付款管理「日常费用登记付款」页签——已完成付款（已付清）的行在操作列有「查看」按钮，
  * 点击打开「付款记录」弹窗（独立弹窗、底部关闭）。未付清的行仍然只有「登记付款」，没有「查看」。
+ * 票 35：列表操作列的「查看」文字入口改成眼睛图标按钮（aria-label「查看付款记录+单据ID」）。
  * 票 34：弹窗按权限加「操作」列——有 dailyExpenseEdit / dailyExpenseDelete 时出现修改与删除按钮；
  * 修改关闭查看弹窗并进入登记付款弹窗的编辑态，删除在查看弹窗内二次确认后刷新记录与合计；
  * 没有这两个权限的账号看不到操作列。
@@ -89,14 +90,14 @@ test('a fully paid expense has a view button that opens its read-only payment re
   const daily = await openDailyBoard(page);
   const paidRow = daily.locator('.daily-expense-row').filter({ hasText: paidDocId });
   await expect(paidRow).toContainText('已付款');
-  const view = paidRow.getByRole('button', { name: '查看', exact: true });
+  const view = paidRow.getByRole('button', { name: `查看付款记录${paidDocId}`, exact: true });
   await expect(view).toBeVisible();
   await expect(view).toHaveCount(1);
   await expect(paidRow.getByRole('button', { name: `登记付款${paidDocId}`, exact: true })).toHaveCount(0);
 
   // 未付清的行：只有登记付款，没有查看。
   const unpaidRow = daily.locator('.daily-expense-row').filter({ hasText: unpaidDocId });
-  await expect(unpaidRow.getByRole('button', { name: '查看', exact: true })).toHaveCount(0);
+  await expect(unpaidRow.getByRole('button', { name: `查看付款记录${unpaidDocId}`, exact: true })).toHaveCount(0);
   await expect(unpaidRow.getByRole('button', { name: `登记付款${unpaidDocId}`, exact: true })).toBeVisible();
 
   await view.click();
@@ -156,7 +157,7 @@ test('an admin edits and deletes a payment from the records dialog', async ({ pa
   const daily = await openDailyBoard(page);
   const row = daily.locator('.daily-expense-row').filter({ hasText: docId });
   await expect(row).toContainText('已付款');
-  await row.getByRole('button', { name: '查看', exact: true }).click();
+  await row.getByRole('button', { name: `查看付款记录${docId}`, exact: true }).click();
   const dialog = page.locator('.modal.daily-expense-payment-records-modal');
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('columnheader')).toHaveText(['付款日期', '金额', '方式', '备注', '附件', '经办人', '状态', '操作']);
@@ -195,7 +196,7 @@ test('an admin edits and deletes a payment from the records dialog', async ({ pa
   await payment.getByRole('button', { name: '关闭日常费用付款', exact: true }).click();
   await expect(payment).toHaveCount(0);
   await expect(row).toContainText('已付款');
-  await row.getByRole('button', { name: '查看', exact: true }).click();
+  await row.getByRole('button', { name: `查看付款记录${docId}`, exact: true }).click();
   await expect(dialog).toBeVisible();
 
   // 删除：弹窗内二次确认，取消不动数据，确认后查看弹窗不关闭并刷新记录与合计。
@@ -228,7 +229,7 @@ test('an admin edits and deletes a payment from the records dialog', async ({ pa
   await dialog.getByRole('button', { name: '关闭付款记录', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(row).not.toContainText('已付款');
-  await expect(row.getByRole('button', { name: '查看', exact: true })).toHaveCount(0);
+  await expect(row.getByRole('button', { name: `查看付款记录${docId}`, exact: true })).toHaveCount(0);
 });
 
 test('an operator without edit or delete permission sees no action column', async ({ browser }) => {
@@ -245,7 +246,7 @@ test('an operator without edit or delete permission sees no action column', asyn
     const daily = await openDailyBoard(page, 'operator');
     const row = daily.locator('.daily-expense-row').filter({ hasText: paidDocId });
     await expect(row).toContainText('已付款');
-    await row.getByRole('button', { name: '查看', exact: true }).click();
+    await row.getByRole('button', { name: `查看付款记录${paidDocId}`, exact: true }).click();
     const dialog = page.locator('.modal.daily-expense-payment-records-modal');
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('columnheader')).toHaveText(['付款日期', '金额', '方式', '备注', '附件', '经办人', '状态']);
