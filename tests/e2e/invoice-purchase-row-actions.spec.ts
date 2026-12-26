@@ -66,7 +66,7 @@ test('purchase receipt rows all offer register and view, and view opens read-onl
   await expect(row.getByRole('button', { name: '登记', exact: true })).toBeVisible();
   await expect(row.getByRole('button', { name: '登记收票', exact: true })).toHaveCount(0);
 
-  // 点「查看」：只读弹窗展示该行已收票记录与汇总。
+  // 点「查看」：弹窗展示该行已收票记录与汇总；空态没有任何行内操作按钮。
   await row.getByRole('button', { name: '查看', exact: true }).click();
   const records = page.locator('.modal.purchase-invoice-records-modal');
   await expect(records.locator('h3')).toHaveText(`已收票记录 · ${draft.id}`);

@@ -106,3 +106,76 @@ it('does not show the registered quantity column for customer invoice records', 
   expect(card).not.toContain('登记数量');
   expect(card).toContain('已分配金额');
 });
+
+const actions = { onEditInvoice: () => {}, onDeleteInvoice: async () => true, onDeleteVoided: async () => true };
+
+function renderWithActions(overrides: Partial<InventoryData> = {}) {
+  const data = {
+    permissions: ['invoiceLedgerView', 'invoiceLedgerEdit', 'invoiceLedgerVoid', 'invoiceLedgerDelete', 'inventoryDispatchView', 'inventorySalePrice', 'clients'],
+    clients: [{ id: 'client', company: 'Customer A' }], suppliers: [], products: [], documents: [], invoiceEntries: [],
+    invoiceManualSources: [customerSource], invoiceRegistryVersion: 7,
+    invoiceModel: {
+      schemaVersion: 2,
+      invoices: [{ id: 'invoice-1', direction: 'customer', amountMinor: 50000, status: 'active', version: 2, number: 'MANUAL-1', date: '2026-12-01', invoiceType: 'vat3General', note: '已开一半', partyId: 'client', attachments: [] }],
+      allocations: [{ id: 'allocation-1', invoiceId: 'invoice-1', sourceType: 'fee', sourceId: 'fee', documentId: 'fee-doc', amountMinor: 50000 }],
+      issues: [],
+    },
+    ...overrides,
+  } as unknown as InventoryData;
+  return renderToStaticMarkup(createElement(AllocatedInvoiceDialog, {
+    data, initialSource: customerSource, busy: false, error: '', onClose: () => {}, onSave: async () => true, onUpload: async () => [], ...actions,
+  }));
+}
+
+it('ticket 46: offers edit and delete after remarks when callbacks and permissions are present', () => {
+  const html = renderWithActions();
+  expect(html).toContain('>操作<');
+  expect(html.indexOf('>备注<')).toBeLessThan(html.indexOf('>操作<'));
+  expect(html).toContain('aria-label="修改发票 MANUAL-1"');
+  expect(html).toContain('aria-label="删除发票 MANUAL-1"');
+});
+
+it('ticket 46: hides the action column when the user lacks edit and delete permissions', () => {
+  const html = renderWithActions({ permissions: ['invoiceLedgerView', 'invoiceLedgerCreate', 'inventoryDispatchView', 'inventorySalePrice', 'clients'] });
+  expect(html).not.toContain('>操作<');
+  expect(html).not.toContain('修改发票');
+  expect(html).not.toContain('删除发票');
+});
+
+it('ticket 46: voided invoices offer delete only, never edit', () => {
+  const html = renderWithActions({ invoiceModel: {
+    schemaVersion: 2,
+    invoices: [{ id: 'invoice-1', direction: 'customer', amountMinor: 50000, status: 'voided', version: 3, number: 'MANUAL-1', date: '2026-12-01', invoiceType: 'vat3General', note: '作废', partyId: 'client', attachments: [], voidedAt: '2026-12-24T00:00:00.000Z' }],
+    allocations: [], issues: [],
+  } });
+  expect(html).toContain('已作废');
+  expect(html).toContain('aria-label="删除发票 MANUAL-1"');
+  expect(html).not.toContain('aria-label="修改发票 MANUAL-1"');
+  expect(html).toContain('>操作<');
+});
+
+it('ticket 46: correcting an invoice opens a prefilled dialog with read-only direction and counterparty', () => {
+  const data = {
+    permissions: ['invoiceLedgerView', 'invoiceLedgerEdit', 'invoiceLedgerVoid', 'invoiceLedgerDelete', 'inventoryDispatchView', 'inventorySalePrice', 'clients'],
+    clients: [{ id: 'client', company: 'Customer A' }], suppliers: [], products: [], documents: [], invoiceEntries: [],
+    invoiceManualSources: [customerSource], invoiceRegistryVersion: 7,
+    invoiceModel: {
+      schemaVersion: 2,
+      invoices: [{ id: 'invoice-1', direction: 'customer', amountMinor: 50000, status: 'active', version: 2, number: 'MANUAL-1', date: '2026-12-01', invoiceType: 'vat3General', note: '已开一半', partyId: 'client', attachments: [] }],
+      allocations: [{ id: 'allocation-1', invoiceId: 'invoice-1', sourceType: 'fee', sourceId: 'fee', documentId: 'fee-doc', amountMinor: 50000 }],
+      issues: [],
+    },
+  } as unknown as InventoryData;
+  const html = renderToStaticMarkup(createElement(AllocatedInvoiceDialog, {
+    data, editInvoiceId: 'invoice-1', busy: false, error: '', onClose: () => {}, onSave: async () => true, onUpload: async () => [], ...actions,
+  }));
+  expect(html).toContain('更正发票登记');
+  expect(html).not.toContain('多业务登记发票');
+  expect(html).toMatch(/<input aria-label="登记类型" readOnly="" value="客户开票"/);
+  expect(html).toMatch(/<input aria-label="往来单位" readOnly="" value="Customer A"/);
+  expect(html).toContain('value="MANUAL-1"');
+  expect(html).toContain('value="500.00"');
+  expect(html).toContain('value="已开一半"');
+  expect(html).toContain('aria-label="修改发票 MANUAL-1"');
+  expect(html).toContain('aria-label="删除发票 MANUAL-1"');
+});

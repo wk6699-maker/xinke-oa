@@ -1,6 +1,7 @@
 /**
  * 发票台账管理页：按期间和分类展示客户开票与采购收票明细及登记金额。
- * 票 40 起历史发票记录只读：操作列仅「查看」打开只读详情弹窗，不再提供修改 / 作废 / 删除入口。
+ * 票 40 起历史发票记录只读：操作列仅「查看」打开只读详情弹窗。
+ * 票 46 起登记 / 查看弹窗内的发票记录卡片提供「修改」「删除」操作。
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { randomUUID } from '../services/uuid';
@@ -60,6 +61,7 @@ export function InvoiceLedger({ onAddClient, onOpenSource, onOpenClient }: { onA
   const [viewFeeSource, setViewFeeSource] = useState<ReturnType<typeof customerFeeInvoiceRows>[number]>();
   const [viewPurchaseSource, setViewPurchaseSource] = useState<PurchaseInvoiceRecordSource>();
   const [viewEntryId, setViewEntryId] = useState('');
+  const [editInvoiceId, setEditInvoiceId] = useState('');
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(20);
   const navigation = useNavigationSnapshot('invoice-ledger', {
@@ -110,6 +112,9 @@ export function InvoiceLedger({ onAddClient, onOpenSource, onOpenClient }: { onA
   if (!data) return <section className="invoice-ledger"><p role="status">{error || '加载中…'}</p></section>;
   if (!data.permissions.includes('invoiceLedgerView')) return <p role="status">无权查看发票台账管理</p>;
   const canCreate = data.permissions.includes('invoiceLedgerCreate');
+  const canEditInvoice = data.permissions.includes('invoiceLedgerEdit');
+  const canDeleteVoided = data.permissions.includes('invoiceLedgerDelete');
+  const canDeleteInvoice = data.permissions.includes('invoiceLedgerVoid') && canDeleteVoided;
   const entries = data.invoiceEntries || [];
   const historyKind = tab === 'purchaseHistory' ? 'purchase' : tab === 'dispatchHistory' ? 'dispatch' : '';
   const isHistory = Boolean(historyKind);
@@ -190,6 +195,12 @@ const rows = documents.filter(doc => ((tab === 'purchase' && doc.kind === 'purch
   };
   const save = async (event: FormEvent) => { event.preventDefault(); if (standalone && !(form.kind === 'dispatch' ? form.clientId : form.supplierId)) { setError('请选择已有的客户或上下游，或先新增'); return; } if (await command('invoice.add', { documentId: selection?.document.id, productId: selection?.line.productId, lineId: selection?.line.id, version: selection?.document.version, ...form, standalone, attachments: files })) { setSelection(null); setStandalone(false); if (standalone) setTab(form.kind === 'dispatch' ? 'dispatchHistory' : 'purchaseHistory'); } };
   const attachmentLinks = (attachments: InventoryAttachment[] = []) => attachments.map(file => <a key={file.id} href={file.url} target="_blank" rel="noreferrer" title={file.name} aria-label={file.name}><Paperclip size={16} /></a>);
+  const deleteVoidedInvoice = async (invoiceId: string) => {
+    const entry = (data.invoiceEntries || []).find(item => item.registryInvoiceId === invoiceId && item.voidedAt);
+    if (!entry) { setError('未找到该发票对应的已作废登记记录，请刷新后重试'); return false; }
+    return command('invoice.deleteVoided', { entryId: entry.id, registryInvoiceId: invoiceId, registryVersion: data.invoiceRegistryVersion });
+  };
+  const deleteInvoice = async (invoiceId: string) => command('invoice.deleteAllocated', { invoiceId, registryVersion: data.invoiceRegistryVersion });
   const customerHistoryCells = (entry: typeof entries[number]) => {
     const { feeDocumentId, dispatchNumber, clientId } = invoiceCustomerDocuments(data, entry);
     const source = invoiceEntrySource(data, entry);
@@ -215,10 +226,11 @@ const rows = documents.filter(doc => ((tab === 'purchase' && doc.kind === 'purch
     finally { setBusy(false); }
   };
   return <section className="invoice-ledger inventory-page">
-    {viewFeeSource && <CustomerFeeInvoiceRecordsDialog source={viewFeeSource} data={data} onClose={() => setViewFeeSource(undefined)} />}
-    {viewPurchaseSource && <PurchaseInvoiceRecordsDialog source={viewPurchaseSource} data={data} onClose={() => setViewPurchaseSource(undefined)} />}
+    {viewFeeSource && <CustomerFeeInvoiceRecordsDialog source={viewFeeSource} data={data} onClose={() => setViewFeeSource(undefined)} canEditInvoice={canEditInvoice} canDeleteInvoice={canDeleteInvoice} canDeleteVoided={canDeleteVoided} onEditInvoice={invoiceId => { setViewFeeSource(undefined); setEditInvoiceId(invoiceId); }} onDeleteInvoice={deleteInvoice} onDeleteVoided={deleteVoidedInvoice} />}
+    {viewPurchaseSource && <PurchaseInvoiceRecordsDialog source={viewPurchaseSource} data={data} onClose={() => setViewPurchaseSource(undefined)} canEditInvoice={canEditInvoice} canDeleteInvoice={canDeleteInvoice} canDeleteVoided={canDeleteVoided} onEditInvoice={invoiceId => { setViewPurchaseSource(undefined); setEditInvoiceId(invoiceId); }} onDeleteInvoice={deleteInvoice} onDeleteVoided={deleteVoidedInvoice} />}
     {viewEntryId && (() => { const entry = entries.find(item => item.id === viewEntryId); return entry ? <InvoiceDetailDialog key={entry.id} entry={entry} data={data} onClose={() => setViewEntryId('')} /> : null; })()}
-    {allocationOpen && <AllocatedInvoiceDialog data={data} initialSource={feeSource} initialDirection={tab === 'dispatch' || tab === 'dispatchHistory' ? 'customer' : 'purchase'} busy={busy} error={error} onClose={() => { setAllocationOpen(false); setFeeSource(undefined); }} onSave={payload => command('invoice.allocate', payload)} onUpload={uploadFiles} />}
+    {allocationOpen && <AllocatedInvoiceDialog data={data} initialSource={feeSource} initialDirection={tab === 'dispatch' || tab === 'dispatchHistory' ? 'customer' : 'purchase'} busy={busy} error={error} onClose={() => { setAllocationOpen(false); setFeeSource(undefined); }} onSave={payload => command('invoice.allocate', payload)} onUpload={uploadFiles} onEditInvoice={id => { setAllocationOpen(false); setFeeSource(undefined); setEditInvoiceId(id); }} onDeleteInvoice={deleteInvoice} onDeleteVoided={deleteVoidedInvoice} />}
+    {editInvoiceId && <AllocatedInvoiceDialog key={editInvoiceId} data={data} editInvoiceId={editInvoiceId} busy={busy} error={error} onClose={() => setEditInvoiceId('')} onSave={payload => command('invoice.updateAllocated', payload)} onUpload={uploadFiles} onEditInvoice={id => { setAllocationOpen(false); setFeeSource(undefined); setEditInvoiceId(id); }} onDeleteInvoice={deleteInvoice} onDeleteVoided={deleteVoidedInvoice} />}
     {supplier && <Modal title="添加上下游" onClose={() => { if (!busy) setSupplier(null); }}><form className="invoice-form" onSubmit={saveSupplier}>{([['name', '名称'], ['contact', '联系人'], ['phone', '电话']] as const).map(([key, label]) => <label key={key}>{label}<input required={key === 'name'} value={supplier[key]} onChange={event => setSupplier({ ...supplier, [key]: event.target.value })} /></label>)}{error && <p role="alert">{error}</p>}<footer><button disabled={busy}>保存</button></footer></form></Modal>}
     <section className="financial-record-panel"><div className="supplier-accounting-header"><h3>发票台账管理</h3><RecordFilter centered title="筛选统计时间" open={filterOpen} onOpenChange={setFilterOpen}><label>开始日期<input aria-label="开始日期" type="date" value={start} max={end || undefined} onChange={e => setStart(e.target.value)} /></label><label>结束日期<input aria-label="结束日期" type="date" value={end} min={start || undefined} onChange={e => setEnd(e.target.value)} /></label></RecordFilter><div className="search-wrap"><Search size={16} /><input aria-label="搜索发票台账管理" placeholder="商品、型号、单位、单号、发票号码、备注" value={query} onChange={e => setQuery(e.target.value)} /></div><select aria-label="发票分类" value={category} onChange={e => setCategory(e.target.value)}><option value="">全部发票分类</option><option value="dispatch">客户开票</option><option value="purchase">采购收票</option>{Object.entries(invoiceTypes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>{(query || start || end || category) && <ToolbarClear filtered={true} onClear={() => { setQuery(''); setStart(''); setEnd(''); setCategory('');  setFilterOpen(false); }} />}<button type="button" className="secondary-btn" aria-label="导出发票台账" onClick={exportLedger} disabled={!count}><Download size={15} />导出</button>{canCreate && <button type="button" className="primary-btn" onClick={() => open()}><Plus size={14} />独立登记发票</button>}</div>
     <div className="invoice-statistics" aria-label="发票统计"><div><span>采购收票金额</span><strong>{money(sumAmount("purchase"))}</strong></div><div><span>独立登记金额</span><strong>{money(validEntries.filter(entry => entry.standalone).reduce((sum, entry) => sum + Math.round(entry.amount * 100), 0) / 100)}</strong></div><div><span>客户开票金额</span><strong>{money(sumAmount("dispatch"))}</strong></div><div><span>有效登记笔数</span><strong>{validInvoiceCount}</strong></div><div title="商品已收票数量减已开票数量，不包含独立登记"><span>库存剩余发票数量</span><strong>{stockLabel("remaining")}</strong></div><div title="库存剩余发票数量减待开票数量，不包含独立登记"><span>库存可用发票数量</span><strong>{stockLabel("available")}</strong></div></div>

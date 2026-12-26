@@ -62,8 +62,8 @@ test('the customer fee row has a view button that opens its invoice records dial
   await expect(dialog.locator('h3')).toHaveText('已开票记录 · fee');
   await expect(dialog.locator('.invoice-record-head span')).toHaveText('已开票 ¥0.00 · 应开 ¥1,000.00 · 待开 ¥1,000.00');
   await expect(dialog.locator('.invoice-record-table tbody')).toContainText('暂无已开票记录');
-  // 票 40：记录卡片纯只读，8 个数据列，没有「操作」列。
-  await expect(dialog.getByRole('columnheader')).toHaveText(['发票号码', '发票日期', '发票票种', '发票金额', '已分配金额', '状态', '附件', '备注']);
+  // 票 46：已开票记录在「备注」后多了「操作」列；空态没有行内按钮。
+  await expect(dialog.getByRole('columnheader')).toHaveText(['发票号码', '发票日期', '发票票种', '发票金额', '已分配金额', '状态', '附件', '备注', '操作']);
   await expect(dialog.getByRole('button', { name: /修改发票|删除发票/ })).toHaveCount(0);
   await dialog.getByRole('button', { name: '关闭已开票记录', exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -91,15 +91,16 @@ test('after registering the whole amount the view button stays and shows the inv
   await expect(dialog.locator('.invoice-record-head span')).toHaveText('已开票 ¥1,000.00 · 应开 ¥1,000.00 · 待开 ¥0.00');
   await expect(dialog.locator('.invoice-record-table tbody tr').filter({ hasText: 'VIEW-CARD' })).toHaveCount(1);
   await expect(dialog.locator('.invoice-record-table tbody tr').filter({ hasText: '查看记录验证' })).toHaveCount(1);
-  await expect(dialog.getByRole('columnheader')).toHaveCount(8);
-  await expect(dialog.getByRole('columnheader', { name: '操作', exact: true })).toHaveCount(0);
-  // 票 40：修改 / 作废 / 删除入口全部移除，弹窗内只剩关闭按钮。
-  await expect(dialog.getByRole('button', { name: /修改发票|删除发票|作废/ })).toHaveCount(0);
-  await expect(dialog.locator('.invoice-record-table button')).toHaveCount(0);
+  await expect(dialog.getByRole('columnheader')).toHaveCount(9);
+  await expect(dialog.getByRole('columnheader', { name: '操作', exact: true })).toHaveCount(1);
+  // 票 46：管理员有修改 / 删除权限，记录行出现「修改发票」「删除发票」两个操作按钮。
+  await expect(dialog.getByRole('button', { name: '修改发票 VIEW-CARD', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '删除发票 VIEW-CARD', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '作废', exact: true })).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: '登记发票', exact: true })).toHaveCount(0);
 });
 
-test('the view dialog is read-only and shows the registered invoice without changing its data', async ({ page }) => {
+test('the view dialog offers 修改 which opens the prefilled correction dialog and saves the change', async ({ page }) => {
   test.setTimeout(90000);
   await openLedger(page);
   const row = page.locator('tr[data-fee-source="fee"]');
@@ -109,56 +110,74 @@ test('the view dialog is read-only and shows the registered invoice without chan
   await expect(dialog.getByRole('heading', { name: '已开票记录 · fee', exact: true })).toBeVisible();
   await expect(dialog.locator('.invoice-record-table tbody tr').filter({ hasText: 'VIEW-CARD' })).toContainText('查看记录验证');
   await expect(dialog.locator('.invoice-record-table tbody tr').filter({ hasText: 'VIEW-CARD' })).toContainText('1000.00');
-  // 票 40：查看弹窗没有输入控件，也没有修改 / 作废 / 删除按钮。
+  // 票 46：查看弹窗内记录行提供「修改」「删除」按钮，无输入控件。
   await expect(dialog.locator('input, select, textarea')).toHaveCount(0);
-  await expect(dialog.getByRole('button', { name: /修改|作废|删除/ })).toHaveCount(0);
-  await expect(dialog.locator('.invoice-record-table button')).toHaveCount(0);
-  await dialog.getByRole('button', { name: '关闭已开票记录', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: '修改发票 VIEW-CARD', exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: '修改发票 VIEW-CARD', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  // 查看不会改动发票：金额、备注、业务来源分配与版本原样保留。
+  const correction = page.locator('.modal').filter({ hasText: '更正发票登记' });
+  await expect(correction).toBeVisible();
+  await expect(correction.getByLabel('登记类型')).toHaveValue('客户开票');
+  await expect(correction.getByLabel('登记类型')).toHaveAttribute('readonly');
+  await expect(correction.getByLabel('往来单位')).toHaveValue('测试公司');
+  await expect(correction.getByLabel('往来单位')).toHaveAttribute('readonly');
+  await expect(correction.getByLabel('发票号码')).toHaveValue('VIEW-CARD');
+  await expect(correction.getByLabel('发票票种')).toHaveValue('vat3General');
+  await expect(correction.getByLabel('发票总金额')).toHaveValue('1000.00');
+  await expect(correction.getByLabel('备注（必填）')).toHaveValue('查看记录验证');
+  await correction.getByLabel('备注（必填）').fill('查看记录验证（已更正）');
+  await correction.getByRole('button', { name: '保存登记', exact: true }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  // 修改后发票号码、金额与分配保持不变，备注更新且版本递增。
   const body = (await api.request('/api/inventory')).body;
   const viewed = body.invoiceModel.invoices.find((item: { number?: string }) => item.number === 'VIEW-CARD');
   expect(viewed.amountMinor).toBe(100000);
-  expect(viewed.version).toBe(1);
+  expect(viewed.note).toBe('查看记录验证（已更正）');
+  expect(viewed.version).toBe(2);
   expect(body.invoiceModel.allocations.filter((item: { invoiceId: string }) => item.invoiceId === viewed.id)).toEqual([
     expect.objectContaining({ sourceType: 'fee', sourceId: 'fee', documentId: 'fee', amountMinor: 100000 }),
   ]);
+  await openLedger(page);
+  await row.getByRole('button', { name: '查看', exact: true }).click();
+  const reopened = page.locator('.modal.customer-fee-invoice-records-modal');
+  await expect(reopened.locator('.invoice-record-table tbody tr').filter({ hasText: 'VIEW-CARD' })).toContainText('查看记录验证（已更正）');
+  await reopened.getByRole('button', { name: '关闭已开票记录', exact: true }).click();
+  await expect(reopened).toHaveCount(0);
 });
 
-test('the view dialog has no delete button and an invoice voided via API leaves the empty state after reopening', async ({ page }) => {
+test('delete from the view dialog asks for confirmation and leaves the empty state', async ({ page }) => {
   test.setTimeout(90000);
   await openLedger(page);
   const row = page.locator('tr[data-fee-source="fee"]');
   await row.getByRole('button', { name: '查看', exact: true }).click();
   const dialog = page.locator('.modal.customer-fee-invoice-records-modal');
   await expect(dialog.locator('.invoice-record-head span')).toHaveText('已开票 ¥1,000.00 · 应开 ¥1,000.00 · 待开 ¥0.00');
-  // 票 40：查看弹窗不再提供删除（作废）按钮，只剩关闭按钮。
-  await expect(dialog.getByRole('button', { name: /删除发票|作废/ })).toHaveCount(0);
-  await expect(dialog.locator('.invoice-record-table button')).toHaveCount(0);
-  await dialog.getByRole('button', { name: '关闭已开票记录', exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  // 前端已无作废 / 删除入口，改由接口作废并删除已作废登记，核对审计记录保留。
-  const before = (await api.request('/api/inventory')).body;
-  const invoice = before.invoiceModel.invoices.find((item: { number?: string }) => item.number === 'VIEW-CARD');
-  const voided = await api.command({ type: 'invoice.voidAllocated', data: { invoiceId: invoice.id, invoiceVersion: invoice.version, registryVersion: before.invoiceRegistryVersion, reason: '删除发票' } });
-  expect(voided.status, JSON.stringify(voided.body)).toBe(200);
-  const afterVoid = (await api.request('/api/inventory')).body;
-  const entry = afterVoid.invoiceEntries.find((item: { registryInvoiceId: string; voidedAt?: string }) => item.registryInvoiceId === invoice.id && item.voidedAt);
-  const deleted = await api.command({ type: 'invoice.deleteVoided', data: { entryId: entry.id, registryInvoiceId: invoice.id, registryVersion: afterVoid.invoiceRegistryVersion } });
-  expect(deleted.status, JSON.stringify(deleted.body)).toBe(200);
-  expect((await api.request('/api/inventory')).body.invoiceModel.invoices.filter((item: { number?: string }) => item.number === 'VIEW-CARD')).toHaveLength(0);
-  // 前端已无删除按钮（旧按钮走 invoice.deleteAllocated）；现在经 API 先作废再 deleteVoided，审计记录随之为 deleteVoided。
-  const audit = (await api.readPersistedPayload()).inventory.invoiceRegistry.audit.find((event: { type: string; snapshot?: { invoice?: { number?: string } } }) => event.type === 'invoice.deleteVoided' && event.snapshot?.invoice?.number === 'VIEW-CARD');
-  expect(audit).toBeTruthy();
-  expect(audit.snapshot.invoice).toMatchObject({ status: 'voided', number: 'VIEW-CARD' });
-  // 重新打开查看弹窗：发票已删除，空态与汇总恢复为待开 ¥1,000.00，登记开票按钮重新出现。
-  await openLedger(page);
-  const freshRow = page.locator('tr[data-fee-source="fee"]');
-  await freshRow.getByRole('button', { name: '查看', exact: true }).click();
+  // 票 46：删除先出确认弹窗；「取消」不清数据。
+  await dialog.getByRole('button', { name: '删除发票 VIEW-CARD', exact: true }).click();
+  const confirm = page.locator('.modal.confirm-modal');
+  await expect(confirm.getByRole('heading', { name: '删除发票', exact: true })).toBeVisible();
+  await expect(confirm).toContainText('确认删除这张发票？');
+  await expect(confirm).toContainText('发票 VIEW-CARD 将作废并删除，全部分配记录一并移除，删除后不可恢复。');
+  await confirm.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(dialog.locator('.invoice-record-table tbody tr').filter({ hasText: 'VIEW-CARD' })).toHaveCount(1);
+  // 确认删除：发票一步作废并删除，查看弹窗留在原地展示空态与恢复后的汇总。
+  await dialog.getByRole('button', { name: '删除发票 VIEW-CARD', exact: true }).click();
+  await page.locator('.modal.confirm-modal').getByRole('button', { name: '确认删除', exact: true }).click();
+  await expect(page.locator('.modal.confirm-modal')).toHaveCount(0);
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText('暂无已开票记录')).toBeVisible();
   await expect(dialog.locator('.invoice-record-head span')).toHaveText('已开票 ¥0.00 · 应开 ¥1,000.00 · 待开 ¥1,000.00');
+  expect((await api.request('/api/inventory')).body.invoiceModel.invoices.filter((item: { number?: string }) => item.number === 'VIEW-CARD')).toHaveLength(0);
+  const audit = (await api.readPersistedPayload()).inventory.invoiceRegistry.audit.find((event: { type: string; snapshot?: { invoice?: { number?: string } } }) => event.type === 'invoice.deleteAllocated' && event.snapshot?.invoice?.number === 'VIEW-CARD');
+  expect(audit).toBeTruthy();
+  expect(audit.snapshot.invoice).toMatchObject({ status: 'voided', number: 'VIEW-CARD' });
   await dialog.getByRole('button', { name: '关闭已开票记录', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(freshRow.getByRole('button', { name: '登记开票', exact: true })).toBeVisible();
+  await expect(row.getByRole('button', { name: '登记开票', exact: true })).toBeVisible();
+  await row.getByRole('button', { name: '查看', exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText('暂无已开票记录')).toBeVisible();
+  await dialog.getByRole('button', { name: '关闭已开票记录', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
 });

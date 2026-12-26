@@ -9,9 +9,9 @@
 ## tests/unit
 
 - `tests/unit/allocatedInvoiceDialog.spec.tsx`
-- `tests/unit/customerFeeInvoiceRecordsDialog.spec.tsx` —— 票 23 / 29 / 40：客户费用「查看」弹窗展示该费用记录自己的已开票记录（按 fee 来源与 documentId 过滤，同客户的其它费用发票不混入），汇总已开票/应开/待开，空态「暂无已开票记录」；票 40 起纯只读：8 列（备注后无「操作」列），任何权限下都没有修改 / 删除按钮，已作废行只显示状态。
+- `tests/unit/customerFeeInvoiceRecordsDialog.spec.tsx` —— 票 23 / 29 / 40 / 46：客户费用「查看」弹窗展示该费用记录自己的已开票记录（按 fee 来源与 documentId 过滤，同客户的其它费用发票不混入），汇总已开票/应开/待开，空态「暂无已开票记录」；票 46 起：调用方传了操作回调且具 `invoiceLedgerEdit` / `invoiceLedgerDelete` 等权限时，「备注」后多「操作」列（修改发票 `<号码>` / 删除发票 `<号码>` 图标按钮），回调缺省或无权限时保持只读；已作废行只显示状态与删除按钮，不显示修改。
 - `tests/unit/invoiceDetailDialog.spec.tsx` —— 票 40：只读发票详情弹窗展示字段、本发票的业务来源分配、附件、作废原因；无输入控件、无修改/作废/删除按钮，关闭按钮 aria-label「关闭发票详情」。
-- `tests/unit/allocationRecordCard.spec.tsx` —— 票 41：采购方向记录卡片新增「登记数量」列（新登记 1500 千分位显示 1.5，历史按商品精度 0 记的 2 件换算显示 2），客户方向表头不含该列。
+- `tests/unit/allocationRecordCard.spec.tsx` —— 票 41 / 46：采购方向记录卡片新增「登记数量」列（新登记 1500 千分位显示 1.5，历史按商品精度 0 记的 2 件换算显示 2），客户方向表头不含该列；票 46：传了修改/删除回调且具权限时「备注」后多「操作」列（修改发票 `<号码>` / 删除发票 `<号码>` 的 aria-label），无权限时隐藏整列，已作废行只给删除不给修改，更正模式（`editInvoiceId`）标题「更正发票登记」并回填原号码/总金额/备注/分配且登记类型与往来单位只读。
 - `tests/unit/apiClientSlowRequest.spec.ts`
 - `tests/unit/appStateRegistry.spec.ts`
 - `tests/unit/appStateSnapshot.spec.ts`
@@ -272,12 +272,12 @@
 - `tests/e2e/inventory-zoom-buttons.spec.ts`
 - `tests/e2e/inventory.spec.ts` —— 票 33：采购入库筛选用例断言列头顺序 上下游 / 日期 / 单号 / 业务类型 / 商品数量 / 状态 / 采购金额 / 付款状态 / 发票状态 / 版本 / 操作员 / 操作。
 - `tests/e2e/inventoryCategories.spec.ts`
-- `tests/e2e/invoice-allocation.spec.ts` —— 票 39 / 40：登记只从行内入口进入（工具栏「多业务登记发票」已删）；历史行操作列只剩图标「查看」，打开只读发票详情（无输入控件、无修改/作废/删除按钮）；作废与删除改由 API 触发，弹窗仍展示已作废发票与作废原因。末尾「changing the invoice total amount makes checked allocations follow it」：从采购收票商品行行内「登记」进入并预选第一条来源，再勾选第二条（200.00 / 300.00），改发票总金额 450 → 分配 180.00 / 270.00、改 100 → 40.00 / 60.00、改 600（超过可登记合计）各自封顶 200.00 / 300.00，保存后 amountMinor 45000 与分配 [18000,27000]。票 40 删去更正弹窗后该用例不再覆盖更正模式。 票 41 末尾新增「purchase invoice quantity accepts three decimals and shows it in received records」：商品精度 0 的采购单登记数量 0.1 → 分配 quantityUnits 100 / quantityPrecision 3 → 采购收票行「查看」弹窗记录卡片新增「登记数量」列显示 0.1 → 再次登记剩余 9.9、max 9.9、输入 10.1 触发 rangeOverflow。
-- `tests/e2e/customer-fee-invoice-records.spec.ts` —— 票 23 / 29 / 40：客户开票 tab 的客户费用行操作列「查看」按钮（APP 5396、fixture 19461）：打开 `.modal.customer-fee-invoice-records-modal`，标题「已开票记录 · fee」，空态汇总 0.00/1,000.00/1,000.00、8 列无「操作」列；登记开票 1000 后待开 0.00、登记开票按钮消失但查看按钮仍在，弹窗显示 VIEW-CARD 与备注、纯只读（无输入控件、无修改/作废/删除按钮）；作废与删除经 API（invoice.voidAllocated → invoice.deleteVoided）后重开弹窗变空态并刷新为 已开票 0.00 · 应开 1,000.00 · 待开 1,000.00，审计留 `invoice.deleteVoided`。
-- `tests/e2e/invoice-allocation-record-card.spec.ts` —— 票 40：记录卡片纯只读（8 列、无操作列、无按钮）；作废与删除经 API（invoice.voidAllocated → invoice.deleteVoided）后卡片回到空态，审计为 deleteVoided。
+- `tests/e2e/invoice-allocation.spec.ts` —— 票 39 / 40：登记只从行内入口进入（工具栏「多业务登记发票」已删）；历史行操作列只剩图标「查看」，打开只读发票详情（无输入控件、无修改/作废/删除按钮）；作废与删除改由 API 触发，弹窗仍展示已作废发票与作废原因。末尾「changing the invoice total amount makes checked allocations follow it」：从采购收票商品行行内「登记」进入并预选第一条来源，再勾选第二条（200.00 / 300.00），改发票总金额 450 → 分配 180.00 / 270.00、改 100 → 40.00 / 60.00、改 600（超过可登记合计）各自封顶 200.00 / 300.00，保存后 amountMinor 45000 与分配 [18000,27000]。票 40 删去更正弹窗后该用例不再覆盖更正模式。 票 41 末尾新增「purchase invoice quantity accepts three decimals and shows it in received records」：商品精度 0 的采购单登记数量 0.1 → 分配 quantityUnits 100 / quantityPrecision 3 → 采购收票行「查看」弹窗记录卡片新增「登记数量」列显示 0.1 → 再次登记剩余 9.9、max 9.9、输入 10.1 触发 rangeOverflow；票 46 该卡片列变为 10 列（「操作」在「备注」后）。票 46 修正「new fee invoice requirement excludes unknown without changing historical fees」的旧定位：票 43 起费用明细按开始时间倒序，来源生成的销售费用排在 fixture 的 `fee` 行之前且编辑按钮禁用，改为按费用类型「服务费」定位 fixture 行再点编辑。
+- `tests/e2e/customer-fee-invoice-records.spec.ts` —— 票 23 / 29 / 40 / 46：客户开票 tab 的客户费用行操作列「查看」按钮（APP 5396、fixture 19461）：打开 `.modal.customer-fee-invoice-records-modal`，标题「已开票记录 · fee」，空态汇总 0.00/1,000.00/1,000.00、9 列含「操作」（管理员看到修改/删除按钮，空态无按钮）；登记开票 1000 后待开 0.00、登记开票按钮消失但查看按钮仍在，弹窗显示 VIEW-CARD 与备注、无输入控件、有「修改发票 VIEW-CARD」「删除发票 VIEW-CARD」；点修改打开「更正发票登记」回填原值（登记类型/往来单位只读），改备注保存后 version +1、分配不变；点删除弹 `.modal.confirm-modal`（「确认删除这张发票？」+「将作废并删除，全部分配记录一并移除」），取消不动数据，确认后留在查看弹窗并变为空态（已开票 0.00 · 应开 1,000.00 · 待开 1,000.00），API 查无该票、审计留 `invoice.deleteAllocated`。
+- `tests/e2e/invoice-allocation-record-card.spec.ts` —— 票 40 / 46：记录卡片 9 列、备注后有「操作」列，管理员可见「修改发票 MANUAL-CARD」「删除发票 MANUAL-CARD」；从登记弹窗卡片点修改进入「更正发票登记」回填原值，改备注保存后版本 +1、分配不变、重开登记弹窗卡片显示新备注；点删除弹确认（取消保留、确认后登记弹窗内卡片变空态），API 查无该票、审计为 `invoice.deleteAllocated`。
 - `tests/e2e/invoice-ledger.spec.ts` —— 票 40：作废独立登记发票改经 API 触发；查看该行详情为只读（已作废 + 作废原因），无修改/作废按钮。
-- `tests/e2e/invoice-supplier-costs.spec.ts`
-- `tests/e2e/invoice-purchase-row-actions.spec.ts` —— 票 27：采购收票页签所有行操作列都有「查看」与「登记」（不再有「登记收票」、不限未收满）；「查看」打开 `.modal.purchase-invoice-records-modal` 只读卡片（标题 `已收票记录 · 单据号`、汇总 已收票/应收/待收、无修改/删除/登记按钮）；「登记」打开多业务登记发票弹窗并预选该行，收满后按钮仍在、该行不可再选。
+- `tests/e2e/invoice-supplier-costs.spec.ts` —— 票 46：已收票记录弹窗（`.modal.purchase-invoice-records-modal`）的记录卡片 10 列、备注后有「操作」列，管理员可见「修改发票 COST-202611190002」「删除发票 COST-202611190002」。
+- `tests/e2e/invoice-purchase-row-actions.spec.ts` —— 票 27：采购收票页签所有行操作列都有「查看」与「登记」（不再有「登记收票」、不限未收满）；「查看」打开 `.modal.purchase-invoice-records-modal` 卡片（标题 `已收票记录 · 单据号`、汇总 已收票/应收/待收）；票 46：空态无任何行内操作按钮（记录卡片在传了回调且有权限时会显示「操作」列）；「登记」打开多业务登记发票弹窗并预选该行，收满后按钮仍在、该行不可再选。
 - `tests/e2e/isolated-full.spec.ts`
 - `tests/e2e/mobile-layout.spec.ts`
 - `tests/e2e/navigation-reorg.spec.ts` —— 票 06 收口后的五条导航路径：发票台账管理仍在台账组、借款还款管理仍在财务组、退款管理是财务组单一入口（客户+上下游两页签）、公司费用管理是台账组三项之一（三页签且工资录入能力在位）、只有「查看本人工资条」权限的普通员工仍能看到公司费用管理并落到工资管理页签看到自己的工资条。

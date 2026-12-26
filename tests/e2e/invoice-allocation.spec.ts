@@ -351,8 +351,11 @@ test('new fee invoice requirement excludes unknown without changing historical f
   await expect(requirement).toHaveValue('vat13Special');
   await modal.getByRole('button', { name: '取消', exact: true }).click();
   expect((await api.request('/api/state')).body.payload.records).toEqual(before);
-  // 费用明细每行一个同名按钮，只有第一行可编辑；取第一个，避免 strict mode。
-  await page.getByRole('button', { name: '编辑费用明细', exact: true }).first().click();
+  // 票 43 起费用明细按开始时间倒序：来源生成的销售费用排在 fixture 的 fee 行之前，且它们的编辑按钮禁用。
+  // 按费用类型定位 fixture 自带的「服务费」行（fee），不再取整页第一个同名按钮。
+  const fixtureFeeRow = page.locator('.fee-record-grid').filter({ hasText: '服务费' });
+  await expect(fixtureFeeRow).toHaveCount(1);
+  await fixtureFeeRow.getByRole('button', { name: '编辑费用明细', exact: true }).click();
   await expect(modal.getByLabel('客户发票要求')).toHaveValue('unknown');
 });
 
@@ -1198,7 +1201,7 @@ test('purchase invoice quantity accepts three decimals and shows it in received 
   const records = page.locator('.modal.purchase-invoice-records-modal');
   await expect(records).toBeVisible();
   const card = records.locator('.invoice-record-card');
-  await expect(card.getByRole('columnheader')).toHaveText(['发票号码', '发票日期', '发票票种', '发票金额', '已分配金额', '登记数量', '状态', '附件', '备注']);
+  await expect(card.getByRole('columnheader')).toHaveText(['发票号码', '发票日期', '发票票种', '发票金额', '已分配金额', '登记数量', '状态', '附件', '备注', '操作']);
   const recordRow = card.locator('tbody tr').filter({ hasText: 'DECIMAL-QTY-1' });
   await expect(recordRow).toHaveCount(1);
   await expect(recordRow.locator('td').nth(5)).toHaveText('0.1');

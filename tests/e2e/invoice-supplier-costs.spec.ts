@@ -75,8 +75,11 @@ test('purchase receipts include required manual costs without counting unregiste
   await expect(recordCard.locator('.invoice-record-head span')).toHaveText('已收票 ¥1,000.00 · 应收 ¥1,000.00 · 待收 ¥0.00');
   await expect(recordCard.locator('tbody tr').filter({ hasText: 'COST-202611190002' })).toHaveCount(1);
   await expect(recordCard.locator('tbody tr').filter({ hasText: 'COST-202611190002' })).toContainText('第一笔成本上下游收票');
-  // 只读弹窗：没有修改 / 删除按钮。
-  await expect(recordCard.getByRole('button', { name: /修改发票|删除发票/ })).toHaveCount(0);
+  // 票 46：已收票记录弹窗在「备注」后有「操作」列，管理员可修改 / 删除。
+  await expect(recordCard.getByRole('columnheader')).toHaveCount(10);
+  await expect(recordCard.getByRole('columnheader', { name: '操作', exact: true })).toHaveCount(1);
+  await expect(recordCard.getByRole('button', { name: '修改发票 COST-202611190002', exact: true })).toBeVisible();
+  await expect(recordCard.getByRole('button', { name: '删除发票 COST-202611190002', exact: true })).toBeVisible();
   await records.getByRole('button', { name: '关闭已收票记录', exact: true }).click();
   await expect(records).toHaveCount(0);
   const search = page.getByLabel('搜索发票台账管理', { exact: true });

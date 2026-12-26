@@ -6,7 +6,7 @@ import type { InventoryData } from '../../src/types/inventory';
 
 const feeSource = { sourceType: 'fee' as const, sourceId: 'fee', documentId: 'fee-doc', direction: 'customer' as const, partyId: 'client', expectedMinor: 100000, registeredMinor: 100000, remainingMinor: 0, version: 1, label: '工程施工', invoiceType: 'vat3General', date: '2026-11-15', recordNumber: 'SF-1' };
 
-function render(overrides: Partial<InventoryData> = {}, source = feeSource) {
+function render(overrides: Partial<InventoryData> = {}, source = feeSource, extra: Record<string, unknown> = {}) {
   const data = {
     permissions: ['invoiceLedgerView', 'invoiceLedgerEdit', 'invoiceLedgerVoid', 'invoiceLedgerDelete'],
     clients: [{ id: 'client', company: 'Customer A' }], suppliers: [], products: [], documents: [], invoiceEntries: [],
@@ -26,7 +26,7 @@ function render(overrides: Partial<InventoryData> = {}, source = feeSource) {
     },
     ...overrides,
   } as unknown as InventoryData;
-  return renderToStaticMarkup(createElement(CustomerFeeInvoiceRecordsDialog, { source, data, onClose: () => {} }));
+  return renderToStaticMarkup(createElement(CustomerFeeInvoiceRecordsDialog, { source, data, onClose: () => {}, ...extra }));
 }
 
 it('shows only this fee record\'s invoices and the totals, read-only', () => {
@@ -49,7 +49,7 @@ it('keeps the view entry readable when the record has no invoice yet (totals onl
   expect(html).not.toContain('>操作<');
 });
 
-it('stays read-only even when the user has invoice edit, void and delete permissions', () => {
+it('stays read-only when the caller does not pass action callbacks (the dialog itself has no permission logic)', () => {
   const html = render();
   expect(html).not.toContain('>操作<');
   expect(html).not.toContain('修改发票');
@@ -58,7 +58,28 @@ it('stays read-only even when the user has invoice edit, void and delete permiss
   expect(html.indexOf('>备注<')).toBeGreaterThan(-1);
 });
 
-it('keeps voided invoices visible but read-only', () => {
+it('ticket 46: shows the action column after remarks with edit and delete when callbacks and permissions are supplied', () => {
+  const html = render({}, feeSource, {
+    canEditInvoice: true, canDeleteInvoice: true, canDeleteVoided: true,
+    onEditInvoice: () => {}, onDeleteInvoice: async () => true, onDeleteVoided: async () => true,
+  });
+  expect(html).toContain('>操作<');
+  expect(html.indexOf('>备注<')).toBeLessThan(html.indexOf('>操作<'));
+  expect(html).toContain('aria-label="修改发票 MANUAL-1"');
+  expect(html).toContain('aria-label="删除发票 MANUAL-1"');
+});
+
+it('ticket 46: hides the action column when the caller grants no edit or delete permission', () => {
+  const html = render({}, feeSource, {
+    canEditInvoice: false, canDeleteInvoice: false, canDeleteVoided: false,
+    onEditInvoice: () => {}, onDeleteInvoice: async () => true, onDeleteVoided: async () => true,
+  });
+  expect(html).not.toContain('>操作<');
+  expect(html).not.toContain('修改发票');
+  expect(html).not.toContain('删除发票');
+});
+
+it('keeps voided invoices visible; without action callbacks they stay read-only', () => {
   const html = render({ invoiceModel: {
     schemaVersion: 2,
     invoices: [
