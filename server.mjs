@@ -520,6 +520,24 @@ async function readState(connection, forUpdate = false) {
   };
 }
 
+// 轻量版本探针：只读 version 与 updated_at 两列，不解析整包 payload。
+// 轮询先取它，版本没变就不必拉全量 /api/state（票 52）。
+async function readStateVersion() {
+  if (storageMode === "sqlite") {
+    const row = sqliteDb
+      .prepare("SELECT version, updated_at FROM app_state WHERE id = 1")
+      .get();
+    if (!row) return { version: 0, updatedAt: null };
+    return { version: Number(row.version), updatedAt: row.updated_at };
+  }
+  const [rows] = await (await getPool()).query(
+    "SELECT version, updated_at FROM app_state WHERE id = 1",
+  );
+  const row = rows[0];
+  if (!row) return { version: 0, updatedAt: null };
+  return { version: Number(row.version), updatedAt: row.updated_at };
+}
+
 async function writeState(expectedVersion, payload, approvedReplacementEventId = null) {
   if (storageMode === "sqlite") {
     const current = await readState();
@@ -698,6 +716,7 @@ async function runScheduledEmail() {
 
 const router = createRouter({
   readState,
+  readStateVersion,
   writeState,
   normalizeIncomingPayload,
   deleteCustomer,

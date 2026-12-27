@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  changedStateModules,
   deepEqual,
   mergeStoredData,
   projectServerShape,
@@ -287,5 +288,39 @@ describe("storedDataMatchesBaseline 与嵌套空数组（#20）", () => {
     const baseline = state({ costs: [{ id: "c1", amount: 20, note: "" } as never] });
 
     expect(storedDataMatchesBaseline(local, baseline)).toBe(true);
+  });
+});
+
+describe("changedStateModules", () => {
+  it("lists only the array collections that differ from the baseline", () => {
+    const baseline = state({ feeTypes: ["a"] });
+    const local = state({ feeTypes: ["a", "b"], records: [{ id: "r1", amount: 1 } as never] });
+
+    expect(changedStateModules(local, baseline)).toEqual({ modules: ["records", "feeTypes"], needsWholeWrite: false });
+  });
+
+  it("asks for a whole write when a non-array key changed", () => {
+    const baseline = state();
+    const local = state({ emailSchedule: { ...baseline.emailSchedule, enabled: true } });
+
+    expect(changedStateModules(local, baseline)).toEqual({ modules: [], needsWholeWrite: true });
+  });
+
+  it("asks for a whole write when there is no baseline yet", () => {
+    expect(changedStateModules(state(), null)).toEqual({ modules: [], needsWholeWrite: true });
+  });
+
+  it("treats a local empty array omitted by the baseline as unchanged", () => {
+    const baseline = state({ records: [{ id: "r1", fee: 1 } as never] });
+    const local = state({ records: [{ id: "r1", fee: 1, attachments: [] } as never] });
+
+    expect(changedStateModules(local, baseline)).toEqual({ modules: [], needsWholeWrite: false });
+  });
+
+  it("treats server-owned fields as unchanged so a stamped entry does not trigger a module PUT", () => {
+    const baseline = state({ records: [{ id: "r1", fee: 1, recordNumber: "FY-1" } as never] });
+    const local = state({ records: [{ id: "r1", fee: 1 } as never] });
+
+    expect(changedStateModules(local, baseline)).toEqual({ modules: [], needsWholeWrite: false });
   });
 });

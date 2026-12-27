@@ -21,7 +21,7 @@ import { handleInventoryRoutes } from "./handlers/inventory-routes.mjs";
 import { handleFundsRoutes } from "./handlers/funds-routes.mjs";
 import { handleCustomerReceipts } from "./handlers/customer-receipts.mjs";
 import { handleCostPayments } from "./handlers/cost-payments.mjs";
-import { handleStateGet } from "./handlers/state.mjs";
+import { handleStateGet, handleStateVersionGet } from "./handlers/state.mjs";
 import { handleStateModulePut, handleStatePut } from "./handlers/state-write.mjs";
 import { handleBorrowingRoutes } from "./handlers/borrowing.mjs";
 import { handleTelemetry, handleTelemetryRecent } from "./telemetry.mjs";
@@ -141,6 +141,7 @@ function buildRoutes() {
         handleCostPayments(req, res, deps),
     },
     { method: "GET", path: STATE_PATH, handler: pay(handleStateGet) },
+    { method: "GET", path: `${STATE_PATH}/version`, handler: pay(handleStateVersionGet) },
     {
       method: "POST",
       path: "/api/telemetry",

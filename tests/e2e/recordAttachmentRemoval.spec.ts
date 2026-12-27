@@ -85,19 +85,30 @@ async function openCustomerFees(page: import('@playwright/test').Page) {
   await page.getByRole('button', { name: '费用明细', exact: true }).click();
 }
 
-/** 抓「`records` 里含 id=fee」的整表 PUT，返回那条记录。 */
+/**
+ * 抓「`records` 里含 id=fee」的 PUT，返回那条记录。
+ * 票 52 起费用保存走模块级 `PUT /api/state/records`（body `{ items }`），整包
+ * `PUT /api/state`（body `{ payload }`）只在非模块字段变化时才会发；两种都认。
+ */
 function captureStatePutContaining(page: import('@playwright/test').Page, id: string) {
+  const recordsOf = (request: import('@playwright/test').Request): Record<string, unknown>[] | null => {
+    if (request.method() !== 'PUT') return null;
+    const url = request.url();
+    const body = request.postDataJSON() as {
+      payload?: { records?: Record<string, unknown>[] };
+      items?: Record<string, unknown>[];
+    };
+    if (url.endsWith('/api/state/records')) return body.items ?? [];
+    if (url.endsWith('/api/state')) return body.payload?.records ?? [];
+    return null;
+  };
   return page.waitForRequest(
     request => {
-      if (request.method() !== 'PUT' || !request.url().endsWith('/api/state')) return false;
-      const body = request.postDataJSON() as { payload?: { records?: { id?: string }[] } };
-      return Boolean(body.payload?.records?.some(record => record.id === id));
+      const records = recordsOf(request);
+      return records !== null && records.some(record => record.id === id);
     },
     { timeout: 60_000 },
-  ).then(request => {
-    const body = request.postDataJSON() as { payload: { records: Record<string, unknown>[] } };
-    return body.payload.records.find(record => record.id === id)!;
-  });
+  ).then(request => (recordsOf(request) ?? []).find(record => record.id === id)!);
 }
 
 test('移除记录的最后一个附件后，PUT 确实发出且该记录 attachments 为空', async ({ page }) => {

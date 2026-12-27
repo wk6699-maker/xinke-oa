@@ -2,18 +2,11 @@ import { send, sendUnauthorized, readJsonBody } from "../http.mjs";
 import { currentSession } from "../session.mjs";
 import { publicPayload } from "../access.mjs";
 import { STATE_MAX_BYTES } from "../config.mjs";
+import { stateArrayModules } from "../../shared/state-modules.mjs";
 
-const MODULE_KEYS = new Set([
-  "clients",
-  "records",
-  "payments",
-  "costs",
-  "dailyExpenses",
-  "companyInfoEntries",
-  "customerInfos",
-  "permissionGroups",
-  "users",
-]);
+// 模块键清单与前端写回共用同一份（票 52）：前端判断「哪些集合能走模块级 PUT」
+// 与服务端「允许写哪些模块键」必须是同一个集合，否则会出现前端发了、服务端拒的漂移。
+const MODULE_KEYS = new Set(stateArrayModules);
 
 function handleStateModulePut(req, res, moduleKey, deps) {
   const { readState, writeState, normalizeIncomingPayload } = deps;

@@ -9,7 +9,7 @@
 - `<name>.mjs`：实现，真源。
 - `<name>.d.mts`：手写类型声明，给 TypeScript 侧（前端与 `tsc`）用。
 
-现有 10 组：
+现有 11 组：
 
 - `daily-expense-model`：日常费用的修订指纹。
 - `funds-permissions`：资金板块的分区权限清单与升级逻辑。
@@ -21,6 +21,7 @@
 - `product-import`：商品导入的列定义与导入计划。
 - `payment-status`：付款状态由明细派生——工资记录级三态与日常费用三态共用一份实现，服务端与前端不各算一遍。
 - `product-scan`：扫码值匹配商品与序列号设备。
+- `state-modules`：可按模块级 `PUT /api/state/<moduleKey>` 单独提交的数组型集合键清单（前端写回与后端模块白名单共用一份）。
 
 ## 规则
 

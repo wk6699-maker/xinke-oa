@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：236 个文件；E2E：59 个文件。
+单元：237 个文件；E2E：59 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -211,11 +211,12 @@
 - `tests/unit/reversedFeeRow.spec.tsx`
 - `tests/unit/salaryCalculation.spec.ts`
 - `tests/unit/serverLogging.spec.ts`
-- `tests/unit/serverStateSync.spec.ts`
+- `tests/unit/serverStateSync.spec.ts` —— 票 52：保存时只对变化的数组型集合逐个发 `PUT /api/state/<moduleKey>`（body `{items}`、If-Match），多模块依次用上一个响应版本；模块级 409 合并重试、4xx 终态；非数组字段变化或 baseline 缺失回退整包 PUT。原有写回短路、丢响应重试与整包合并用例同步适配模块级形状。
 - `tests/unit/serverTimeout.spec.ts`
 - `tests/unit/settlementTotals.test.ts`
 - `tests/unit/sourcemaps.spec.ts`
-- `tests/unit/stateMerge.spec.ts`
+- `tests/unit/stateMerge.spec.ts` —— 票 52：新增 `changedStateModules`（只列出相对 baseline 变化的数组型集合键；非数组键变化或 baseline 缺失时 `needsWholeWrite: true`；服务端盖章字段与省略的空数组不算变化）。
+- `tests/unit/stateVersionEndpoint.spec.ts` —— 票 52：`GET /api/state/version` 只返回 `{version, updatedAt}` 且未登录 401；模块级 PUT 后版本端点版本 +1、`feeTypes` 等模块可写；用户被停用后旧会话在版本端点被 401 拒绝。
 - `tests/unit/staticServe.spec.ts`
 - `tests/unit/submittedPaymentRejectApi.spec.ts`
 - `tests/unit/supplierAccounting.spec.ts`
@@ -249,7 +250,7 @@
 
 - `tests/e2e/borrowing-stats-filter.spec.ts` —— 票 42（APP 5399、fixture 19464，1 例）：借款还款管理页的「借出未收回」「借入未归还」统计与待补录提示跟随关键字、状态、日期筛选——造数 2 个借还人 4 条记录（其中王科的归还改为待补录）：全量 4 行，借出未收回 100.00 元（张敏借出 600 − 收回 500）/ 借入未归还 1000.00 元（王科借入 1000，归还待补录不计），提示 1 笔待补录；搜「王科」2 行、统计 0.00 / 1000.00、仍提示 1 笔；搜「张敏」2 行、100.00 / 0.00、无待补录提示；搜不存在的关键字空态「暂无借款记录」、两项 0.00；清除筛选恢复全量；状态「待补录」1 行、两项 0.00 且提示 1 笔；状态「已入账」3 行、100.00 / 1000.00 无提示；日期 2026-12-20 ~ 2026-12-31 2 行、0.00 / 1000.00；日期截止 2026-12-11 1 行、600.00 / 0.00；清除筛选恢复 100.00 / 1000.00。
 - `tests/e2e/business.spec.ts`
-- `tests/e2e/clientTimestampOwnership.spec.ts` —— 守「客户端不伪造服务端时间戳」在真实链路上成立：挂 `page.on('request')` 截 PUT 请求体，断言请求发出前那一刻记录里没有客户端自盖的 `operatorUpdatedAt`；编辑已有费用不覆盖服务端已给的值；本地新建在服务端确认前显示操作员而不是 `Invalid Date`。
+- `tests/e2e/clientTimestampOwnership.spec.ts` —— 守「客户端不伪造服务端时间戳」在真实链路上成立：挂 `page.on('request')` 截 PUT 请求体，断言请求发出前那一刻记录里没有客户端自盖的 `operatorUpdatedAt`；编辑已有费用不覆盖服务端已给的值；本地新建在服务端确认前显示操作员而不是 `Invalid Date`。票 52 起同时认模块级 `PUT /api/state/records`（body `{items}`）与整包 `PUT /api/state`（body `{payload}`）。
 - `tests/e2e/company-expense-payments.spec.ts` —— 票 03：台账组公司费用管理只剩日常费用/工资管理两页签且日常费用无登记付款按钮；财务组公司费用付款管理默认停在日常费用登记付款（只有筛选/搜索/导出与登记付款，无新建/编辑/删除），工资登记付款页签保留各列并能登记付款；票 25 起表头在实发工资后依次为已发工资、未发工资（登记前实发 ¥1,000.00 / 已发 ¥0.00 / 未发 ¥1,000.00，登记 300 后已发 ¥300.00 / 未发 ¥700.00）；两类资金来源编号都落到新板块对应页签并定位到那一条。
 - `tests/e2e/cost-payments.spec.ts`
 - `tests/e2e/customer-deletion.spec.ts`
@@ -295,7 +296,7 @@
 - `tests/e2e/purchase-actions-layout.spec.ts`
 - `tests/e2e/purchaseProductPicker.spec.ts`
 - `tests/e2e/purchaseSources.spec.ts`
-- `tests/e2e/recordAttachmentRemoval.spec.ts` —— 守「删掉一条记录上的最后一个附件后，服务端不再留着它」（#20，提交 `435f8e8`）：预置一个附件 → 在编辑弹窗里删掉它 → 保存，断言三件事：确实发出了整表 `PUT /api/state`、PUT 体里该记录的 `attachments` 是空数组（不是缺键）、落盘后重新拉服务端状态该记录不再挂着那个附件 id。它守的是端到端后果（文件本体已 DELETE，记录里也不该再留引用）；**短路逻辑本身对不对由 `tests/unit/stateMerge.spec.ts` 的四条单测探针守**，这条 e2e 不承担那个职责——退回 `435f8e8` 之前的实现它照样通过（实测）。
+- `tests/e2e/recordAttachmentRemoval.spec.ts` —— 守「删掉一条记录上的最后一个附件后，服务端不再留着它」（#20，提交 `435f8e8`）：预置一个附件 → 在编辑弹窗里删掉它 → 保存，断言三件事：确实发出了写 `records` 的 PUT（票 52 起为模块级 `PUT /api/state/records`，两种形状都认）、PUT 体里该记录的 `attachments` 是空数组（不是缺键）、落盘后重新拉服务端状态该记录不再挂着那个附件 id。它守的是端到端后果（文件本体已 DELETE，记录里也不该再留引用）；**短路逻辑本身对不对由 `tests/unit/stateMerge.spec.ts` 的四条单测探针守**，这条 e2e 不承担那个职责——退回 `435f8e8` 之前的实现它照样通过（实测）。
 - `tests/e2e/record-project-name.spec.ts` —— 票 44：客户详情「成本明细」汇总行在单据 id 下面显示项目名称（`small` 依次为项目名、共 1 笔成本），无项目名的单据只有「共 1 笔成本」；「客户利润分析」行同样在单据 id 下显示项目名称，无项目名不渲染小字。
 - `tests/e2e/record-start-sort.spec.ts` —— 票 43：客户详情「费用明细」默认按开始时间由近到远（fee-new 12-10 → fee-mid 11-15 → fee → fee-old 09-05 → 旧数据只有 start 的 fee-legacy 08-28），点表头「开始时间 ↓」切为升序「开始时间 ↑」并反转顺序，再点回降序；「成本明细」汇总行同样按开始时间排序、显示所属单据的开始时间，展开后子成本行仍带所属单据开始时间且随汇总行排序；表头 title 在「切换为正序 / 切换为倒序」间切换。票 50：展开后子成本行开始时间列（`.cost-record-row .cost-start-time`）为「-」、行内不含所属单据开始时间，汇总行仍含开始时间。
 - `tests/e2e/smoke.spec.ts`

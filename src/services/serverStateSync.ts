@@ -3,7 +3,7 @@
  */
 import type { StoredData } from "../types/domain";
 import type { ApiFetch } from "./moduleSyncQueue";
-import { mergeStoredData, storedDataEqual, storedDataMatchesBaseline } from "./stateMerge";
+import { changedStateModules, mergeStoredData, storedDataEqual, storedDataMatchesBaseline } from "./stateMerge";
 
 type VersionedState = { version: number; payload: StoredData | null };
 
@@ -70,6 +70,83 @@ export async function persistStateSnapshot({
       onUnchanged?.();
       return true;
     }
+    const changed = changedStateModules(sent, baseline.current);
+    if (!changed.needsWholeWrite && changed.modules.length > 0) {
+      // 模块级写（票 52）：只把发生变化的集合逐个 PUT /api/state/<moduleKey>，
+      // body { items }、If-Match 版本。服务端每次成功都会把版本 +1，所以下一个
+      // 模块必须用上一个响应的 version，不能沿用循环开始时的旧版本。
+      let restart = false;
+      for (const moduleKey of changed.modules) {
+        if (!isCurrent()) return false;
+        const items = (sent as unknown as Record<string, unknown>)[moduleKey];
+        let response: Response;
+        try {
+          response = await apiFetch(`/api/state/${moduleKey}`, {
+            method: "PUT",
+            headers: { "content-type": "application/json", "if-match": String(version.current) },
+            body: JSON.stringify({ items }),
+          });
+        } catch {
+          if (attempt + 1 >= attempts) {
+            onFailure?.('网络连接异常，保存结果尚未确认，请检查连接后重试，勿重复新建回款');
+            return false;
+          }
+          await wait(Math.min(500 * 2 ** attempt, 4000));
+          restart = true;
+          break;
+        }
+
+        let result: VersionedState & { error?: string; items?: unknown };
+        try {
+          result = await response.json() as VersionedState & { error?: string; items?: unknown };
+        } catch {
+          if (attempt + 1 < attempts) {
+            await wait(Math.min(500 * 2 ** attempt, 4000));
+            restart = true;
+            break;
+          }
+          const message = `保存接口返回了无效响应（HTTP ${response.status}），请检查本地服务后重试`;
+          notify?.(message);
+          onFailure?.(message);
+          return false;
+        }
+        if (!isCurrent()) return false;
+        if (response.status === 409 && result.payload) {
+          observedLocal = getLocal();
+          candidate = mergeStoredData(baseline.current, observedLocal, result.payload);
+          baseline.current = result.payload;
+          version.current = result.version;
+          apply(candidate);
+          notify?.("检测到其他用户已更新数据，已合并本地与远端修改");
+          restart = true;
+          break;
+        }
+        if (response.ok) {
+          version.current = result.version;
+          // 模块级响应只回该模块的 items（publicPayload 投影后的形状）；
+          // 其余模块的 baseline 不动（本次没有写它们，服务端也没有改它们）。
+          baseline.current = {
+            ...(baseline.current as StoredData),
+            [moduleKey]: result.items ?? items,
+          };
+          continue;
+        }
+        if (response.status >= 500 && attempt + 1 < attempts) {
+          await wait(Math.min(500 * 2 ** attempt, 4000));
+          restart = true;
+          break;
+        }
+        if (response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429) onRejected?.(candidate);
+        const message = result.error || `保存失败（HTTP ${response.status}），请检查权限或刷新后重试`;
+        notify?.(message);
+        onFailure?.(message);
+        return false;
+      }
+      if (restart) continue;
+      onSaved?.(sent);
+      return true;
+    }
+
     let response: Response;
     try {
       response = await apiFetch("/api/state", {

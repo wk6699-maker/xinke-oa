@@ -185,6 +185,13 @@ export function useServerSync({
     const requestEpoch = loadEpoch.current;
     polling.current = true;
     try {
+      // 票 52：轮询先取轻量版本号，版本没变就不必拉整包状态（生产整包约 2MB）。
+      // 版本端点只回 { version, updatedAt }，服务端同样校验会话与用户有效性。
+      const metaResponse = await apiFetch("/api/state/version", { headers: { accept: "application/json" } });
+      if (!metaResponse.ok) return;
+      const meta = await metaResponse.json() as { version?: number };
+      if (sessionRef.current !== requestSession || loadEpoch.current !== requestEpoch || inFlight.current) return;
+      if (typeof meta.version !== "number" || meta.version === version.current) return;
       const response = await apiFetch("/api/state", { headers: { accept: "application/json" } });
       if (!response.ok) return;
       const remote = await response.json() as VersionedState;

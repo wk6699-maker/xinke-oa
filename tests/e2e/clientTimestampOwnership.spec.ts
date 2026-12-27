@@ -66,24 +66,35 @@ async function openCustomerFees(page: import('@playwright/test').Page) {
 }
 
 /**
- * 抓下一次整表 PUT `/api/state` 的请求体，返回其中的 `records` 数组。
+ * 抓下一次「写 records」的 PUT 请求体，返回其中的 `records` 数组。
  *
- * 新增费用走的是整表落盘（`src/services/serverStateSync.ts:78`：
- * `body: JSON.stringify({ payload: sent })`），不是模块化端点 `/api/state/records`
- * ——232 上抓包确认过，新增一条费用时发出的就是 `PUT /api/state`。
+ * 票 52 起费用保存走模块级写回（`PUT /api/state/records`，body `{ items }`）；
+ * 整包 `PUT /api/state`（body `{ payload }`）只在非模块字段变化时才会发。
+ * 这里两种形状都认，抓到的始终是 `records` 集合本身。
  */
+function statePutRecords(request: import('@playwright/test').Request): Record<string, unknown>[] | null {
+  if (request.method() !== 'PUT') return null;
+  const url = request.url();
+  const body = request.postDataJSON() as {
+    payload?: { records?: Record<string, unknown>[] };
+    items?: Record<string, unknown>[];
+  };
+  if (url.endsWith('/api/state/records')) return body.items ?? [];
+  if (url.endsWith('/api/state')) return body.payload?.records ?? [];
+  return null;
+}
+
 function captureNextStatePut(
   page: import('@playwright/test').Page,
   predicate: (records: Record<string, unknown>[]) => boolean = () => true,
 ) {
   const captured: Promise<Record<string, unknown>[]> = page.waitForRequest(
     request => {
-      if (request.method() !== 'PUT' || !request.url().endsWith('/api/state')) return false;
-      const body = request.postDataJSON() as { payload?: { records?: Record<string, unknown>[] } };
-      return predicate(body.payload?.records ?? []);
+      const records = statePutRecords(request);
+      return records !== null && predicate(records);
     },
     { timeout: 60_000 },
-  ).then(request => (request.postDataJSON() as { payload: { records: Record<string, unknown>[] } }).payload.records);
+  ).then(request => statePutRecords(request) ?? []);
   return captured;
 }
 
@@ -96,15 +107,11 @@ function captureNextStatePut(
 function captureStatePutContaining(page: import('@playwright/test').Page, id: string) {
   const captured: Promise<Record<string, unknown>> = page.waitForRequest(
     request => {
-      if (request.method() !== 'PUT' || !request.url().endsWith('/api/state')) return false;
-      const body = request.postDataJSON() as { payload?: { records?: { id?: string }[] } };
-      return Boolean(body.payload?.records?.some(record => record.id === id));
+      const records = statePutRecords(request);
+      return records !== null && records.some(record => record.id === id);
     },
     { timeout: 60_000 },
-  ).then(request => {
-    const body = request.postDataJSON() as { payload: { records: Record<string, unknown>[] } };
-    return body.payload.records.find(record => record.id === id)!;
-  });
+  ).then(request => (statePutRecords(request) ?? []).find(record => record.id === id)!);
   return captured;
 }
 
@@ -212,7 +219,8 @@ test('本地新建的记录在服务端确认前，列表里显示操作员而�
   // 不加这一层，PUT 几百毫秒就回来了，断言到的是服务端已盖戳之后的状态——
   // 那时 `operatorUpdatedAt` 有值，缺字段的路径根本没被走到。
   let putHeld = false;
-  await page.route('**/api/state', async route => {
+  // 票 52 起保存走模块级 `PUT /api/state/records`；整包 `/api/state` 也一并压后。
+  await page.route(/\/api\/state(\/[A-Za-z][A-Za-z0-9_]*)?$/, async route => {
     if (route.request().method() === 'PUT') {
       putHeld = true;
       await new Promise(resolve => setTimeout(resolve, 3_000));

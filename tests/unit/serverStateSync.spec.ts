@@ -66,8 +66,9 @@ describe("serverStateSync", () => {
     const baseline = { current: base as StoredData | null };
     let calls = 0;
     const sent: StoredData[] = [];
-    const apiFetch = vi.fn<ApiFetch>(async (_url, init) => {
-      sent.push(JSON.parse(String(init?.body)).payload);
+    const apiFetch = vi.fn<ApiFetch>(async (url, init) => {
+      const body = JSON.parse(String(init?.body));
+      sent.push(url === "/api/state/payments" ? { ...base, payments: body.items } : body.payload);
       calls += 1;
       if (calls === 1) throw new Error('response lost after commit');
       if (calls === 2) return jsonResponse({ version: 2, payload: local }, 409);
@@ -130,11 +131,14 @@ describe("serverStateSync", () => {
     const version = { current: 2 as number | null };
     const baseline = { current: base as StoredData | null };
     const requests: Array<{ headers: Headers; payload: StoredData }> = [];
-    const apiFetch = vi.fn<ApiFetch>(async (_url, init) => {
-      requests.push({ headers: new Headers(init?.headers), payload: JSON.parse(String(init?.body)).payload });
+    const apiFetch = vi.fn<ApiFetch>(async (url, init) => {
+      const body = JSON.parse(String(init?.body));
+      // 票 52 起保存走模块级 PUT（body { items }）；这里把它还原成整包形状，断言合并结果。
+      const moduleKey = String(url).startsWith("/api/state/") ? String(url).slice("/api/state/".length) : null;
+      requests.push({ headers: new Headers(init?.headers), payload: moduleKey ? ({ ...base, deletedClientIds: [], [moduleKey]: body.items } as StoredData) : body.payload });
       return requests.length === 1
         ? jsonResponse({ version: 3, payload: remote }, 409)
-        : jsonResponse({ version: 4 });
+        : jsonResponse({ version: 4, payload: remote });
     });
     let applied: StoredData | null = null;
 
@@ -267,5 +271,130 @@ describe("persistStateSnapshot write-back short circuit", () => {
       getLocal: () => local, apply: () => {}, attempts: 2, wait: async () => {},
     })).resolves.toBe(false);
     expect(apiFetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("persistStateSnapshot 模块级写回（票 52）", () => {
+  it("只对变化的集合发 PUT /api/state/<moduleKey>，body 是 { items } 并带 If-Match", async () => {
+    const base = state();
+    const local = state({ feeTypes: ["a"] });
+    const version = { current: 1 as number | null };
+    const baseline = { current: base as StoredData | null };
+    const calls: Array<{ url: string; body: unknown; ifMatch: string | null }> = [];
+    const apiFetch = vi.fn<ApiFetch>(async (url, init) => {
+      calls.push({
+        url: String(url),
+        body: JSON.parse(String(init?.body)),
+        ifMatch: new Headers(init?.headers).get("if-match"),
+      });
+      return jsonResponse({ version: 2, updatedAt: "2026-12-28T00:00:00.000Z", module: "feeTypes", items: ["a"] });
+    });
+    const onSaved = vi.fn();
+
+    await expect(persistStateSnapshot({
+      apiFetch, version, baseline, initial: local, getLocal: () => local, apply: () => {}, onSaved,
+    })).resolves.toBe(true);
+
+    expect(calls).toEqual([{ url: "/api/state/feeTypes", body: { items: ["a"] }, ifMatch: "1" }]);
+    expect(version.current).toBe(2);
+    expect(baseline.current?.feeTypes).toEqual(["a"]);
+    expect(baseline.current?.records).toEqual(base.records);
+    expect(onSaved).toHaveBeenCalledWith(local);
+  });
+
+  it("多个模块依次写入，每个模块都用上一个响应的新版本", async () => {
+    const base = state();
+    const local = state({ feeTypes: ["a"], records: [{ id: "r1", amount: 1 } as never] });
+    const version = { current: 1 as number | null };
+    const baseline = { current: base as StoredData | null };
+    const urls: string[] = [];
+    const versions: Array<string | null> = [];
+    let nextVersion = 2;
+    const apiFetch = vi.fn<ApiFetch>(async (url, init) => {
+      urls.push(String(url));
+      versions.push(new Headers(init?.headers).get("if-match"));
+      const moduleKey = String(url).split("/").pop()!;
+      const items = JSON.parse(String(init?.body)).items;
+      return jsonResponse({ version: nextVersion++, module: moduleKey, items });
+    });
+
+    await expect(persistStateSnapshot({
+      apiFetch, version, baseline, initial: local, getLocal: () => local, apply: () => {},
+    })).resolves.toBe(true);
+
+    expect(urls).toEqual(["/api/state/records", "/api/state/feeTypes"]);
+    expect(versions).toEqual(["1", "2"]);
+    expect(version.current).toBe(3);
+    expect(baseline.current?.records).toEqual(local.records);
+    expect(baseline.current?.feeTypes).toEqual(["a"]);
+  });
+
+  it("模块级 PUT 遇到 409 时合并远端改动并重试", async () => {
+    const base = state({ feeTypes: ["a"] });
+    const local = state({ feeTypes: ["a", "local"] });
+    const remote = state({ feeTypes: ["a", "remote"] });
+    const version = { current: 1 as number | null };
+    const baseline = { current: base as StoredData | null };
+    let calls = 0;
+    const bodies: unknown[] = [];
+    const apiFetch = vi.fn<ApiFetch>(async (_url, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      calls += 1;
+      if (calls === 1) return jsonResponse({ version: 2, payload: remote }, 409);
+      return jsonResponse({ version: 3, module: "feeTypes", items: ["a", "local", "remote"] });
+    });
+    let applied: StoredData | null = null;
+
+    await expect(persistStateSnapshot({
+      apiFetch, version, baseline, initial: local, getLocal: () => local,
+      apply: (next) => { applied = next; }, wait: async () => {},
+    })).resolves.toBe(true);
+
+    expect(calls).toBe(2);
+    expect(bodies[1]).toEqual({ items: ["a", "local", "remote"] });
+    expect(version.current).toBe(3);
+    expect(applied?.feeTypes).toEqual(["a", "local", "remote"]);
+    expect(baseline.current?.feeTypes).toEqual(["a", "local", "remote"]);
+  });
+
+  it("非数组字段变化时回退整包 PUT", async () => {
+    const base = state();
+    const local = state({ emailSchedule: { ...base.emailSchedule, enabled: true } });
+    const version = { current: 1 as number | null };
+    const baseline = { current: base as StoredData | null };
+    const urls: string[] = [];
+    const apiFetch = vi.fn<ApiFetch>(async (url, init) => {
+      urls.push(String(url));
+      return jsonResponse({ version: 2, payload: JSON.parse(String(init?.body)).payload });
+    });
+
+    await expect(persistStateSnapshot({
+      apiFetch, version, baseline, initial: local, getLocal: () => local, apply: () => {},
+    })).resolves.toBe(true);
+
+    expect(urls).toEqual(["/api/state"]);
+    expect(baseline.current?.emailSchedule.enabled).toBe(true);
+  });
+
+  it("模块级 PUT 被 4xx 拒绝时标记终态并回调错误", async () => {
+    const base = state();
+    const local = state({ feeTypes: ["a"] });
+    const version = { current: 1 as number | null };
+    const baseline = { current: base as StoredData | null };
+    const apiFetch = vi.fn<ApiFetch>(async () => jsonResponse({ error: "Invalid module payload" }, 400));
+    const onRejected = vi.fn();
+    const onFailure = vi.fn();
+    const wait = vi.fn();
+
+    await expect(persistStateSnapshot({
+      apiFetch, version, baseline, initial: local, getLocal: () => local,
+      apply: () => {}, onRejected, onFailure, wait,
+    })).resolves.toBe(false);
+
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    expect(onRejected).toHaveBeenCalledWith(local);
+    expect(onFailure).toHaveBeenCalledWith("Invalid module payload");
+    expect(wait).not.toHaveBeenCalled();
+    expect(version.current).toBe(1);
   });
 });

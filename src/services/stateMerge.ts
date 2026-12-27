@@ -2,6 +2,7 @@
  * 状态合并：按集合/数组/对象逐层做 base-local-remote 三方合并，保留双方新增并尊重删除。
  */
 import type { StoredData } from "../types/domain";
+import { stateArrayModules } from "../../shared/state-modules.mjs";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -333,4 +334,31 @@ export function storedDataMatchesBaseline(local: StoredData, baseline: StoredDat
   const remote = projectServerShape(baseline, false);
   const comparable = stripServerOwnedKeys(trimToReferenceShape(remote, own));
   return deepEqual(stripServerOwnedKeys(dropEmptyArraysMissingFrom(own, remote)), comparable);
+}
+
+/**
+ * 找出本地快照相对 baseline 变化了哪些「模块级可写」的集合键（票 52）。
+ *
+ * 返回值：
+ * - `modules`：发生变化的数组型集合键，前端只对这些模块逐个发 `PUT /api/state/<moduleKey>`；
+ * - `needsWholeWrite`：是否只能整包写——baseline 缺失，或模块之外的键
+ *   （`deletedClientIds`、`supplierDetails`、`emailSchedule`、`regionCatalog`）也有变化。
+ *
+ * 比较复用 `storedDataMatchesBaseline` 的服务端视角归一（键序、服务端所有权字段、
+ * 省略的空数组），与整包写回短路同一套口径，不另写第二套比较。
+ */
+export function changedStateModules(
+  local: StoredData,
+  baseline: StoredData | null,
+): { modules: string[]; needsWholeWrite: boolean } {
+  if (!baseline) return { modules: [], needsWholeWrite: true };
+  const modules: string[] = [];
+  for (const key of stateArrayModules as Array<keyof StoredData>) {
+    const probe = { ...baseline, [key]: local[key] } as StoredData;
+    if (!storedDataMatchesBaseline(probe, baseline)) modules.push(key as string);
+  }
+  const rest = { ...local } as Record<string, unknown>;
+  for (const key of stateArrayModules) rest[key] = (baseline as Record<string, unknown>)[key];
+  const needsWholeWrite = !storedDataMatchesBaseline(rest as unknown as StoredData, baseline);
+  return { modules, needsWholeWrite };
 }
