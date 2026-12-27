@@ -30,10 +30,6 @@ export const fundsIssueLabels: Record<string, string> = {
   duplicateSourceIdentity: '来源编号重复',
 };
 
-export function sourceTypeLabel(item: { sourceType: string; source?: { label?: string } }) {
-  return fundsSourceLabels[item.sourceType] || item.source?.label || item.sourceType;
-}
-
 /**
  * 账户流水工具栏「类型」下拉的选项：一律取自类型字段（sourceType），
  * 而不是问题清单。空串代表「全部类型」。

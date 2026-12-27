@@ -50,11 +50,6 @@ function identityKey(borrower) {
   return `${borrower.name}::${borrower.cardNumber || borrower.cardLast4 || ''}`;
 }
 
-export function borrowingState(payload) {
-  const funds = fundsState(payload);
-  return { borrowers: structuredClone(borrowingCollections(funds).borrowers) };
-}
-
 function normalizeBorrower(borrower) {
   const next = { ...borrower, phone: borrower.phone ?? '', cardNumber: borrower.cardNumber ?? borrower.cardLast4 ?? '' };
   delete next.cardLast4;
