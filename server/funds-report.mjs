@@ -2,6 +2,7 @@ import { fundsAccountsView, fundsAccountState, requireFundsAccount } from './fun
 import { fundsSourceIndex } from './funds-source.mjs';
 import { permits } from './inventory.mjs';
 import { isVoided } from './funds-void.mjs';
+import { fundsSourceTypeLabels } from '../shared/funds-source-types.mjs';
 
 function date(value) {
   if (value == null || value === '') return null;
@@ -36,6 +37,8 @@ export function fundsLedgerView(payload, userId, query = {}, right = 'view', per
   const state = fundsAccountState(payload);
   const from = date(query.from);
   const to = date(query.to);
+  const sourceType = query.sourceType ?? '';
+  if (typeof sourceType !== 'string' || sourceType && !Object.hasOwn(fundsSourceTypeLabels, sourceType)) throw new Error('业务来源筛选不正确');
   if (from && to && from > to) throw new Error('开始日期不能晚于结束日期');
   if (!query.accountId) {
     const visible = fundsAccountsView(payload, userId).accounts;
@@ -54,7 +57,9 @@ export function fundsLedgerView(payload, userId, query = {}, right = 'view', per
   const reallocated = new Set((state.events || []).filter(event => reversalTypes.includes(event.type)).map(event => event.reversesEventId));
   if (to && to < account.openingDate) throw new Error('查询结束日期早于账户期初日期');
   const effectiveFrom = from && from > account.openingDate ? from : account.openingDate;
-  let opening = BigInt(account.openingBalanceMinor);
+  // 业务来源筛选时按该来源单独统计：期初余额只累计该来源在区间前的净额，账户建账期初不属于任何来源。
+  let opening = sourceType ? 0n : BigInt(account.openingBalanceMinor);
+  let actualClosing = BigInt(account.openingBalanceMinor);
   let income = 0n;
   let expense = 0n;
   let transferIn = 0n;
@@ -65,17 +70,21 @@ export function fundsLedgerView(payload, userId, query = {}, right = 'view', per
     if (isVoided(entry) || entry.accountId !== account.id || entry.affectsBalance === false) continue;
     if (!Number.isSafeInteger(entry.amountMinor) || !date(entry.occurredOn) || entry.occurredOn < account.openingDate) throw new Error('资金分录结构异常');
     const amount = BigInt(entry.amountMinor);
-    if (entry.occurredOn < effectiveFrom) { opening += amount; continue; }
-    if (to && entry.occurredOn > to) continue;
     const event = events.get(entry.eventId);
+    const source = event && sources.get(JSON.stringify([event.sourceType, event.sourceId]));
+    const included = !sourceType || source?.type === sourceType;
+    const audit = reallocated.has(entry.eventId) || reversalTypes.includes(event?.type);
+    if (entry.occurredOn < effectiveFrom) { actualClosing += amount; if (included) opening += amount; continue; }
+    if (to && entry.occurredOn > to) continue;
+    if (!audit) actualClosing += amount;
     // Original and account-correction reversal cancel; count the effective replacement once.
-    if (reallocated.has(entry.eventId) || reversalTypes.includes(event?.type)) { /* retained audit entries */ }
+    if (!included) continue;
+    if (audit) { /* retained audit entries */ }
     else if (entry.kind === 'transferIn') transferIn += amount;
     else if (entry.kind === 'transferOut') transferOut -= amount;
     else if (entry.kind === 'reversal') reversal += amount;
     else if (amount > 0n) income += amount;
     else expense -= amount;
-    const source = event && sources.get(JSON.stringify([event.sourceType, event.sourceId]));
     entries.push({ id: entry.id, eventId: entry.eventId, occurredOn: entry.occurredOn, amountMinor: entry.amountMinor, kind: entry.kind, category: entry.category || null, ...(source ? { source, counterpartyName: source.counterpartyName, note: source.note } : {}), ...(reallocated.has(entry.eventId) ? { corrected: true } : {}) });
   }
   entries.sort((a, b) => a.occurredOn.localeCompare(b.occurredOn) || a.id.localeCompare(b.id));
@@ -85,6 +94,6 @@ export function fundsLedgerView(payload, userId, query = {}, right = 'view', per
     version: state.version, account: { id: account.id, name: account.name, openingDate: account.openingDate, enabled: account.enabled },
     from: effectiveFrom, to, openingMinor: safe(opening), incomeMinor: safe(income), expenseMinor: safe(expense),
     transferInMinor: safe(transferIn), transferOutMinor: safe(transferOut), reversalMinor: safe(reversal),
-    netMinor: safe(net), closingMinor: safe(closing), negativeBalance: closing < 0n, entries,
+    netMinor: safe(net), closingMinor: safe(closing), negativeBalance: actualClosing < 0n, entries,
   };
 }

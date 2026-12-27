@@ -63,6 +63,7 @@
 .funds-ledger-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ui-space-3); margin: 14px 0; padding: 14px 0; border-block: 1px solid var(--ui-border); }
 .funds-ledger-summary dt { font-size: var(--ui-font-label); color: var(--ui-ink-muted); }
 .funds-ledger-summary dd { font-size: 22px; color: var(--ui-brand-link); font-weight: 600; margin: 6px 0; overflow-wrap: anywhere; }
+.funds-ledger-scope { margin: 0 0 14px; color: var(--ui-ink-muted); font-size: var(--ui-font-label); overflow-wrap: anywhere; }
 .funds-audit-list { max-height: 65vh; overflow: auto; overflow-wrap: anywhere; }
 .funds-audit-list article { padding: 12px 0; border-bottom: 1px solid var(--ui-border); }
 .funds-audit-list p, .funds-audit-list dl { margin: 8px 0; font-size: 14px; }

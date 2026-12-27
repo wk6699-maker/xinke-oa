@@ -80,3 +80,36 @@ it('projects transfers only when both accounts are visible and respects independ
   payload.permissionGroups[0].permissions = [];
   expect(() => fundsTransfersView(withEvents, 'reader')).toThrow('查看权限');
 });
+
+it('reports totals for the selected business source only, without mixing account opening balance', () => {
+  const payload = fixture();
+  payload.payments = [{ id: 'in', clientId: 'client', docId: 'fee', amount: 1, paymentDate: '2026-11-02', method: '现金' }];
+  payload.costs = [{ id: 'out', docId: 'fee', clientId: 'client', paymentRecords: [{ id: 'part', amount: 1 }] }];
+  payload.funds.events = [
+    { id: 'ev-in', sourceType: 'customerReceipt', sourceId: 'payment:in' },
+    { id: 'ev-out', sourceType: 'costPayment', sourceId: 'cost:part' },
+    { id: 'ev-transfer', sourceType: 'customerReceipt', sourceId: 'payment:in' },
+  ];
+  payload.funds.entries = [
+    { id: 'before', eventId: 'ev-in', accountId: 'a', occurredOn: '2026-11-01', amountMinor: 500, kind: 'income' },
+    { id: 'in', eventId: 'ev-in', accountId: 'a', occurredOn: '2026-11-02', amountMinor: 100, kind: 'income' },
+    { id: 'out', eventId: 'ev-out', accountId: 'a', occurredOn: '2026-11-02', amountMinor: -50, kind: 'expense' },
+    { id: 'unlinked', eventId: 'ev-missing', accountId: 'a', occurredOn: '2026-11-03', amountMinor: 999, kind: 'income' },
+    { id: 'later', eventId: 'ev-in', accountId: 'a', occurredOn: '2026-11-04', amountMinor: 200, kind: 'income' },
+  ];
+  const all = fundsLedgerView(payload, 'admin', { accountId: 'a', from: '2026-11-02', to: '2026-11-03' });
+  expect(all).toMatchObject({ openingMinor: 1500, incomeMinor: 1099, expenseMinor: 50, netMinor: 1049, closingMinor: 2549 });
+  const receipt = fundsLedgerView(payload, 'admin', { accountId: 'a', from: '2026-11-02', to: '2026-11-03', sourceType: 'customerReceipt' });
+  expect(receipt).toMatchObject({ openingMinor: 500, incomeMinor: 100, expenseMinor: 0, transferInMinor: 0, transferOutMinor: 0, reversalMinor: 0, netMinor: 100, closingMinor: 600 });
+  expect(receipt.entries.map(entry => entry.id)).toEqual(['in']);
+  const cost = fundsLedgerView(payload, 'admin', { accountId: 'a', from: '2026-11-02', to: '2026-11-03', sourceType: 'costPayment' });
+  expect(cost).toMatchObject({ openingMinor: 0, incomeMinor: 0, expenseMinor: 50, netMinor: -50, closingMinor: -50 });
+  expect(cost.entries.map(entry => entry.id)).toEqual(['out']);
+  const later = fundsLedgerView(payload, 'admin', { accountId: 'a', from: '2026-11-03', to: '2026-11-04', sourceType: 'customerReceipt' });
+  expect(later).toMatchObject({ openingMinor: 600, incomeMinor: 200, netMinor: 200, closingMinor: 800 });
+  const empty = fundsLedgerView(payload, 'admin', { accountId: 'a', sourceType: 'borrowing' });
+  expect(empty).toMatchObject({ openingMinor: 0, netMinor: 0, closingMinor: 0, negativeBalance: false });
+  expect(empty.entries).toEqual([]);
+  expect(() => fundsLedgerView(payload, 'admin', { accountId: 'a', sourceType: 'unknown' })).toThrow('业务来源');
+  expect(fundsLedgerView(payload, 'admin', { accountId: 'a', from: '2026-11-02', to: '2026-11-03', sourceType: '' })).toEqual(all);
+});

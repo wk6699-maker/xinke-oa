@@ -10,6 +10,7 @@ import { DashboardPagination, Modal, ScrollableRecords } from './Common';
 import { ToolbarClear, ToolbarExport } from './ui';
 import { fundsMinorToDecimal } from '../services/fundsMoney';
 import { fundsLedgerKinds as kinds, queryFundsLedger } from '../services/fundsLedgerQuery';
+import { fundsSourceTypeLabels } from '../../shared/funds-source-types.mjs';
 import type { FundsAccount, FundsSource } from '../types/funds';
 import { useNavigationSnapshot } from '../hooks/useNavigationHistory';
 
@@ -20,13 +21,20 @@ type Report = {
   entries: { id: string; accountId?: string; accountName?: string; counterpartyName?: string; note?: string; eventId: string; occurredOn: string; amountMinor: number; kind: string; category: string | null; source?: FundsSource; corrected?: boolean; }[];
 };
 const summaries = { openingMinor: '期初余额', incomeMinor: '本期实际收入', expenseMinor: '本期实际支出', transferInMinor: '内部转入', transferOutMinor: '内部转出', reversalMinor: '冲销净额', netMinor: '本期净变动', closingMinor: '期末余额' } as const;
+function LedgerSummary({ report, sourceType }: { report: Report; sourceType: string }) {
+  return <>
+    <dl className="funds-ledger-summary">{Object.entries(summaries).map(([key, label]) => <div key={key}><dt>{label}</dt><dd className={report[key as keyof typeof summaries] < 0 ? 'red' : ''}>{fundsMinorToDecimal(report[key as keyof typeof summaries])}</dd></div>)}</dl>
+    {sourceType && <p className="funds-ledger-scope" role="note">统计口径：{fundsSourceTypeLabels[sourceType] || sourceType} 业务来源；期初余额、期末余额为该来源自账户期初起的累计。</p>}
+  </>;
+}
 function sourceNumbers(entry: { source?: FundsSource }): string {
   const numbers = entry.source?.records.map(record => record.sourceNumber).filter(Boolean) as string[];
   if (!numbers.length) return '查看来源';
   return numbers.length > 1 ? `${numbers[0]} 等 ${numbers.length} 张` : numbers[0];
 }
-async function load(accountId: string, from: string, to: string, exporting = false, signal?: AbortSignal): Promise<Report> {
+async function load(accountId: string, from: string, to: string, exporting = false, signal?: AbortSignal, sourceType = ''): Promise<Report> {
   const query = new URLSearchParams({ accountId, from, to, export: String(exporting) });
+  if (sourceType) query.set('sourceType', sourceType);
   const response = await fetch(`/api/funds/ledger?${query}`, { credentials: 'include', signal });
   if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('资金流水接口不可用');
   const data = await response.json();
@@ -53,14 +61,14 @@ export function FundsLedger({ account, accounts, onClose, onOpenSource, embedded
   useEffect(() => {
     const controller = new AbortController();
     setReport(null); setError(''); if (!navigation.restoring) setPage(1);
-    void load(accountId, from, to, false, controller.signal).then(setReport).catch(cause => { if (!controller.signal.aborted) setError((cause as Error).message); });
+    void load(accountId, from, to, false, controller.signal, sourceType).then(setReport).catch(cause => { if (!controller.signal.aborted) setError((cause as Error).message); });
     return () => controller.abort();
-  }, [accountId, from, to, navigation.restoring]);
+  }, [accountId, from, to, sourceType, navigation.restoring]);
   async function openSource(entryId: string) {
     setOpeningSource(true); setError(''); setSource(null);
     try {
       // Recheck both account and business rights at click time, not just report load.
-      const latest = await load(accountId, from, to);
+      const latest = await load(accountId, from, to, false, undefined, sourceType);
       setReport(latest);
       const selected = latest.entries.find(entry => entry.id === entryId);
       if (!selected?.source) throw new Error('来源记录不存在或无业务查看权限');
@@ -76,7 +84,7 @@ export function FundsLedger({ account, accounts, onClose, onOpenSource, embedded
     if (!source || !onOpenSource) return;
     setOpeningSource(true); setError('');
     try {
-      const latest = await load(accountId, from, to);
+      const latest = await load(accountId, from, to, false, undefined, sourceType);
       const current = latest.entries.find(entry => entry.source?.type === source.type && entry.source.id === source.id)?.source;
       const target = current?.records.find(item => item.id === record.id && item.paymentId === record.paymentId && item.documentId === record.documentId);
       if (!current || !target) throw new Error('来源记录不存在或无业务查看权限');
@@ -87,7 +95,7 @@ export function FundsLedger({ account, accounts, onClose, onOpenSource, embedded
   async function download() {
     setExporting(true); setError('');
     try {
-      const latest = await load(accountId, from, to, true);
+      const latest = await load(accountId, from, to, true, undefined, sourceType);
       const rows = [['往来单位', '实际日期', '资金账户', '类别', '金额（元）', '备注'], ...queryFundsLedger(latest.entries, { query, accountName, dateOrder, sourceType }).map(entry => [entry.counterpartyName || '-', entry.occurredOn, entry.accountName || accountName, entry.category === 'transferFee' ? '转账手续费' : kinds[entry.kind] || entry.kind, fundsMinorToDecimal(entry.amountMinor), entry.note || '-'])];
       downloadCsv(rows, 'funds-ledger.csv');
     } catch (cause) { setError((cause as Error).message); }
@@ -125,7 +133,7 @@ export function FundsLedger({ account, accounts, onClose, onOpenSource, embedded
     {!embedded && <div className="funds-ledger-toolbar">{filterButton}{clearButton}{exportButton}</div>}
     {!report && !error && <p role="status">正在读取账户流水…</p>}
     {error && <p role="alert" className="red">{error}</p>}
-    {report && <>{embedded && statisticsSlot ? createPortal(<dl className="funds-ledger-summary">{Object.entries(summaries).map(([key, label]) => <div key={key}><dt>{label}</dt><dd className={report[key as keyof typeof summaries] < 0 ? 'red' : ''}>{fundsMinorToDecimal(report[key as keyof typeof summaries])}</dd></div>)}</dl>, statisticsSlot) : <dl className="funds-ledger-summary">{Object.entries(summaries).map(([key, label]) => <div key={key}><dt>{label}</dt><dd className={report[key as keyof typeof summaries] < 0 ? 'red' : ''}>{fundsMinorToDecimal(report[key as keyof typeof summaries])}</dd></div>)}</dl>}{report.negativeBalance && <p role="status" className="red">历史负余额</p>}<ScrollableRecords><table className="funds-ledger-table"><thead><tr><th>往来单位</th><th scope="col" aria-sort={dateOrder === 'asc' ? 'ascending' : 'descending'}><button type="button" className="table-sort-button" aria-label={`实际日期，当前${dateOrder === 'asc' ? '升序' : '降序'}，点击切换排序`} onClick={() => { setDateOrder(current => current === 'asc' ? 'desc' : 'asc'); setPage(1); }}>实际日期{dateOrder === 'asc' ? <ArrowUp size={14} aria-hidden="true" /> : <ArrowDown size={14} aria-hidden="true" />}</button></th><th>来源编号</th><th>资金账户</th><th>类别</th><th>金额（元）</th><th>备注</th><th>业务来源</th></tr></thead><tbody>{filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize).map(entry => <tr key={entry.id}><td>{entry.counterpartyName || '-'}</td><td>{entry.occurredOn}</td><td>{entry.source ? <button type="button" className="text-btn" disabled={openingSource} onClick={() => { void openSource(entry.id); }}>{sourceNumbers(entry)}</button> : '-'}</td><td>{entry.accountName || account?.name || '-'}</td><td>{entry.category === 'transferFee' ? '转账手续费' : kinds[entry.kind] || entry.kind}</td><td className={entry.amountMinor < 0 ? 'red' : ''}>{fundsMinorToDecimal(entry.amountMinor)}</td><td>{entry.note || '-'}</td><td>{entry.source?.label || '-'}</td></tr>)}</tbody></table>{!filtered.length && <p className="empty">暂无资金流水</p>}</ScrollableRecords><DashboardPagination page={currentPage} pageCount={count} pageSize={pageSize} total={filtered.length} onPageChange={setPage} onPageSizeChange={setPageSize} /></>}
+    {report && <>{embedded && statisticsSlot ? createPortal(<LedgerSummary report={report} sourceType={sourceType} />, statisticsSlot) : <LedgerSummary report={report} sourceType={sourceType} />}{report.negativeBalance && <p role="status" className="red">历史负余额</p>}<ScrollableRecords><table className="funds-ledger-table"><thead><tr><th>往来单位</th><th scope="col" aria-sort={dateOrder === 'asc' ? 'ascending' : 'descending'}><button type="button" className="table-sort-button" aria-label={`实际日期，当前${dateOrder === 'asc' ? '升序' : '降序'}，点击切换排序`} onClick={() => { setDateOrder(current => current === 'asc' ? 'desc' : 'asc'); setPage(1); }}>实际日期{dateOrder === 'asc' ? <ArrowUp size={14} aria-hidden="true" /> : <ArrowDown size={14} aria-hidden="true" />}</button></th><th>来源编号</th><th>资金账户</th><th>类别</th><th>金额（元）</th><th>备注</th><th>业务来源</th></tr></thead><tbody>{filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize).map(entry => <tr key={entry.id}><td>{entry.counterpartyName || '-'}</td><td>{entry.occurredOn}</td><td>{entry.source ? <button type="button" className="text-btn" disabled={openingSource} onClick={() => { void openSource(entry.id); }}>{sourceNumbers(entry)}</button> : '-'}</td><td>{entry.accountName || account?.name || '-'}</td><td>{entry.category === 'transferFee' ? '转账手续费' : kinds[entry.kind] || entry.kind}</td><td className={entry.amountMinor < 0 ? 'red' : ''}>{fundsMinorToDecimal(entry.amountMinor)}</td><td>{entry.note || '-'}</td><td>{entry.source?.label || '-'}</td></tr>)}</tbody></table>{!filtered.length && <p className="empty">暂无资金流水</p>}</ScrollableRecords><DashboardPagination page={currentPage} pageCount={count} pageSize={pageSize} total={filtered.length} onPageChange={setPage} onPageSizeChange={setPageSize} /></>}
   </>;
   return embedded ? <section className="funds-page-content" aria-label={`资金流水 · ${accountName}`}><h3>账户流水 · {accountName}</h3>{content}</section> : <Modal title={`资金流水 · ${accountName}`} className="funds-history-modal" onClose={onClose}>{content}</Modal>;
 }

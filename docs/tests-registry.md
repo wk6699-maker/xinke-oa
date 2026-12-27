@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：235 个文件；E2E：58 个文件。
+单元：235 个文件；E2E：59 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -98,7 +98,7 @@
 - `tests/unit/fundsLedgerQuery.spec.ts` —— 票 45：新增「filters by business source type without dropping undated rows or mixing keyword search」（`sourceType` 过滤与关键字、空来源、无日期行共存，空串表示全部来源）与「offers every business source type after the all-sources option」（下拉选项首项「全部业务来源」，随后按固定顺序列出 8 种来源，借款标签为「借款」）。
 - `tests/unit/fundsMoney.spec.ts`
 - `tests/unit/fundsPermissions.spec.ts`
-- `tests/unit/fundsReport.spec.ts`
+- `tests/unit/fundsReport.spec.ts` —— 票 49：新增「reports totals for the selected business source only, without mixing account opening balance」——按 `sourceType` 过滤后单独统计：期初只累计该来源在区间前的净额（账户建账期初不计入），收入/支出/净额/期末只算该来源；全量、客户回款、成本付款、跨日期区间、空来源、无记录来源（借款）归零、非法来源抛「业务来源筛选不正确」均有断言。
 - `tests/unit/fundsVoidedEntries.spec.ts`
 - `tests/unit/fundsRolePermissions.spec.ts`
 - `tests/unit/fundsHierarchy.spec.tsx`
@@ -262,6 +262,7 @@
 - `tests/e2e/dispatch-sheet.spec.ts`
 - `tests/e2e/forms-mobile.spec.ts`
 - `tests/e2e/funds-accounts.spec.ts` —— 票 45：新增「ledger business source filter narrows rows, export and search, and clears with other filters」——「业务来源」下拉紧跟「查看账户流水」同一行，选项 9 项，选客户回款 2 行 / 借款 1 行、与搜索联用 0 行空态、导出 CSV 只含筛选后的行、切页签隐藏且值保留、清除筛选后恢复 6 行、320 宽无横向溢出。
+- `tests/e2e/funds-ledger-source-stats.spec.ts` —— 票 49（APP 5403、fixture 19469，1 例）：账户流水顶部统计随「业务来源」筛选自动重算——真实造数：现金账户期初 1000 元、客户回款 200 元（客户回款来源）、日常费用付款 50 元（日常费用付款来源）；接口断言全量 期初 1000 / 收入 200 / 支出 50 / 净额 150 / 期末 1150，选客户回款为 0 / 200 / 0 / 200 / 200，选日常费用付款为 0 / 0 / 50 / −50 / −50，选借款全为 0；页面选账户后 `.funds-ledger-summary` 8 个金额随来源下拉同步变化、`role=note` 显示「统计口径：客户回款」等、切回「全部业务来源」恢复全量并移除说明、320 宽无横向溢出。
 - `tests/e2e/funds-revoke.spec.ts`
 - `tests/e2e/funds-role-permissions.spec.ts`
 - `tests/e2e/inventory-actual-funds.spec.ts`
