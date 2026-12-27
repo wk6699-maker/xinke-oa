@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：237 个文件；E2E：59 个文件。
+单元：238 个文件；E2E：60 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -156,6 +156,7 @@
 - `tests/unit/loginRateLimit.spec.ts`
 - `tests/unit/manualInvoiceRegistryIntegration.spec.ts`
 - `tests/unit/moduleSyncQueue.spec.ts`
+- `tests/unit/modalCenteringStyles.spec.ts` —— 票 54：样式层叠单测（232 的 Playwright 分支跑）：按 main.tsx 顺序拼全局 CSS + InventoryPanel.css，`.modal-backdrop.confirm-backdrop` 与 `.inventory-overlay` 在 `.main` 内仍铺满视口（1400 / 1024 / 390）、遮罩透明无模糊、弹窗 `box-shadow: none` 且中心偏差 ≤1px、无横向溢出；本机无浏览器时跳过，同一断言由 `tests/e2e/modal-centering.spec.ts` 承担。
 - `tests/unit/navigationHistory.spec.ts`
 - `tests/unit/openingImport.spec.ts`
 - `tests/unit/overviewNavigation.spec.tsx`
@@ -304,6 +305,7 @@
 - `tests/e2e/supplier-expense-settlement.spec.ts` —— 票 32：上下游付款管理里手工成本行的费用单据号点击后跳客户详情成本明细（`.cost-record-select` 选中该 docId，成本行带 `cost-record-target` 高亮，不弹「费用单据详情」）；采购单行的单据号点击后跳采购入库列表并按单据 id 过滤（搜索框值为单据 id，仅 1 行，不弹「单据详情」）。
 - `tests/e2e/supplier-settlement-cost-payment.spec.ts` —— 票 12：上下游付款管理页的手工成本行在操作列显示「登记成本付款」，点开即成本付款弹窗（登记成本付款），登记后直接入账、行金额刷新；付清后按钮消失；无上下游与已付清的行不显示；没有 `costPaymentCreate` 的账号看不到按钮。
 - `tests/e2e/cost-payment-records-actions.spec.ts` —— 票 21 / 36：查看记录弹窗按权限显示操作列（8 列：7 列 + 操作）；有权限时「修改付款记录」进入登记成本付款弹窗的编辑态（回填金额与账户，改 50→30 后行显示 30/20、账户余额 970）；删除先弹 `.modal.confirm-modal`，取消保留记录，确认后查看记录弹窗不关闭、记录与合计刷新为 1 条 / ¥20.00、余额 980；没有 `costPaymentEdit`/`costPaymentDelete` 的操作员在弹窗里只有 7 列、无操作按钮。；票 36：查看记录弹窗「付款方式」列显示真实资金账户名「记录操作账户」（管理员与没有资金查看权限的操作员都一样，名称由服务端随记录下发）。
+- `tests/e2e/modal-centering.spec.ts` —— 票 54：各板块弹窗整体居中并去掉黑色阴影（APP 5405、fixture 19470）：权限管理「添加成员」、角色权限、权限保存确认（`.confirm-backdrop`）、客户管理「添加客户」、资金账户管理「新增账户」、借款还款管理「登记记录」、公司费用管理「添加日常费用」、进销存管理「新增商品」「分类管理」「采购入库详情」「添加客户退货」——遮罩 rect 为整个视口、背景透明、无 blur、弹窗 `box-shadow: none`、中心偏差 ≤1px、不越界；点遮罩关闭 Modal 与 inventory-overlay 的交互不变；1400 / 1024 / 390 三档视口（390 时先点「打开菜单」开抽屉）仍居中且页面无横向溢出。
 - `tests/e2e/cost-payment-dialog.spec.ts` —— 票 17：登记成本付款窗口居中弹出且遮罩透明无模糊（`.modal-backdrop.cost-payment-backdrop` computed background rgba(0,0,0,0)、backdrop-filter none、grid place-items center，弹窗中心与视口中心偏差 ≤1px）；删除记录走界面内确认窗口 `.modal.confirm-modal`（无原生 dialog）；取消保留记录；确认删除后登记成本付款窗口不关闭、记录清空、未付款恢复 100、分录清零，再在同一窗口登记 30 元成功后关闭。
 - `tests/e2e/supplier-payment-funds.spec.ts`
 - `tests/e2e/supplierSettlementTabs.spec.ts`

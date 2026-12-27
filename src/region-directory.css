@@ -17,7 +17,7 @@
 /* Keep desktop content centered with a consistent 10% breathing margin on each side. */
 @media (min-width: 761px) {
   .main { padding-left: 0; padding-right: 0; }
-  .main > * { width: 80%; max-width: none; }
+  .main > :not(.modal-backdrop):not(.confirm-backdrop):not(.inventory-overlay) { width: 80%; max-width: none; }
 }
 
 .region-tree { padding: 10px 22px 22px; }
@@ -37,7 +37,7 @@
 .region-type-children { padding-top: 2px; padding-bottom: 3px; }
 
 @media (max-width: 760px) {
-  .main > * { width: 100%; max-width: var(--content-max-width); }
+  .main > :not(.modal-backdrop):not(.confirm-backdrop):not(.inventory-overlay) { width: 100%; max-width: var(--content-max-width); }
   .region-tree { padding: 8px 14px 16px; }
   .region-filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px 14px 2px; gap: 10px; }
   .region-filter-count { grid-column: 1 / -1; padding: 2px 0 4px; }
