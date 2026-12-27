@@ -14,8 +14,8 @@ export function SupplierCostInvoiceRow({ source, data, busy, onRegister, onView,
   onOpenSource?: (source: BusinessInvoiceSource, clientId?: string) => void;
 }) {
   return <tr className="invoice-ledger-parent" data-cost-source={source.sourceId}>
+    <td>{data.suppliers.find(supplier => supplier.id === source.partyId)?.name || '-'}</td><td>{source.date || '-'}</td>
     <td className="invoice-document-id">{onOpenSource && source.clientId ? <button type="button" className="invoice-customer-link" aria-label={`查看成本明细 ${source.documentId} ${source.recordNumber || source.label}`} onClick={() => onOpenSource(source, source.clientId)}>{source.documentId}</button> : source.documentId}<small>{source.recordNumber || '客户成本'}</small></td>
-    <td>{source.date || '-'}</td><td>{data.suppliers.find(supplier => supplier.id === source.partyId)?.name || '-'}</td>
     <td>{source.label?.trim() || '-'}<small>客户成本</small></td><td>-</td><td>-</td>
     <td>{source.invoiceType && invoiceTypes[source.invoiceType] || '需要发票'}</td>
     <td>-</td><td>-</td><td>{(source.registeredMinor / 100).toFixed(2)}<small>应收 {(source.expectedMinor / 100).toFixed(2)} · 待收 {(source.remainingMinor / 100).toFixed(2)}</small></td>

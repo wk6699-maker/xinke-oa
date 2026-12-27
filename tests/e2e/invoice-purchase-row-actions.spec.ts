@@ -56,7 +56,7 @@ test('purchase receipt rows all offer register and view, and view opens read-onl
   await openLedger(page);
   const table = page.locator('.invoice-document-table');
   // 同一采购单的两行共用单据号，按商品名区分第一行（数量 2 × 100 = 200）与第二行（3 × 100 = 300）。
-  const rows = table.getByRole('row').filter({ hasText: draft.id });
+  const rows = table.getByRole('row').filter({ has: page.locator(`td[title="${draft.id}"]`) });
   const row = rows.filter({ hasNotText: 'Row action product two' });
   const secondRow = rows.filter({ hasText: 'Row action product two' });
   await expect(row).toBeVisible();

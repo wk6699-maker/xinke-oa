@@ -63,7 +63,7 @@ test('business invoice pagination preserves selections and amounts across search
   await openSidebarGroup(page, '公司台账管理');
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
   await page.getByRole('tab', { name: '采购收票', exact: true }).click();
-  await page.locator('.invoice-document-table').getByRole('row').filter({ hasText: documents[0].id }).getByRole('button', { name: '登记', exact: true }).click();
+  await page.locator('.invoice-document-table').getByRole('row').filter({ has: page.locator(`td[title="${documents[0].id}"]`) }).getByRole('button', { name: '登记', exact: true }).click();
   const dialog = page.locator('.invoice-allocation-form');
   const pagination = dialog.getByRole('navigation', { name: '业务来源分页' });
   const sourceTable = dialog.locator('table.invoice-source-table');
@@ -110,7 +110,7 @@ test('purchase invoice status reads the intake product line without a ledger edi
   await page.getByRole('tab', { name: '采购收票', exact: true }).click();
   const table = page.locator('.invoice-document-table');
   await expect(table.getByRole('columnheader', { name: '上下游', exact: true })).toBeVisible();
-  const row = table.getByRole('row').filter({ hasText: draft.body.result.id });
+  const row = table.getByRole('row').filter({ has: page.locator(`td[title="${draft.body.result.id}"]`) });
   // 采购收票的列序是 单据/日期/上下游/商品/型号/数量/发票状态/…，按表头定位，
   // 不再用固定下标，避免再加列时错位。
   const invoiceStatus = (await table.getByRole('columnheader').allTextContents()).findIndex(header => header.trim() === '发票状态');
@@ -121,7 +121,7 @@ test('purchase invoice status reads the intake product line without a ledger edi
   await expect(row.getByRole('button', { name: '查看', exact: true })).toBeVisible();
   await expect(row.getByRole('button', { name: '登记', exact: true })).toBeVisible();
   await reloadAndWaitForApp(page);
-  await expect(page.locator('.invoice-document-table').getByRole('row').filter({ hasText: draft.body.result.id }).getByRole('cell').nth(invoiceStatus)).toHaveText('13%专票');
+  await expect(page.locator('.invoice-document-table').getByRole('row').filter({ has: page.locator(`td[title="${draft.body.result.id}"]`) }).getByRole('cell').nth(invoiceStatus)).toHaveText('13%专票');
   const editable = await api.command({ type: 'document.save', data: { kind: 'purchase', date: '2026-11-23', supplierId: supplier.id, lines: [{ productId: product.id, quantity: 1, unitPrice: 100, invoiceStatus: 'vat13Special', supplierPaymentStatus: 'onAccount' }] } });
   expect(editable.status, JSON.stringify(editable.body)).toBe(200);
   await page.locator('.app-sidebar').getByRole('button', { name: '进销存管理', exact: true }).click();
@@ -157,8 +157,8 @@ test('purchase invoice status reads the intake product line without a ledger edi
   await openSidebarGroup(page, '公司台账管理');
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
   await page.getByRole('tab', { name: '采购收票', exact: true }).click();
-  await expect(page.locator('.invoice-document-table').getByRole('row').filter({ hasText: draft.body.result.id })).toBeVisible();
-  await expect(page.locator('.invoice-document-table').getByRole('row').filter({ hasText: unknownDraft.body.result.id })).toHaveCount(0);
+  await expect(page.locator('.invoice-document-table').getByRole('row').filter({ has: page.locator(`td[title="${draft.body.result.id}"]`) })).toBeVisible();
+  await expect(page.locator('.invoice-document-table').getByRole('row').filter({ has: page.locator(`td[title="${unknownDraft.body.result.id}"]`) })).toHaveCount(0);
   await expect(page.locator('.invoice-document-table').getByText('请选择', { exact: true })).toHaveCount(0);
   if (!await page.locator('.app-sidebar').getByRole('button', { name: '采购入库', exact: true }).isVisible()) await page.locator('.app-sidebar').getByRole('button', { name: '进销存管理', exact: true }).click();
   await page.locator('.app-sidebar').getByRole('button', { name: '采购入库', exact: true }).click();
@@ -219,14 +219,14 @@ test('dispatch invoice status is editable at source and read only in ledger', as
   await openSidebarGroup(page, '公司台账管理');
   await sidebar.getByRole('button', { name: '发票台账管理', exact: true }).click();
   await page.getByRole('tab', { name: '客户开票', exact: true }).click();
-  const ledgerRow = page.locator('.invoice-document-table').getByRole('row').filter({ hasText: dispatch.id });
+  const ledgerRow = page.locator('.invoice-document-table').getByRole('row').filter({ has: page.locator(`td[title="${dispatch.id}"]`) });
   await expect(ledgerRow.getByRole('cell').nth(7)).toHaveText('3%专票');
   await expect(ledgerRow.getByRole('cell').nth(7).locator('select')).toHaveCount(0);
-  await expect(page.locator('.invoice-document-table').getByRole('row').filter({ hasText: unknownDraft.id })).toHaveCount(0);
+  await expect(page.locator('.invoice-document-table').getByRole('row').filter({ has: page.locator(`td[title="${unknownDraft.id}"]`) })).toHaveCount(0);
   await expect(page.locator('.invoice-document-table').getByText('请选择', { exact: true })).toHaveCount(0);
   await reloadAndWaitForApp(page);
   await expect(ledgerRow).toBeVisible();
-  await expect(page.locator('.invoice-document-table').getByRole('row').filter({ hasText: unknownDraft.id })).toHaveCount(0);
+  await expect(page.locator('.invoice-document-table').getByRole('row').filter({ has: page.locator(`td[title="${unknownDraft.id}"]`) })).toHaveCount(0);
 });
 
 
@@ -952,7 +952,7 @@ test('allocated invoice keeps retries exact, shares attachments and shows read-o
   await expect(page.getByRole('button', { name: '多业务登记发票', exact: true })).toHaveCount(0);
   await page.getByRole('tab', { name: '采购收票', exact: true }).click();
   const firstLine = draft.lines[0];
-  await page.locator('.invoice-document-table tr').filter({ hasText: draft.id }).first().getByRole('button', { name: '登记', exact: true }).click();
+  await page.locator('.invoice-document-table tr').filter({ has: page.locator(`td[title="${draft.id}"]`) }).first().getByRole('button', { name: '登记', exact: true }).click();
   const modal = page.locator('.modal');
   await expect(modal.getByRole('combobox', { name: '往来单位', exact: true })).toHaveValue('Allocation supplier');
   await expect(modal.getByRole('checkbox', { name: `选择 ${draft.id} ${firstLine.id}`, exact: true })).toBeChecked();
@@ -1003,7 +1003,8 @@ test('allocated invoice keeps retries exact, shares attachments and shows read-o
   expect(response.ok()).toBe(true);
   expect(await response.text()).toBe('allocation evidence');
   // 票 47：历史行操作列改为「修改」「删除」，不再是只读「查看」。
-  const historyRow = page.getByRole('row').filter({ hasText: 'ALLOC-2026' }).first();
+  // 票 48 起采购收票记录按日期由近到远排序（同一发票可拆成登记日期不同的多个来源行），按金额挑出 300.00 这一行。
+  const historyRow = page.getByRole('row').filter({ hasText: 'ALLOC-2026' }).filter({ hasText: '300.00' }).first();
   await expect(historyRow.getByRole('button', { name: '查看', exact: true })).toHaveCount(0);
   await expect(historyRow).toContainText('300.00');
   await expect(historyRow.getByRole('button', { name: '修改', exact: true })).toBeVisible();
@@ -1073,7 +1074,7 @@ test('changing the invoice total amount makes checked allocations follow it', as
   // 票 40 起工具栏「多业务登记发票」已删除：登记从采购收票商品行的「登记」进入并预选该行。
   await page.getByRole('tab', { name: '采购收票', exact: true }).click();
   const [firstLine, secondLine] = draft.lines;
-  await page.locator('.invoice-document-table tr').filter({ hasText: draft.id }).first().getByRole('button', { name: '登记', exact: true }).click();
+  await page.locator('.invoice-document-table tr').filter({ has: page.locator(`td[title="${draft.id}"]`) }).first().getByRole('button', { name: '登记', exact: true }).click();
   const modal = page.locator('.modal');
   await expect(modal.getByRole('combobox', { name: '往来单位', exact: true })).toHaveValue('Follow amount supplier');
   await modal.getByLabel('发票号码').fill('FOLLOW-2026');
@@ -1131,7 +1132,7 @@ test('purchase invoice quantity accepts three decimals and shows it in received 
   await page.getByRole('tab', { name: '采购收票', exact: true }).click();
   await page.getByRole('textbox', { name: '搜索发票台账管理', exact: true }).fill(draft.id);
   const table = page.locator('.invoice-document-table');
-  const row = table.getByRole('row').filter({ hasText: draft.id });
+  const row = table.getByRole('row').filter({ has: page.locator(`td[title="${draft.id}"]`) });
   await expect(row).toHaveCount(1);
   await row.getByRole('button', { name: '登记', exact: true }).click();
   const dialog = page.locator('.invoice-allocation-form');

@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：234 个文件；E2E：57 个文件。
+单元：235 个文件；E2E：58 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -136,6 +136,7 @@
 - `tests/unit/invoiceEntrySource.spec.ts`
 - `tests/unit/invoiceHistoryAccess.spec.ts`
 - `tests/unit/invoiceLedger.spec.ts`
+- `tests/unit/invoiceLedgerSort.spec.ts` —— 票 48：发票台账日期排序 `sortInvoiceLedgerRows` 默认由近到远、同一日期保持原顺序、没有日期的排在最后，升序同样稳定且不改动入参数组；前后带空白的日期按去空白后的值比较。
 - `tests/unit/invoiceLineTotals.spec.ts`
 - `tests/unit/invoiceMigrationAudit.spec.ts`
 - `tests/unit/invoiceModel.spec.ts`
@@ -275,6 +276,7 @@
 - `tests/e2e/customer-fee-invoice-records.spec.ts` —— 票 23 / 29 / 40 / 46：客户开票 tab 的客户费用行操作列「查看」按钮（APP 5396、fixture 19461）：打开 `.modal.customer-fee-invoice-records-modal`，标题「已开票记录 · fee」，空态汇总 0.00/1,000.00/1,000.00、9 列含「操作」（管理员看到修改/删除按钮，空态无按钮）；登记开票 1000 后待开 0.00、登记开票按钮消失但查看按钮仍在，弹窗显示 VIEW-CARD 与备注、无输入控件、有「修改发票 VIEW-CARD」「删除发票 VIEW-CARD」；点修改打开「更正发票登记」回填原值（登记类型/往来单位只读），改备注保存后 version +1、分配不变；点删除弹 `.modal.confirm-modal`（「确认删除这张发票？」+「将作废并删除，全部分配记录一并移除」），取消不动数据，确认后留在查看弹窗并变为空态（已开票 0.00 · 应开 1,000.00 · 待开 1,000.00），API 查无该票、审计留 `invoice.deleteAllocated`。
 - `tests/e2e/invoice-allocation-record-card.spec.ts` —— 票 40 / 46：记录卡片 9 列、备注后有「操作」列，管理员可见「修改发票 MANUAL-CARD」「删除发票 MANUAL-CARD」；从登记弹窗卡片点修改进入「更正发票登记」回填原值，改备注保存后版本 +1、分配不变、重开登记弹窗卡片显示新备注；点删除弹确认（取消保留、确认后登记弹窗内卡片变空态），API 查无该票、审计为 `invoice.deleteAllocated`。
 - `tests/e2e/invoice-ledger.spec.ts` —— 票 47：采购收票记录历史行操作列显示「修改」「删除」图标按钮（不再有「查看」）；经接口作废独立登记发票后该行仍列出并显示「已作废」，但「修改」隐藏、只剩「删除」；移动端 320/390/430 无横向溢出与「待核实问题」流程不变。
+- `tests/e2e/invoice-ledger-columns-sort.spec.ts` —— 票 48（APP 5403、fixture 19468）：采购收票 / 客户开票 / 采购收票记录 / 客户开票记录四个页签的列序（往来单位、日期、类型 / 票种或客户、日期、客户费用单据、商品出库单据前置，其余列不变）；日期表头按钮 `aria-sort` 默认 descending、点击切 ascending 再回 descending，行按日期由近到远 / 由远到近重排（包括客户费用行的日期 2026-10-12）；采购收票「单据」与客户开票「商品出库单据」列的编号按钮（`查看采购单据 …` / `查看商品出库单据 …`）点击后跳到进销存并把单号填进「搜索进销存」且只列出该单。
 - `tests/e2e/invoice-history-row-actions.spec.ts` —— 票 47：独立登记（standalone）发票历史行操作列是「修改」「删除」两个图标按钮，没有「查看」：点「修改」弹「更正发票登记」回填发票号码/金额/备注，更正原因必填，保存后备注落库；经 API 作废后该行只剩「删除」，点删除弹 `.modal.confirm-modal`（确认删除这张发票？已作废的发票 … 将被永久删除），取消不改数据，确认后 invoiceEntries 移除该条。
 - `tests/e2e/invoice-supplier-costs.spec.ts` —— 票 46：已收票记录弹窗（`.modal.purchase-invoice-records-modal`）的记录卡片 10 列、备注后有「操作」列，管理员可见「修改发票 COST-202611190002」「删除发票 COST-202611190002」。
 - `tests/e2e/invoice-purchase-row-actions.spec.ts` —— 票 27：采购收票页签所有行操作列都有「查看」与「登记」（不再有「登记收票」、不限未收满）；「查看」打开 `.modal.purchase-invoice-records-modal` 卡片（标题 `已收票记录 · 单据号`、汇总 已收票/应收/待收）；票 46：空态无任何行内操作按钮（记录卡片在传了回调且有权限时会显示「操作」列）；「登记」打开多业务登记发票弹窗并预选该行，收满后按钮仍在、该行不可再选。
