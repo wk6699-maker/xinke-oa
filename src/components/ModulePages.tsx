@@ -499,7 +499,7 @@ export function CostRecordRow({ record, cost, previousCost, index, showCreate = 
     <span className="cost-invoice-requirement">{costInvoiceRequirementLabel(cost)}</span>
     <span className="cost-note-cell">{cost?.note || "暂无备注"}{paymentReviews.map(payment => <small key={payment.id} className={payment.paymentReview?.status === 'rejected' ? 'red' : ''}>{payment.paymentReview?.status === 'rejected' ? `付款已驳回：${payment.paymentReview.rejectionReason}` : payment.paymentReview?.status === 'verified' ? '付款已入账' : '付款待补录'}</small>)}</span><RecordAttachmentLinks attachments={cost?.attachments} />
     <span>{cost ? cost.operatorName || cost.operatorId || "未记录" : "-"}</span>
-    <span>{recordStartKey(record) || "-"}</span>
+    <span className="cost-start-time">-</span>
     <span>{cost?.createdAt ? <time dateTime={cost.createdAt}>{cost.createdAt.slice(0, 10)}</time> : "-"}</span>
     <div className="record-actions">{cost && <><button className="icon-btn" onClick={() => onEdit(cost)} disabled={!canEdit} aria-label={`修改${record.docId}第${index + 1}笔成本费用`} title="修改成本费用"><Edit3 size={15} /></button>{invoiceAction}<button className="icon-btn danger" onClick={() => onDelete(cost)} disabled={!canDelete} aria-label={`删除${record.docId}第${index + 1}笔成本费用`} title={deleteHint || "删除成本费用"}><Trash2 size={15} /></button></>}{showCreate && index === 0 ? <button className="icon-btn" onClick={() => onCreate(record.docId)} disabled={!canCreate} aria-label={`为${record.docId}添加成本费用`} title="添加成本费用"><Plus size={15} /></button> : !invoiceAction && <span className="cost-action-placeholder" aria-hidden="true" />}</div>
   </div>;

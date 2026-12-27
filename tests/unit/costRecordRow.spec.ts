@@ -108,6 +108,30 @@ describe("cost record cumulative profit", () => {
     expect(html).toContain(`<span class="cost-invoice-requirement">${label}</span>`);
   });
 
+  it("shows a dash for the start time of each added cost entry, while the summary keeps the fee start time", () => {
+    const record = { id: 'fee', docId: 'doc', fee: 100, start: '2026-08-28', recordDate: '2026-08-28' };
+    const cost = { id: 'cost', amount: 10, createdAt: '2026-12-01T10:00:00' };
+    const row = renderToStaticMarkup(createElement(CostRecordRow, {
+      record, cost, previousCost: 0, index: 0, formatMoney: String,
+      canEdit: false, canDelete: false, canCreate: false,
+      onEdit: () => {}, onDelete: () => {}, onCreate: () => {},
+    }));
+    expect(row).toContain('<span class="cost-start-time">-</span>');
+    expect(row).not.toContain('2026-08-28');
+    expect(row).toContain('<time dateTime="2026-12-01T10:00:00">2026-12-01</time>');
+    const empty = renderToStaticMarkup(createElement(CostRecordRow, {
+      record, cost: null, previousCost: 0, index: 0, formatMoney: String,
+      canEdit: false, canDelete: false, canCreate: false,
+      onEdit: () => {}, onDelete: () => {}, onCreate: () => {},
+    }));
+    expect(empty).toContain('<span class="cost-start-time">-</span>');
+    const group = renderToStaticMarkup(createElement(CostRecordGroup, {
+      record, costs: [cost], formatMoney: String, canCreate: false,
+      onCreate: () => {}, children: createElement('div', null, 'child'),
+    }));
+    expect(group).toContain('<span>2026-08-28</span>');
+  });
+
   it("labels a product return as a return reversal while preserving cumulative profit", () => {
     const html = renderToStaticMarkup(createElement(CostRecordRow, {
       record: { id: "record", docId: "202609240005", fee: 100 },

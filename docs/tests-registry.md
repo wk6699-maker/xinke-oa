@@ -44,7 +44,7 @@
 - `tests/unit/costPaymentRecordsDialog.spec.tsx` —— 票 36：成本付款记录弹窗静态渲染——「付款方式」列优先显示服务端随记录下发的 `accountName`（含多账户「现金备用金；工商银行基本户」），无 `accountName` 的老记录仍按账户 id 查账户列表（加载中显示「正在加载账户」，无账户显示「—」）；不传权限时无操作列，传了才渲染「修改付款记录」「删除付款记录」。
 - `tests/unit/costPaymentStatusBackfill.spec.ts` —— 票 22：历史手工成本缺 `paymentStatus` 时服务启动一次性补成 `unpaid`（`server/cost-payment-status-backfill.mjs` 的 `backfillCostPaymentStatus`）：只动无 `sourceId`、无 `paymentStatus`、无 `paymentRecords` 的成本，已有状态/库存结算成本/带付款记录的不动；写 `costPaymentStatusBackfill.version` 幂等；`inventoryFixture(19433)` 启动真实服务验证启动后 `/api/state` 与 `/api/inventory` 的 `supplierExpenses` 均为 `unpaid`。
 - `tests/unit/costPaymentSummary.spec.ts` —— 票 31：`costHasPostedPayment` 仅当存在 `paymentReview.status === 'verified'` 的付款记录时为真（任意 version），pending / rejected / 无 review / 无记录为假。
-- `tests/unit/costRecordRow.spec.ts` —— 票 31：有已入账付款的成本删除按钮 `title` 为「请先删除付款记录」且不 disabled，只有待核实/已驳回付款或无付款时仍为「删除成本费用」。票 44：成本明细汇总行在单据 id 下显示项目名称（`<strong>docId</strong><small>项目名</small><small>共 N 笔成本</small>`），无项目名时不渲染多余小字。
+- `tests/unit/costRecordRow.spec.ts` —— 票 31：有已入账付款的成本删除按钮 `title` 为「请先删除付款记录」且不 disabled，只有待核实/已驳回付款或无付款时仍为「删除成本费用」。票 44：成本明细汇总行在单据 id 下显示项目名称（`<strong>docId</strong><small>项目名</small><small>共 N 笔成本</small>`），无项目名时不渲染多余小字。票 50：`CostRecordRow` 开始时间单元格固定为 `<span class="cost-start-time">-</span>`（不再取所属费用单据的开始时间），添加时间仍显示，无成本占位行同样为「-」；`CostRecordGroup` 汇总行仍显示费用单据开始时间。
 - `tests/unit/costRecordEntries.spec.ts` —— 成本明细分页条目：未展开只留汇总行、展开后成本行紧跟汇总行并各占一条、带序号与截至上一条的累计成本；创建时间与 co 序号排序；按成本 id 找条目下标与所属单据。
 - `tests/unit/csvExport.spec.ts`
 - `tests/unit/customerCleanupSweep.spec.ts` —— 守每 5 秒清理扫描的短路判据：队列为空/全终态/仍在退避时都不该进入整包读；退避到期的那一刻必须唤醒重试；缺 `nextAttemptAt` 的 pending 任务按立即到期处理，不能被短路饿死。
@@ -296,7 +296,7 @@
 - `tests/e2e/purchaseSources.spec.ts`
 - `tests/e2e/recordAttachmentRemoval.spec.ts` —— 守「删掉一条记录上的最后一个附件后，服务端不再留着它」（#20，提交 `435f8e8`）：预置一个附件 → 在编辑弹窗里删掉它 → 保存，断言三件事：确实发出了整表 `PUT /api/state`、PUT 体里该记录的 `attachments` 是空数组（不是缺键）、落盘后重新拉服务端状态该记录不再挂着那个附件 id。它守的是端到端后果（文件本体已 DELETE，记录里也不该再留引用）；**短路逻辑本身对不对由 `tests/unit/stateMerge.spec.ts` 的四条单测探针守**，这条 e2e 不承担那个职责——退回 `435f8e8` 之前的实现它照样通过（实测）。
 - `tests/e2e/record-project-name.spec.ts` —— 票 44：客户详情「成本明细」汇总行在单据 id 下面显示项目名称（`small` 依次为项目名、共 1 笔成本），无项目名的单据只有「共 1 笔成本」；「客户利润分析」行同样在单据 id 下显示项目名称，无项目名不渲染小字。
-- `tests/e2e/record-start-sort.spec.ts` —— 票 43：客户详情「费用明细」默认按开始时间由近到远（fee-new 12-10 → fee-mid 11-15 → fee → fee-old 09-05 → 旧数据只有 start 的 fee-legacy 08-28），点表头「开始时间 ↓」切为升序「开始时间 ↑」并反转顺序，再点回降序；「成本明细」汇总行同样按开始时间排序、显示所属单据的开始时间，展开后子成本行仍带所属单据开始时间且随汇总行排序；表头 title 在「切换为正序 / 切换为倒序」间切换。
+- `tests/e2e/record-start-sort.spec.ts` —— 票 43：客户详情「费用明细」默认按开始时间由近到远（fee-new 12-10 → fee-mid 11-15 → fee → fee-old 09-05 → 旧数据只有 start 的 fee-legacy 08-28），点表头「开始时间 ↓」切为升序「开始时间 ↑」并反转顺序，再点回降序；「成本明细」汇总行同样按开始时间排序、显示所属单据的开始时间，展开后子成本行仍带所属单据开始时间且随汇总行排序；表头 title 在「切换为正序 / 切换为倒序」间切换。票 50：展开后子成本行开始时间列（`.cost-record-row .cost-start-time`）为「-」、行内不含所属单据开始时间，汇总行仍含开始时间。
 - `tests/e2e/smoke.spec.ts`
 - `tests/e2e/supplier-expense-entry.spec.ts` —— 票 02 / 票 15：手工成本录入只在客户成本页签，落成上下游费用单据（SF 号），客户成本行与采购结算行显示同一个号；上下游付款管理页的「添加费用」按钮已去掉；客户零星付款管理入口与页面已下线，旧路由回落总览。
 - `tests/e2e/supplier-expense-settlement.spec.ts` —— 票 32：上下游付款管理里手工成本行的费用单据号点击后跳客户详情成本明细（`.cost-record-select` 选中该 docId，成本行带 `cost-record-target` 高亮，不弹「费用单据详情」）；采购单行的单据号点击后跳采购入库列表并按单据 id 过滤（搜索框值为单据 id，仅 1 行，不弹「单据详情」）。

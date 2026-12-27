@@ -98,10 +98,12 @@ test('费用明细与成本明细默认由近到远，点开始时间表头切�
   await expect(costSort).toHaveText('开始时间 ↑');
   await expect.poll(() => costDocIds(page)).toEqual(['fee-legacy', 'fee-old', 'fee', 'fee-mid', 'fee-new']);
 
-  // 展开一张单据，子成本行仍按添加顺序，且同样显示所属费用单据的开始时间。
+  // 展开一张单据：汇总行显示所属费用单据的开始时间；子成本行本身没有开始时间，该列显示「-」。
   await legacySummary.getByRole('button', { name: /展开.*成本明细/ }).click();
   await expect(page.locator('.cost-record-row')).toHaveCount(1);
-  await expect(page.locator('.cost-record-row')).toContainText('2026-08-28');
+  await expect(page.locator('.cost-record-row .cost-start-time')).toHaveText('-');
+  await expect(page.locator('.cost-record-row')).not.toContainText('2026-08-28');
+  await expect(legacySummary).toContainText('2026-08-28');
 
   await costSort.click();
   await expect(costSort).toHaveText('开始时间 ↓');
