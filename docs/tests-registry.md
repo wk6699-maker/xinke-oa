@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：235 个文件；E2E：59 个文件。
+单元：236 个文件；E2E：59 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -195,6 +195,7 @@
 - `tests/unit/profitAnalysisPanel.spec.tsx` —— 客户利润分析面板：统计标签顺序 营收、已收款、欠款、成本、利润；表头与数据行顺序 营收、已收、欠款、成本、利润。票 44：费用单据列在单据 id 下面显示项目名称，没有项目名时不显示小字。
 - `tests/unit/payrollReconcileRevoke.spec.ts` —— 票 02：核实结果的更正落到笔——撤销核实与删除已驳回付款只作用于那一笔，其他笔与记录状态按明细重算。
 - `tests/unit/productScan.spec.ts`
+- `tests/unit/publicPayload.spec.ts` —— 票 51：`publicPayload` 把逐笔 find 换成一次构建的索引后语义不变——客户回款与成本付款的已入账投影（`fundsAccountId`、`receiptReview`/`paymentReview`）、作废事件不选中、同一来源多条事件取第一条、历史待核实字段优先于已入账投影、日常费用付款的 `accountName` 解析与未知账户原样保留。
 - `tests/unit/purchaseDocumentDetails.spec.tsx`
 - `tests/unit/purchaseInvoiceStatus.spec.ts`
 - `tests/unit/purchasePaymentAccount.spec.ts`
