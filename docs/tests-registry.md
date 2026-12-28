@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：239 个文件；E2E：60 个文件。
+单元：240 个文件；E2E：60 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -212,6 +212,7 @@
 - `tests/unit/reversedFeeRow.spec.tsx`
 - `tests/unit/salaryCalculation.spec.ts`
 - `tests/unit/serverLogging.spec.ts`
+- `tests/unit/visibilityPoll.spec.ts` —— 票 56：轮询按页面可见性暂停与恢复。用假 document 与注入的假定时器验证：可见时 15 秒节奏轮询；隐藏时不排定时器、不轮询，切回可见立即补一次并恢复节奏；启动即隐藏同样不排定时器；stop 后解绑监听、清掉定时器、不再轮询；没有 document 时按可见处理。
 - `tests/unit/serverStateSync.spec.ts` —— 票 52：保存时只对变化的数组型集合逐个发 `PUT /api/state/<moduleKey>`（body `{items}`、If-Match），多模块依次用上一个响应版本；模块级 409 合并重试、4xx 终态；非数组字段变化或 baseline 缺失回退整包 PUT。原有写回短路、丢响应重试与整包合并用例同步适配模块级形状。
 - `tests/unit/serverTimeout.spec.ts`
 - `tests/unit/settlementTotals.test.ts`

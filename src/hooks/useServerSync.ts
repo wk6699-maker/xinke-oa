@@ -12,6 +12,7 @@ import { readConfirmedPayment, readSavedPayment } from '../services/confirmedPay
 import type { ApiFetch } from "../services/moduleSyncQueue";
 import { mergeStoredData, storedDataEqual, storedDataMatchesBaseline } from "../services/stateMerge";
 import { canApplyRemotePoll, flushStateSnapshot, mergeLoadedState, mergePolledState, persistStateSnapshot } from "../services/serverStateSync";
+import { startVisibilityPoll } from "../services/visibilityPoll";
 
 type VersionedState = { version: number; payload: StoredData | null };
 
@@ -224,8 +225,12 @@ export function useServerSync({
 
   useEffect(() => {
     if (!hydrated || !sessionId) return;
-    const poll = setInterval(() => void pollNow(), 15000);
-    return () => clearInterval(poll);
+    // 票 56：页面隐藏时暂停轮询，恢复可见时立即补一次并恢复 15 秒节奏。
+    // pollNow 自身的守卫（inFlight/polling/timer/commandRunning/hasPending）不变。
+    return startVisibilityPoll({
+      poll: () => void pollNow(),
+      doc: typeof document === "undefined" ? null : document,
+    });
   }, [hydrated, pollNow, sessionId]);
 
   useEffect(() => () => {
