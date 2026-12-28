@@ -21,7 +21,9 @@ describe('cost payment permissions', () => {
   it('revokes statistics with its actions while retaining unrelated customer permissions', () => {
     expect(updatePermissionSelection(['clients', 'clientCreate', 'costPaymentStatistics', ...costPaymentPermissions], 'costPaymentStatistics', false, hierarchy)).toEqual(['clients', 'clientCreate']);
     expect(updatePermissionSelection(['clients', 'costPaymentStatistics', ...costPaymentPermissions], 'clients', false, hierarchy)).toEqual([]);
-    expect(updatePermissionSelection(['financial', 'costPaymentStatistics', 'costPaymentEdit'], 'costPaymentEdit', false, hierarchy)).toEqual(['financial', 'costPaymentStatistics']);
+    // 票 59：取消某个动作时，只要该分支还有其它动作被勾选，父项与财务祖先保留（树上半选）；全空则父项一并移除。
+    expect(updatePermissionSelection(['financial', 'costPaymentStatistics', 'costPaymentCreate', 'costPaymentEdit'], 'costPaymentEdit', false, hierarchy)).toEqual(['financial', 'costPaymentStatistics', 'costPaymentCreate']);
+    expect(updatePermissionSelection(['financial', 'costPaymentStatistics', 'costPaymentEdit'], 'costPaymentEdit', false, hierarchy)).toEqual([]);
   });
   it('enforces create, edit and delete independently including legacy costEdit', () => {
     const created = payCustomerCosts(initial(), 'user', command, allowOnly('costPaymentCreate'));

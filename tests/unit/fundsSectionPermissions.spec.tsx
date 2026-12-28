@@ -30,9 +30,10 @@ describe('three funds sections', () => {
       const cleared = toggle(selected, section.key, false);
       for (const other of fundsSections) expect(hasFundsPermission(cleared, other.key)).toBe(false);
       // 取消最后一个板块后不能留下悬空标记，否则「项已选」比实际勾选多，树上再次对不上。
+      // 票 59：取消最后一个板块时 fundsView 一并移除，财务祖先也不再保留空壳。
       expect(cleared).not.toContain('fundsView');
       expect(cleared).not.toContain(fundsSectionMarker);
-      expect(cleared).toContain('financial');
+      expect(cleared).not.toContain('financial');
     }
   });
   it('keeps remaining sections and does not revive legacy grants', () => {

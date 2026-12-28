@@ -186,7 +186,7 @@
 - `tests/unit/payrollPanelPayments.spec.tsx` —— 票 05：工资管理页只管工资——表头九列没有发放日期、任何权限都没有行内「登记付款」、空表按九列显示「暂无工资记录」；工资条详情（静态注入 `initialDetail`）仍列出「发放日期」与「付款明细」；已发放/待发放汇总、驳回笔不计入、复制到其他月份丢付款的纯函数口径保持。
 - `tests/unit/permissionDefaults.spec.ts`
 - `tests/unit/payrollPaymentBatches.spec.ts` —— 票 04/05：工资付款多笔的展示面——批次排序、工资条与 CSV 导出按批次展开、无明细仍占一行、未登记余额行；describe 名改为「工资条详情的发放日期与笔数」，断言未变（列表侧不再有发放日期列）。
-- `tests/unit/permissionHierarchySelection.spec.ts` —— 权限树父子联动：勾 `borrowingView` 父项连带 `borrowingEdit` 并带 `financial` 父项（票 55 新增 3 例：勾父项得全选态、父项半选时再勾子项仍得两者、取消父项清两个子键且保留 `financial`）。
+- `tests/unit/permissionHierarchySelection.spec.ts` —— 权限树父子联动：勾 `borrowingView` 父项连带 `borrowingEdit` 并带 `financial` 父项（票 55 新增 3 例：勾父项得全选态、父项半选时再勾子项仍得两者、取消父项清两个子键且保留 `financial`）；票 59/60：取消子项保留半选父键（取消 `borrowingDelete` 保留 `borrowingEdit/borrowingView/financial`；取消 `customerRefundEdit` 后客户退款管理与财务均半选），`isGroupPartial` 沿层级传播半选。
 - `tests/unit/payrollPaymentDialog.spec.tsx` —— 登记付款弹窗：拉上下文三段金额、金额超限被拒、指纹变化提示刷新、网络失败后重试复用同一 operationId。
 - `tests/unit/payrollPaymentNumbers.spec.tsx` —— 票 05：工资页列表不再列付款明细单号（无发放日期列、无 `payroll-paid-date`、无 `FK-` 单号，多笔也一样），单号只在工资条详情弹窗的付款明细里逐笔列出（单号/金额/状态）。
 - `tests/unit/payrollAttachmentPicker.spec.ts` —— 付款凭证上传前先复制文件快照：`input.files` 是活引用，清空 `input.value` 会让它原地变空，所以必须在清空之前 `Array.from`，否则凭证上传静默失败。

@@ -69,7 +69,9 @@ describe('客户退款管理', () => {
   it('取消最后一个操作权限时仍保留查看权限', () => {
     const hierarchy: PermissionHierarchy = { clientSubPermissions: [], feeSubPermissions: [], paymentSubPermissions: [], costSubPermissions: [], infoSubPermissions: [], companyExpensePermissions: [], dailyExpenseSubPermissions: [], companyInfoSubPermissions: [] };
     expect(updatePermissionSelection([], 'customerRefundEdit', true, hierarchy)).toEqual(expect.arrayContaining(['financial', 'customerRefunds', 'customerRefundEdit']));
-    expect(updatePermissionSelection(['financial', 'customerRefunds', 'customerRefundEdit'], 'customerRefundEdit', false, hierarchy)).toEqual(['financial', 'customerRefunds']);
+    // 票 59：取消最后一个退款动作时父项不再保留空壳；仍有其它退款动作时父项保留（半选）。
+    expect(updatePermissionSelection(['financial', 'customerRefunds', 'customerRefundEdit'], 'customerRefundEdit', false, hierarchy)).toEqual([]);
+    expect(updatePermissionSelection(['financial', 'customerRefunds', 'customerRefundCreate', 'customerRefundEdit'], 'customerRefundEdit', false, hierarchy)).toEqual(['financial', 'customerRefunds', 'customerRefundCreate']);
   });
   it('财务无需库存权限即可分批退款、修改和删除，同步客户账目', () => {
     const f = fixture();
