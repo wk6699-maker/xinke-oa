@@ -132,6 +132,24 @@ describe('permission hierarchy selection', () => {
     expect(permissionGroupSelection({ id: 'legacy', name: '旧组', permissions: ['borrowingEdit'] }, [], []))
       .toEqual(['borrowingEdit', 'financial']);
   });
+  // 树里 borrowingView 的唯一直属子项是 borrowingEdit：勾父项必须连带子项，
+  // 否则父项停在半选、保存后只有查看没有编辑。
+  it('grants borrowingEdit when checking the borrowingView parent', () => {
+    const selected = updatePermissionSelection([], 'borrowingView', true, hierarchy);
+    expect(selected).toEqual(expect.arrayContaining(['financial', 'borrowingView', 'borrowingEdit']));
+    expect(parentCheckboxState({ parent: 'borrowingView', children: ['borrowingEdit'] }, selected).allChildrenSelected).toBe(true);
+  });
+  it('keeps borrowingEdit when checking the child after a partially selected parent', () => {
+    const selected = updatePermissionSelection(['financial', 'borrowingView'], 'borrowingEdit', true, hierarchy);
+    expect(selected).toEqual(expect.arrayContaining(['financial', 'borrowingView', 'borrowingEdit']));
+  });
+  it('clears both borrowing permissions when the parent is unchecked and keeps the financial parent', () => {
+    const selected = updatePermissionSelection([], 'borrowingView', true, hierarchy);
+    const cleared = updatePermissionSelection(selected, 'borrowingView', false, hierarchy);
+    expect(cleared).not.toContain('borrowingView');
+    expect(cleared).not.toContain('borrowingEdit');
+    expect(cleared).toContain('financial');
+  });
   it('adds all ancestors for nested directory and company actions', () => {
     expect(updatePermissionSelection([], 'clientCreate', true, hierarchy)).toEqual(expect.arrayContaining(['clients', 'clientGroups', 'clientCreate']));
     expect(updatePermissionSelection([], 'companyInfoCreate', true, hierarchy)).toEqual(expect.arrayContaining(['companyExpenses', 'companyInfo', 'companyInfoCreate']));

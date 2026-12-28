@@ -205,7 +205,9 @@ export function updatePermissionSelection(
   if (permissionName === "info") return setGroup("info", infoSubPermissions);
   if (permission === 'borrowingView' || permission === 'borrowingEdit') {
     if (!enabled) return current.filter(key => key !== 'borrowingView' && key !== 'borrowingEdit');
-    return [...new Set<PermissionKey>([...current, 'financial', 'borrowingView', permission])];
+    // 树上 borrowingView 的唯一直属子项是 borrowingEdit：勾父项必须连带子项，
+    // 否则父项永远停在半选、保存下来也只有查看没有编辑。勾子项本来就会带上父项。
+    return [...new Set<PermissionKey>([...current, 'financial', 'borrowingView', 'borrowingEdit', permission])];
   }
   if (permission === "companyExpenses") {
     const all: PermissionKey[] = ['companyExpenses', ...companyExpensePermissions, ...dailyExpenseSubPermissions, ...companyInfoSubPermissions, ...payrollKeys, ...invoiceLedgerKeys];

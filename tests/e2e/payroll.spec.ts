@@ -10,7 +10,7 @@ test.beforeAll(async () => {
   api = await inventoryFixture(18895);
   await api.request('/api/payroll/commands', { type: 'employeeCreate', name: '仓管' });
   const funds = await api.request('/api/funds/accounts');
-  const saved = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'payroll-account', version: funds.body.version, data: { name: '工资发放账户', kind: 'bank', ownership: 'corporate', custodian: 'Fixture', institution: 'Bank', last4: '0000', currency: 'CNY', openingDate: '2026-01-01', openingBalanceMinor: 100000, enabled: true, grants: [{ userId: 'admin', rights: ['view', 'post', 'reconcile', 'export'] }] } });
+  const saved = await api.request('/api/funds/commands', { type: 'funds.account.save', operationId: 'payroll-account', version: funds.body.version, data: { name: '工资发放账户', kind: 'bank', ownership: 'corporate', custodian: 'Fixture', institution: 'Bank', last4: '0000', currency: 'CNY', openingDate: '2026-01-01', openingBalanceMinor: 1000000, enabled: true, grants: [{ userId: 'admin', rights: ['view', 'post', 'reconcile', 'export'] }] } });
   expect(saved.status).toBe(200);
   payrollAccountId = (await api.request('/api/funds/accounts')).body.accounts.find((account: { name: string }) => account.name === '工资发放账户').id;
   expect(payrollAccountId).toBeTruthy();
@@ -149,7 +149,7 @@ test('工资登记筛选导出刷新及移动端滑动', async ({ page }, testIn
   await expect(page.locator('.payroll-table thead')).not.toContainText('发放日期');
   await expect(page.locator('.payroll-table tbody .payroll-paid-date')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '登记付款', exact: true })).toHaveCount(0);
-  // 登记付款改走财务组「公司费用付款管理」的「工资登记付款」页签：登记一笔后转未付清，且不经过记录级审批。
+  // 登记付款改走财务组「公司费用付款管理」的「工资登记付款」页签：全额登记即已发放，且不经过记录级审批。
   await openCompanyExpenseBoard(page);
   await page.getByRole('tab', { name: '工资登记付款', exact: true }).click();
   // 票 03 UI 统一后工资页签不再套折叠面板：打开就是工具条 + 汇总卡 + 表格。
@@ -172,10 +172,11 @@ test('工资登记筛选导出刷新及移动端滑动', async ({ page }, testIn
   await expect(payment.locator('.payroll-payment-add')).toHaveCount(0);
   await payment.locator('.small-btn').filter({ hasText: '关闭' }).click();
   await expect(payment).toHaveCount(0);
-  await expect(boardRow.locator('[data-label="状态"]')).toHaveText('未付清');
+  // 票 04 起登记即入账：7100 全额登记完，记录级状态直接是已发放。
+  await expect(boardRow.locator('[data-label="状态"]')).toHaveText('已发放');
   // 回工资管理页：状态跟着同步，列表仍然不展示发放日期与付款笔数。
   await openPayrollTab(page);
-  await expect(page.locator('.payroll-table tbody .payroll-status')).toHaveText('未付清');
+  await expect(page.locator('.payroll-table tbody .payroll-status')).toHaveText('已发放');
   await expect(page.locator('.payroll-table tbody .payroll-paid-date')).toHaveCount(0);
   await page.getByRole('button', { name: '登记工资', exact: true }).click();
   await employee.fill('仓管');
