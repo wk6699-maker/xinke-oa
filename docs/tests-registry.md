@@ -186,7 +186,7 @@
 - `tests/unit/payrollPanelPayments.spec.tsx` —— 票 05：工资管理页只管工资——表头九列没有发放日期、任何权限都没有行内「登记付款」、空表按九列显示「暂无工资记录」；工资条详情（静态注入 `initialDetail`）仍列出「发放日期」与「付款明细」；已发放/待发放汇总、驳回笔不计入、复制到其他月份丢付款的纯函数口径保持。
 - `tests/unit/permissionDefaults.spec.ts`
 - `tests/unit/payrollPaymentBatches.spec.ts` —— 票 04/05：工资付款多笔的展示面——批次排序、工资条与 CSV 导出按批次展开、无明细仍占一行、未登记余额行；describe 名改为「工资条详情的发放日期与笔数」，断言未变（列表侧不再有发放日期列）。
-- `tests/unit/permissionHierarchySelection.spec.ts`
+- `tests/unit/permissionHierarchySelection.spec.ts` —— 权限树父子联动：勾 `borrowingView` 父项连带 `borrowingEdit` 并带 `financial` 父项（票 55 新增 3 例：勾父项得全选态、父项半选时再勾子项仍得两者、取消父项清两个子键且保留 `financial`）。
 - `tests/unit/payrollPaymentDialog.spec.tsx` —— 登记付款弹窗：拉上下文三段金额、金额超限被拒、指纹变化提示刷新、网络失败后重试复用同一 operationId。
 - `tests/unit/payrollPaymentNumbers.spec.tsx` —— 票 05：工资页列表不再列付款明细单号（无发放日期列、无 `payroll-paid-date`、无 `FK-` 单号，多笔也一样），单号只在工资条详情弹窗的付款明细里逐笔列出（单号/金额/状态）。
 - `tests/unit/payrollAttachmentPicker.spec.ts` —— 付款凭证上传前先复制文件快照：`input.files` 是活引用，清空 `input.value` 会让它原地变空，所以必须在清空之前 `Array.from`，否则凭证上传静默失败。
@@ -289,13 +289,13 @@
 - `tests/e2e/navigation-reorg.spec.ts` —— 票 06 收口后的五条导航路径：发票台账管理仍在台账组、借款还款管理仍在财务组、退款管理是财务组单一入口（客户+上下游两页签）、公司费用管理是台账组三项之一（三页签且工资录入能力在位）、只有「查看本人工资条」权限的普通员工仍能看到公司费用管理并落到工资管理页签看到自己的工资条。
 - `tests/e2e/navigation.spec.ts`
 - `tests/e2e/openingImport.spec.ts`
-- `tests/e2e/payroll-payments.spec.ts` —— 票 07/05/35（4 例）：登记付款弹窗拉上下文、拒绝超限金额、网络失败后复用同一 operationId、指纹变化提示刷新；两笔登记—核实第一笔只减一笔余额—撤销回滚—全部核实变已发放的完整链路；票 35 新增已发放行操作列图标用例：已发放行是 `aria-label="查看工资付款记录 <员工> <月份>"`、`title="查看工资付款记录"`、`.payroll-record-view` + `lucide-eye` 的查看图标（无 `.payroll-record-pay`），草稿行仍是 `.payroll-record-pay` 登记付款图标且无查看图标；点查看图标打开 `.modal.payroll-modal`，2 行已入账明细（800/200），无 `.payroll-payment-add`，2 个修改按钮，关闭后弹窗消失。付款入口从财务组公司费用付款管理的工资登记付款页签打开，工资管理页只显示状态、不显示发放日期与笔数。
+- `tests/e2e/payroll-payments.spec.ts` —— 票 07/05/35（4 例）：登记付款弹窗拉上下文、拒绝超限金额、网络失败后复用同一 operationId、指纹变化提示刷新；两笔登记—核实第一笔只减一笔余额—撤销回滚—全部核实变已发放的完整链路；票 35 新增已发放行操作列图标用例：已发放行是 `aria-label="查看工资付款记录 <员工> <月份>"`、`title="查看工资付款记录"`、`.payroll-record-view` + `lucide-eye` 的查看图标（无 `.payroll-record-pay`），草稿行仍是 `.payroll-record-pay` 登记付款图标且无查看图标；点查看图标打开 `.modal.payroll-modal`，2 行已入账明细（800/200），无 `.payroll-payment-add`，2 个修改按钮，关闭后弹窗消失。付款入口从财务组公司费用付款管理的工资登记付款页签打开，工资管理页只显示状态、不显示发放日期与笔数。票 55 修：registerPayment 的 `.payroll-payment-add` 数量断言改为第一笔 800 后仍显示 1 个（剩余 200）、第二笔 200 付清后为 0。
 - `tests/e2e/payroll-submit.spec.ts` —— 票 05：保存工资只产生草稿、从财务组公司费用付款管理的工资登记付款页签登记一笔付款才转「未付清」、资金核实后转「已发放」；工资管理页没有发放日期列与行内付款入口。
-- `tests/e2e/payroll.spec.ts` —— 总览公司费用把未付清工资计入并随月份筛选；工资页登记、筛选、导出、刷新与移动端滑动，登记付款改走财务组公司费用付款管理的工资登记付款页签（票 03）。
+- `tests/e2e/payroll.spec.ts` —— 总览公司费用把未付清工资计入并随月份筛选；工资页登记、筛选、导出、刷新与移动端滑动，登记付款改走财务组公司费用付款管理的工资登记付款页签（票 03）。票 55 修：该页签建账余额 1000 元已被前面用例花光导致 7100 全额登记报「账户余额不足」，beforeAll 期初改 1000000；全额登记后记录级状态按票 04 已是「已发放」，两处旧「未付清」断言改正。
 - `tests/e2e/productImport.spec.ts`
 - `tests/e2e/productScan.spec.ts`
 - `tests/e2e/purchase-actions-layout.spec.ts`
-- `tests/e2e/purchaseProductPicker.spec.ts`
+- `tests/e2e/purchaseProductPicker.spec.ts` —— 票 55 修：上下游改名「旧上下游」后，两处搜索词仍填改名前的「旧供应」导致过滤为空，改为「旧上下」。
 - `tests/e2e/purchaseSources.spec.ts`
 - `tests/e2e/recordAttachmentRemoval.spec.ts` —— 守「删掉一条记录上的最后一个附件后，服务端不再留着它」（#20，提交 `435f8e8`）：预置一个附件 → 在编辑弹窗里删掉它 → 保存，断言三件事：确实发出了写 `records` 的 PUT（票 52 起为模块级 `PUT /api/state/records`，两种形状都认）、PUT 体里该记录的 `attachments` 是空数组（不是缺键）、落盘后重新拉服务端状态该记录不再挂着那个附件 id。它守的是端到端后果（文件本体已 DELETE，记录里也不该再留引用）；**短路逻辑本身对不对由 `tests/unit/stateMerge.spec.ts` 的四条单测探针守**，这条 e2e 不承担那个职责——退回 `435f8e8` 之前的实现它照样通过（实测）。
 - `tests/e2e/record-project-name.spec.ts` —— 票 44：客户详情「成本明细」汇总行在单据 id 下面显示项目名称（`small` 依次为项目名、共 1 笔成本），无项目名的单据只有「共 1 笔成本」；「客户利润分析」行同样在单据 id 下显示项目名称，无项目名不渲染小字。
