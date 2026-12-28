@@ -8,6 +8,17 @@ export function syncInventoryCustomerRecords(payload) {
   const users = new Map((payload.users || []).map(item => [item.id, item]));
   const returnsByFee = new Map();
   const refundBalancesByFee = new Map();
+  // 收款按「客户|单据」索引一次：旧实现在每条销售记录里 filter 整张 payments 表，
+  // 是 O(records × payments)。索引保持原数组顺序，与旧 filter 的结果一致。
+  const paymentsByRecord = new Map();
+  for (const payment of payload.payments || []) {
+    // 与旧 filter 的 `payment.amount > 0` 同一判定（Number 语义），非数字与 NaN 都跳过。
+    if (!(Number(payment.amount) > 0)) continue;
+    const key = JSON.stringify([payment.clientId, payment.docId]);
+    const list = paymentsByRecord.get(key);
+    if (list) list.push(payment);
+    else paymentsByRecord.set(key, [payment]);
+  }
   for (const document of documents.values()) {
     if (document.kind !== 'customerReturn' || document.status !== 'confirmed') continue;
     const source = documents.get(document.sourceId);
@@ -48,7 +59,7 @@ export function syncInventoryCustomerRecords(payload) {
       if (key !== 'records' || document.kind !== 'dispatch' || document.mode !== 'sale' || item.reversed || document.feeDocId !== item.docId) continue;
       if (document.lines?.length) item.inventoryInvoiceRequired = document.lines.some(line => invoiceRequired(line.invoiceStatus));
       if (document.lines?.length) item.invoiceRequirementLabel = [...new Set(document.lines.map(line => invoiceTypes[line.invoiceStatus] || (line.invoiceStatus === 'required' ? '需要发票' : line.invoiceStatus === 'notRequired' ? '不需要发票' : '请选择')))].join('、');
-      const payments = (payload.payments || []).filter(payment => payment.clientId === item.clientId && payment.docId === item.docId && payment.amount > 0);
+      const payments = paymentsByRecord.get(JSON.stringify([item.clientId, item.docId])) || [];
       if (!item.method) {
         const methods = payments.map(payment => payment.method).filter(Boolean);
         item.method = [...new Set(methods.length ? methods : (document.lines || []).map(line => line.paymentMethod).filter(Boolean))].join('、');

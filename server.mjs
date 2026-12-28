@@ -193,7 +193,13 @@ function normalizeIncomingPayload(currentPayload, incomingPayload, userId) {
     )
       throw new Error("FORBIDDEN");
   }
-  const changed = (key) => !sameValue(current[key], next[key]);
+  // 每个 key 只算一次：sameValue 走 canonicalJson 全量序列化，一次 PUT 里
+  // clients 会被 changed() 问两次，其它 key 也可能被重复问到。结果按 key 缓存。
+  const changedCache = new Map();
+  const changed = (key) => {
+    if (!changedCache.has(key)) changedCache.set(key, !sameValue(current[key], next[key]));
+    return changedCache.get(key);
+  };
 
   // A fee document is the parent key for payments and costs. Keep it stable so
   // historical links and arrears references cannot be broken by an edit.

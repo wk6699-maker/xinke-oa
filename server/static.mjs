@@ -1,7 +1,32 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, resolve, sep } from "node:path";
 import { distDir as defaultDistDir } from "./config.mjs";
 import { contentTypes, requestPath, send } from "./http.mjs";
+
+// 静态文件的字节内容按绝对路径缓存：mtime 与 size 都没变就直接复用，避免每个
+// 请求都 readFileSync（index.html 是 no-cache，每次进页面都会读）。构建产物更新后
+// mtime/size 变化会重读；缓存上限用 Map 的插入顺序淘汰最旧的条目，防止无界增长。
+const fileCache = new Map();
+const FILE_CACHE_LIMIT = 200;
+
+function readStaticFile(path) {
+  const info = statSync(path);
+  const cached = fileCache.get(path);
+  if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) {
+    // 刷新最近使用顺序。
+    fileCache.delete(path);
+    fileCache.set(path, cached);
+    return cached.body;
+  }
+  const body = readFileSync(path);
+  fileCache.delete(path);
+  fileCache.set(path, { mtimeMs: info.mtimeMs, size: info.size, body });
+  if (fileCache.size > FILE_CACHE_LIMIT) {
+    const oldest = fileCache.keys().next().value;
+    if (oldest !== undefined) fileCache.delete(oldest);
+  }
+  return body;
+}
 
 // 静态文件服务的四条判定顺序（票 09）：
 //
@@ -54,7 +79,7 @@ function serveStatic(req, res, { distDir = defaultDistDir } = {}) {
 
   const target = exists ? filePath : resolve(distDir, "index.html");
   try {
-    const body = readFileSync(target);
+    const body = readStaticFile(target);
     res.writeHead(200, {
       ...res.getHeaders(),
       "content-type":

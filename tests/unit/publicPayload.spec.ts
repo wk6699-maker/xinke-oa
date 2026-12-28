@@ -95,3 +95,41 @@ describe('publicPayload 资金投影', () => {
     expect(view.dailyExpenses[1]).toEqual({ id: 'd2', note: '没有付款记录' });
   });
 });
+
+// 票 57：permissionSet 改为按数组引用建 Map 索引。这里钉住与旧线性 find 相同的语义：
+// 管理员全权限、按 permissionGroupId 取组、找不到再按组名匹配、停用用户无效、
+// 数组长度变化后索引必须重建（原地 push 新组）。
+describe('permissionSet 索引', () => {
+  it('管理员拿通配符，普通用户按分组 id 取权限，停用用户无效', async () => {
+    const { permissionSet } = await import('../../server/access.mjs');
+    const payload = {
+      users: [
+        { id: 'u1', role: '管理员', status: '正常' },
+        { id: 'u2', role: '财务', permissionGroupId: 'g1', status: '正常' },
+        { id: 'u3', role: '财务', status: '停用' },
+        { id: 'u4', role: '销售', status: '正常' },
+      ],
+      permissionGroups: [
+        { id: 'g1', name: '财务组', permissions: ['fundsView', 'costCreate'] },
+        { id: 'g2', name: '销售', permissions: ['clients'] },
+      ],
+    };
+    expect([...permissionSet(payload, 'u1').permissions]).toEqual(['*']);
+    expect([...permissionSet(payload, 'u2').permissions]).toEqual(['fundsView', 'costCreate']);
+    expect(permissionSet(payload, 'u3')).toEqual({ user: null, permissions: new Set() });
+    expect([...permissionSet(payload, 'u4').permissions]).toEqual(['clients']);
+    expect(permissionSet(payload, 'missing')).toEqual({ user: null, permissions: new Set() });
+  });
+
+  it('按 id 找不到分组时回退按组名匹配，原地 push 新用户后索引重建', async () => {
+    const { permissionSet } = await import('../../server/access.mjs');
+    const payload = {
+      users: [{ id: 'u1', role: '仓管', permissionGroupId: 'gone', status: '正常' }],
+      permissionGroups: [{ id: 'g1', name: '仓管', permissions: ['inventory'] }],
+    };
+    expect([...permissionSet(payload, 'u1').permissions]).toEqual(['inventory']);
+    payload.users.push({ id: 'u2', role: '新角色', status: '正常' });
+    payload.permissionGroups.push({ id: 'g2', name: '新角色', permissions: ['records'] });
+    expect([...permissionSet(payload, 'u2').permissions]).toEqual(['records']);
+  });
+});

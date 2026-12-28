@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：240 个文件；E2E：60 个文件。
+单元：241 个文件；E2E：60 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -196,7 +196,8 @@
 - `tests/unit/profitAnalysisPanel.spec.tsx` —— 客户利润分析面板：统计标签顺序 营收、已收款、欠款、成本、利润；表头与数据行顺序 营收、已收、欠款、成本、利润。票 44：费用单据列在单据 id 下面显示项目名称，没有项目名时不显示小字。
 - `tests/unit/payrollReconcileRevoke.spec.ts` —— 票 02：核实结果的更正落到笔——撤销核实与删除已驳回付款只作用于那一笔，其他笔与记录状态按明细重算。
 - `tests/unit/productScan.spec.ts`
-- `tests/unit/publicPayload.spec.ts` —— 票 51：`publicPayload` 把逐笔 find 换成一次构建的索引后语义不变——客户回款与成本付款的已入账投影（`fundsAccountId`、`receiptReview`/`paymentReview`）、作废事件不选中、同一来源多条事件取第一条、历史待核实字段优先于已入账投影、日常费用付款的 `accountName` 解析与未知账户原样保留。
+- `tests/unit/publicPayload.spec.ts` —— 票 51：`publicPayload` 把逐笔 find 换成一次构建的索引后语义不变——客户回款与成本付款的已入账投影（`fundsAccountId`、`receiptReview`/`paymentReview`）、作废事件不选中、同一来源多条事件取第一条、历史待核实字段优先于已入账投影、日常费用付款的 `accountName` 解析与未知账户原样保留；票 57：`permissionSet` 改 Map 索引后语义不变——管理员通配符、按分组 id 取权限、按 id 找不到时回退组名匹配、停用用户无效、原地 push 后索引重建。
+- `tests/unit/httpReadJsonBody.spec.ts` —— 票 57：`readJsonBody` 改按块累积后行为不变——分块到达的 JSON 拼回完整对象、空体解析为 `{}`、非法 JSON 抛 `INVALID_JSON`、chunked 且无 content-length 的超大请求也抛 `PAYLOAD_TOO_LARGE`。
 - `tests/unit/purchaseDocumentDetails.spec.tsx`
 - `tests/unit/purchaseInvoiceStatus.spec.ts`
 - `tests/unit/purchasePaymentAccount.spec.ts`
@@ -220,7 +221,7 @@
 - `tests/unit/stateMerge.spec.ts` —— 票 52：新增 `changedStateModules`（只列出相对 baseline 变化的数组型集合键；非数组键变化或 baseline 缺失时 `needsWholeWrite: true`；服务端盖章字段与省略的空数组不算变化）。
 - `tests/unit/stateVersionEndpoint.spec.ts` —— 票 52：`GET /api/state/version` 只返回 `{version, updatedAt}` 且未登录 401；模块级 PUT 后版本端点版本 +1、`feeTypes` 等模块可写；用户被停用后旧会话在版本端点被 401 拒绝。
 - `tests/unit/stateVersionCache.spec.ts` —— 票 03：按 version 缓存只读快照。模块层：命中返回同一引用（不拷贝）、只留最近两个版本且按版本号而非插入顺序淘汰、version 0 与空载荷不入缓存、limit 必须正整数、同版本 6 个并发只整包解析一次、版本推进后不共用旧解析、读取器调 `readState` 不带任何参数（FOR UPDATE 写路径无从经过缓存）、解析失败后下一个请求自己重新发起。服务层：模块级 PUT 与 `funds.account.save` 命令写入后，全量读入口与版本探针立刻看到新版本，同版本重复读逐字节相同。
-- `tests/unit/staticServe.spec.ts`
+- `tests/unit/staticServe.spec.ts` —— 静态文件服务四条判定顺序（路径穿越、sourcemap、assets 缺失、SPA fallback）；票 57 补缓存语义：文件改写后（mtime/size 变化）下一次请求拿到新内容，重复请求字节与缓存头一致。
 - `tests/unit/submittedPaymentRejectApi.spec.ts`
 - `tests/unit/supplierAccounting.spec.ts`
 - `tests/unit/supplierAccountingPagination.spec.tsx`

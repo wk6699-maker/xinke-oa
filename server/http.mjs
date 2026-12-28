@@ -91,12 +91,17 @@ function readJsonBody(req, maxBytes = 1024 * 1024) {
       return;
     }
     let raw = "";
+    // 按块累积：旧实现每来一块都 `raw += chunk` 再 `Buffer.byteLength(raw)` 重算
+    // 整串字节数，块多时是 O(n²)。这里只把字节数逐块累加，最后一次性拼接。
+    const chunks = [];
+    let receivedBytes = 0;
     let rejected = false;
     req.setEncoding("utf8");
     req.on("data", (chunk) => {
       if (rejected) return;
-      raw += chunk;
-      if (Buffer.byteLength(raw) > maxBytes) {
+      chunks.push(chunk);
+      receivedBytes += Buffer.byteLength(chunk);
+      if (receivedBytes > maxBytes) {
         rejected = true;
         reject(new Error("PAYLOAD_TOO_LARGE"));
       }
@@ -104,6 +109,7 @@ function readJsonBody(req, maxBytes = 1024 * 1024) {
     req.on("end", () => {
       if (rejected) return;
       try {
+        raw = chunks.length === 1 ? chunks[0] : chunks.join("");
         resolveBody(JSON.parse(raw || "{}"));
       } catch {
         reject(new Error("INVALID_JSON"));

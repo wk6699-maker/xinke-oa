@@ -69,17 +69,45 @@ function publicPayload(payload, userId) {
   };
 }
 
+// permissionSet 每次调用都线性 find users / permissionGroups；读路径每个请求会
+// 调若干次。这里按数组引用建一次 Map（WeakMap，数组被回收即释放），数组长度
+// 变化时重建，避免原地 push 后拿到陈旧索引。
+const userIndexCache = new WeakMap();
+const groupByIdCache = new WeakMap();
+const groupByNameCache = new WeakMap();
+
+function indexById(list, cache) {
+  if (!Array.isArray(list)) return new Map();
+  const cached = cache.get(list);
+  if (cached && cached.length === list.length) return cached.map;
+  const map = new Map();
+  for (const item of list) {
+    if (item && item.id != null && !map.has(String(item.id))) map.set(String(item.id), item);
+  }
+  cache.set(list, { length: list.length, map });
+  return map;
+}
+
+function indexByName(list, cache) {
+  if (!Array.isArray(list)) return new Map();
+  const cached = cache.get(list);
+  if (cached && cached.length === list.length) return cached.map;
+  const map = new Map();
+  for (const item of list) {
+    if (item && item.name && !map.has(item.name)) map.set(item.name, item);
+  }
+  cache.set(list, { length: list.length, map });
+  return map;
+}
+
 function permissionSet(payload, userId) {
-  const user = Array.isArray(payload?.users)
-    ? payload.users.find((item) => String(item.id) === String(userId))
-    : null;
+  const user = indexById(payload?.users, userIndexCache).get(String(userId)) || null;
   if (!user || user.status === "停用") return { user: null, permissions: new Set() };
   if (user.role === "管理员") return { user, permissions: new Set(["*"]) };
-  const group = Array.isArray(payload?.permissionGroups)
-      ? payload.permissionGroups.find(
-        (item) => String(item.id) === String(user.permissionGroupId),
-      ) || payload.permissionGroups.find((item) => item.name === user.role)
-    : null;
+  const group =
+    indexById(payload?.permissionGroups, groupByIdCache).get(
+      String(user.permissionGroupId),
+    ) || indexByName(payload?.permissionGroups, groupByNameCache).get(user.role) || null;
   return {
     user,
     permissions: new Set(

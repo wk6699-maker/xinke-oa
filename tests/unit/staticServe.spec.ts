@@ -149,3 +149,24 @@ it('非 GET/HEAD 返回 405，非法 URL 编码返回 400', async () => {
   const bad = await rawGet('/%E0%A4%A');
   expect(bad.status).toBe(400);
 });
+
+it('文件内容被改写后下一次请求拿到新内容（缓存按 mtime/size 失效）', async () => {
+  const file = join(distDir, 'assets', 'index-abc.js');
+  const first = await rawGet('/assets/index-abc.js');
+  expect(first.body).toBe('console.log(1);');
+  writeFileSync(file, 'console.log(2, "changed");');
+  const second = await rawGet('/assets/index-abc.js');
+  expect(second.status).toBe(200);
+  expect(second.body).toBe('console.log(2, "changed");');
+  writeFileSync(file, 'console.log(1);');
+});
+
+it('重复请求同一静态文件得到相同字节与缓存头', async () => {
+  const a = await rawGet('/assets/index-abc.js');
+  const b = await rawGet('/assets/index-abc.js');
+  expect(a.body).toBe(b.body);
+  expect(a.headers['cache-control']).toBe(b.headers['cache-control']);
+  expect(String(a.headers['cache-control'])).toContain('immutable');
+  const html = await rawGet('/dashboard');
+  expect(html.headers['cache-control']).toBe('no-cache');
+});
