@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：242 个文件；E2E：60 个文件。
+单元：243 个文件；E2E：60 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -182,7 +182,8 @@
 - `tests/unit/payrollReview.spec.ts`
 - `tests/unit/payrollLegacyReadPath.spec.ts` —— 票 08：老模型记录经 `GET /api/payroll` 读路径带出归一化补出的 legacy 明细且状态仍「已发放」，幂等不产生第二条、带 64 位指纹、读路径不写库（状态版本不变）。
 - `tests/unit/permissionAdmin.spec.ts`
-- `tests/unit/permissionClassification.spec.ts` —— 票 61：权限管理财务管理五项与侧栏对齐（退款管理/资金账户管理/借款还款管理/上下游付款管理/公司费用付款管理）；成本付款统计与往来统计移回总览组；勾选财务父项带出五组、取消收回；上下游退款勾选不连带客户退款；`payrollPay` 挂公司费用付款管理并带财务父项；取消「工资管理」保留 `payrollPay`；台账侧栏不出现已下线的「公司费用付款管理」。
+- `tests/unit/permissionClassification.spec.ts` —— 票 61：权限管理财务管理五项与侧栏对齐（退款管理/资金账户管理/借款还款管理/上下游付款管理/公司费用付款管理）；成本付款统计与往来统计移回总览组；勾选财务父项带出五组、取消收回；上下游退款勾选不连带客户退款；`payrollPay` 挂公司费用付款管理并带财务父项；取消「工资管理」保留 `payrollPay`；台账侧栏不出现已下线的「公司费用付款管理」；`companyInfo` 标签为「公司信息管理」且权限清单不再出现旧名「公司信息记录」；台账四板块顺序 dailyExpenses / companyInfo / payrollAccess / invoiceLedgerView。
+- `tests/unit/inventoryPermissionLabels.spec.ts` —— 票 61：进销存权限标签与侧栏/按钮一致——上下游板块叫「上下游」、导出权限叫「导出」（不保留旧名「上下游管理」「导出及打印」）；客户成本明细的上下游管理按钮不是进销存权限项。
 - `tests/unit/permissionNameRename.spec.tsx` —— 票 16：`allPermissions` 里 `supplierPurchaseView` 的显示名改为「上下游付款管理」（键名不变、清单中不再有「上下游采购结算」）；`pageTitle(financial, supplierPurchases)` 返回「上下游付款管理」。
 - `tests/unit/payrollPanelPayments.spec.tsx` —— 票 05：工资管理页只管工资——表头九列没有发放日期、任何权限都没有行内「登记付款」、空表按九列显示「暂无工资记录」；工资条详情（静态注入 `initialDetail`）仍列出「发放日期」与「付款明细」；已发放/待发放汇总、驳回笔不计入、复制到其他月份丢付款的纯函数口径保持。
 - `tests/unit/permissionDefaults.spec.ts`

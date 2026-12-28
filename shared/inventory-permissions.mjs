@@ -18,7 +18,7 @@ export const scopedInventoryPermissions = [
   },
   {
     "key": "inventorySupplierView",
-    "label": "上下游管理"
+    "label": "上下游"
   },
   {
     "key": "inventorySupplierManage",
@@ -214,7 +214,7 @@ export const scopedInventoryPermissions = [
   },
   {
     "key": "inventoryExport",
-    "label": "导出及打印"
+    "label": "导出"
   }
 ];
 export const inventoryPermissionHierarchy = [

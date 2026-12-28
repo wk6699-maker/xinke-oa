@@ -90,4 +90,16 @@ describe('票 61 权限分类对齐侧栏', () => {
     expect(labelOf('supplierReturnView')).toBe('上下游退款管理');
     expect(labelOf('companyExpenses')).toBe('公司台账管理');
   });
+
+  it('公司台账管理下四个板块名与侧栏子视图一致：发票台账管理 / 日常费用管理 / 工资管理 / 公司信息管理', () => {
+    expect(childrenOf('companyExpenses')).toEqual(['dailyExpenses', 'companyInfo', 'payrollAccess', 'invoiceLedgerView']);
+    // 侧栏台账组三项：发票台账管理、公司费用管理（其页签是 日常费用 / 工资管理）、公司信息管理。
+    expect(labelOf('dailyExpenses')).toBe('日常费用管理');
+    expect(labelOf('payrollAccess')).toBe('工资管理');
+    expect(labelOf('companyInfo')).toBe('公司信息管理');
+    expect(labelOf('invoiceLedgerView')).toBe('发票台账管理');
+    // 权限树里不再出现侧栏没有的「公司信息记录」叫法。
+    const labels = new Set(allPermissions.map(item => item.label));
+    expect(labels.has('公司信息记录')).toBe(false);
+  });
 });

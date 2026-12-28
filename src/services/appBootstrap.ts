@@ -272,7 +272,7 @@ export const allPermissions: { key: PermissionKey; label: string }[] = [
   ...payrollPermissions,
   ...inventoryPermissions.filter(item => item.key === 'inventory' || scopedInventoryPermissions.some(scoped => scoped.key === item.key)),
   { key: "dailyExpenses", label: "日常费用管理" },
-  { key: "companyInfo", label: "公司信息记录" },
+  { key: "companyInfo", label: "公司信息管理" },
   { key: "companyInfoCreate", label: "添加信息记录" },
   { key: "companyInfoEdit", label: "修改信息记录" },
   { key: "companyInfoDelete", label: "删除信息记录" },
