@@ -6,7 +6,7 @@
 
 ## 基线数字
 
-**采集日期：2026-12-29（权限树字号统一：组标题 11px/600、操作项 10px/400，纯容器标题与有复选框组标题同字号）。** 本节数字来自本地 `npm run gate` 的真实输出（退出码 0）：**242 个文件 / 1760 通过 + 2 跳过（1762 项）**；`check-size` 374；`check-boundaries` 350；`check-ui` 通过；`check-registry` 302（unit 242 / e2e 60）。样式改动已在 232 上 `npm run build` + `systemctl --user restart xinke-oa-232-test` 生效；Playwright 探针在 320/390/760/1262 四档实测权限树：组标题 11px/600 ×58 项、操作项 10px/400 ×110 项，横向溢出 0 处（同文件下一段为静态回退 404 的采集记录）。
+**采集日期：2026-12-29（权限树字号统一：组标题 11px/600、操作项 10px/400，纯容器标题与有复选框组标题同字号）。** 本节数字来自本地 `npm run gate` 的真实输出（退出码 0）：**243 个文件 / 1764 通过 + 2 跳过（1766 项）**；`check-size` 374；`check-boundaries` 350；`check-ui` 通过；`check-registry` 303（unit 243 / e2e 60）。样式改动已在 232 上 `npm run build` + `systemctl --user restart xinke-oa-232-test` 生效；Playwright 探针在 320/390/760/1262 四档实测权限树：组标题 11px/600 ×58 项、操作项 10px/400 ×110 项，横向溢出 0 处（同文件下一段为静态回退 404 的采集记录）。
 
 **采集日期：2026-12-29（静态回退补第 5 条：未知 /api 路径返回 404 而非 SPA 首页）。** 本节数字来自 232 上 `~/xinke-oa`（`ticket/61-permission-hierarchy` 同步，含 `dist/`）的 `npx vitest run tests/unit` 真实输出：**242 个文件 / 1760 通过 + 2 跳过（1762 项）**。`check-size` 374；`check-boundaries` 350；`check-ui` 通过；`check-registry` 302（unit 242 / e2e 60）。同日在 232 上 `systemctl --user restart xinke-oa-232-test` 后实测：`/` 200、`/dashboard` 200、`/api/funds/history` 404（直连 8788 与经 nginx 80 均为 404）。同日清掉 232 上两份陈旧副本测试（引用已删除模块的 `invoiceCorrectionRecovery.spec.ts`、`rejectedPaymentDelete.spec.ts`），备份在 `~/stale-tests-backup-20261229/`。
 
