@@ -62,6 +62,8 @@
   /* 阴影 */
   --ui-shadow-sm: 0 2px 8px rgba(24, 56, 51, .06);
   --ui-shadow-md: 0 12px 28px rgba(24, 56, 51, .10);
+  /* 票 58：弹窗柔和投影（深绿调，不用纯黑） */
+  --ui-modal-shadow: 0 18px 44px rgba(16, 59, 58, .18), 0 4px 12px rgba(16, 59, 58, .08);
 
   /* 字体 */
   --ui-font-family: 'Plus Jakarta Sans', 'DM Sans', system-ui, sans-serif;
@@ -148,6 +150,8 @@
   --ui-danger-dark: #b42318;
   --ui-border-neutral: #d1d5db;
   --ui-overlay: #17281e66;
+  /* 票 58：弹窗轻遮罩（很淡、不模糊） */
+  --ui-overlay-soft: rgba(16, 59, 58, .16);
   --ui-border-table: #a7b8c2;
   --ui-payroll-ink: #27272a;
   --ui-payroll-ink-soft: #52525b;

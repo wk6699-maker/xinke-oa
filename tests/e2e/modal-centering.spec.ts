@@ -4,6 +4,7 @@ import { inventoryFixture } from '../inventory-fixture.mjs';
 
 /**
  * 票 54：各板块弹窗在视口内整体居中、遮罩透明无模糊、弹窗无阴影（Modal 基座与 inventory-overlay 两套）。
+ * 票 58：改为轻遮罩（rgba(16, 59, 58, .16)，不模糊）+ 弹窗柔和投影（深绿调，非纯黑），底色不变。
  * 覆盖：权限管理（添加成员 / 角色权限 / 保存确认）、客户管理（添加客户）、资金账户管理（新增账户）、
  * 借款还款管理（登记记录）、公司费用管理（添加日常费用）、进销存管理（新增商品 / 分类管理 / 采购单据详情 / 添加客户退货）。
  * 同时在 1400 / 1024 / 390 三档视口量几何与样式；交互不变（点遮罩关闭、关闭按钮、取消）。
@@ -74,10 +75,13 @@ async function go(page: Page, group: string | null, label: string) {
 
 type Metrics = {
   cls: string; rect: number[]; background: string; filter: string; display: string;
-  inner: { cls: string; width: number; height: number; dx: number; dy: number; shadow: string; overflow: boolean };
+  inner: { cls: string; width: number; height: number; dx: number; dy: number; shadow: string; bgColor: string; overflow: boolean };
 };
 
-/** 量当前可见弹层：遮罩铺满视口、透明无模糊、弹窗无阴影并相对视口中心居中（≤1px）、不越界。 */
+const SOFT_OVERLAY = 'rgba(16, 59, 58, 0.16)';
+const MODAL_SHADOW = 'rgba(16, 59, 58, 0.18) 0px 18px 44px 0px, rgba(16, 59, 58, 0.08) 0px 4px 12px 0px';
+
+/** 量当前可见弹层：遮罩铺满视口、轻遮罩不模糊、弹窗柔和投影且底色仍为白色，相对视口中心居中（≤1px）、不越界。 */
 async function expectCentered(page: Page, label: string) {
   const metrics = await page.evaluate(() => {
     const layers = [...document.querySelectorAll('.modal-backdrop, .inventory-overlay')];
@@ -94,6 +98,7 @@ async function expectCentered(page: Page, label: string) {
           cls: inner.className, width: Math.round(innerRect.width), height: Math.round(innerRect.height),
           dx: innerRect.x + innerRect.width / 2 - innerWidth / 2, dy: innerRect.y + innerRect.height / 2 - innerHeight / 2,
           shadow: innerStyle.boxShadow,
+          bgColor: innerStyle.backgroundColor,
           overflow: innerRect.left < -1 || innerRect.top < -1 || innerRect.right > innerWidth + 1 || innerRect.bottom > innerHeight + 1,
         },
       };
@@ -103,10 +108,11 @@ async function expectCentered(page: Page, label: string) {
   // 多层叠放时（如角色权限弹窗上的保存确认）只验最上层（DOM 最后、z-index 最大）。
   const layer = (metrics as Metrics[]).at(-1)!;
   expect(layer.rect, `${label} 遮罩应铺满视口`).toEqual([0, 0, page.viewportSize()!.width, page.viewportSize()!.height]);
-  expect(layer.background, `${label} 遮罩应透明`).toBe('rgba(0, 0, 0, 0)');
+  expect(layer.background, `${label} 遮罩应为轻遮罩`).toBe(SOFT_OVERLAY);
   expect(layer.filter, `${label} 遮罩不应模糊`).toBe('none');
   expect(layer.display).toBe(layer.cls.includes('inventory-overlay') ? 'flex' : 'grid');
-  expect(layer.inner.shadow, `${label} 弹窗不应有阴影`).toBe('none');
+  expect(layer.inner.shadow, `${label} 弹窗应有柔和投影`).toBe(MODAL_SHADOW);
+  expect(layer.inner.bgColor, `${label} 弹窗底色保持白色`).toBe('rgb(255, 255, 255)');
   expect(Math.abs(layer.inner.dx), `${label} 水平居中偏差`).toBeLessThanOrEqual(1);
   expect(Math.abs(layer.inner.dy), `${label} 垂直居中偏差`).toBeLessThanOrEqual(1);
   expect(layer.inner.overflow, `${label} 弹窗不应越出视口`).toBe(false);
@@ -119,7 +125,7 @@ async function closeLayer(page: Page) {
   await expect(page.locator('.modal-backdrop, .inventory-overlay')).toHaveCount(0);
 }
 
-test('各板块弹窗居中、透明遮罩、无阴影，且关闭交互不变', async ({ page }) => {
+test('各板块弹窗居中、轻遮罩、柔和投影，且关闭交互不变', async ({ page }) => {
   test.setTimeout(180000);
   await login(page);
 

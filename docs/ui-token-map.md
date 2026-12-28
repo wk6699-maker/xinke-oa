@@ -421,6 +421,8 @@
 | `--ui-danger-deep` | `#b91c1c` | 工资负数/错误 |
 | `--ui-success-strong` | `#15803d` | 工资已发状态 |
 | `--ui-overlay` | `#17281e66` | 库存遮罩（带透明） |
+| `--ui-overlay-soft` | `rgba(16, 59, 58, .16)` | 票 58 弹窗轻遮罩（不模糊） |
+| `--ui-modal-shadow` | `0 18px 44px rgba(16,59,58,.18), 0 4px 12px rgba(16,59,58,.08)` | 票 58 弹窗柔和投影 |
 | `--ui-inventory-ink` | `#25372c` | 库存分类/对话框文字 |
 | `--ui-payroll-ink` | `#27272a` | 工资页按钮/输入文字 |
 | `--ui-payroll-ink-soft` | `#52525b` | 工资表头 |
