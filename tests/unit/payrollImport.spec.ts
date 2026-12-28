@@ -26,7 +26,9 @@ describe('工资导入及独立权限', () => {
     const parent = updatePermissionSelection([], 'payrollAccess', true, hierarchy);
     expect(parent).toEqual(expect.arrayContaining(['companyExpenses', 'payrollAccess', 'payroll', 'payrollOwn', 'payrollEdit', 'payrollPay', 'payrollDelete', 'payrollExport']));
     expect(parent).not.toContain('payrollApprove');
-    expect(updatePermissionSelection(parent, 'payrollAccess', false, hierarchy)).toEqual(['companyExpenses']);
+    // 票 61：登记工资发放（payrollPay）挂在财务管理的公司费用付款管理页签下，取消「工资管理」
+    // 只清台账侧的工资键，财务侧那一键保留。
+    expect(updatePermissionSelection(parent, 'payrollAccess', false, hierarchy)).toEqual(['companyExpenses', 'payrollPay']);
     const own = updatePermissionSelection([], 'payrollOwn', true, hierarchy);
     expect(own).toContain('payrollOwn');
     expect(own).not.toContain('payroll');

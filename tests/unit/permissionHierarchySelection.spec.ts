@@ -86,9 +86,19 @@ describe('permission hierarchy selection', () => {
       dailyExpenseSubPermissions: hierarchy.dailyExpenseSubPermissions,
     });
     const financialTree = tree.find(entry => entry.parent === 'financial');
-    expect(financialTree?.children).toContain('borrowingView');
+    // 票 61：财务管理仍是五项直属子之一（借款还款管理），但树里 borrowingView 不再直接列在
+    // financial.children 下——borrowingView/borrowingEdit 仍挂在「借款」分组下。
+    expect(financialTree?.children).toEqual(expect.arrayContaining(['borrowingView', 'fundsView', 'refundManagement', 'supplierPurchaseView', 'expensePaymentTab']));
+    const borrowing = tree.find(entry => entry.parent === 'borrowingView');
+    expect(borrowing?.children).toEqual(['borrowingEdit']);
     const selected = updatePermissionSelection([], 'financial', true, hierarchy);
-    expect(parentCheckboxState(financialTree!, selected).allChildrenSelected).toBe(true);
+    // 财务父项勾选后五个子组都拿到权限：其中 expensePaymentTab 是纯分组容器（不进权限集合），
+    // 其余四个直属子项必须在所选集合里。
+    for (const key of financialTree!.children) {
+      if (key === 'expensePaymentTab' || key === 'refundManagement') continue;
+      expect(selected).toContain(key);
+    }
+    expect(selected).toEqual(expect.arrayContaining(['dailyExpensePay', 'payrollPay', 'customerRefunds', 'supplierReturnView']));
   });
   // 票 03：发票台账权限组从财务树挪到台账树，父级联动跟着改向 companyExpenses。
   it('links invoice ledger permissions to the companyExpenses ancestor instead of financial', () => {

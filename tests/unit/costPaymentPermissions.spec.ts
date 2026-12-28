@@ -14,8 +14,11 @@ const allowOnly = (permission: string) => (_payload: unknown, _user: string, req
 };
 
 describe('cost payment permissions', () => {
-  it('selects the statistics and finance ancestors for an individual action', () => {
-    expect(updatePermissionSelection([], 'costPaymentEdit', true, hierarchy)).toEqual(expect.arrayContaining(['financial', 'costPaymentStatistics', 'costPaymentEdit']));
+  it('selects the statistics ancestor (no financial parent) for an individual action', () => {
+    // 票 61：客户零星付款管理入口已下线，成本付款权限挂回总览组，不再把财务管理父项带出来。
+    const selected = updatePermissionSelection([], 'costPaymentEdit', true, hierarchy);
+    expect(selected).toEqual(expect.arrayContaining(['costPaymentStatistics', 'costPaymentEdit']));
+    expect(selected).not.toContain('financial');
     expect(updatePermissionSelection([], 'costPaymentStatistics', true, hierarchy)).toEqual(expect.arrayContaining(costPaymentPermissions));
   });
   it('revokes statistics with its actions while retaining unrelated customer permissions', () => {

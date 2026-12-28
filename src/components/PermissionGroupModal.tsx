@@ -9,9 +9,12 @@ import { fundsSections } from "../types/funds";
 import { payrollPermissions } from "../types/payroll";
 import type { PermissionGroup, PermissionKey } from "../types/domain";
 
+/** 树节点键（含只做分组、不落权限集合的容器键，如 expensePaymentTab）。 */
+export type PermissionHierarchyKey = PermissionKey | 'expensePaymentTab' | 'refundManagement';
+
 export type PermissionHierarchyEntry = {
-  parent: PermissionKey;
-  children: PermissionKey[];
+  parent: PermissionHierarchyKey;
+  children: PermissionHierarchyKey[];
 };
 
 export function buildPermissionHierarchy(hierarchy: {
@@ -23,16 +26,24 @@ export function buildPermissionHierarchy(hierarchy: {
     { parent: "clients", children: ["clientGroups", "recentClients"] },
     { parent: "supplierPurchaseView", children: ["supplierPaymentCreate", "supplierPaymentDelete"] },
     { parent: "supplierReturnView", children: ["supplierRefundCreate", "supplierRefundDelete"] },
-    { parent: "dashboard", children: ["financialCustomerReminders", "clientProfitAnalysis", "financialSupplierAccounting"] },
-    { parent: "financial", children: ["fundsView", "customerRefunds", "supplierPurchaseView", "supplierReturnView", "costPaymentStatistics", "borrowingView"] },
+    // 往来统计（financialSupplierAccounting）本身是总览的「上游往来统计」；成本付款统计
+    // （costPaymentStatistics）是客户零星付款管理的旧入口，页面已下线但服务端仍使用它，
+    // 单独列组，不放进财务管理五项里。
+    { parent: "dashboard", children: ["financialCustomerReminders", "clientProfitAnalysis", "financialSupplierAccounting", "costPaymentStatistics"] },
+    { parent: "costPaymentStatistics", children: ["costPaymentCreate", "costPaymentEdit", "costPaymentDelete"] },
+    // 财务管理的直属子项与侧栏五项一一对应（顺序一致）：退款管理 / 资金账户管理 /
+    // 借款还款管理 / 上下游付款管理 / 公司费用付款管理。退款管理下再分 客户退款 / 上下游退款 两块；
+    // 公司费用付款 = 日常费用登记付款（dailyExpensePay）+ 工资登记付款（payrollPay）两个页签。
+    { parent: "financial", children: ["refundManagement", "fundsView", "borrowingView", "supplierPurchaseView", "expensePaymentTab"] },
+    { parent: "refundManagement", children: ["customerRefunds", "supplierReturnView"] },
+    { parent: "expensePaymentTab", children: ["dailyExpensePay", "payrollPay"] },
+    { parent: "customerRefunds", children: ["customerRefundCreate", "customerRefundEdit", "customerRefundDelete"] },
     // 资金账户管理的各子板块（账户流水 / 资金划转 / 账户管理）都是 fundsView 的子项：
     // 父项勾选连带授予、全选判定也算它们，两处选择始终一致。资金核实页签已下线（票 05）。
     { parent: 'fundsView', children: fundsSections.map(item => item.key) },
     { parent: 'invoiceLedgerView', children: ['invoiceLedgerCreate', 'invoiceLedgerEdit', 'invoiceLedgerVoid', 'invoiceLedgerDelete'] },
-    { parent: "customerRefunds", children: ["customerRefundCreate", "customerRefundEdit", "customerRefundDelete"] },
     { parent: "clientDetailManagement", children: ["fee", "payment", "cost", "info"] },
     { parent: "clientGroups", children: ["clientProvince", "clientCity", "clientDistrict", "clientCreate", "clientEdit", "clientDelete"] },
-    { parent: "costPaymentStatistics", children: ["costPaymentCreate", "costPaymentEdit", "costPaymentDelete"] },
     { parent: 'inventory', children: inventoryPermissionHierarchy.map(item => item.parent) },
     ...inventoryPermissionHierarchy.filter(item => item.children.length > 0),
     { parent: "fee", children: hierarchy.feeSubPermissions },
@@ -40,7 +51,7 @@ export function buildPermissionHierarchy(hierarchy: {
     { parent: "cost", children: hierarchy.costSubPermissions },
     { parent: "info", children: hierarchy.infoSubPermissions },
     { parent: "companyExpenses", children: [...hierarchy.companyExpenseSubPermissions, 'payrollAccess', 'invoiceLedgerView'] },
-    { parent: 'payrollAccess', children: payrollPermissions.filter(item => item.key !== 'payrollAccess').map(item => item.key) },
+    { parent: 'payrollAccess', children: payrollPermissions.filter(item => item.key !== 'payrollAccess' && item.key !== 'payrollPay').map(item => item.key) },
     { parent: 'borrowingView', children: ['borrowingEdit'] },
     { parent: "companyInfo", children: hierarchy.companyInfoSubPermissions },
     { parent: "dailyExpenses", children: hierarchy.dailyExpenseSubPermissions },
