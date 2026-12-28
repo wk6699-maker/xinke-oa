@@ -93,12 +93,14 @@ test('登记成本付款窗口居中且无背景，删除用界面内确认窗�
   const backdrop = page.locator('.modal-backdrop.cost-payment-backdrop');
   await expect(dialog).toBeVisible();
   await expect(backdrop).toHaveCount(1);
-  // 无背景：遮罩透明、无模糊；弹窗仍在视口居中。
+  // 票 58 起遮罩为轻遮罩（很淡、不模糊），弹窗仍在视口居中；弹窗自带柔和投影。
   const style = await backdrop.evaluate(element => {
     const computed = getComputedStyle(element);
     return { background: computed.backgroundColor, filter: computed.backdropFilter, display: computed.display, placeItems: computed.placeItems };
   });
-  expect(style.background).toBe('rgba(0, 0, 0, 0)');
+  expect(style.background).toBe('rgba(16, 59, 58, 0.16)');
+  const shadow = await dialog.evaluate(element => getComputedStyle(element).boxShadow);
+  expect(shadow).toContain('rgba(16, 59, 58, 0.18)');
   expect(style.filter).toBe('none');
   expect(style.display).toBe('grid');
   const box = await dialog.boundingBox();

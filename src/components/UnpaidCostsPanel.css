@@ -98,6 +98,6 @@
   .unpaid-cost-search { flex-basis: 100%; }
 }
 
-/* 票 17：登记成本付款窗口在视口内居中弹出，不加遮罩背景（透明、无模糊）。票 58 保留此契约，弹窗本身的柔和投影由 .modal 统一提供。 */
+/* 票 58：登记成本付款窗口与全站弹窗一致使用轻遮罩（很淡、不模糊），弹窗底色仍为白色。 */
 /* .main > * 会给直接子元素套 width:100%/max-width，fixed 遮罩会被算成内容列宽而不是视口宽，需显式回到 inset 拉伸。 */
-.modal-backdrop.cost-payment-backdrop { width: auto; max-width: none; background: transparent; backdrop-filter: none; }
+.modal-backdrop.cost-payment-backdrop { width: auto; max-width: none; background: var(--ui-overlay-soft); backdrop-filter: none; }
