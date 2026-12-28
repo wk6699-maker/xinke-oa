@@ -30,6 +30,7 @@ import { pendingUploads } from './server/session.mjs';
 import { publicPayload, requireAnyPermission, requireArrayChangePermission, sameValue } from './server/access.mjs';
 import { uploadFilePath } from './server/uploads.mjs';
 import { createRouter } from './server/router.mjs';
+import { createCachedStateReader, createStateCache } from './server/state-cache.mjs';
 import { createLogger, createHttpLogger, createRequestBoundary, applyRequestTimeout, attachProcessErrorHooks, startEventLoopMonitor } from './server/logging.mjs';
 
 // 票 04：结构化日志。必须在模块体里创建（而不是在 logging.mjs 顶层读环境变量），
@@ -46,6 +47,23 @@ let schedulerTimer;
 let cleanupTimer;
 let cleanupRunning = false;
 const emailTestAttempts = new Map();
+// 票 03：按 version 缓存只读快照。写入每次都让 version + 1，所以版本号相同即内容相同。
+// 只服务纯 GET 入口；带 FOR UPDATE 的写路径、命令入口、启动迁移、定时任务一律走
+// 不带缓存的 readState —— 命中缓存拿到的是共享引用，任何会写它、或要读事务内最新快照
+// 的调用方都不能经过这里。
+const stateCache = createStateCache();
+// 只建一次：createCachedStateReader 内部的 inflight 分桶是「同一时刻共用一次整包解析」的关键，
+// 每次调用都新建一个 reader 等于每个请求各自解析一份，缓存就白做了。
+const readStateCached = createCachedStateReader({
+  readState: () => readState(),
+  readStateVersion: () => readStateVersion(),
+  cache: stateCache,
+  onMiss: (version) =>
+    log.debug(
+      { event: "state_cache_miss", version },
+      "state cache miss; parsing full payload",
+    ),
+});
 // 密钥不在这里解析：票 07 要求缺失即拒绝启动，而解析失败必须发生在数据库初始化
 // 之后、监听端口之前（见文件末尾的启动链）。这里只声明绑定，监听前一定已赋值。
 let companyInfoCipher;
@@ -716,6 +734,10 @@ async function runScheduledEmail() {
 
 const router = createRouter({
   readState,
+  // 只给纯读入口用；哪些 handler 的哪些分支用它，由 handler 自己按 method 决定，
+  // 写路径、命令入口、登录一律继续用上面的 readState。handler 里一律写成
+  // `deps.readStateCached || deps.readState`，这样只注入 readState 的既有单测不受影响。
+  readStateCached,
   readStateVersion,
   writeState,
   normalizeIncomingPayload,

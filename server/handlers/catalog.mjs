@@ -3,7 +3,6 @@ import { currentSession } from "../session.mjs";
 import { requireAnyPermission } from "../access.mjs";
 
 function handleCustomerInvoiceSuppliers(req, res, deps) {
-  const { readState } = deps;
   const session = currentSession(req, res);
   if (!session) {
     sendUnauthorized(res);
@@ -13,6 +12,9 @@ function handleCustomerInvoiceSuppliers(req, res, deps) {
     send(res, 405, { error: 'Method not allowed' });
     return;
   }
+  // 纯读入口：走按 version 缓存的读取器，命中拿到共享引用，这里只读不改。
+  // 只注入 readState 的既有单测回落到它，行为不变。
+  const readState = deps.readStateCached || deps.readState;
   readState()
     .then((state) => {
       try {

@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：237 个文件；E2E：59 个文件。
+单元：238 个文件；E2E：59 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -217,6 +217,7 @@
 - `tests/unit/sourcemaps.spec.ts`
 - `tests/unit/stateMerge.spec.ts` —— 票 52：新增 `changedStateModules`（只列出相对 baseline 变化的数组型集合键；非数组键变化或 baseline 缺失时 `needsWholeWrite: true`；服务端盖章字段与省略的空数组不算变化）。
 - `tests/unit/stateVersionEndpoint.spec.ts` —— 票 52：`GET /api/state/version` 只返回 `{version, updatedAt}` 且未登录 401；模块级 PUT 后版本端点版本 +1、`feeTypes` 等模块可写；用户被停用后旧会话在版本端点被 401 拒绝。
+- `tests/unit/stateVersionCache.spec.ts` —— 票 03：按 version 缓存只读快照。模块层：命中返回同一引用（不拷贝）、只留最近两个版本且按版本号而非插入顺序淘汰、version 0 与空载荷不入缓存、limit 必须正整数、同版本 6 个并发只整包解析一次、版本推进后不共用旧解析、读取器调 `readState` 不带任何参数（FOR UPDATE 写路径无从经过缓存）、解析失败后下一个请求自己重新发起。服务层：模块级 PUT 与 `funds.account.save` 命令写入后，全量读入口与版本探针立刻看到新版本，同版本重复读逐字节相同。
 - `tests/unit/staticServe.spec.ts`
 - `tests/unit/submittedPaymentRejectApi.spec.ts`
 - `tests/unit/supplierAccounting.spec.ts`

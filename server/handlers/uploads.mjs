@@ -19,7 +19,15 @@ import { attachmentPermission, isAllowedUpload, serveUpload, uploadFilePath } fr
  * 404，冒泡出来的只有真正的服务端故障，而那种情况原本也是 500。
  */
 function handleUploadRead(req, res, pathname, deps) {
-  return serveUpload(req, res, pathname, deps);
+  // 纯读入口：附件鉴权只读 payload（attachmentPermission 不改它），可以走缓存。
+  // serveUpload 内部调的是 deps.readState，所以这里把缓存读取器按同一个键换进去，
+  // 不改 uploads.mjs 的签名。DELETE 分支不走缓存：它要删文件，属于写入口。
+  return serveUpload(
+    req,
+    res,
+    pathname,
+    deps.readStateCached ? { ...deps, readState: deps.readStateCached } : deps,
+  );
 }
 
 function handleUploadCreate(req, res) {

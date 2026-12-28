@@ -10,10 +10,13 @@ function handlePayroll(req, res, pathname, deps) {
     sendUnauthorized(res);
     return;
   }
+  // GET 分支走按 version 缓存的读取器；POST /commands 继续用 readState
+  // （payrollFundsCommand 里有 `let next = payload` 原地修改分支）。
+  const readCached = deps.readStateCached || deps.readState;
   const respond = async () => {
     try {
       if (pathname === '/api/payroll' && req.method === 'GET') {
-        const state = await readState();
+        const state = await readCached();
         // 读路径也要归一化：费用统计页是纯读页面，用户可能永远不进入工资编辑页，
         // 写命令就永远不执行，老模型记录会一直以老形状（没有 paymentRecords）发出去，
         // 前端一碰 paymentRecords 就崩。放在 handler 层而不是 payrollView，
@@ -25,7 +28,7 @@ function handlePayroll(req, res, pathname, deps) {
       }
       if (pathname === '/api/payroll/payment' && req.method === 'GET') {
         // 只读上下文：未付金额与指纹都由服务端算，前端只负责展示与回传。
-        const state = await readState();
+        const state = await readCached();
         send(res, 200, payrollPaymentView(state.payload, session.userId, new URL(req.url, 'http://localhost').searchParams.get('id')));
         return;
       }

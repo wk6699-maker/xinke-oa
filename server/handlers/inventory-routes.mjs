@@ -22,6 +22,10 @@ function handleInventoryRoutes(req, res, pathname, deps) {
     sendUnauthorized(res);
     return;
   }
+  // GET 分支走按 version 缓存的读取器（命中即共享引用，视图函数实测零副作用）；
+  // POST /commands 必须继续用 readState：命令函数里有 `let base = payload` 这类
+  // 原地修改分支，拿到缓存引用就会把缓存改脏。
+  const readCached = deps.readStateCached || deps.readState;
   const attachmentsOf = (command, executed) => {
     const result = executed.result;
     if (['invoice.allocate', 'invoice.updateAllocated'].includes(command.type)) return result.invoice.attachments || [];
@@ -41,17 +45,17 @@ function handleInventoryRoutes(req, res, pathname, deps) {
   const respond = async () => {
     try {
       if (pathname === '/api/daily-expense-payment' && req.method === 'GET') {
-        const state = await readState();
+        const state = await readCached();
         send(res, 200, dailyExpensePaymentView(state.payload, session.userId, new URL(req.url, 'http://localhost').searchParams.get('id'), permits));
         return;
       }
       if (pathname === '/api/customer-refunds' && req.method === 'GET') {
-        const state = await readState();
+        const state = await readCached();
         send(res, 200, customerRefundView(state.payload, session.userId));
         return;
       }
       if (pathname === "/api/inventory" && req.method === "GET") {
-        const state = await readState();
+        const state = await readCached();
         send(res, 200, inventoryView(state.payload, session.userId));
         return;
       }

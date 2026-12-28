@@ -13,7 +13,11 @@ function handleStateGet(req, res, deps) {
     sendUnauthorized(res);
     return;
   }
-  deps.readState()
+  // 纯读入口：走按 version 缓存的读取器。命中拿到的是共享引用，
+  // 这里只读（permissionSet / publicPayload 都已实测零副作用），不改它。
+  // 既有单测只注入 readState 时回落到它，行为不变。
+  const readState = deps.readStateCached || deps.readState;
+  readState()
     .then((state) => {
       if (!permissionSet(state.payload, session.userId).user) {
         sessions.delete(session.token);
@@ -46,7 +50,7 @@ function handleStateVersionGet(req, res, deps) {
         send(res, 200, { version: meta.version, updatedAt: meta.updatedAt });
         return;
       }
-      const state = await deps.readState();
+      const state = await (deps.readStateCached || deps.readState)();
       const valid = Boolean(permissionSet(state.payload, session.userId).user);
       versionAuthCache.set(session.userId, { version: state.version, valid });
       if (!valid) {

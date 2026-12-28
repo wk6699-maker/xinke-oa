@@ -50,7 +50,12 @@ function handleMe(req, res, deps) {
     sendUnauthorized(res);
     return;
   }
-  deps.readState()
+  // 纯读入口：走按 version 缓存的读取器。命中拿到的是共享引用，
+  // 这里只读（permissionSet / publicUser 不改 payload），绝不写它。
+  // 注意 handleLogin / handleChangePassword / handleResetPassword 一律继续用
+  // deps.readState：它们要拿「自己刚读到的那份」做 CAS 写回，缓存引用不能交给它们。
+  const readState = deps.readStateCached || deps.readState;
+  readState()
     .then((state) => {
       const { user } = permissionSet(state.payload, session.userId);
       if (!user || user.status === "停用") {

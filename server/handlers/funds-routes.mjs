@@ -18,21 +18,24 @@ function handleFundsRoutes(req, res, pathname, deps) {
     sendUnauthorized(res);
     return;
   }
+  // GET 分支走按 version 缓存的读取器；POST /commands 继续用 readState
+  // （命令要基于「自己刚读到的那份」写回，绝不能拿缓存里的共享引用）。
+  const readCached = deps.readStateCached || deps.readState;
   const respond = async () => {
     try {
       if (pathname === '/api/funds/transfers' && req.method === 'GET') {
-        const state = await readState();
+        const state = await readCached();
         send(res, 200, fundsTransfersView(state.payload, session.userId));
         return;
       }
       if (pathname === '/api/funds/ledger' && req.method === 'GET') {
-        const state = await readState();
+        const state = await readCached();
         const query = Object.fromEntries(new URL(req.url, 'http://localhost').searchParams);
         send(res, 200, fundsLedgerView(state.payload, session.userId, query, query.export === 'true' ? 'export' : 'view'));
         return;
       }
       if (pathname === '/api/funds/accounts' && req.method === 'GET') {
-        const state = await readState();
+        const state = await readCached();
         send(res, 200, fundsAccountsView(state.payload, session.userId));
         return;
       }

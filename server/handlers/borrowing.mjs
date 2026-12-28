@@ -9,20 +9,22 @@ function handleBorrowingRoutes(req, res, pathname, deps) {
     sendUnauthorized(res);
     return;
   }
+  // GET 分支走按 version 缓存的读取器；POST /commands 继续用 readState。
+  const readCached = deps.readStateCached || deps.readState;
   const respond = async () => {
     try {
       if (pathname === '/api/borrowing/borrowers' && req.method === 'GET') {
-        const state = await readState();
+        const state = await readCached();
         send(res, 200, borrowersView(state.payload, session.userId));
         return;
       }
       if (pathname === '/api/borrowing/records' && req.method === 'GET') {
-        const state = await readState();
+        const state = await readCached();
         send(res, 200, borrowingRecordsView(state.payload, session.userId));
         return;
       }
       if (pathname === '/api/borrowing/options' && req.method === 'GET') {
-        const state = await readState();
+        const state = await readCached();
         send(res, 200, borrowingOptionsView(state.payload, session.userId));
         return;
       }

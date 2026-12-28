@@ -453,7 +453,9 @@ async function handleTelemetryRecent(req, res, deps = {}) {
 
   let payload;
   try {
-    const state = await deps.readState();
+    // 纯读入口：走按 version 缓存的读取器（命中拿到共享引用，这里只读不改）。
+    // 只注入 readState 的既有单测回落到它，行为不变。
+    const state = await (deps.readStateCached || deps.readState)();
     payload = state?.payload;
   } catch (error) {
     const context = currentRequestContext();
