@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { permissionGroupSelection, updatePermissionSelection, type PermissionHierarchy } from '../../src/services/permissions';
-import { parentCheckboxState } from '../../src/components/PermissionTree';
+import { isGroupPartial, parentCheckboxState } from '../../src/components/PermissionTree';
 import { buildPermissionHierarchy } from '../../src/components/PermissionGroupModal';
 import { payrollPermissions } from '../../src/types/payroll';
 import { fundsPermissions } from '../../src/types/funds';
@@ -163,5 +163,43 @@ describe('permission hierarchy selection', () => {
     expect(permissionGroupSelection({ ...group, name: 'Custom' }, [{ role: '管理员', permissionGroupId: 'admin' }], [...all])).toEqual(all);
     expect(permissionGroupSelection({ ...group, name: 'Viewer' }, [], [...all])).toEqual([]);
     expect(group.permissions).toEqual([]);
+  });
+});
+
+describe('permission parent state after unchecking a child', () => {
+  it('unchecking 删除借款还款记录 keeps the borrowing module partially selected instead of clearing its siblings', () => {
+    const selected = updatePermissionSelection([], 'financial', true, hierarchy);
+    expect(selected).toEqual(expect.arrayContaining(['borrowingView', 'borrowingEdit', 'borrowingDelete']));
+    const next = updatePermissionSelection(selected, 'borrowingDelete', false, hierarchy);
+    expect(next).not.toContain('borrowingDelete');
+    expect(next).toContain('borrowingEdit');
+    expect(next).toContain('borrowingView');
+    expect(next).toContain('financial');
+    const group = { parent: 'borrowingView', children: ['borrowingEdit', 'borrowingDelete'] };
+    expect(parentCheckboxState(group, next)).toEqual({ allChildrenSelected: false, indeterminate: true });
+  });
+  it('unchecking a customer refund action keeps the parent and financial partially selected', () => {
+    const selected = updatePermissionSelection([], 'financial', true, hierarchy);
+    const next = updatePermissionSelection(selected, 'customerRefundEdit', false, hierarchy);
+    expect(next).toContain('customerRefundCreate');
+    expect(next).toContain('customerRefundDelete');
+    expect(next).toContain('customerRefunds');
+    const refundGroup = { parent: 'customerRefunds', children: ['customerRefundCreate', 'customerRefundEdit', 'customerRefundDelete'] };
+    expect(parentCheckboxState(refundGroup, next)).toEqual({ allChildrenSelected: false, indeterminate: true });
+    const financeTree = buildPermissionHierarchy({
+      feeSubPermissions: hierarchy.feeSubPermissions, paymentSubPermissions: hierarchy.paymentSubPermissions,
+      costSubPermissions: hierarchy.costSubPermissions, infoSubPermissions: hierarchy.infoSubPermissions,
+      companyExpenseSubPermissions: hierarchy.companyExpensePermissions, companyInfoSubPermissions: hierarchy.companyInfoSubPermissions,
+      dailyExpenseSubPermissions: hierarchy.dailyExpenseSubPermissions,
+    });
+    // 财务管理的直属子项里只要有一个不完整（如 customerRefunds 半选），其父项也应是半选而不是全选；
+    // 这里直接断言树的直属关系：financial 的子项含 customerRefunds，而后者当前不完整。
+    const financialTree = financeTree.find(entry => entry.parent === 'financial')!;
+    expect(financialTree.children).toContain('customerRefunds');
+    // 客户退款管理为半选时，财务管理也应显示半选（isGroupPartial 沿层级向下看）。
+    expect(isGroupPartial(financialTree, next, financeTree)).toBe(true);
+    expect(parentCheckboxState(financialTree, next).allChildrenSelected).toBe(true);
+    expect(next).toContain('financial');
+    expect(next).toContain('customerRefunds');
   });
 });

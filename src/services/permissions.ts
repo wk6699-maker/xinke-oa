@@ -43,6 +43,35 @@ export type PermissionHierarchy = {
   companyInfoSubPermissions: PermissionKey[];
 };
 
+// 票 59：取消子项后只看「本分支」是否还有其它子项被选中：有则保留父键（树上半选），没有才移除父键；
+// 不依赖 selected 里是否残留父键，也不影响兄弟分支（如 payment/fee 各自保留）。逐级向上处理。
+const selectionParentGroups: { parent: PermissionKey; children: PermissionKey[] }[] = [
+  { parent: 'dashboard', children: ['financialCustomerReminders', 'clientProfitAnalysis', 'financialSupplierAccounting'] },
+  { parent: 'financial', children: ['fundsView', 'customerRefunds', 'supplierPurchaseView', 'supplierReturnView', 'costPaymentStatistics', 'borrowingView'] },
+  { parent: 'fundsView', children: ['fundsLedgerView', 'fundsTransfersView', 'fundsAccountsView'] },
+  { parent: 'customerRefunds', children: ['customerRefundCreate', 'customerRefundEdit', 'customerRefundDelete'] },
+  { parent: 'supplierPurchaseView', children: ['supplierPaymentCreate', 'supplierPaymentDelete'] },
+  { parent: 'supplierReturnView', children: ['supplierRefundCreate', 'supplierRefundDelete'] },
+  { parent: 'costPaymentStatistics', children: ['costPaymentCreate', 'costPaymentEdit', 'costPaymentDelete'] },
+  { parent: 'borrowingView', children: ['borrowingEdit', 'borrowingDelete'] },
+  { parent: 'invoiceLedgerView', children: ['invoiceLedgerCreate', 'invoiceLedgerEdit', 'invoiceLedgerVoid', 'invoiceLedgerDelete'] },
+  { parent: 'clientGroups', children: ['clientProvince', 'clientCity', 'clientDistrict', 'clientCreate', 'clientEdit', 'clientDelete'] },
+];
+
+function refreshAncestors(next: PermissionKey[], changed: PermissionKey): PermissionKey[] {
+  let result = next;
+  let current: PermissionKey | undefined = changed;
+  for (let depth = 0; depth < selectionParentGroups.length && current; depth++) {
+    const group = selectionParentGroups.find(item => item.children.includes(current as PermissionKey));
+    if (!group) break;
+    const siblingsSelected = group.children.some(child => child !== changed && result.includes(child));
+    if (siblingsSelected) result = [...new Set<PermissionKey>([...result, group.parent])];
+    else result = result.filter(key => key !== group.parent);
+    current = group.parent;
+  }
+  return result;
+}
+
 export function updatePermissionSelection(
   current: PermissionKey[],
   permission: PermissionKey,
@@ -142,14 +171,15 @@ export function updatePermissionSelection(
       const next = current.filter(key => key !== permission);
       // 取消最后一个板块时，父项与「已按板块配置」的标记一起清掉，
       // 否则权限里会留下一个既无父项、又无子项的悬空标记，勾选与已存权限再次对不上。
-      return fundsSectionKeys.some(key => next.includes(key))
+      const afterSections = fundsSectionKeys.some(key => next.includes(key))
         ? next
         : next.filter(key => key !== 'fundsView' && key !== fundsSectionMarker);
+      return refreshAncestors(afterSections, permission);
     }
     const next = enabled
       ? [...new Set<PermissionKey>([...current, 'fundsView', fundsSectionMarker, permission])]
       : current.filter(key => key !== permission);
-    return enabled ? [...new Set<PermissionKey>([...next, 'financial'])] : next;
+    return enabled ? [...new Set<PermissionKey>([...next, 'financial'])] : refreshAncestors(next, permission);
   }
   if (permission === 'dashboard') {
     const next = setGroup('dashboard', overviewPermissions);
@@ -157,13 +187,13 @@ export function updatePermissionSelection(
   }
   if (overviewPermissions.includes(permission)) return enabled
     ? [...new Set<PermissionKey>([...current, 'dashboard', permission, ...(permission === 'financialSupplierAccounting' ? ['inventory', 'inventoryCost'] as PermissionKey[] : [])])]
-    : current.filter(key => key !== permission);
+    : refreshAncestors(current.filter(key => key !== permission), permission);
   // 与 PermissionGroupModal 的财务树保持一致：borrowingView/borrowingEdit 挂在 financial 下，
   // 勾父项连带授予、取消父项连带清除，避免「树显示不全选、集合里也没有」。
   const financialChildren: PermissionKey[] = [...fundsKeys, ...supplierFinancialPermissions.map(item => item.key).filter(key => !overviewPermissions.includes(key) && !invoiceLedgerKeys.includes(key as PermissionKey)), 'costPaymentStatistics', ...costPaymentPermissions, 'customerRefunds', ...customerRefundPermissions, 'borrowingView', 'borrowingEdit', 'borrowingDelete'];
   if (permission === 'financial') {
     const next = setGroup('financial', financialChildren);
-    return enabled ? [...new Set<PermissionKey>([...next, 'inventory', 'inventoryCost'])] : next;
+    return enabled ? [...new Set<PermissionKey>([...next, 'inventory', 'inventoryCost'])] : refreshAncestors(next, 'financial');
   }
   const supplierGroups: { parent: PermissionKey; children: PermissionKey[] }[] = [
     { parent: 'invoiceLedgerView', children: ['invoiceLedgerCreate', 'invoiceLedgerEdit', 'invoiceLedgerVoid', 'invoiceLedgerDelete'] },
@@ -185,7 +215,8 @@ export function updatePermissionSelection(
     const next = permission === 'customerRefunds' ? setGroup('customerRefunds', customerRefundPermissions)
       : enabled ? [...new Set<PermissionKey>([...current, 'customerRefunds', permission])]
         : current.filter(key => key !== permission);
-    return enabled ? [...new Set<PermissionKey>([...next, 'financial'])] : next;
+    // 票 59：取消子项后保留父键（树上半选）并继续向上同步财务管理。
+    return enabled ? [...new Set<PermissionKey>([...next, 'financial'])] : refreshAncestors(next, permission);
   }
   if (permission === "clientGroups" || clientDirectoryChildren.includes(permission)) {
     const next = permission === 'clientGroups' ? setGroup('clientGroups', clientDirectoryChildren) : setChild('clientGroups', clientDirectoryChildren);
@@ -197,16 +228,21 @@ export function updatePermissionSelection(
       : enabled
         ? [...new Set<PermissionKey>([...current, 'costPaymentStatistics', permission])]
         : current.filter(key => key !== permission);
-    return enabled ? [...new Set<PermissionKey>([...next, 'financial'])] : next;
+    // 票 59：取消子项后保留父键（树上半选）并继续向上同步财务管理。
+    return enabled ? [...new Set<PermissionKey>([...next, 'financial'])] : refreshAncestors(next, permission);
   }
   if (permissionName === "fee") return setGroup("fee", feeSubPermissions);
   if (permissionName === "payment") return setGroup("payment", paymentSubPermissions);
   if (permissionName === "cost") return setGroup("cost", costSubPermissions);
   if (permissionName === "info") return setGroup("info", infoSubPermissions);
   if (permission === 'borrowingView' || permission === 'borrowingEdit' || permission === 'borrowingDelete') {
-    if (!enabled) return current.filter(key => key !== 'borrowingView' && key !== 'borrowingEdit' && key !== 'borrowingDelete');
-    // 票 59：树上 borrowingView 的直属子项是 borrowingEdit 与 borrowingDelete；勾父项必须连带子项，
-    // 否则父项永远停在半选、保存下来也只有查看没有编辑/删除。勾子项本来就会带上父项。
+    // 票 59：取消父项才连带清空三键；取消某个子项只移除它自己，由 refreshAncestors 回写半选父键，
+    // 不会误清兄弟权限。
+    if (!enabled) {
+      if (permission === 'borrowingView') return current.filter(key => key !== 'borrowingView' && key !== 'borrowingEdit' && key !== 'borrowingDelete');
+      return refreshAncestors(current.filter(key => key !== permission), permission);
+    }
+    // 勾父项连带授予子项；勾子项带上直属父项 borrowingView 与祖先 financial。
     return [...new Set<PermissionKey>([...current, 'financial', 'borrowingView', 'borrowingEdit', 'borrowingDelete', permission])];
   }
   if (permission === "companyExpenses") {
@@ -236,5 +272,7 @@ export function updatePermissionSelection(
     const next = setChild('companyInfo', companyInfoSubPermissions);
     return enabled ? [...new Set<PermissionKey>([...next, 'companyExpenses'])] : next;
   }
-  return enabled ? [...new Set<PermissionKey>([...current, permission])] : current.filter((key) => key !== permission);
+  const next = enabled ? [...new Set<PermissionKey>([...current, permission])] : current.filter((key) => key !== permission);
+  // 票 59：取消子项时，按该子项所属父组的兄弟项回写父键（有兄弟则保留父键供 tree 显示半选，无兄弟才移父键）。
+  return enabled ? next : refreshAncestors(next, permission);
 }
