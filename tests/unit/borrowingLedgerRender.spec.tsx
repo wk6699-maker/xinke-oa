@@ -30,6 +30,7 @@ const baseProps = {
   onRegister: noop,
   onEdit: noop,
   onDelete: noop,
+  canDelete: false,
   tab: 'records' as const,
   borrowersPanel: null,
   onTab: noop,
@@ -171,6 +172,7 @@ it('offers edit and delete on rejected records', () => {
       pageCount={1}
       summary={borrowingSummary(rejected)}
       canEdit
+      canDelete
     />,
   );
   expect(html).toContain('编辑借款记录 JK-20261120-00002');
@@ -179,13 +181,32 @@ it('offers edit and delete on rejected records', () => {
 
 it('offers edit and delete on posted records too, and hides them from a viewer', () => {
   const verified = renderToStaticMarkup(
-    <BorrowingLedger {...baseProps} records={records} totalCount={1} page={1} pageCount={1} summary={borrowingSummary(records)} canEdit />,
+    <BorrowingLedger {...baseProps} records={records} totalCount={1} page={1} pageCount={1} summary={borrowingSummary(records)} canEdit canDelete />,
   );
   expect(verified).toContain('编辑借款记录');
   expect(verified).toContain('删除借款记录');
   const viewer = renderToStaticMarkup(
-    <BorrowingLedger {...baseProps} records={records} totalCount={1} page={1} pageCount={1} summary={borrowingSummary(records)} canEdit={false} />,
+    <BorrowingLedger {...baseProps} records={records} totalCount={1} page={1} pageCount={1} summary={borrowingSummary(records)} canEdit={false} canDelete={false} />,
   );
   expect(viewer).not.toContain('编辑借款记录');
   expect(viewer).not.toContain('删除借款记录');
+});
+
+it('controls edit and delete independently and renders them as icon buttons', () => {
+  const editorOnly = renderToStaticMarkup(
+    <BorrowingLedger {...baseProps} records={records} totalCount={1} page={1} pageCount={1} summary={borrowingSummary(records)} canEdit canDelete={false} />,
+  );
+  expect(editorOnly).toContain('编辑借款记录');
+  expect(editorOnly).not.toContain('删除借款记录');
+  const deleterOnly = renderToStaticMarkup(
+    <BorrowingLedger {...baseProps} records={records} totalCount={1} page={1} pageCount={1} summary={borrowingSummary(records)} canEdit={false} canDelete />,
+  );
+  expect(deleterOnly).not.toContain('编辑借款记录');
+  expect(deleterOnly).toContain('删除借款记录');
+  // 图标按钮：带 title 与图标 svg，不再渲染文字「编辑」「删除」。
+  expect(editorOnly).toContain('title="编辑借款记录"');
+  expect(editorOnly).toContain('<svg');
+  expect(editorOnly).not.toContain('>编辑<');
+  expect(deleterOnly).toContain('title="删除借款记录"');
+  expect(deleterOnly).not.toContain('>删除<');
 });

@@ -14,7 +14,7 @@ function fixture() {
     ],
     permissionGroups: [
       { id: 'viewer', permissions: ['borrowingView'] },
-      { id: 'editor', permissions: ['borrowingView', 'borrowingEdit', 'fundsView', 'fundsPost'] },
+      { id: 'editor', permissions: ['borrowingView', 'borrowingEdit', 'borrowingDelete', 'fundsView', 'fundsPost'] },
     ],
     funds: {
       schemaVersion: 1,

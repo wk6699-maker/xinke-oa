@@ -22,7 +22,7 @@ export function permissionGroupSelection(group: { id: string; name: string; perm
   // 勾了任一资金板块就补上「财务管理 → 资金账户管理」两级父项，与树上的层级保持一致。
   const keepsFundsView = selected.some(key => [...fundsPermissions, ...fundsSections].some(item => item.key === key));
   // 历史组里单独存着借款还款权限时，同样补上「财务管理」父项：树上 borrowingView 挂在 financial 下。
-  const keepsBorrowing = selected.some(key => key === 'borrowingView' || key === 'borrowingEdit');
+  const keepsBorrowing = selected.some(key => key === 'borrowingView' || key === 'borrowingEdit' || key === 'borrowingDelete');
   // 发票台账权限组已从财务管理挂到公司台账管理下：历史组里单独存着发票权限时补台账父项。
   const keepsInvoiceLedger = selected.some(key => invoiceLedgerKeys.includes(key as PermissionKey));
   const withExpenses = keepsInvoiceLedger ? [...new Set<PermissionKey>([...selected, 'companyExpenses'])] : selected;
@@ -160,7 +160,7 @@ export function updatePermissionSelection(
     : current.filter(key => key !== permission);
   // 与 PermissionGroupModal 的财务树保持一致：borrowingView/borrowingEdit 挂在 financial 下，
   // 勾父项连带授予、取消父项连带清除，避免「树显示不全选、集合里也没有」。
-  const financialChildren: PermissionKey[] = [...fundsKeys, ...supplierFinancialPermissions.map(item => item.key).filter(key => !overviewPermissions.includes(key) && !invoiceLedgerKeys.includes(key as PermissionKey)), 'costPaymentStatistics', ...costPaymentPermissions, 'customerRefunds', ...customerRefundPermissions, 'borrowingView', 'borrowingEdit'];
+  const financialChildren: PermissionKey[] = [...fundsKeys, ...supplierFinancialPermissions.map(item => item.key).filter(key => !overviewPermissions.includes(key) && !invoiceLedgerKeys.includes(key as PermissionKey)), 'costPaymentStatistics', ...costPaymentPermissions, 'customerRefunds', ...customerRefundPermissions, 'borrowingView', 'borrowingEdit', 'borrowingDelete'];
   if (permission === 'financial') {
     const next = setGroup('financial', financialChildren);
     return enabled ? [...new Set<PermissionKey>([...next, 'inventory', 'inventoryCost'])] : next;
@@ -203,11 +203,11 @@ export function updatePermissionSelection(
   if (permissionName === "payment") return setGroup("payment", paymentSubPermissions);
   if (permissionName === "cost") return setGroup("cost", costSubPermissions);
   if (permissionName === "info") return setGroup("info", infoSubPermissions);
-  if (permission === 'borrowingView' || permission === 'borrowingEdit') {
-    if (!enabled) return current.filter(key => key !== 'borrowingView' && key !== 'borrowingEdit');
-    // 树上 borrowingView 的唯一直属子项是 borrowingEdit：勾父项必须连带子项，
-    // 否则父项永远停在半选、保存下来也只有查看没有编辑。勾子项本来就会带上父项。
-    return [...new Set<PermissionKey>([...current, 'financial', 'borrowingView', 'borrowingEdit', permission])];
+  if (permission === 'borrowingView' || permission === 'borrowingEdit' || permission === 'borrowingDelete') {
+    if (!enabled) return current.filter(key => key !== 'borrowingView' && key !== 'borrowingEdit' && key !== 'borrowingDelete');
+    // 票 59：树上 borrowingView 的直属子项是 borrowingEdit 与 borrowingDelete；勾父项必须连带子项，
+    // 否则父项永远停在半选、保存下来也只有查看没有编辑/删除。勾子项本来就会带上父项。
+    return [...new Set<PermissionKey>([...current, 'financial', 'borrowingView', 'borrowingEdit', 'borrowingDelete', permission])];
   }
   if (permission === "companyExpenses") {
     const all: PermissionKey[] = ['companyExpenses', ...companyExpensePermissions, ...dailyExpenseSubPermissions, ...companyInfoSubPermissions, ...payrollKeys, ...invoiceLedgerKeys];

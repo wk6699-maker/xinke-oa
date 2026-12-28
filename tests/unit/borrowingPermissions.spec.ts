@@ -17,11 +17,13 @@ function fixture() {
       { id: 'admin', role: '管理员', status: '正常' },
       { id: 'viewer', role: '文员', status: '正常', permissionGroupId: 'viewer' },
       { id: 'editor', role: '仓管', status: '正常', permissionGroupId: 'editor' },
+      { id: 'deleter', role: '文员', status: '正常', permissionGroupId: 'deleter' },
       { id: 'none', role: '访客', status: '正常', permissionGroupId: 'none' },
     ],
     permissionGroups: [
       { id: 'viewer', permissions: ['borrowingView'] },
       { id: 'editor', permissions: ['borrowingView', 'borrowingEdit', 'fundsView', 'fundsPost'] },
+      { id: 'deleter', permissions: ['borrowingView', 'borrowingDelete', 'fundsView', 'fundsPost'] },
       { id: 'none', permissions: [] },
     ],
     funds: {
@@ -75,18 +77,18 @@ it('separates browsing from editing across every borrowing command', () => {
 it('deletes records regardless of status, and a viewer or no-permission account is still refused', () => {
   const payload = fixture();
   payload.funds.borrowingRecords = [record('rejected')];
-  const deleted = removeBorrowingRecord(payload, 'editor', { type: 'borrowing.record.delete', operationId: 'd1', version: 1, recordId: 'r1', recordVersion: 1 });
+  const deleted = removeBorrowingRecord(payload, 'deleter', { type: 'borrowing.record.delete', operationId: 'd1', version: 1, recordId: 'r1', recordVersion: 1 });
   expect(deleted.result).toMatchObject({ recordId: 'r1', version: 2 });
   expect(deleted.payload.funds.borrowingRecords).toHaveLength(0);
 
   // 票 07：已入账 / 待补录的借款记录同样可以删除。
   const pending = fixture();
   pending.funds.borrowingRecords = [record('pending')];
-  expect(removeBorrowingRecord(pending, 'editor', { type: 'borrowing.record.delete', operationId: 'd2', version: 1, recordId: 'r1', recordVersion: 1 }).payload.funds.borrowingRecords).toHaveLength(0);
+  expect(removeBorrowingRecord(pending, 'deleter', { type: 'borrowing.record.delete', operationId: 'd2', version: 1, recordId: 'r1', recordVersion: 1 }).payload.funds.borrowingRecords).toHaveLength(0);
 
   const verified = fixture();
   verified.funds.borrowingRecords = [record('verified')];
-  expect(removeBorrowingRecord(verified, 'editor', { type: 'borrowing.record.delete', operationId: 'd3', version: 1, recordId: 'r1', recordVersion: 1 }).payload.funds.borrowingRecords).toHaveLength(0);
+  expect(removeBorrowingRecord(verified, 'deleter', { type: 'borrowing.record.delete', operationId: 'd3', version: 1, recordId: 'r1', recordVersion: 1 }).payload.funds.borrowingRecords).toHaveLength(0);
   const edited = saveBorrowingRecord(verified, 'editor', {
     type: 'borrowing.record.save',
     operationId: 'd4',
@@ -100,6 +102,13 @@ it('deletes records regardless of status, and a viewer or no-permission account 
     type: 'borrowing.record.save', operationId: 'd6', version: 1,
     data: { id: 'r1', version: 1, type: '借出', borrowerId: 'b1', amountMinor: 200000, accountId: 'a1', occurredOn: '2026-11-30', attachments: [{ id: 'u1', url: '/uploads/u1.jpg' }] },
   })).toThrow(/FORBIDDEN|权限/);
+  // 票 59：borrowingDelete 是独立删除权限，不能借它修改；只有 borrowingEdit 也不能删除。
+  expect(() => saveBorrowingRecord(verified, 'deleter', {
+    type: 'borrowing.record.save', operationId: 'd7', version: 1,
+    data: { id: 'r1', version: 1, type: '借出', borrowerId: 'b1', amountMinor: 200000, accountId: 'a1', occurredOn: '2026-11-30', attachments: [{ id: 'u1', url: '/uploads/u1.jpg' }] },
+  })).toThrow(/FORBIDDEN|权限/);
+  expect(() => removeBorrowingRecord(verified, 'editor', { type: 'borrowing.record.delete', operationId: 'd8', version: 1, recordId: 'r1', recordVersion: 1 })).toThrow(/FORBIDDEN|权限/);
+  expect(removeBorrowingRecord(verified, 'deleter', { type: 'borrowing.record.delete', operationId: 'd9', version: 1, recordId: 'r1', recordVersion: 1 }).payload.funds.borrowingRecords).toHaveLength(0);
 });
 
 it('keeps borrower removal semantics: referenced borrowers are disabled, unreferenced deleted', () => {
@@ -119,5 +128,8 @@ it('backfills borrowing permissions for legacy groups and seeds them for new gro
   const none = migratePermissionGroup({ id: 'z', name: '无关组', permissions: ['clients'] });
   expect(none.permissions).not.toContain('borrowingView');
   const admin = seedPermissionGroups.find(group => group.id === 'pg1');
-  expect(admin?.permissions).toEqual(expect.arrayContaining(['borrowingView', 'borrowingEdit']));
+  expect(admin?.permissions).toEqual(expect.arrayContaining(['borrowingView', 'borrowingEdit', 'borrowingDelete']));
+  // 票 59：老角色原先凭 borrowingEdit 即可删除，迁移后补齐 borrowingDelete 保持原有权能。
+  const legacyEditor = migratePermissionGroup({ id: 'w', name: '旧借还款组', permissions: ['borrowingView', 'borrowingEdit'] });
+  expect(legacyEditor.permissions).toEqual(expect.arrayContaining(['borrowingView', 'borrowingEdit', 'borrowingDelete']));
 });

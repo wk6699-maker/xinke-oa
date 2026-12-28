@@ -286,7 +286,8 @@ function postBorrowingRecord(payload, userId, record, options = /** @type {{ ope
 }
 
 export function removeBorrowingRecord(payload, userId, command) {
-  requireAnyPermission(payload, userId, ['borrowingEdit']);
+  // 票 59：删除借款记录使用独立权限 borrowingDelete；修改/新增仍用 borrowingEdit。
+  requireAnyPermission(payload, userId, ['borrowingDelete']);
   if (!command || command.type !== 'borrowing.record.delete') throw new Error('借款记录命令不正确');
   if (typeof command.operationId !== 'string' || !command.operationId.trim() || command.operationId.length > 200) throw new Error('操作编号不正确');
   const current = baseFunds(payload);

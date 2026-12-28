@@ -1,5 +1,5 @@
 // 借款还款列表（纯展示）：顶行、页签行、记录表格与借还人面板插槽都由 props 驱动，便于静态渲染测试。
-import { Plus } from "lucide-react";
+import { Edit3, Plus, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Borrower } from "../types/domain";
 import type { BorrowingAccount, BorrowingRecord, BorrowingRecordStatus } from "../services/borrowingApi";
@@ -44,6 +44,7 @@ export default function BorrowingLedger({
   direction,
   summary,
   canEdit,
+  canDelete,
   canExport,
   loading,
   tab,
@@ -71,6 +72,7 @@ export default function BorrowingLedger({
   direction: SortDirection;
   summary: BorrowingSummary;
   canEdit: boolean;
+  canDelete: boolean;
   canExport: boolean;
   loading?: boolean;
   tab: BorrowingTab;
@@ -106,15 +108,20 @@ export default function BorrowingLedger({
       case "note": return record.note || "-";
       case "actions":
         // 票 07：已入账的借款记录也可修改与删除（作废原分录、改则按新值补记）。
-        return canEdit
+        // 票 59：编辑与删除各自受 borrowingEdit / borrowingDelete 独立权限控制，操作列改用图标按钮。
+        return canEdit || canDelete
           ? (
               <>
-                <button type="button" className="text-btn" aria-label={`编辑借款记录 ${record.recordNumber || record.id}`} onClick={() => onEdit(record)}>
-                  编辑
-                </button>
-                <button type="button" className="text-btn danger" aria-label={`删除借款记录 ${record.recordNumber || record.id}`} onClick={() => onDelete(record)}>
-                  删除
-                </button>
+                {canEdit && (
+                  <button type="button" className="icon-btn" title="编辑借款记录" aria-label={`编辑借款记录 ${record.recordNumber || record.id}`} onClick={() => onEdit(record)}>
+                    <Edit3 size={15} />
+                  </button>
+                )}
+                {canDelete && (
+                  <button type="button" className="icon-btn danger" title="删除借款记录" aria-label={`删除借款记录 ${record.recordNumber || record.id}`} onClick={() => onDelete(record)}>
+                    <Trash2 size={15} />
+                  </button>
+                )}
               </>
             )
           : "-";

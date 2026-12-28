@@ -7,7 +7,7 @@ const permissions = {
   supplierPayment: ['supplierPurchaseView', 'inventoryCost'],
   supplierRefund: ['supplierReturnView', 'inventoryCost'],
   costPayment: ['costPaymentStatistics'], payrollPayment: ['payroll'],
-  dailyExpensePayment: ['dailyExpenses'], borrowing: ['borrowingView', 'borrowingEdit'],
+  dailyExpensePayment: ['dailyExpenses'], borrowing: ['borrowingView', 'borrowingEdit', 'borrowingDelete'],
 };
 const labels = fundsSourceTypeLabels;
 

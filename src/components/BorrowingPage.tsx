@@ -48,7 +48,7 @@ const emptyForm = () => ({
   attachments: [] as BorrowingAttachment[],
 });
 
-export default function BorrowingPage({ canEdit, canExport, apiFetch, initialKeyword }: { canEdit: boolean; canExport: boolean; apiFetch: ApiFetch; initialKeyword?: string }) {
+export default function BorrowingPage({ canEdit, canDelete, canExport, apiFetch, initialKeyword }: { canEdit: boolean; canDelete: boolean; canExport: boolean; apiFetch: ApiFetch; initialKeyword?: string }) {
   const [tab, setTab] = useState<BorrowingTab>("records");
   const addBorrowerRef = useRef<BorrowerPanelHandle>(null);
   const [list, setList] = useState<BorrowingRecordsList | null>(null);
@@ -220,6 +220,7 @@ export default function BorrowingPage({ canEdit, canExport, apiFetch, initialKey
           direction={direction}
           summary={summary}
           canEdit={canEdit}
+          canDelete={canDelete}
           canExport={canExport}
           loading={loading}
           tab={tab}

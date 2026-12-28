@@ -12,7 +12,7 @@ function fixture() {
       { id: 'viewer', role: '文员', status: '正常', permissionGroupId: 'viewer' },
     ],
     permissionGroups: [
-      { id: 'editor', permissions: ['borrowingView', 'borrowingEdit', 'fundsView', 'fundsPost'] },
+      { id: 'editor', permissions: ['borrowingView', 'borrowingEdit', 'borrowingDelete', 'fundsView', 'fundsPost'] },
       { id: 'viewer', permissions: ['borrowingView'] },
     ],
     funds: {

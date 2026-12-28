@@ -269,6 +269,7 @@ export const allPermissions: { key: PermissionKey; label: string }[] = [
   { key: "companyExpenses", label: "公司台账管理" },
   { key: "borrowingView", label: "借款还款管理" },
   { key: "borrowingEdit", label: "新增/修改借款还款与借还人" },
+  { key: "borrowingDelete", label: "删除借款还款记录" },
   ...payrollPermissions,
   ...inventoryPermissions.filter(item => item.key === 'inventory' || scopedInventoryPermissions.some(scoped => scoped.key === item.key)),
   { key: "dailyExpenses", label: "日常费用管理" },
@@ -342,6 +343,7 @@ export const companyInfoSubPermissions: PermissionKey[] = [
 export const borrowingPermissions: PermissionKey[] = [
   "borrowingView",
   "borrowingEdit",
+  "borrowingDelete",
 ];
 export const companyExpensePermissions: PermissionKey[] = [
   "companyExpenses",
@@ -525,8 +527,14 @@ export function migratePermissionGroup(group: PermissionGroup): PermissionGroup 
   const legacyPermissions = permissions as Set<string>;
   if (legacyPermissions.has("fundsReconcile") || legacyPermissions.has("fundsHistoryView")) {
     permissions.add("borrowingView");
-    if (permissions.has("fundsReconcile")) permissions.add("borrowingEdit");
+    if (permissions.has("fundsReconcile")) {
+      permissions.add("borrowingEdit");
+      // 票 59：删除权限拆出 borrowingDelete；老角色原先靠 borrowingEdit 就能删，升级后补齐，不改变既有行为。
+      permissions.add("borrowingDelete");
+    }
   }
+  // 票 59：已持有 borrowingEdit 的权限组原先即可删除借款记录，补齐 borrowingDelete 保持原有权能。
+  if (permissions.has("borrowingEdit")) permissions.add("borrowingDelete");
   return permissions.size === group.permissions.length
     ? group
     : { ...group, permissions: [...permissions] };

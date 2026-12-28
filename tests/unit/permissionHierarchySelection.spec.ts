@@ -61,22 +61,24 @@ describe('permission hierarchy selection', () => {
     expect(updatePermissionSelection(selected, 'companyExpenses', false, hierarchy)).toEqual([]);
   });
   it('links borrowing permissions to the financial ancestor instead of companyExpenses', () => {
-    for (const key of ['borrowingView', 'borrowingEdit'] as const) {
+    for (const key of ['borrowingView', 'borrowingEdit', 'borrowingDelete'] as const) {
       const selected = updatePermissionSelection([], key, true, hierarchy);
       expect(selected).toEqual(expect.arrayContaining(['financial', 'borrowingView', key]));
       expect(selected).not.toContain('companyExpenses');
     }
-    const cleared = updatePermissionSelection(['financial', 'borrowingView', 'borrowingEdit'], 'borrowingView', false, hierarchy);
+    const cleared = updatePermissionSelection(['financial', 'borrowingView', 'borrowingEdit', 'borrowingDelete'], 'borrowingView', false, hierarchy);
     expect(cleared).not.toContain('borrowingView');
     expect(cleared).not.toContain('borrowingEdit');
+    expect(cleared).not.toContain('borrowingDelete');
     expect(cleared).toContain('financial');
   });
   it('grants borrowing permissions with the financial parent and clears them with it', () => {
     const selected = updatePermissionSelection([], 'financial', true, hierarchy);
-    expect(selected).toEqual(expect.arrayContaining(['borrowingView', 'borrowingEdit']));
-    const cleared = updatePermissionSelection(['financial', 'borrowingView', 'borrowingEdit'], 'financial', false, hierarchy);
+    expect(selected).toEqual(expect.arrayContaining(['borrowingView', 'borrowingEdit', 'borrowingDelete']));
+    const cleared = updatePermissionSelection(['financial', 'borrowingView', 'borrowingEdit', 'borrowingDelete'], 'financial', false, hierarchy);
     expect(cleared).not.toContain('borrowingView');
     expect(cleared).not.toContain('borrowingEdit');
+    expect(cleared).not.toContain('borrowingDelete');
   });
   it('keeps the permission tree and the selected set consistent for borrowing', () => {
     const tree = buildPermissionHierarchy({

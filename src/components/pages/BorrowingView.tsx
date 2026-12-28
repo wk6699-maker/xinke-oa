@@ -6,6 +6,7 @@ export function BorrowingView({ ctx }: { ctx: PageAssemblyContext }) {
   return (
     <BorrowingPage
       canEdit={ctx.canAccess("borrowingEdit")}
+      canDelete={ctx.canAccess("borrowingDelete")}
       canExport={ctx.canAccess("fundsExport")}
       apiFetch={ctx.apiFetch}
       initialKeyword={ctx.fundsSourceFocus?.type === "borrowing" ? ctx.fundsSourceFocus.keyword : undefined}

@@ -19,8 +19,8 @@
 - `tests/unit/borrowingApiVersion.spec.ts`
 - `tests/unit/borrowingBorrowers.spec.ts`
 - `tests/unit/borrowingContracts.spec.ts`
-- `tests/unit/borrowingLedgerRender.spec.tsx`
-- `tests/unit/borrowingPermissions.spec.ts`
+- `tests/unit/borrowingLedgerRender.spec.tsx` —— 票 59：借还款操作列编辑/删除改为图标按钮，分别受 `canEdit`（borrowingEdit）与新增 `canDelete`（borrowingDelete）控制——仅有编辑权限只出编辑图标、仅有删除权限只出删除图标，图标按钮带 `title` 与 `svg` 且不再渲染「编辑」「删除」文字；查看者两者都不渲染。
+- `tests/unit/borrowingPermissions.spec.ts` —— 票 59：`borrowingDelete` 为独立删除权限——只有删除权限的账号不能调用 `saveBorrowingRecord`，只有编辑权限的账号不能调用 `removeBorrowingRecord`，具备删除权限的账号可删除记录；`migratePermissionGroup` 为已持有 `borrowingEdit` 的老权限组自动补齐 `borrowingDelete`；种子管理员组同时含两者。
 - `tests/unit/borrowingQuery.spec.ts` —— 票 42：新增「summarizes only the records that survive the current filters」——按关键字、状态、日期筛选后对 `filterBorrowingRecords` 的结果调用 `borrowingSummary`，断言借出未收回、借入未归还与待补录笔数都只反映当前筛选结果（全量 100 / 1000、搜「李四」0 / 1000、搜「张三」100 / 0、状态待补录 0 / 0 且待补录 1 笔、日期起止、无命中归零）。
 - `tests/unit/borrowingRecords.spec.ts`
 - `tests/unit/borrowingReview.spec.ts`

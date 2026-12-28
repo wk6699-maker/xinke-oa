@@ -41,7 +41,7 @@ export function buildPermissionHierarchy(hierarchy: {
     { parent: "info", children: hierarchy.infoSubPermissions },
     { parent: "companyExpenses", children: [...hierarchy.companyExpenseSubPermissions, 'payrollAccess', 'invoiceLedgerView'] },
     { parent: 'payrollAccess', children: payrollPermissions.filter(item => item.key !== 'payrollAccess').map(item => item.key) },
-    { parent: 'borrowingView', children: ['borrowingEdit'] },
+    { parent: 'borrowingView', children: ['borrowingEdit', 'borrowingDelete'] },
     { parent: "companyInfo", children: hierarchy.companyInfoSubPermissions },
     { parent: "dailyExpenses", children: hierarchy.dailyExpenseSubPermissions },
   ];
