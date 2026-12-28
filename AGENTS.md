@@ -4,6 +4,7 @@
 - **所有测试与真实场景模拟都在 232 上执行**：单元、集成、E2E 测试，以及任何需要模拟真实运行环境的验证（邮件收发、部署、外部依赖联调等），一律在 232 内实现并跑通。本机只负责编辑代码与下发命令，不承担运行环境。下发入口：`ssh xinke-232 '<command>'`。
 - **测试口令**：测试与本地预览一律用账号 `admin` / 口令 `admin123`。E2E 通过 `TEST_PASSWORD` 读取（用例里的账号名硬编码为 `admin`，仅在 `TEST_USERNAME` 可覆盖），跑 `npm run test:e2e`、手工验收、脚本登录都直接用它，不再另找口令。
 - **在 232 跑 E2E 必须把 `TMPDIR` 指到磁盘**：232 的 `/tmp` 是 3.6G 的 tmpfs（内存盘），Chromium profile 累积几十个就会把它占满，表现为 `net::ERR_INSUFFICIENT_RESOURCES`（页面永久白屏）与 teardown 的 `Unknown system error -122`（`EDQUOT`），看着像用例缺陷其实是资源耗尽。跑之前先 `mkdir -p ~/tmp-e2e && export TMPDIR=$HOME/tmp-e2e`。2026-12-12 加上这条后全量首次零失败（157 tests / 144 passed / 13 skipped）。
+- **改 nginx 配置前先 `sudo nginx -T` 读全量生效配置**：站点文件里没有某条指令不等于它没生效（232 的 gzip 就在全局 `/etc/nginx/conf-enabled/gzip.conf`，站点文件里一个字都没有；2026-12-27 因此误判过「gzip 未生效」）。验证必须走真实链路（经 nginx 80），不能只测上游直连（8788 不在链路上）。
 
 ## 改版纪律（2026-12-18 三板块三层结构改造沉淀）
 
