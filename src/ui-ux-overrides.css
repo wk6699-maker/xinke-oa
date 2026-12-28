@@ -216,13 +216,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
 .form-grid { gap: 16px; }
 .form-grid label, .email-schedule-form label { color: var(--ui-ink-soft); font-size: 12px; font-weight: 600; }
-.modal-backdrop, .confirm-backdrop { background: rgba(13, 37, 35, .48); backdrop-filter: blur(2px); }
+.modal-backdrop, .confirm-backdrop { width: auto; max-width: none; background: transparent; backdrop-filter: none; }
 .dashboard-filter-wrap { position: relative; }
 .dashboard-filter-dropdown { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 20; width: min(420px, calc(100vw - 32px)); padding: 16px; border: 1px solid var(--ui-border); border-radius: 6px; background: var(--ui-surface); box-shadow: 0 8px 24px #19383624; }
 @media (max-width: 600px) { .dashboard-filter-dropdown { left: auto; right: 0; transform: none; } }
 .dashboard-filter-dropdown > strong { display: block; margin-bottom: 14px; font-size: 14px; }
 .dashboard-filter-dropdown .modal-actions { margin-top: 14px; }
-.modal { border-color: var(--ui-border); border-radius: 10px; box-shadow: 0 22px 58px rgba(15, 47, 43, .20); }
+.modal { border-color: var(--ui-border); border-radius: 10px; box-shadow: none; }
 .modal-head { min-height: 58px; border-bottom-color: var(--ui-brand-soft); }
 .modal-head h3 { color: var(--ui-ink); font-size: 16px; }
 .modal-actions { border-top-color: var(--ui-brand-soft); }
@@ -399,11 +399,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .login-error { border-radius: 7px; color: #9d3d3d; background: var(--ui-danger-soft); }
 
 @media (min-width: 761px) {
-  .main > * { width: 80%; max-width: none; }
+  .main > :not(.modal-backdrop):not(.confirm-backdrop):not(.inventory-overlay) { width: 80%; max-width: none; }
 }
 
 @media (max-width: 1100px) {
-  .main > * { width: 88%; }
+  .main > :not(.modal-backdrop):not(.confirm-backdrop):not(.inventory-overlay) { width: 88%; }
   .app-sidebar { width: 220px; flex-basis: 220px; }
 }
 @media (max-width: 760px) {

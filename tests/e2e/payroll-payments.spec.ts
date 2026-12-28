@@ -98,8 +98,8 @@ async function registerPayment(page: Page, employee: string, expectedDefault: st
   await submitButton(dialog).click();
   // 保存后表单收起、弹窗留着：刚登记的那一笔立刻出现在明细表里。
   await expect(dialog.locator('.payroll-payment-list tbody tr')).toHaveCount(expectedRows);
-  // 本用例每笔都把剩余额度登记完，剩余为 0 时入口按钮就该消失；还有余额时才在。
-  await expect(dialog.locator('.payroll-payment-add')).toHaveCount(0);
+  // 第一笔 800 后还剩 200，入口按钮应保留；第二笔 200 付清后入口才消失。
+  await expect(dialog.locator('.payroll-payment-add')).toHaveCount(expectedRows === 1 ? 1 : 0);
   await closeButton(dialog).click();
   await expect(dialog).toHaveCount(0);
 }

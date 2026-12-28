@@ -117,7 +117,7 @@ test('采购上下游默认仅显示所选商品的采购关联上下游，搜�
   await draft.getByRole('option', { name: '关联上下游测试商品', exact: true }).click();
   const suppliers = draft.getByRole('listbox', { name: '上下游选择列表' });
   await expect(suppliers.getByRole('option')).toHaveText(['关联供货商']);
-  await draft.getByRole('combobox', { name: '上下游', exact: true }).fill('旧供应');
+  await draft.getByRole('combobox', { name: '上下游', exact: true }).fill('旧上下');
   await expect(suppliers.getByRole('option')).toHaveText(['旧上下游']);
 });
 
@@ -185,7 +185,7 @@ test('采购商品搜索选择、新增回填、草稿保留和手机布局', as
   await supplierPicker.click();
   await expect(draft.getByRole('listbox', { name: '上下游选择列表' }).getByRole('option')).toHaveCount(0);
   await expect(draft.getByRole('button', { name: '新增上下游', exact: true })).toHaveCount(0);
-  await supplierPicker.fill('旧供应');
+  await supplierPicker.fill('旧上下');
   await expect(draft.getByRole('option', { name: '旧上下游', exact: true })).toBeVisible();
   await expect(draft.getByRole('button', { name: '新增上下游', exact: true })).toHaveCount(0);
   await supplierPicker.press('Enter');
