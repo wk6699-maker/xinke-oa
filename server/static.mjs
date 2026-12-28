@@ -28,16 +28,22 @@ function readStaticFile(path) {
   return body;
 }
 
-// 静态文件服务的四条判定顺序（票 09）：
+// 静态文件服务的五条判定顺序（票 09，2026-12-29 补第 5 条）：
 //
 //   1. 路径落在 dist 之外        → 404（路径穿越，一个字节都不读）
 //   2. 扩展名是 .map             → 404（sourcemap 绝不外发，存在与否都一样）
 //   3. assets/ 下的文件但不存在  → 404（构建产物缺失就是缺失，不该伪装成 200）
-//   4. 其余路径但不存在          → fallback 到 index.html 返回 200
+//   4. /api 或 /api/ 开头的未知路由 → 404 JSON（未匹配的接口路径不该伪装成前端页面）
+//   5. 其余路径但不存在          → fallback 到 index.html 返回 200
 //
-// 第 4 条是 SPA 的命脉：前端路由（/dashboard、/orders/123）在服务端没有对应文件，
+// 第 5 条是 SPA 的命脉：前端路由（/dashboard、/orders/123）在服务端没有对应文件，
 // 刷新页面时必须拿到 index.html 由前端路由接管，砍掉它整站刷新就白屏。
-// 第 2、3 条只挡「构建产物」这一层，不碰前端路由。
+// 第 2、3、4 条只挡「构建产物与接口」这一层，不碰前端路由。
+//
+// 为什么第 4 条（/api 前缀）必须单列：router 未匹配的路径会落到这里，若走第 5 条，
+// 请求不存在的接口（例如已下线的 /api/funds/history）会拿到 200 的 index.html ——
+// 前端拿不到 error 字段，测试也拿不到 404，还把 SPA 兜底变成了「任何路径都 200」。
+// 排除 /api 前缀即可：SPA 前端路由从不以 /api 开头，刷新行为不受影响。
 //
 // 为什么 .map 要单列一条、不能只靠第 3 条：.map 一旦被构建产出，它就是 assets/
 // 下**真实存在**的文件，第 3 条根本拦不住它 —— 它会被当作普通静态文件读出来发给
@@ -73,6 +79,10 @@ function serveStatic(req, res, { distDir = defaultDistDir } = {}) {
   const isAsset = relativePath.startsWith("/assets/");
   const exists = existsSync(filePath);
   if (!exists && isAsset) {
+    send(res, 404, { error: "Not found" });
+    return;
+  }
+  if (!exists && (relativePath === "/api" || relativePath.startsWith("/api/"))) {
     send(res, 404, { error: "Not found" });
     return;
   }

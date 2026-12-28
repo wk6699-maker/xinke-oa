@@ -222,7 +222,7 @@
 - `tests/unit/stateMerge.spec.ts` —— 票 52：新增 `changedStateModules`（只列出相对 baseline 变化的数组型集合键；非数组键变化或 baseline 缺失时 `needsWholeWrite: true`；服务端盖章字段与省略的空数组不算变化）。
 - `tests/unit/stateVersionEndpoint.spec.ts` —— 票 52：`GET /api/state/version` 只返回 `{version, updatedAt}` 且未登录 401；模块级 PUT 后版本端点版本 +1、`feeTypes` 等模块可写；用户被停用后旧会话在版本端点被 401 拒绝。
 - `tests/unit/stateVersionCache.spec.ts` —— 票 03：按 version 缓存只读快照。模块层：命中返回同一引用（不拷贝）、只留最近两个版本且按版本号而非插入顺序淘汰、version 0 与空载荷不入缓存、limit 必须正整数、同版本 6 个并发只整包解析一次、版本推进后不共用旧解析、读取器调 `readState` 不带任何参数（FOR UPDATE 写路径无从经过缓存）、解析失败后下一个请求自己重新发起。服务层：模块级 PUT 与 `funds.account.save` 命令写入后，全量读入口与版本探针立刻看到新版本，同版本重复读逐字节相同。
-- `tests/unit/staticServe.spec.ts` —— 静态文件服务四条判定顺序（路径穿越、sourcemap、assets 缺失、SPA fallback）；票 57 补缓存语义：文件改写后（mtime/size 变化）下一次请求拿到新内容，重复请求字节与缓存头一致。
+- `tests/unit/staticServe.spec.ts` —— 静态文件服务五条判定顺序（路径穿越、sourcemap、assets 缺失、/api 前缀未知路由 404 JSON、SPA fallback）；票 57 补缓存语义：文件改写后（mtime/size 变化）下一次请求拿到新内容，重复请求字节与缓存头一致；票 61 跟进补「未知 /api 不再 fallback 到 index.html，SPA 路由仍 200」。
 - `tests/unit/submittedPaymentRejectApi.spec.ts`
 - `tests/unit/supplierAccounting.spec.ts`
 - `tests/unit/supplierAccountingPagination.spec.tsx`

@@ -170,3 +170,22 @@ it('重复请求同一静态文件得到相同字节与缓存头', async () => {
   const html = await rawGet('/dashboard');
   expect(html.headers['cache-control']).toBe('no-cache');
 });
+
+// 票 61 跟进（2026-12-29）：未匹配的 /api 路径曾经落进 SPA fallback 返回 200 + index.html，
+// 让「接口已下线」表现为前后端都拿不到 404。第 5 条判定把 /api 前缀排除在 fallback 之外。
+it('未知 /api 路径返回 404 JSON，不再伪装成 index.html；已下线接口同样 404', async () => {
+  for (const path of ['/api/funds/history', '/api/nope/xyz', '/api', '/api/']) {
+    const res = await rawGet(path);
+    expect(res.status, `path=${path}`).toBe(404);
+    expect(isHtmlShell(res.body), `path=${path}`).toBe(false);
+    expect(res.headers['content-type'] ?? '').toContain('application/json');
+  }
+});
+
+it('/api 前缀的 404 规则不误伤 SPA 路由与静态资源', async () => {
+  const shell = await rawGet('/dashboard');
+  expect(shell.status).toBe(200);
+  expect(isHtmlShell(shell.body)).toBe(true);
+  const asset = await rawGet('/assets/index-abc.js');
+  expect(asset.status).toBe(200);
+});
