@@ -84,7 +84,9 @@ it('同版本并发只整包解析一次，且命中后不再解析', async () =
   const again = await read();
   expect(parses).toBe(1);
   expect(again).toBe(results[0]);
-  expect(read.cache.stats()).toMatchObject({ size: 1, hits: 6, misses: 6 });
+  // 6 个并发都探到同一版本、都在缓存写入前到达：6 次 get 全部未命中（misses=6），
+  // 共享一次解析后各自写入缓存；之后 again 这一次才命中（hits=1）。
+  expect(read.cache.stats()).toMatchObject({ size: 1, hits: 1, misses: 6 });
 });
 
 it('版本变了就重新解析，不同版本不共用同一次解析', async () => {
