@@ -9,8 +9,8 @@ import { fundsSections } from "../types/funds";
 import { payrollPermissions } from "../types/payroll";
 import type { PermissionGroup, PermissionKey } from "../types/domain";
 
-/** 树节点键（含只做分组、不落权限集合的容器键，如 expensePaymentTab）。 */
-export type PermissionHierarchyKey = PermissionKey | 'expensePaymentTab' | 'refundManagement';
+/** 树节点键（含只做分组、不落权限集合的容器键，如 expensePaymentTab、companyExpenseSubgroups）。 */
+export type PermissionHierarchyKey = PermissionKey | 'expensePaymentTab' | 'refundManagement' | 'companyExpenseSubgroups';
 
 export type PermissionHierarchyEntry = {
   parent: PermissionHierarchyKey;
@@ -50,11 +50,16 @@ export function buildPermissionHierarchy(hierarchy: {
     { parent: "payment", children: hierarchy.paymentSubPermissions },
     { parent: "cost", children: hierarchy.costSubPermissions },
     { parent: "info", children: hierarchy.infoSubPermissions },
-    { parent: "companyExpenses", children: [...hierarchy.companyExpenseSubPermissions, 'payrollAccess', 'invoiceLedgerView'] },
+    // 公司台账管理在侧栏是三个二级分类：发票台账管理 / 公司费用管理 / 公司信息管理。
+    // 权限树与之一一对应：公司费用管理是只做分组的容器（不落权限集合），下挂
+    // 日常费用管理 + 工资管理两块；payrollPay（登记工资发放）仍留在财务管理的
+    // 「公司费用付款管理」页签里，不在这里重复出现。
+    { parent: "companyExpenses", children: ['invoiceLedgerView', 'companyExpenseSubgroups', 'companyInfo'] },
+    { parent: "companyExpenseSubgroups", children: ['dailyExpenses', 'payrollAccess'] },
+    { parent: "dailyExpenses", children: hierarchy.dailyExpenseSubPermissions },
+    { parent: "companyInfo", children: hierarchy.companyInfoSubPermissions },
     { parent: 'payrollAccess', children: payrollPermissions.filter(item => item.key !== 'payrollAccess' && item.key !== 'payrollPay').map(item => item.key) },
     { parent: 'borrowingView', children: ['borrowingEdit'] },
-    { parent: "companyInfo", children: hierarchy.companyInfoSubPermissions },
-    { parent: "dailyExpenses", children: hierarchy.dailyExpenseSubPermissions },
   ];
 }
 

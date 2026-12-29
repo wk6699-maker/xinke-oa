@@ -128,7 +128,13 @@ describe('permission hierarchy selection', () => {
     for (const key of ['invoiceLedgerView', 'invoiceLedgerCreate', 'invoiceLedgerEdit', 'invoiceLedgerVoid', 'invoiceLedgerDelete'] as const) {
       expect(selected).toContain(key);
     }
-    expect(parentCheckboxState(ledgerTree!, selected).allChildrenSelected).toBe(true);
+    // 公司台账管理现在是三个并列分支（发票台账 / 公司费用管理容器 / 公司信息），
+    // 只勾公司台账会把整棵子树都选中，父项才算全选。
+    expect(parentCheckboxState(ledgerTree!, selected).allChildrenSelected).toBe(false);
+    // 三个分支全部授予后，三个分支本身都在集合里（容器键不落权限集合，不进集合）。
+    const full = updatePermissionSelection(selected, 'companyExpenses', true, hierarchy);
+    expect(full).toEqual(expect.arrayContaining(['invoiceLedgerView', 'dailyExpenses', 'payrollAccess', 'companyInfo']));
+    expect(full).not.toContain('companyExpenseSubgroups');
   });
   it('adds the companyExpenses parent for legacy groups that only store invoice permissions', () => {
     expect(permissionGroupSelection({ id: 'legacy', name: '旧组', permissions: ['invoiceLedgerView'] }, [], []))

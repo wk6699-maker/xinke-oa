@@ -18,6 +18,7 @@ export function parentCheckboxState(group: PermissionHierarchy, selected: string
 const containerLabels: Record<string, string> = {
   expensePaymentTab: '公司费用付款管理（页签：日常费用登记付款 / 工资登记付款）',
   refundManagement: '退款管理（页签：客户退款管理 / 上下游退款管理）',
+  companyExpenseSubgroups: '公司费用管理',
 };
 
 export function PermissionTree({ options, hierarchy, selected, onChange }: {

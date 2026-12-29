@@ -91,15 +91,45 @@ describe('票 61 权限分类对齐侧栏', () => {
     expect(labelOf('companyExpenses')).toBe('公司台账管理');
   });
 
-  it('公司台账管理下四个板块名与侧栏子视图一致：发票台账管理 / 日常费用管理 / 工资管理 / 公司信息管理', () => {
-    expect(childrenOf('companyExpenses')).toEqual(['dailyExpenses', 'companyInfo', 'payrollAccess', 'invoiceLedgerView']);
-    // 侧栏台账组三项：发票台账管理、公司费用管理（其页签是 日常费用 / 工资管理）、公司信息管理。
+  it('公司台账管理在权限树里同样是侧栏的三个二级分类：发票台账管理 / 公司费用管理 / 公司信息管理', () => {
+    // 侧栏台账组三项，顺序一致：发票台账管理、公司费用管理、公司信息管理。
+    expect(childrenOf('companyExpenses')).toEqual(['invoiceLedgerView', 'companyExpenseSubgroups', 'companyInfo']);
+    expect(labelOf('invoiceLedgerView')).toBe('发票台账管理');
+    expect(labelOf('companyInfo')).toBe('公司信息管理');
+    // 公司费用管理是只做分组的容器（不落权限集合），承接侧栏 公司费用管理 页的两个页签：
+    // 日常费用管理、工资管理；这两组不再直接挂在台账管理下。
+    expect(labelOf('companyExpenseSubgroups')).toBe('companyExpenseSubgroups');
+    expect(childrenOf('companyExpenseSubgroups')).toEqual(['dailyExpenses', 'payrollAccess']);
+    expect(childrenOf('dailyExpenses')).toEqual(dailyExpenseSubPermissions);
     expect(labelOf('dailyExpenses')).toBe('日常费用管理');
     expect(labelOf('payrollAccess')).toBe('工资管理');
-    expect(labelOf('companyInfo')).toBe('公司信息管理');
-    expect(labelOf('invoiceLedgerView')).toBe('发票台账管理');
+    // payrollPay（登记工资发放）只归财务管理的公司费用付款管理页签，不在台账侧重复出现。
+    expect(childrenOf('payrollAccess')).not.toContain('payrollPay');
     // 权限树里不再出现侧栏没有的「公司信息记录」叫法。
     const labels = new Set(allPermissions.map(item => item.label));
     expect(labels.has('公司信息记录')).toBe(false);
+  });
+
+  it('公司费用管理容器只在树里分组，不进入权限目录与勾选集合', () => {
+    expect(allPermissions.some(item => item.key === 'companyExpenseSubgroups')).toBe(false);
+    const selected = updatePermissionSelection([], 'companyExpenses', true, selectionHierarchy);
+    expect(selected).not.toContain('companyExpenseSubgroups');
+    expect(selected).toEqual(expect.arrayContaining(['dailyExpenses', 'payrollAccess', 'companyInfo', 'invoiceLedgerView', 'payrollPay']));
+  });
+
+  it('公司费用管理容器在树里渲染为无复选框的分组标题，下挂日常费用管理与工资管理', () => {
+    // 容器键不在权限目录里，不是权限项；树里只做分组，不参与全选与半选。
+    expect(allPermissions.some(item => item.key === 'companyExpenseSubgroups')).toBe(false);
+    // 容器下挂的两个分组就是侧栏 公司费用管理 的两个页签组。
+    expect(childrenOf('companyExpenseSubgroups')).toEqual(['dailyExpenses', 'payrollAccess']);
+    expect(childrenOf('dailyExpenses')).toEqual(dailyExpenseSubPermissions);
+    // 用真实渲染确认容器能被子项找到（容器 key 由 label 表兜底成显示名）。
+    const rendered = renderToStaticMarkup(createElement(PermissionTree, {
+      options: allPermissions,
+      hierarchy: tree,
+      selected: [],
+      onChange: () => {},
+    }));
+    expect(rendered).not.toContain('permission-group-undefined');
   });
 });
