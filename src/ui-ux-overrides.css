@@ -971,6 +971,18 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   min-width: 34px;
   height: 34px;
   padding: 0;
+  border-color: transparent;
+  border-radius: 7px;
+  background: var(--ui-brand-soft);
+  color: var(--ui-brand-dark);
+}
+.form-grid .cost-supplier-add:hover:not(:disabled) {
+  background: var(--ui-brand-soft);
+  color: var(--ui-brand-dark);
+  border-color: var(--ui-border-hover-soft);
+}
+.form-grid .cost-supplier-add:disabled {
+  opacity: 0.5;
 }
 .form-grid .cost-supplier-options {
   position: absolute;
