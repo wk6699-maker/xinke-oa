@@ -45,9 +45,13 @@ export type PermissionHierarchy = {
 
 // 票 59：取消子项后只看「本分支」是否还有其它子项被选中：有则保留父键（树上半选），没有才移除父键；
 // 不依赖 selected 里是否残留父键，也不影响兄弟分支（如 payment/fee 各自保留）。逐级向上处理。
-const selectionParentGroups: { parent: PermissionKey; children: PermissionKey[] }[] = [
-  { parent: 'dashboard', children: ['financialCustomerReminders', 'clientProfitAnalysis', 'financialSupplierAccounting'] },
-  { parent: 'financial', children: ['fundsView', 'customerRefunds', 'supplierPurchaseView', 'supplierReturnView', 'costPaymentStatistics', 'borrowingView'] },
+// 树上的纯分组容器键（不落权限集合），与 PermissionGroupModal / PermissionTree 的容器键一致。
+type SelectionNode = PermissionKey | 'refundManagement' | 'expensePaymentTab' | 'companyExpenseSubgroups';
+const containerKeys: SelectionNode[] = ['refundManagement', 'expensePaymentTab', 'companyExpenseSubgroups'];
+const selectionParentGroups: { parent: SelectionNode; children: SelectionNode[] }[] = [
+  { parent: 'financial', children: ['fundsView', 'refundManagement', 'supplierPurchaseView', 'borrowingView', 'expensePaymentTab'] },
+  { parent: 'refundManagement', children: ['customerRefunds', 'supplierReturnView'] },
+  { parent: 'dashboard', children: ['financialCustomerReminders', 'clientProfitAnalysis', 'financialSupplierAccounting', 'costPaymentStatistics'] },
   { parent: 'fundsView', children: ['fundsLedgerView', 'fundsTransfersView', 'fundsAccountsView'] },
   { parent: 'customerRefunds', children: ['customerRefundCreate', 'customerRefundEdit', 'customerRefundDelete'] },
   { parent: 'supplierPurchaseView', children: ['supplierPaymentCreate', 'supplierPaymentDelete'] },
@@ -60,14 +64,30 @@ const selectionParentGroups: { parent: PermissionKey; children: PermissionKey[] 
 
 function refreshAncestors(next: PermissionKey[], changed: PermissionKey): PermissionKey[] {
   let result = next;
-  let current: PermissionKey | undefined = changed;
+  let current: SelectionNode | undefined = changed;
   for (let depth = 0; depth < selectionParentGroups.length && current; depth++) {
-    const group = selectionParentGroups.find(item => item.children.includes(current as PermissionKey));
+    const group = selectionParentGroups.find(item => item.children.includes(current as SelectionNode));
     if (!group) break;
-    const siblingsSelected = group.children.some(child => child !== changed && result.includes(child));
-    if (siblingsSelected) result = [...new Set<PermissionKey>([...result, group.parent])];
-    else result = result.filter(key => key !== group.parent);
-    current = group.parent;
+    const siblingsSelected = group.children.some(child => child !== changed && result.includes(child as PermissionKey));
+    if (siblingsSelected) {
+      // 纯分组容器（如 refundManagement）不落权限集合：只要下面还有选中的分支，就保留真实父项并继续向上。
+      if (!containerKeys.includes(group.parent)) result = [...new Set<PermissionKey>([...result, group.parent as PermissionKey])];
+      current = group.parent;
+    } else if (containerKeys.includes(group.parent)) {
+      // 容器分支已空：容器键不在集合里，不能当成「无兄弟」去清财务父项，继续向上查同级。
+      current = group.parent;
+    } else {
+      result = result.filter(key => key !== (group.parent as PermissionKey));
+      current = group.parent;
+    }
+  }
+  // 票 61：纯分组容器（退款管理 / 公司费用付款管理）不落权限集合，逐级向上时可能漏掉真实父项；
+  // 只要集合里还留着容器下任一分支（如 customerRefunds、supplierReturnView、dailyExpensePay、payrollPay），
+  // 就把真实父项 financial 补回来，避免「树上有权限、集合里没有财务父项」。
+  const containerBranches: SelectionNode[] = ['customerRefunds', 'supplierReturnView', 'dailyExpensePay', 'payrollPay'];
+  if (containerBranches.some(key => result.includes(key as PermissionKey))) {
+    // 保持原有顺序：financial 放在最前，避免影响既有顺序断言。
+    result = ['financial' as PermissionKey, ...result.filter(key => key !== 'financial')];
   }
   return result;
 }
@@ -101,9 +121,15 @@ export function updatePermissionSelection(
   const inventoryChildren = inventoryPermissions.filter(item => item.key !== 'inventory').map(item => item.key);
   const payrollKeys: PermissionKey[] = payrollPermissions.map(item => item.key);
   if (payrollKeys.includes(permission)) {
+    // 票 61：「工资管理」留在公司台账管理下，但「登记工资发放」（payrollPay）这一键挂在
+    // 财务管理的「公司费用付款管理」页签（工资登记付款）里：勾它时把财务父项带上，
+    // 取消工资管理时只清台账侧的工资键、不抹掉财务侧的 payrollPay（两块互不连带清除）。
     if (permission === 'payrollAccess') return enabled
       ? [...new Set<PermissionKey>([...current, 'companyExpenses', ...payrollKeys])]
-      : current.filter(key => !payrollKeys.includes(key));
+      : current.filter(key => !payrollKeys.includes(key) || key === 'payrollPay');
+    if (permission === 'payrollPay') return enabled
+      ? [...new Set<PermissionKey>([...current, 'companyExpenses', 'payrollAccess', 'financial', permission])]
+      : current.filter(key => key !== permission);
     return enabled ? [...new Set<PermissionKey>([...current, 'companyExpenses', 'payrollAccess', permission])]
       : current.filter(key => key !== permission);
   }
@@ -188,13 +214,28 @@ export function updatePermissionSelection(
   if (overviewPermissions.includes(permission)) return enabled
     ? [...new Set<PermissionKey>([...current, 'dashboard', permission, ...(permission === 'financialSupplierAccounting' ? ['inventory', 'inventoryCost'] as PermissionKey[] : [])])]
     : refreshAncestors(current.filter(key => key !== permission), permission);
-  // 与 PermissionGroupModal 的财务树保持一致：borrowingView/borrowingEdit 挂在 financial 下，
-  // 勾父项连带授予、取消父项连带清除，避免「树显示不全选、集合里也没有」。
-  const financialChildren: PermissionKey[] = [...fundsKeys, ...supplierFinancialPermissions.map(item => item.key).filter(key => !overviewPermissions.includes(key) && !invoiceLedgerKeys.includes(key as PermissionKey)), 'costPaymentStatistics', ...costPaymentPermissions, 'customerRefunds', ...customerRefundPermissions, 'borrowingView', 'borrowingEdit', 'borrowingDelete'];
+  // 与 PermissionGroupModal 的财务树保持一致：财务管理的直属五组是 退款管理（客户退款 + 上下游退款）/
+  // 资金账户管理 / 借款还款管理 / 上下游付款管理 / 公司费用付款管理（日常费用登记付款 + 工资登记付款）。
+  // 勾父项连带授予五组下的全部权限，取消父项连带清除，避免「树显示不全选、集合里也没有」。
+  const paymentTabKeys: PermissionKey[] = ['dailyExpensePay', 'payrollPay'];
+  const financialChildren: PermissionKey[] = [
+    ...fundsKeys,
+    ...supplierFinancialPermissions.map(item => item.key).filter(key => !overviewPermissions.includes(key) && !invoiceLedgerKeys.includes(key as PermissionKey)),
+    ...costPaymentPermissions,
+    ...customerRefundPermissions,
+    'customerRefunds',
+    'borrowingView',
+    'borrowingEdit',
+    'borrowingDelete',
+    ...paymentTabKeys,
+  ];
   if (permission === 'financial') {
     const next = setGroup('financial', financialChildren);
     return enabled ? [...new Set<PermissionKey>([...next, 'inventory', 'inventoryCost'])] : refreshAncestors(next, 'financial');
   }
+  // 树上「退款管理」是纯分组容器（键 refundManagement 不是权限项，不落权限集合）：
+  // 它下面挂客户退款（customerRefunds）与上下游退款（supplierReturnView）两块，两块各自是一个完整子组。
+  // 「退款管理」本身没有复选框，勾选时只是子项联动。
   const supplierGroups: { parent: PermissionKey; children: PermissionKey[] }[] = [
     { parent: 'invoiceLedgerView', children: ['invoiceLedgerCreate', 'invoiceLedgerEdit', 'invoiceLedgerVoid', 'invoiceLedgerDelete'] },
     { parent: 'supplierPurchaseView', children: ['supplierPaymentCreate', 'supplierPaymentDelete'] },
@@ -209,10 +250,14 @@ export function updatePermissionSelection(
       return enabled ? [...new Set<PermissionKey>([...next, 'companyExpenses'])] : next;
     }
     const next = permission === supplierGroup.parent ? setGroup(supplierGroup.parent, supplierGroup.children) : setChild(supplierGroup.parent, supplierGroup.children);
+    // 上下游付款/退款管理挂在财务管理下；有上下游权限的账号同时带进销存可见（既有行为，别改）。
     return enabled ? [...new Set<PermissionKey>([...next, 'financial', 'inventory', 'inventoryCost'])] : next;
   }
   if (permission === 'customerRefunds' || customerRefundPermissions.includes(permission)) {
-    const next = permission === 'customerRefunds' ? setGroup('customerRefunds', customerRefundPermissions)
+    // 客户退款父项（customerRefunds）勾选时连带三个客户退款操作（既有行为）。它挂在「退款管理」容器下，
+    // 「退款管理」页签还含上下游退款，但那是另一块：各勾各的，互不连带。
+    const next = permission === 'customerRefunds'
+      ? setGroup('customerRefunds', customerRefundPermissions)
       : enabled ? [...new Set<PermissionKey>([...current, 'customerRefunds', permission])]
         : current.filter(key => key !== permission);
     // 票 59：取消子项后保留父键（树上半选）并继续向上同步财务管理。
@@ -223,13 +268,15 @@ export function updatePermissionSelection(
     return enabled ? [...new Set<PermissionKey>([...next, 'clients'])] : next;
   }
   if (permission === 'costPaymentStatistics' || costPaymentPermissions.includes(permission)) {
+    // 客户零星付款管理页面已下线，权限挂回总览组（树里不再放财务管理五项）。服务端仍按这些键放行/拦截。
     const next = permission === 'costPaymentStatistics'
       ? setGroup('costPaymentStatistics', costPaymentPermissions)
       : enabled
         ? [...new Set<PermissionKey>([...current, 'costPaymentStatistics', permission])]
         : current.filter(key => key !== permission);
-    // 票 59：取消子项后保留父键（树上半选）并继续向上同步财务管理。
-    return enabled ? [...new Set<PermissionKey>([...next, 'financial'])] : refreshAncestors(next, permission);
+    // 票 61：成本付款权限挂回总览组，勾选不再带出财务父项。
+    // 票 59：取消子项后保留父键（树上半选），继续向上同步总览父项。
+    return enabled ? [...new Set<PermissionKey>([...next])] : refreshAncestors(next, permission);
   }
   if (permissionName === "fee") return setGroup("fee", feeSubPermissions);
   if (permissionName === "payment") return setGroup("payment", paymentSubPermissions);

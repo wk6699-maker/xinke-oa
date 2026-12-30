@@ -49,7 +49,7 @@ test('invoice registration, attachment persistence and mobile scrolling', async 
   const categories = page.getByLabel('发票分类', { exact: true });
   await expect(categories.locator('option')).toHaveText(['全部发票分类', '客户开票', '采购收票', '1%普票', '1%专票', '3%普票', '3%专票', '6%专票', '9%专票', '13%专票']);
   await page.getByRole('tab', { name: '客户开票', exact: true }).click();
-  const register = page.getByRole('button', { name: '登记开票', exact: true });
+  const register = page.locator('button[aria-label="登记"]');
   await register.scrollIntoViewIfNeeded();
   await expect(register).toBeInViewport();
   const desktop = page.viewportSize()!;
@@ -71,8 +71,8 @@ test('invoice registration, attachment persistence and mobile scrolling', async 
   await feeModal.getByRole('button', { name: '关闭', exact: true }).click();
   await page.getByRole('tab', { name: '采购收票', exact: true }).click();
   // 票 27：采购收票页签每行都有「查看」与「登记」两个按钮。
-  await expect(page.locator('.invoice-document-table').getByRole('row').filter({ has: page.locator(`td[title="${draft.id}"]`) }).getByRole('button', { name: '查看', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '登记', exact: true }).click();
+  await expect(page.locator('.invoice-document-table').getByRole('row').filter({ has: page.locator(`td[title="${draft.id}"]`) }).locator('button[aria-label="查看"]')).toBeVisible();
+  await page.locator('button[aria-label="登记"]').click();
   const modal = page.locator('.modal');
   const sourceId = draft.lines[0].id;
   await modal.getByLabel('发票日期').fill('2026-11-17');
@@ -184,7 +184,7 @@ test('invoice registration, attachment persistence and mobile scrolling', async 
   await expect(page.locator('.invoice-ledger tbody')).not.toContainText('MANUAL-13');
   // 票 47：历史记录操作列改为「修改」「删除」两个图标按钮，不再有只读「查看」。
   const historyRow = page.locator('.invoice-ledger tbody tr').filter({ hasText: 'MANUAL-1' }).filter({ hasNotText: 'MANUAL-13' });
-  await expect(historyRow.getByRole('button', { name: '查看', exact: true })).toHaveCount(0);
+  await expect(historyRow.locator('button[aria-label="查看"]')).toHaveCount(0);
   await expect(historyRow.getByRole('button', { name: '作废', exact: true })).toHaveCount(0);
   await expect(historyRow.getByRole('button', { name: '修改', exact: true })).toBeVisible();
   await expect(historyRow.getByRole('button', { name: '删除', exact: true })).toBeVisible();

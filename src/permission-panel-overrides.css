@@ -82,6 +82,32 @@
   align-items: center;
   gap: 5px;
 }
+
+/* 权限树统一字号层级（2026-12-29）：
+   组名（含无复选框的纯容器 div，如「退款管理」「公司费用付款管理」）是语义上的
+   分组标题：直径两级——顶层板块（财务管理）与有/无复选框的组标题全部 11px 600；
+   只有操作项（三级 label，带复选框）是 10px 400。
+   以前只有 label 命中了 .permission-checks label，纯容器 div 没命中，
+   才出现「退款管理 14px、客户退款管理 10px」两种字号。 */
+.permission-checks .permission-client-group > .permission-group-head {
+  font-size: var(--ui-font-meta);
+  font-weight: 600;
+  line-height: 1.3;
+  color: #2f4c48;
+}
+.permission-checks .permission-client-group > .permission-group-head > label {
+  font-size: var(--ui-font-meta);
+  font-weight: 600;
+  line-height: 1.3;
+  color: inherit;
+}
+.permission-checks .permission-subitems > label {
+  font-size: var(--ui-font-caption);
+  font-weight: 400;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .permission-collapse-btn {
   display: inline-flex !important;
   align-items: center;

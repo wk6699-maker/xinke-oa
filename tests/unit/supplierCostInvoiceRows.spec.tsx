@@ -36,12 +36,22 @@ it('renders all eleven purchase columns, source navigation, invoice type and reg
   }));
   const html = render(data);
   expect(html.match(/<td[ >]/g)).toHaveLength(11);
-  for (const text of ['202611190002', '测试上下游', '设备费用', '1%普票', '250.00', '应收 1000.00', '待收 750.00', '登记', '查看成本明细']) expect(html).toContain(text);
-  expect(render({ ...data, permissions: ['invoiceLedgerView'] })).not.toContain('登记');
-  // 票 27：所有行都显示「登记」——未收满、已收满（remainingMinor=0）都保留按钮。
-  expect(render(data, 0)).toContain('登记');
+  for (const text of ['202611190002', '测试上下游', '设备费用', '1%普票', '250.00', '应收 1000.00', '待收 750.00']) expect(html).toContain(text);
+  // 查看 / 登记只保留图标，可访问名（aria-label）与悬停提示（title）不变。
+  expect(html).toContain('aria-label="登记"');
+  expect(html).toContain('aria-label="查看成本明细 ');
   // 查看按钮由调用方传入回调后渲染，所有行（含已收满）都显示。
-  expect(render(data, 0, () => {})).toContain('查看');
+  expect(render(data, 0, () => {})).toContain('aria-label="查看"');
+  expect(render({ ...data, permissions: ['invoiceLedgerView'] }, 0, () => {})).not.toContain('aria-label="登记"');
+  // 票 27：所有行都显示「登记」——未收满、已收满（remainingMinor=0）都保留按钮。
+  expect(render(data, 0)).toContain('aria-label="登记"');
   expect(render(data)).not.toContain('>查看<');
   expect(render(data)).not.toContain('查看</button>');
+  // 操作列的查看 / 登记按钮是 30px 图标按钮（invoice-fee-actions + invoice-row-action + icon-btn），不带可见文字。
+  const actions = render(data, 0, () => {}).match(/<td[^>]*class="invoice-fee-actions"[^>]*>(.*?)<\/td>/)?.[1] ?? '';
+  expect(actions).not.toContain('>查看');
+  expect(actions).not.toContain('>登记');
+  expect(actions.match(/<button/g)).toHaveLength(2);
+  expect(actions.match(/<button[^>]*class="[^"]*invoice-row-action[^"]*"/g)).toHaveLength(2);
+  expect(actions.match(/<svg/g)).toHaveLength(2);
 });

@@ -52,7 +52,7 @@ test('registered customer invoice appears in the allocation dialog record card',
   await openLedger(page);
   const row = page.locator('tr[data-fee-source="fee"]');
   await expect(row).toBeVisible();
-  await row.getByRole('button', { name: '登记开票', exact: true }).click();
+  await row.locator('button[aria-label="登记"]').click();
   const modal = page.locator('.modal');
   await modal.getByLabel('发票号码').fill('MANUAL-CARD');
   await modal.getByLabel('发票票种').selectOption('vat3General');
@@ -65,7 +65,7 @@ test('registered customer invoice appears in the allocation dialog record card',
   const [invoice] = (await api.request('/api/inventory')).body.invoiceModel.invoices;
   expect(invoice.number).toBe('MANUAL-CARD');
 
-  await row.getByRole('button', { name: '登记开票', exact: true }).click();
+  await row.locator('button[aria-label="登记"]').click();
   const card = page.locator('.modal').locator('.invoice-record-card');
   await expect(card).toBeVisible();
   await expect(card.locator('.invoice-record-head strong')).toHaveText('已开票记录');
@@ -106,7 +106,7 @@ test('registered customer invoice appears in the allocation dialog record card',
     expect.objectContaining({ sourceType: 'fee', sourceId: 'fee', documentId: 'fee', amountMinor: 50000 }),
   ]);
   // 重新打开登记弹窗：记录卡片读到更新后的备注。
-  await row.getByRole('button', { name: '登记开票', exact: true }).click();
+  await row.locator('button[aria-label="登记"]').click();
   const updatedCard = page.locator('.modal').locator('.invoice-record-card');
   await expect(updatedCard.locator('tbody tr').filter({ hasText: 'MANUAL-CARD' })).toContainText('卡片验证已更正');
   await page.locator('.modal').getByRole('button', { name: '关闭', exact: true }).click();
@@ -137,7 +137,7 @@ test('deleting an invoice from the registration dialog card leaves the empty sta
   expect(allocation.status, JSON.stringify(allocation.body)).toBe(200);
   await openLedger(page);
   const row = page.locator('tr[data-fee-source="fee"]');
-  await row.getByRole('button', { name: '登记开票', exact: true }).click();
+  await row.locator('button[aria-label="登记"]').click();
   const card = page.locator('.modal').locator('.invoice-record-card');
   // 票 46：记录卡片在「备注」后多出「操作」列，管理员可修改 / 删除。
   await expect(card.locator('tbody tr').filter({ hasText: 'MANUAL-CARD2' })).toHaveCount(1);

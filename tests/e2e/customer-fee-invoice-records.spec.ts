@@ -52,11 +52,11 @@ test('the customer fee row has a view button that opens its invoice records dial
   await openLedger(page);
   const row = page.locator('tr[data-fee-source="fee"]');
   await expect(row).toBeVisible();
-  await expect(row.getByRole('button', { name: '查看', exact: true })).toBeVisible();
-  await expect(row.getByRole('button', { name: '登记开票', exact: true })).toBeVisible();
-  await expect(row.getByRole('button', { name: '查看', exact: true })).toHaveCount(1);
+  await expect(row.locator('button[aria-label="查看"]')).toBeVisible();
+  await expect(row.locator('button[aria-label="登记"]')).toBeVisible();
+  await expect(row.locator('button[aria-label="查看"]')).toHaveCount(1);
 
-  await row.getByRole('button', { name: '查看', exact: true }).click();
+  await row.locator('button[aria-label="查看"]').click();
   const dialog = page.locator('.modal.customer-fee-invoice-records-modal');
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('h3')).toHaveText('已开票记录 · fee');
@@ -73,7 +73,7 @@ test('after registering the whole amount the view button stays and shows the inv
   test.setTimeout(90000);
   await openLedger(page);
   const row = page.locator('tr[data-fee-source="fee"]');
-  await row.getByRole('button', { name: '登记开票', exact: true }).click();
+  await row.locator('button[aria-label="登记"]').click();
   const modal = page.locator('.modal');
   await modal.getByLabel('发票号码').fill('VIEW-CARD');
   await modal.getByLabel('发票票种').selectOption('vat3General');
@@ -84,9 +84,9 @@ test('after registering the whole amount the view button stays and shows the inv
   await expect(page.locator('.modal')).toHaveCount(0);
 
   // 待开为 0，登记开票按钮隐藏，但查看按钮必须还在（这正是用户反馈的场景）。
-  await expect(row.getByRole('button', { name: '登记开票', exact: true })).toHaveCount(0);
-  await expect(row.getByRole('button', { name: '查看', exact: true })).toBeVisible();
-  await row.getByRole('button', { name: '查看', exact: true }).click();
+  await expect(row.locator('button[aria-label="登记"]')).toHaveCount(0);
+  await expect(row.locator('button[aria-label="查看"]')).toBeVisible();
+  await row.locator('button[aria-label="查看"]').click();
   const dialog = page.locator('.modal.customer-fee-invoice-records-modal');
   await expect(dialog.locator('.invoice-record-head span')).toHaveText('已开票 ¥1,000.00 · 应开 ¥1,000.00 · 待开 ¥0.00');
   await expect(dialog.locator('.invoice-record-table tbody tr').filter({ hasText: 'VIEW-CARD' })).toHaveCount(1);
@@ -104,7 +104,7 @@ test('the view dialog offers 修改 which opens the prefilled correction dialog 
   test.setTimeout(90000);
   await openLedger(page);
   const row = page.locator('tr[data-fee-source="fee"]');
-  await row.getByRole('button', { name: '查看', exact: true }).click();
+  await row.locator('button[aria-label="查看"]').click();
   const dialog = page.locator('.modal.customer-fee-invoice-records-modal');
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('heading', { name: '已开票记录 · fee', exact: true })).toBeVisible();
@@ -138,7 +138,7 @@ test('the view dialog offers 修改 which opens the prefilled correction dialog 
     expect.objectContaining({ sourceType: 'fee', sourceId: 'fee', documentId: 'fee', amountMinor: 100000 }),
   ]);
   await openLedger(page);
-  await row.getByRole('button', { name: '查看', exact: true }).click();
+  await row.locator('button[aria-label="查看"]').click();
   const reopened = page.locator('.modal.customer-fee-invoice-records-modal');
   await expect(reopened.locator('.invoice-record-table tbody tr').filter({ hasText: 'VIEW-CARD' })).toContainText('查看记录验证（已更正）');
   await reopened.getByRole('button', { name: '关闭已开票记录', exact: true }).click();
@@ -149,7 +149,7 @@ test('delete from the view dialog asks for confirmation and leaves the empty sta
   test.setTimeout(90000);
   await openLedger(page);
   const row = page.locator('tr[data-fee-source="fee"]');
-  await row.getByRole('button', { name: '查看', exact: true }).click();
+  await row.locator('button[aria-label="查看"]').click();
   const dialog = page.locator('.modal.customer-fee-invoice-records-modal');
   await expect(dialog.locator('.invoice-record-head span')).toHaveText('已开票 ¥1,000.00 · 应开 ¥1,000.00 · 待开 ¥0.00');
   // 票 46：删除先出确认弹窗；「取消」不清数据。
@@ -174,8 +174,8 @@ test('delete from the view dialog asks for confirmation and leaves the empty sta
   expect(audit.snapshot.invoice).toMatchObject({ status: 'voided', number: 'VIEW-CARD' });
   await dialog.getByRole('button', { name: '关闭已开票记录', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(row.getByRole('button', { name: '登记开票', exact: true })).toBeVisible();
-  await row.getByRole('button', { name: '查看', exact: true }).click();
+  await expect(row.locator('button[aria-label="登记"]')).toBeVisible();
+  await row.locator('button[aria-label="查看"]').click();
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText('暂无已开票记录')).toBeVisible();
   await dialog.getByRole('button', { name: '关闭已开票记录', exact: true }).click();

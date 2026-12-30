@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：241 个文件；E2E：60 个文件。
+单元：245 个文件；E2E：61 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -34,6 +34,7 @@
 - `tests/unit/companyExpensePayrollTab.spec.tsx` —— 票 05：只有 payrollOwn 权限的账号也能进「工资管理」页签且该页签挂懒加载工资面板；接入参数与独立工资管理页同口径（canAccess 原样透传、userId=会话、查看者只读、改动走 pollNow）；无工资权限/无台账权限时整页与页签行的降级。
 - `tests/unit/companyPayrollSummaryRender.spec.tsx` —— 费用统计页两个工资口径的静态渲染：工资费用按应计全计、已发放只累加已核实明细，三态标签不再出现「待核实 / 待登记付款 / 已驳回」；票 25 起表头在实发工资之后依次为已发工资、未发工资、状态（紧挨着），与操作列；票 35 起无 `canPay` 时仍不渲染操作列与 `.payroll-record-pay`。
 - `tests/unit/confirmedPayment.spec.ts`
+- `tests/unit/costSupplierField.spec.tsx` —— 添加成本费用弹窗的上下游字段：输入框（非下拉）、已选上下游时下方显示上下游信息（联系人/电话，无联系方式给占位）、无权限不出现 + 按钮。
 - `tests/unit/costInvoiceSupplier.spec.ts`
 - `tests/unit/costPaymentFunds.spec.ts`
 - `tests/unit/costPaymentFundsApi.spec.ts`
@@ -70,7 +71,7 @@
 - `tests/unit/dailyExpensePaymentChainApi.spec.ts` —— 票 01 第二层链路：录费用并登记首笔 60 → 状态未付清且余额未动 → 核实第一笔 → 余额只减 60 → 再登记第二笔 30 → 撤销第一笔核实 → 余额回滚为原值、反向分录留痕、费用状态按剩余明细重算。
 - `tests/unit/dailyExpenseReconcileRevoke.spec.ts` —— 票 01 撤销核实的业务回写：只把被撤销的那笔打回待核实、清核实人与时间、版本加一，兄弟笔与工资域不受影响，费用级状态按明细重算；反向事件与幂等重放同样覆盖。
 - `tests/unit/dailyExpensePaymentMode.spec.tsx` —— 票 02 录入时说清付没付：弹窗静态渲染（未付款不渲染付款账户与付款凭证输入、已付款展开账户、无 dailyExpensePay 权限时「已付款」不可选、编辑态没有付款状态下拉）；载荷映射（未付款显式 `payment: null` 且不带账户、已付款带同额首笔、编辑无明细不付款、编辑有明细不传 payment）；真后端落库（未付款无明细且状态未付款、已付款一笔待核实、账户不存在整条不落库、同一幂等键重放不重复建费用）。
-- `tests/unit/dailyExpenseTable.spec.ts` —— 列表付款进度：已付/待付/付款状态三列按明细派生（空明细未付款、金额不足或含待核实未付清、全部核实才已付款、被驳回不计已付），「登记付款」入口仅付款权限可见；票 03 起没有编辑/删除权限（付款页签）时这两个按钮不渲染；已登记明细锁定编辑、已付款隐藏登记付款入口；票 24 起已付清且有付款权限且传了查看回调的行显示「查看」按钮；票 35 起该入口改为眼睛图标按钮（`.icon-btn`，`title="查看付款记录"`，`aria-label="查看付款记录<单据ID>"`，`lucide-eye`），不再有「查看」文字按钮。
+- `tests/unit/dailyExpenseTable.spec.ts` —— 列表付款进度：已付/待付/付款状态三列按明细派生（空明细未付款、金额不足或含待核实未付清、全部核实才已付款、被驳回不计已付），「登记付款」入口仅付款权限可见；票 03 起没有编辑/删除权限（付款页签）时这两个按钮不渲染；已登记明细锁定编辑、已付款隐藏登记付款入口；票 24 起已付清且有付款权限且传了查看回调的行显示「查看」按钮；票 35 起该入口改为眼睛图标按钮（`.icon-btn`，`title="查看付款记录"`，`aria-label="查看付款记录<单据ID>"`，`lucide-eye`），不再有「查看」文字按钮。另覆盖付款页签（`paymentOnly`）的「未付清统计」：按筛选后的全量行（`filteredExpenses`，未传时退回 `allExpenses`）用 `dailyExpenseUnpaidSummary` 统计已付款以外的笔数与待付金额（含未付款、未付清、待核实、驳回），台账组不渲染该统计。
 - `tests/unit/dailyExpensePaymentView.spec.tsx` —— 票 03 登记付款弹窗：汇总行→逐笔明细→内嵌表单的自上而下结构，明细各项字段与驳回标记、凭证链接，没有待付金额时不出现表单整块，金额边界与必填校验文案，以及网络失败重试复用同一 operationId、载荷或指纹变化才换 id。票 36 起明细「方式」列显示真实资金账户名（`accountName`），不再显示方式文字。
 - `tests/unit/dailyExpensePaymentRecordsDialog.spec.tsx` —— 票 24 / 34：日常费用登记付款页签「查看」弹窗——标题 `付款记录 · docId`、费用/已付/待付/状态汇总、合计已付、7 列付款记录表（不传权限时无操作列、无修改/删除/登记按钮）、附件链接、底部「关闭付款记录」；无付款明细时显示「暂无付款记录」；票 34 起传 `canEditPayment` / `canDeletePayment` 与回调时在「状态」后出现「操作」列，每行按权限渲染「修改日常费用付款 日期」「删除日常费用付款 日期」图标按钮，只有编辑权限时没有删除按钮。票 36 起「方式」列显示 `accountName`（真实资金账户名），老记录回退显示 `method`，两者都空显示「—」。
 - `tests/unit/clientSortFallbacks.spec.ts` —— 客户排序的缺字段兜底：`sortClientsByNameLength`（客户目录树渲染路径）与 `sortProfitClients`（利润分析 useMemo）在 `company` / `name` 缺失时不抛错、记录不丢失（现场缺陷 2026-12-10：整页白屏）。
@@ -182,6 +183,8 @@
 - `tests/unit/payrollReview.spec.ts`
 - `tests/unit/payrollLegacyReadPath.spec.ts` —— 票 08：老模型记录经 `GET /api/payroll` 读路径带出归一化补出的 legacy 明细且状态仍「已发放」，幂等不产生第二条、带 64 位指纹、读路径不写库（状态版本不变）。
 - `tests/unit/permissionAdmin.spec.ts`
+- `tests/unit/permissionClassification.spec.ts` —— 票 61：权限管理财务管理五项与侧栏对齐（退款管理/资金账户管理/借款还款管理/上下游付款管理/公司费用付款管理）；成本付款统计与往来统计移回总览组；勾选财务父项带出五组、取消收回；上下游退款勾选不连带客户退款；`payrollPay` 挂公司费用付款管理并带财务父项；取消「工资管理」保留 `payrollPay`；台账侧栏不出现已下线的「公司费用付款管理」；`companyInfo` 标签为「公司信息管理」且权限清单不再出现旧名「公司信息记录」；台账四板块顺序 dailyExpenses / companyInfo / payrollAccess / invoiceLedgerView。
+- `tests/unit/inventoryPermissionLabels.spec.ts` —— 票 61：进销存权限标签与侧栏/按钮一致——上下游板块叫「上下游」、导出权限叫「导出」（不保留旧名「上下游管理」「导出及打印」）；客户成本明细的上下游管理按钮不是进销存权限项。
 - `tests/unit/permissionNameRename.spec.tsx` —— 票 16：`allPermissions` 里 `supplierPurchaseView` 的显示名改为「上下游付款管理」（键名不变、清单中不再有「上下游采购结算」）；`pageTitle(financial, supplierPurchases)` 返回「上下游付款管理」。
 - `tests/unit/payrollPanelPayments.spec.tsx` —— 票 05：工资管理页只管工资——表头九列没有发放日期、任何权限都没有行内「登记付款」、空表按九列显示「暂无工资记录」；工资条详情（静态注入 `initialDetail`）仍列出「发放日期」与「付款明细」；已发放/待发放汇总、驳回笔不计入、复制到其他月份丢付款的纯函数口径保持。
 - `tests/unit/permissionDefaults.spec.ts`
@@ -221,10 +224,11 @@
 - `tests/unit/stateMerge.spec.ts` —— 票 52：新增 `changedStateModules`（只列出相对 baseline 变化的数组型集合键；非数组键变化或 baseline 缺失时 `needsWholeWrite: true`；服务端盖章字段与省略的空数组不算变化）。
 - `tests/unit/stateVersionEndpoint.spec.ts` —— 票 52：`GET /api/state/version` 只返回 `{version, updatedAt}` 且未登录 401；模块级 PUT 后版本端点版本 +1、`feeTypes` 等模块可写；用户被停用后旧会话在版本端点被 401 拒绝。
 - `tests/unit/stateVersionCache.spec.ts` —— 票 03：按 version 缓存只读快照。模块层：命中返回同一引用（不拷贝）、只留最近两个版本且按版本号而非插入顺序淘汰、version 0 与空载荷不入缓存、limit 必须正整数、同版本 6 个并发只整包解析一次、版本推进后不共用旧解析、读取器调 `readState` 不带任何参数（FOR UPDATE 写路径无从经过缓存）、解析失败后下一个请求自己重新发起。服务层：模块级 PUT 与 `funds.account.save` 命令写入后，全量读入口与版本探针立刻看到新版本，同版本重复读逐字节相同。
-- `tests/unit/staticServe.spec.ts` —— 静态文件服务四条判定顺序（路径穿越、sourcemap、assets 缺失、SPA fallback）；票 57 补缓存语义：文件改写后（mtime/size 变化）下一次请求拿到新内容，重复请求字节与缓存头一致。
+- `tests/unit/staticServe.spec.ts` —— 静态文件服务五条判定顺序（路径穿越、sourcemap、assets 缺失、/api 前缀未知路由 404 JSON、SPA fallback）；票 57 补缓存语义：文件改写后（mtime/size 变化）下一次请求拿到新内容，重复请求字节与缓存头一致；票 61 跟进补「未知 /api 不再 fallback 到 index.html，SPA 路由仍 200」。
 - `tests/unit/submittedPaymentRejectApi.spec.ts`
 - `tests/unit/supplierAccounting.spec.ts`
 - `tests/unit/supplierAccountingPagination.spec.tsx`
+- `tests/unit/customerFeeInvoiceRowButtons.spec.tsx` —— 客户费用行操作列渲染「查看」「登记」两个带 `invoice-fee-actions` 类的按钮，待开为 0 或无 `invoiceLedgerCreate` 权限时隐藏「登记」。
 - `tests/unit/supplierCostInvoiceRows.spec.tsx`
 - `tests/unit/supplierExpenseApi.spec.ts`
 - `tests/unit/supplierExpenseSettlement.spec.ts` —— 票 32：上下游付款管理 DTO 的 `supplierExpenses` 每项带 `docId`（成本单据号），供前端点击费用单据号跳回客户成本明细。
@@ -292,6 +296,7 @@
 - `tests/e2e/navigation-reorg.spec.ts` —— 票 06 收口后的五条导航路径：发票台账管理仍在台账组、借款还款管理仍在财务组、退款管理是财务组单一入口（客户+上下游两页签）、公司费用管理是台账组三项之一（三页签且工资录入能力在位）、只有「查看本人工资条」权限的普通员工仍能看到公司费用管理并落到工资管理页签看到自己的工资条。
 - `tests/e2e/navigation.spec.ts`
 - `tests/e2e/openingImport.spec.ts`
+- `tests/e2e/cost-supplier-add-modal.spec.ts` —— 票 62：成本弹窗上下游输入框输入未匹配名称出现 + 号，点击弹出「添加上下游」表单（名称自动回填、联系人、联系电话），保存后自动选中并回填上下游信息、落库可选；三列顺序 上下游 → 上下游发票要求 → 报销人 同行。
 - `tests/e2e/payroll-payments.spec.ts` —— 票 07/05/35（4 例）：登记付款弹窗拉上下文、拒绝超限金额、网络失败后复用同一 operationId、指纹变化提示刷新；两笔登记—核实第一笔只减一笔余额—撤销回滚—全部核实变已发放的完整链路；票 35 新增已发放行操作列图标用例：已发放行是 `aria-label="查看工资付款记录 <员工> <月份>"`、`title="查看工资付款记录"`、`.payroll-record-view` + `lucide-eye` 的查看图标（无 `.payroll-record-pay`），草稿行仍是 `.payroll-record-pay` 登记付款图标且无查看图标；点查看图标打开 `.modal.payroll-modal`，2 行已入账明细（800/200），无 `.payroll-payment-add`，2 个修改按钮，关闭后弹窗消失。付款入口从财务组公司费用付款管理的工资登记付款页签打开，工资管理页只显示状态、不显示发放日期与笔数。票 55 修：registerPayment 的 `.payroll-payment-add` 数量断言改为第一笔 800 后仍显示 1 个（剩余 200）、第二笔 200 付清后为 0。
 - `tests/e2e/payroll-submit.spec.ts` —— 票 05：保存工资只产生草稿、从财务组公司费用付款管理的工资登记付款页签登记一笔付款才转「未付清」、资金核实后转「已发放」；工资管理页没有发放日期列与行内付款入口。
 - `tests/e2e/payroll.spec.ts` —— 总览公司费用把未付清工资计入并随月份筛选；工资页登记、筛选、导出、刷新与移动端滑动，登记付款改走财务组公司费用付款管理的工资登记付款页签（票 03）。票 55 修：该页签建账余额 1000 元已被前面用例花光导致 7100 全额登记报「账户余额不足」，beforeAll 期初改 1000000；全额登记后记录级状态按票 04 已是「已发放」，两处旧「未付清」断言改正。

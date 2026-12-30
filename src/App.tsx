@@ -96,7 +96,7 @@ import { withoutCompanyInfoPasswords, withPendingCompanyInfoPasswords, withoutUs
 import type { ClientGroup, Client, RecordItem, CostItem, CompanyInfoEntry, EmailServiceStatus, AuditAction, PermissionKey, User, StoredData } from "./types/domain";
 import { apiFetch } from './services/apiClient';
 import { normalizeAttachments } from './services/attachments';
-import { formatClientCreatedAt, money, toLocalDateTimeInputValue } from './services/formatters';
+import { formatClientCreatedAt, money, sortTextValues, toLocalDateTimeInputValue } from './services/formatters';
 import { usePageAssembly } from "./components/PageAssembly";
 import { FundsLedgerView } from './components/pages/FundsLedgerView';
 import { RemindersView } from './components/pages/RemindersView';
@@ -427,7 +427,41 @@ function AppContent() {
       .catch(() => { if (active) notify('无法加载收票上下游，请关闭后重试'); });
     return () => { active = false; };
   }, [costModal, notify, setInvoiceSuppliers]);
+  const [supplierAddBusy, setSupplierAddBusy] = useState(false);
+  const supplierAddRequest = useRef<string | null>(null);
   const { canViewCostPaymentStatistics, canCreateCostPayment, canEditCostPayment, canDeleteCostPayment, sessionPermissionGroup, canAccess, canManageClientGroups, canManageClientProvince, canManageClientCity, canManageClientDistrict, canCreateClient, canEditClient, canDeleteClient, canViewDashboard, canViewClients, canViewClientProfitAnalysis, canViewRecentClients, canViewCompanyExpenses, canViewDailyExpenses, canViewCompanyInfo, canCreateCompanyInfo, canEditCompanyInfo, canDeleteCompanyInfo, canViewCompanyInfoPassword, canManageDailyExpenseTypes, canManageDailyExpenseReimbursers, canCreateDailyExpense, canEditDailyExpense, canDeleteDailyExpense, canViewUsers, canViewFee, canViewPayment, canViewInfo, canManageFeeTypes, canManageEmployees, canManageCostTypes, canManageCostReimbursers, canManageCostSuppliers, canManageActiveReimbursers, canCreateFee, canEditFee, canEditFeePayment, canDeleteFee, canCreatePayment, canEditPaymentRecord, canDeletePayment, canViewCost, canCreateCost, canEditCost, canDeleteCost, canCreateInfo, canEditInfoRecord, canDeleteInfo } = usePermissionModule(session, permissionGroups, reimburserManagerScope);
+  // 成本弹窗上下游字段的「+ 新增上下游」：与上游管理走同一条 supplier.save 命令，成功后刷新名录。
+  const addCostSupplier = async (input: { name: string; contact: string; phone: string }): Promise<boolean> => {
+    const trimmed = input.name.trim();
+    if (!trimmed || supplierAddBusy) return false;
+    if (!canManageCostSuppliers) { notify('当前角色没有上下游管理权限'); return false; }
+    if (suppliers.includes(trimmed)) return true;
+    const operationId = supplierAddRequest.current ?? crypto.randomUUID();
+    supplierAddRequest.current = operationId;
+    setSupplierAddBusy(true);
+    try {
+      const response = await apiFetch('/api/inventory/commands', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'supplier.save', data: { name: trimmed, contact: input.contact.trim(), phone: input.phone.trim() }, operationId }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body?.error || '新增上下游失败');
+      supplierAddRequest.current = null;
+      const saved = body?.result;
+      const savedName = saved?.name || trimmed;
+      setSuppliers(current => sortTextValues([...current, savedName]));
+      setSupplierDetails(current => ({ ...current, [savedName]: { contact: saved?.contact || '', phone: saved?.phone || '' } }));
+      notify('上下游已添加');
+      void serverSync.pollNow();
+      return true;
+    } catch (cause) {
+      notify(cause instanceof Error ? cause.message : '新增上下游失败');
+      return false;
+    } finally {
+      setSupplierAddBusy(false);
+    }
+  };
   const recordDomainCallbacks = useRef<RecordDomainCallbacks>({
     notify: () => {},
     recordAudit: () => {},
@@ -1613,7 +1647,7 @@ function AppContent() {
     groupModalOpen, setGroupModalOpen, canManageClientGroups, editingGroupId, groupName, setEditingGroupId, setGroupName, removeGroup, saveGroupEdit, addGroup,
     feeTypeModalOpen, editingFeeType, feeTypeName, removeFeeType, saveFeeTypeEdit, addFeeType,
     employeeModalOpen, employees, editingEmployee, employeeName, removeEmployee, saveEmployeeEdit, addEmployee,
-    supplierModalOpen, suppliers, supplierDetails, editingSupplier, supplierName, supplierManagerSearch, setSupplierManagerSearch, supplierManagerPageSize, supplierManagerEntries, supplierManagerMatches, supplierManagerCurrentPage, supplierManagerPageCount, setSupplierManagerPage, setSupplierManagerPageSize, supplierContact, setSupplierContact, supplierPhone, setSupplierPhone, removeSupplier, saveSupplierEdit, addSupplier,
+    supplierModalOpen, suppliers, supplierDetails, editingSupplier, supplierName, supplierManagerSearch, setSupplierManagerSearch, supplierManagerPageSize, supplierManagerEntries, supplierManagerMatches, supplierManagerCurrentPage, supplierManagerPageCount, setSupplierManagerPage, setSupplierManagerPageSize, supplierContact, setSupplierContact, supplierPhone, setSupplierPhone, removeSupplier, saveSupplierEdit, addSupplier, addCostSupplier,
     costTypeModalOpen, costTypes, editingCostType, costTypeName, removeCostType, saveCostTypeEdit, addCostType,
     recordModal, recordDraftSeed: formRecord, recordDateInput, recordPaymentDateInput, recordAttachmentInput, savedAttachments, pendingAttachments, handleRecordAttachments, removeSavedAttachment, removePendingAttachment, recordSaving, closeRecordModal, commitRecordDraft, saveRecord,
     dailyExpenseTypeManagerOpen, editingDailyExpenseType, dailyExpenseTypeName, setEditingDailyExpenseType, setDailyExpenseTypeName, removeDailyExpenseListValue, saveDailyExpenseListValue, closeDailyExpenseTypeManager,

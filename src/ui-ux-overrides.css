@@ -913,19 +913,103 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   }
 }
 
-/* Align the searchable supplier picker with the adjacent invoice requirement. */
-.form-grid .supplier-field {
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: 7px;
+/* Align the supplier picker with the adjacent invoice requirement. */
+.form-grid .cost-supplier-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  grid-column: 1;
+  grid-row: 2;
 }
-.form-grid .supplier-field > span {
-  align-self: center;
+.cost-edit-modal .form-grid .cost-supplier-field {
+  grid-column: auto;
+  grid-row: auto;
 }
-.form-grid .supplier-field > input {
+.form-grid .cost-supplier-field > span {
+  align-self: flex-start;
+}
+.form-grid .cost-supplier-control {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
 }
-.form-grid .supplier-field > select {
-  grid-column: 1 / -1;
+.form-grid .cost-supplier-combobox {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.form-grid .cost-supplier-combobox > input {
+  width: 100%;
+  min-width: 0;
+  padding-right: 26px;
+}
+.form-grid .cost-supplier-clear {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-ink-soft);
+  cursor: pointer;
+}
+.form-grid .cost-supplier-clear:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+.form-grid .cost-supplier-add {
+  flex: 0 0 auto;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0;
+}
+.form-grid .cost-supplier-options {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 180px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: 8px;
+  background: var(--ui-surface);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+}
+.form-grid .cost-supplier-options > button {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.form-grid .cost-supplier-options > button:hover,
+.form-grid .cost-supplier-options > button[aria-selected="true"] {
+  background: var(--ui-brand-soft);
+}
+.form-grid .cost-supplier-info {
+  margin: 0;
+  color: var(--ui-ink-soft);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 .form-grid .cost-type-field {
   row-gap: 7px;
@@ -935,17 +1019,20 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 
 /* Supplier + invoice requirement, then reimburser + expense type. */
-.form-grid:has(.supplier-field) > .cost-invoice-field {
+.form-grid:has(.cost-supplier-field) > .cost-invoice-field {
   grid-column: 2;
   grid-row: 2;
 }
-.form-grid:has(.supplier-field) > label:nth-child(3) {
+.form-grid:has(.cost-supplier-field) > label:nth-child(3) {
   grid-column: 1;
   grid-row: 3;
 }
 
 .cost-edit-modal {
   padding: 18px;
+}
+.modal.cost-edit-modal {
+  width: min(760px, calc(100vw - 32px));
 }
 .cost-edit-modal .modal-head {
   min-height: 38px;
@@ -956,6 +1043,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   align-items: start;
+}
+.cost-edit-modal .cost-party-fields > label,
+.cost-edit-modal .cost-party-fields .cost-supplier-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.cost-edit-modal .cost-party-fields .cost-supplier-control {
+  min-width: 0;
 }
 .cost-edit-modal > .form-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1002,6 +1099,40 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .cost-edit-modal .cost-party-fields {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* 成本弹窗内的「添加上下游」小弹窗（压在成本弹窗之上）。 */
+.modal-backdrop.cost-nested-backdrop {
+  z-index: 30;
+}
+.modal.supplier-add-modal {
+  width: min(420px, calc(100vw - 32px));
+}
+.supplier-add-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.supplier-add-modal-form > label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--ui-ink-soft);
+}
+.supplier-add-modal-form input {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 8px;
+}
+.supplier-add-modal-error {
+  margin: 0;
+  color: #b42318;
+  font-size: 12px;
+}
+.supplier-add-modal-form .modal-actions {
+  margin-top: 4px;
 }
 
 .daily-expenses-page { margin-top: 0; border: 1px solid var(--ui-border); border-radius: 9px; background: var(--ui-surface); overflow: hidden; }
@@ -1072,6 +1203,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .daily-expense-manager-add input { min-width: 0; flex: 1; height: 34px; border: 1px solid var(--ui-border); border-radius: 5px; padding: 0 9px; font-size: 11px; }
 .daily-expense-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .daily-expense-pagination .dashboard-pagination { border-top: 0; }
+.daily-expense-unpaid-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin: 0; padding: 12px 21px; border-top: 1px solid var(--ui-brand-soft); color: #7d8b88; font-size: 11px; background: var(--ui-surface-muted); }
+.daily-expense-unpaid-summary > span { color: #6b7a77; }
+.daily-expense-unpaid-summary strong { color: #223a39; font: 600 15px Space Grotesk, sans-serif; white-space: nowrap; }
+.daily-expense-unpaid-summary .daily-expense-unpaid-count { color: #a13636; }
+.daily-expense-unpaid-summary .daily-expense-unpaid-amount { color: #a13636; }
+.daily-expense-unpaid-summary small { color: #8b9996; font-size: 11px; }
 
 .supplier-manager-modal { width: min(760px, 100%); }
 .modal-backdrop:has(.supplier-manager-modal) { z-index: 60; }
@@ -1137,9 +1274,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .daily-expense-manager { grid-template-columns: 1fr; margin: 0 14px 14px; }
   .daily-expense-manager > strong, .daily-expense-manager-add { grid-column: auto; }
   .daily-expense-form { grid-template-columns: 1fr; }
-  .form-grid:has(.supplier-field) > .cost-type-field,
-  .form-grid:has(.supplier-field) > .cost-invoice-field,
-  .form-grid:has(.supplier-field) > label:nth-child(3) {
+  .form-grid:has(.cost-supplier-field) > .cost-type-field,
+  .form-grid:has(.cost-supplier-field) > .cost-invoice-field,
+  .form-grid:has(.cost-supplier-field) > label:nth-child(3) {
     grid-column: auto;
     grid-row: auto;
   }
@@ -1485,9 +1622,34 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 @media (max-width: 760px) {
   .daily-expenses-toolbar .daily-expense-search { flex: 1 1 140px; min-width: 0; }
   .daily-expenses-toolbar .daily-expenses-search-group { flex: 1 1 140px; min-width: 0; }
-  /* 两个下拉挤在半行里，收窄内边距并降一号字，保证「全部费用类型 / 全部报销人」不被截断。 */
+  /* 三个下拉（费用类型 / 付款状态 / 报销人）挤在半行里，收窄内边距并降一号字，保证「全部费用类型 / 全部付款状态 / 全部报销人」不被截断。 */
   .daily-expenses-toolbar .daily-expense-filter-select { flex: 1 1 96px; width: auto; min-width: 0; padding: 7px 2px; font-size: 11px; }
+  /* 第三个下拉（付款状态）加入后，390 宽要把工具条压回两行：搜索组一行、三个下拉 + 导出一行。 */
+  .daily-expenses-toolbar { gap: var(--ui-space-1); }
+  .daily-expenses-toolbar .daily-expense-filter-select { flex: 1 1 72px; max-width: none; }
 }
 .payroll-payment-page .company-expense-summary-grid { margin: 12px; }
 .payroll-expense-row { min-width: 900px; grid-template-columns: .9fr 1.1fr 1fr 1fr 1fr 1fr 1fr .9fr 88px; }
 .payroll-expense-row .table-sort-button { justify-self: start; }
+
+/* 票 62：三列同行时显式指定列序，避免通用的 grid-row:3 / grid-column:2 规则叠到报销人身上。 */
+.cost-edit-modal .form-grid:has(.cost-supplier-field) > .cost-party-fields {
+  grid-column: 1 / -1;
+  grid-row: auto;
+}
+.cost-edit-modal .form-grid:has(.cost-supplier-field) > .cost-party-fields > .cost-invoice-field {
+  grid-column: 2;
+  grid-row: auto;
+}
+.cost-edit-modal .form-grid:has(.cost-supplier-field) > .cost-party-fields > label:nth-child(3) {
+  grid-column: 3;
+  grid-row: auto;
+}
+.cost-edit-modal .form-grid:has(.cost-supplier-field) > .cost-party-fields > .cost-supplier-field {
+  grid-column: 1;
+  grid-row: auto;
+}
+.cost-edit-modal .form-grid:has(.cost-supplier-field) > .cost-type-field {
+  grid-column: 1;
+  grid-row: auto;
+}
