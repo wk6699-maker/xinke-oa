@@ -52,6 +52,7 @@
 | [prod-dist-audit-2026-12-12.md](acceptance/prod-dist-audit-2026-12-12.md) | 阿里云生产与本地差异只读勘察：后端 68/70 逐字节一致、`server.mjs` 与 `shared/` 全同，唯一实际故障是缺 `printer-D9NIOcTa.js`；推翻「`.map` 缺失影响功能」与「生产落后多个后端模块」两条先前判断。2.5 节与第 8 节已按后续查证订正（真实用户受影响、补文件实际方式）。 |
 | [receipt-review-invisible-entries-2026-12-11.md](acceptance/receipt-review-invisible-entries-2026-12-11.md) | 核实保护误拒看不见的条目：销售部等无库存价格权限的用户新增费用明细后刷新即消失，整包 PUT 被「待核实回款」校验拒绝。含 232 真实 HTTP 端到端与反向验证；**未部署到生产**。 |
 | [runtime-diagnostics-232-2026-12-09.md](acceptance/runtime-diagnostics-232-2026-12-09.md) | 运行期诊断 232 端到端验收（复验版）：四类故障、输入延迟、自激回路与 PUT 收敛、sourcemap、三条保存路径的「正在同步」、保留期与并发切分；七项全通过，上一轮五条缺陷（#14–#18）的修复已逐条验证。 |
+| [cost-plus-bg-and-customer-return-resave-2026-12-30.md](acceptance/cost-plus-bg-and-customer-return-resave-2026-12-30.md) | 成本弹窗上下游 + 号改浅底色（34×34、`rgb(231,243,239)`）、票 62 列序规则收进 `min-width: 761px` 修 390 窄屏挤压；客户退货空明细提示与「已撤销/已取消退货可重存」两条回归用例，232 复验记录。 |
 | [telemetry-rotation-wiring-2026-12-09.md](acceptance/telemetry-rotation-wiring-2026-12-09.md) | 遥测轮转接入生产路径（票 #21）：systemd timer + logrotate 模板 + `npm run telemetry:clean`；232 实测 20 MB 自动切分、封存段零残行、不误伤当天文件。 |
 
 ## 溯源约定

@@ -180,6 +180,30 @@ describe('进销存审核回归', () => {
     expect(() => s.save({ kind: 'customerReturn', sourceId: sale.id, bucket: 'sellable', lines: [{ productId: product.id, quantity: '1' }] }))
       .toThrow('已无可退销售数量');
   });
+  it('已撤销的客户退货不计入已退数量，可对同一原出库单重新保存退货草稿', () => {
+    const s = scenario();
+    const product = s.command('product.save', { code: 'REVERSED', name: '已撤销退货商品', unit: '台' });
+    s.confirm(s.save({ kind: 'opening', lines: [{ productId: product.id, quantity: '1', unitPrice: '10' }] }));
+    const sale = s.confirm(s.save({ kind: 'dispatch', mode: 'sale', clientId: 'client', employee: '业务员', lines: [{ productId: product.id, quantity: '1', unitPrice: '20' }] }));
+    const returned = s.confirm(s.save({ kind: 'customerReturn', sourceId: sale.id, bucket: 'sellable', lines: [{ productId: product.id, quantity: '1' }] }));
+    s.command('document.reverse', { id: returned.id, version: returned.version });
+
+    const retry = s.save({ kind: 'customerReturn', sourceId: sale.id, bucket: 'sellable', lines: [{ productId: product.id, quantity: '1' }] });
+    expect(retry.status).toBe('draft');
+    expect(retry.sourceId).toBe(sale.id);
+  });
+  it('原出库单在删除客户退货记录后仍可重新保存退货草稿', () => {
+    const s = scenario();
+    const product = s.command('product.save', { code: 'DELETED', name: '删记录商品', unit: '台' });
+    s.confirm(s.save({ kind: 'opening', lines: [{ productId: product.id, quantity: '1', unitPrice: '10' }] }));
+    const sale = s.confirm(s.save({ kind: 'dispatch', mode: 'sale', clientId: 'client', employee: '业务员', lines: [{ productId: product.id, quantity: '1', unitPrice: '20' }] }));
+    const first = s.save({ kind: 'customerReturn', sourceId: sale.id, bucket: 'sellable', lines: [{ productId: product.id, quantity: '1' }] });
+    s.command('document.cancel', { id: first.id, version: first.version });
+
+    const retry = s.save({ kind: 'customerReturn', sourceId: sale.id, bucket: 'sellable', lines: [{ productId: product.id, quantity: '1' }] });
+    expect(retry.status).toBe('draft');
+    expect(retry.sourceId).toBe(sale.id);
+  });
   it('多行确认中途缺货整笔回滚，不遗留首行流水和销售账目', () => {
     const s = scenario();
     const a = s.command('product.save', { code: 'A', name: '商品A', unit: '台' });

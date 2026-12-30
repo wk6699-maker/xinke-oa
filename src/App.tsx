@@ -436,7 +436,7 @@ function AppContent() {
     if (!trimmed || supplierAddBusy) return false;
     if (!canManageCostSuppliers) { notify('当前角色没有上下游管理权限'); return false; }
     if (suppliers.includes(trimmed)) return true;
-    const operationId = supplierAddRequest.current ?? crypto.randomUUID();
+    const operationId = supplierAddRequest.current ?? randomUUID();
     supplierAddRequest.current = operationId;
     setSupplierAddBusy(true);
     try {

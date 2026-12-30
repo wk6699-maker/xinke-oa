@@ -296,6 +296,8 @@ export function InventoryPanel({ incomingSettlementJump, onSettlementJumpConsume
   function customerReturnError(document: Partial<InventoryDocument>) {
     const source = data?.documents.find(item => item.id === document.sourceId && item.kind === 'dispatch' && item.status === 'confirmed');
     if (!source) return '请选择有效的原出库单';
+    // 退货明细被删空时，已选的原出库单没有可校验的商品；提示补明细，而不是让用户误以为原出库单失效。
+    if (!document.lines?.length) return '请添加至少一条退货商品明细';
     for (const line of document.lines || []) {
       const original = source.lines.find(item => item.productId === line.productId);
       const scale = 1000;
