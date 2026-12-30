@@ -63,7 +63,7 @@ test('business invoice pagination preserves selections and amounts across search
   await openSidebarGroup(page, '公司台账管理');
   await page.locator('.app-sidebar').getByRole('button', { name: '发票台账管理', exact: true }).click();
   await page.getByRole('tab', { name: '采购收票', exact: true }).click();
-  await page.locator('.invoice-document-table').getByRole('row').filter({ has: page.locator(`td[title="${documents[0].id}"]`) }).getByRole('button', { name: '登记', exact: true }).click();
+  await page.locator('.invoice-document-table').getByRole('row').filter({ has: page.locator(`td[title="${documents[0].id}"]`) }).locator('button[aria-label="登记"]').click();
   const dialog = page.locator('.invoice-allocation-form');
   const pagination = dialog.getByRole('navigation', { name: '业务来源分页' });
   const sourceTable = dialog.locator('table.invoice-source-table');
@@ -118,8 +118,8 @@ test('purchase invoice status reads the intake product line without a ledger edi
   await expect(row.getByRole('cell').nth(invoiceStatus)).toHaveText('13%专票');
   await expect(row.getByRole('cell').nth(invoiceStatus).locator('select')).toHaveCount(0);
   // 票 27：采购收票页签每行都有「查看」与「登记」两个按钮。
-  await expect(row.getByRole('button', { name: '查看', exact: true })).toBeVisible();
-  await expect(row.getByRole('button', { name: '登记', exact: true })).toBeVisible();
+  await expect(row.locator('button[aria-label="查看"]')).toBeVisible();
+  await expect(row.locator('button[aria-label="登记"]')).toBeVisible();
   await reloadAndWaitForApp(page);
   await expect(page.locator('.invoice-document-table').getByRole('row').filter({ has: page.locator(`td[title="${draft.body.result.id}"]`) }).getByRole('cell').nth(invoiceStatus)).toHaveText('13%专票');
   const editable = await api.command({ type: 'document.save', data: { kind: 'purchase', date: '2026-11-23', supplierId: supplier.id, lines: [{ productId: product.id, quantity: 1, unitPrice: 100, invoiceStatus: 'vat13Special', supplierPaymentStatus: 'onAccount' }] } });
@@ -246,12 +246,13 @@ test('required customer fee appears in customer invoicing tab and opens selected
     const row = page.locator(`tr[data-fee-source="${record.id}"]`);
     await expect(row).toContainText(record.docId);
     await expect(row).toContainText('需要发票');
-    await expect(page.locator('.invoice-document-table').getByRole('button', { name: '登记开票', exact: true }).locator('svg')).toHaveCount(0);
+    // 客户费用行操作列是纯文字按钮「查看」「登记」，与商品行的「查看」「登记」按钮同口径（登记按钮不带图标）。
+    await expect(row.locator('button[aria-label="查看"]')).toBeVisible();
     expect(await row.evaluate(element => {
       const cells = element.querySelectorAll('td');
       return getComputedStyle(cells[cells.length - 1]).backgroundColor === getComputedStyle(cells[cells.length - 2]).backgroundColor;
     })).toBe(true);
-    await row.getByRole('button', { name: '登记开票', exact: true }).click();
+    await row.locator('button[aria-label="登记"]').click();
     const modal = page.locator('.modal');
     // 往来单位是客户名称输入框（combobox），回填的是客户公司名，不是 clientId。
     await expect(modal.getByLabel('往来单位')).toHaveValue('测试公司');
@@ -338,7 +339,7 @@ test('legacy standalone invoice row deletes after the inline confirm instead of 
   await page.getByRole('tab', { name: '采购收票记录', exact: true }).click();
   const legacyRow = page.getByRole('row').filter({ hasText: 'LEGACY-CORRECTION' });
   // 票 47：旧独立登记历史行不再有只读「查看」，而是「修改」「删除」。
-  await expect(legacyRow.getByRole('button', { name: '查看', exact: true })).toHaveCount(0);
+  await expect(legacyRow.locator('button[aria-label="查看"]')).toHaveCount(0);
   await expect(legacyRow.getByRole('button', { name: '修改', exact: true })).toBeVisible();
   await expect(legacyRow.getByRole('button', { name: '删除', exact: true })).toBeVisible();
   // 有效发票点删除 -> 行内确认弹窗 -> 作废并删除（两步都带审计）。
@@ -460,7 +461,7 @@ test('manual fee invoice allocates amounts without product quantities', async ({
   expect(allocation).not.toHaveProperty('quantityUnits');
   // 票 47：客户开票记录历史行不再有只读「查看」，操作列是「修改」「删除」。
   const historyRow = page.getByRole('row').filter({ hasText: 'MANUAL-BROWSER' });
-  await expect(historyRow.getByRole('button', { name: '查看', exact: true })).toHaveCount(0);
+  await expect(historyRow.locator('button[aria-label="查看"]')).toHaveCount(0);
   await expect(historyRow.getByRole('button', { name: '修改', exact: true })).toBeVisible();
   await expect(historyRow.getByRole('button', { name: '删除', exact: true })).toBeVisible();
   // 登记型客户发票点「修改」打开「更正发票登记」：原值回填，关闭不改数据。
@@ -695,10 +696,12 @@ test('manual cost requires a stable supplier and registers a purchase invoice', 
   await page.getByRole('button', { name: '成本明细', exact: true }).click();
   await page.locator('.record-grid.cost-grid').filter({ has: page.getByText('服务费', { exact: true }) }).getByRole('button', { name: '为fee添加成本费用', exact: true }).click();
   const modal = page.locator('.modal');
-  // 上下游是 select，收票上下游保存时按名称在未归档上下游里唯一匹配出 invoiceSupplierId。
+  // 上下游是输入框，收票上下游保存时按名称在未归档上下游里唯一匹配出 invoiceSupplierId。
   const supplierPicker = modal.getByRole('combobox', { name: '上下游', exact: true });
-  await supplierPicker.selectOption('Manual cost supplier');
+  await supplierPicker.fill('Manual cost supplier');
+  await modal.getByRole('option', { name: 'Manual cost supplier', exact: true }).click();
   await expect(supplierPicker).toHaveValue('Manual cost supplier');
+  await expect(modal.locator('.cost-supplier-info')).toBeVisible();
   await modal.getByLabel('报销人', { exact: true }).selectOption({ index: 1 });
   await modal.getByLabel('费用类型', { exact: true }).selectOption({ index: 1 });
   await modal.getByLabel('成本费用（元）').fill('80');
@@ -716,7 +719,7 @@ test('manual cost requires a stable supplier and registers a purchase invoice', 
   await expect(page.getByRole('button', { name: '多业务登记发票', exact: true })).toHaveCount(0);
   const costRow = page.locator(`tr[data-cost-source="${cost.id}"]`);
   await expect(costRow).toHaveCount(1);
-  await costRow.getByRole('button', { name: '登记', exact: true }).click();
+  await costRow.locator('button[aria-label="登记"]').click();
   await expect(modal).toContainText('多业务登记发票');
   await expect(modal.getByLabel('登记类型', { exact: true })).toHaveValue('purchase');
   await expect(modal.getByRole('combobox', { name: '往来单位', exact: true })).toHaveValue('Manual cost supplier');
@@ -952,7 +955,7 @@ test('allocated invoice keeps retries exact, shares attachments and shows read-o
   await expect(page.getByRole('button', { name: '多业务登记发票', exact: true })).toHaveCount(0);
   await page.getByRole('tab', { name: '采购收票', exact: true }).click();
   const firstLine = draft.lines[0];
-  await page.locator('.invoice-document-table tr').filter({ has: page.locator(`td[title="${draft.id}"]`) }).first().getByRole('button', { name: '登记', exact: true }).click();
+  await page.locator('.invoice-document-table tr').filter({ has: page.locator(`td[title="${draft.id}"]`) }).first().locator('button[aria-label="登记"]').click();
   const modal = page.locator('.modal');
   await expect(modal.getByRole('combobox', { name: '往来单位', exact: true })).toHaveValue('Allocation supplier');
   await expect(modal.getByRole('checkbox', { name: `选择 ${draft.id} ${firstLine.id}`, exact: true })).toBeChecked();
@@ -1005,7 +1008,7 @@ test('allocated invoice keeps retries exact, shares attachments and shows read-o
   // 票 47：历史行操作列改为「修改」「删除」，不再是只读「查看」。
   // 票 48 起采购收票记录按日期由近到远排序（同一发票可拆成登记日期不同的多个来源行），按金额挑出 300.00 这一行。
   const historyRow = page.getByRole('row').filter({ hasText: 'ALLOC-2026' }).filter({ hasText: '300.00' }).first();
-  await expect(historyRow.getByRole('button', { name: '查看', exact: true })).toHaveCount(0);
+  await expect(historyRow.locator('button[aria-label="查看"]')).toHaveCount(0);
   await expect(historyRow).toContainText('300.00');
   await expect(historyRow.getByRole('button', { name: '修改', exact: true })).toBeVisible();
   await expect(historyRow.getByRole('button', { name: '删除', exact: true })).toBeVisible();
@@ -1034,7 +1037,7 @@ test('allocated invoice keeps retries exact, shares attachments and shows read-o
   const voidedRow = page.getByRole('row').filter({ hasText: 'ALLOC-2026' }).first();
   // 已作废的登记：不能再修改，只能删除。
   await expect(voidedRow.getByRole('button', { name: '修改', exact: true })).toHaveCount(0);
-  await expect(voidedRow.getByRole('button', { name: '查看', exact: true })).toHaveCount(0);
+  await expect(voidedRow.locator('button[aria-label="查看"]')).toHaveCount(0);
   await voidedRow.getByRole('button', { name: '删除', exact: true }).click();
   const confirm = page.locator('.modal.confirm-modal');
   await expect(confirm.getByRole('heading', { name: '删除发票', exact: true })).toBeVisible();
@@ -1074,7 +1077,7 @@ test('changing the invoice total amount makes checked allocations follow it', as
   // 票 40 起工具栏「多业务登记发票」已删除：登记从采购收票商品行的「登记」进入并预选该行。
   await page.getByRole('tab', { name: '采购收票', exact: true }).click();
   const [firstLine, secondLine] = draft.lines;
-  await page.locator('.invoice-document-table tr').filter({ has: page.locator(`td[title="${draft.id}"]`) }).first().getByRole('button', { name: '登记', exact: true }).click();
+  await page.locator('.invoice-document-table tr').filter({ has: page.locator(`td[title="${draft.id}"]`) }).first().locator('button[aria-label="登记"]').click();
   const modal = page.locator('.modal');
   await expect(modal.getByRole('combobox', { name: '往来单位', exact: true })).toHaveValue('Follow amount supplier');
   await modal.getByLabel('发票号码').fill('FOLLOW-2026');
@@ -1134,7 +1137,7 @@ test('purchase invoice quantity accepts three decimals and shows it in received 
   const table = page.locator('.invoice-document-table');
   const row = table.getByRole('row').filter({ has: page.locator(`td[title="${draft.id}"]`) });
   await expect(row).toHaveCount(1);
-  await row.getByRole('button', { name: '登记', exact: true }).click();
+  await row.locator('button[aria-label="登记"]').click();
   const dialog = page.locator('.invoice-allocation-form');
   await expect(dialog).toBeVisible();
   const lineId = draft.lines[0].id;
@@ -1158,7 +1161,7 @@ test('purchase invoice quantity accepts three decimals and shows it in received 
   ]);
 
   // 采购收票行的「查看」弹窗：已收票记录多一列「登记数量」，显示 0.1。
-  await row.getByRole('button', { name: '查看', exact: true }).click();
+  await row.locator('button[aria-label="查看"]').click();
   const records = page.locator('.modal.purchase-invoice-records-modal');
   await expect(records).toBeVisible();
   const card = records.locator('.invoice-record-card');
@@ -1170,7 +1173,7 @@ test('purchase invoice quantity accepts three decimals and shows it in received 
   await expect(records).toHaveCount(0);
 
   // 再次登记：剩余可登记数量 = 10 - 0.1 = 9.9，预选数量也是 9.9；超过上限 10 仍被输入约束拦住。
-  await row.getByRole('button', { name: '登记', exact: true }).click();
+  await row.locator('button[aria-label="登记"]').click();
   const reopened = page.locator('.invoice-allocation-form');
   await expect(reopened).toBeVisible();
   await expect(reopened.getByRole('checkbox', { name: `选择 ${draft.id} ${lineId}`, exact: true })).toBeChecked();

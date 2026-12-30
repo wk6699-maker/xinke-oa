@@ -62,12 +62,12 @@ test('purchase receipt rows all offer register and view, and view opens read-onl
   await expect(row).toBeVisible();
   await expect(secondRow).toBeVisible();
   // 票 27：所有行都显示「登记」与「查看」，未收票时「查看」也能打开空的已收票记录。
-  await expect(row.getByRole('button', { name: '查看', exact: true })).toBeVisible();
-  await expect(row.getByRole('button', { name: '登记', exact: true })).toBeVisible();
+  await expect(row.locator('button[aria-label="查看"]')).toBeVisible();
+  await expect(row.locator('button[aria-label="登记"]')).toBeVisible();
   await expect(row.getByRole('button', { name: '登记收票', exact: true })).toHaveCount(0);
 
   // 点「查看」：弹窗展示该行已收票记录与汇总；空态没有任何行内操作按钮。
-  await row.getByRole('button', { name: '查看', exact: true }).click();
+  await row.locator('button[aria-label="查看"]').click();
   const records = page.locator('.modal.purchase-invoice-records-modal');
   await expect(records.locator('h3')).toHaveText(`已收票记录 · ${draft.id}`);
   const card = records.locator('.invoice-record-card');
@@ -78,7 +78,7 @@ test('purchase receipt rows all offer register and view, and view opens read-onl
   await expect(records).toHaveCount(0);
 
   // 点「登记」：打开多业务登记发票弹窗并预选该行（第一次出现的是采购单第一行）。
-  await row.getByRole('button', { name: '登记', exact: true }).click();
+  await row.locator('button[aria-label="登记"]').click();
   const dialog = page.locator('.invoice-allocation-form');
   await expect(dialog).toBeVisible();
   const firstLine = draft.lines[0];
@@ -93,11 +93,11 @@ test('purchase receipt rows all offer register and view, and view opens read-onl
   await dialog.getByRole('button', { name: '保存登记', exact: true }).click();
   await expect(page.locator('.modal')).toHaveCount(0);
   // 收满后「登记」与「查看」仍然都在（所有行都显示）。
-  await expect(row.getByRole('button', { name: '查看', exact: true })).toBeVisible();
-  await expect(row.getByRole('button', { name: '登记', exact: true })).toBeVisible();
-  await expect(secondRow.getByRole('button', { name: '登记', exact: true })).toBeVisible();
+  await expect(row.locator('button[aria-label="查看"]')).toBeVisible();
+  await expect(row.locator('button[aria-label="登记"]')).toBeVisible();
+  await expect(secondRow.locator('button[aria-label="登记"]')).toBeVisible();
 
-  await row.getByRole('button', { name: '查看', exact: true }).click();
+  await row.locator('button[aria-label="查看"]').click();
   const filled = page.locator('.modal.purchase-invoice-records-modal');
   await expect(filled.locator('.invoice-record-card .invoice-record-head span')).toHaveText('已收票 ¥200.00 · 应收 ¥200.00 · 待收 ¥0.00');
   await expect(filled.locator('.invoice-record-card tbody tr').filter({ hasText: 'ROW-ACTION-1' })).toHaveCount(1);
@@ -105,7 +105,7 @@ test('purchase receipt rows all offer register and view, and view opens read-onl
   await filled.getByRole('button', { name: '关闭已收票记录', exact: true }).click();
 
   // 收满后仍能点开登记弹窗（按钮一直在），弹窗里该行不可再选。
-  await row.getByRole('button', { name: '登记', exact: true }).click();
+  await row.locator('button[aria-label="登记"]').click();
   const reopened = page.locator('.invoice-allocation-form');
   await expect(reopened).toBeVisible();
   await expect(reopened.getByRole('checkbox', { name: `选择 ${draft.id} ${firstLine.id}`, exact: true })).toBeDisabled();

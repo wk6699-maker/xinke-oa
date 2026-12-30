@@ -54,7 +54,7 @@ test('purchase receipts include required manual costs without counting unregiste
   await expect(row).toHaveCount(0);
   await page.getByLabel('发票分类', { exact: true }).selectOption('vat1General');
   await expect(row).toBeVisible();
-  await row.getByRole('button', { name: '登记', exact: true }).click();
+  await row.locator('button[aria-label="登记"]').click();
   const modal = page.locator('.modal');
   await expect(modal.getByLabel('登记类型', { exact: true })).toHaveValue('purchase');
   await expect(modal.getByLabel('发票总金额')).toHaveValue('1000.00');
@@ -65,10 +65,10 @@ test('purchase receipts include required manual costs without counting unregiste
   await expect(modal).toHaveCount(0);
   await expect(row).toContainText('待收 0.00');
   // 票 27：所有行都显示「登记」「查看」——收满后按钮仍在，且「查看」能打开已收票记录。
-  await expect(row.getByRole('button', { name: '登记', exact: true })).toBeVisible();
-  await expect(row.getByRole('button', { name: '查看', exact: true })).toBeVisible();
+  await expect(row.locator('button[aria-label="登记"]')).toBeVisible();
+  await expect(row.locator('button[aria-label="查看"]')).toBeVisible();
   await expect(received).toHaveText('1000.00');
-  await row.getByRole('button', { name: '查看', exact: true }).click();
+  await row.locator('button[aria-label="查看"]').click();
   const records = page.locator('.modal.purchase-invoice-records-modal');
   await expect(records.locator('h3')).toHaveText('已收票记录 · 202611190002');
   const recordCard = records.locator('.invoice-record-card');
