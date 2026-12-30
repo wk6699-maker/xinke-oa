@@ -6,6 +6,8 @@ import type { ChangeEvent, Dispatch, MutableRefObject, RefObject, SetStateAction
 import { Modal } from "../Common";
 import { AttachmentPanel } from "../AttachmentPanel";
 import { PaymentAccountSelect, accountPaymentMethod } from "../PaymentAccountSelect";
+import { CostSupplierField } from "../CostSupplierField";
+import type { NewSupplierInput } from "../AddSupplierModal";
 import type { CostDraft } from "../../hooks/useCostDomain";
 import type {
   Attachment,
@@ -13,6 +15,7 @@ import type {
   CostItem,
   CostPaymentRecord,
   PendingAttachment,
+  SupplierDetails,
 } from "../../types/domain";
 import type { CostPaymentCommand } from "../../types/costPayment";
 import type { FundsAccountsData } from "../../types/funds";
@@ -27,6 +30,9 @@ export type CostEditModalProps = {
   formCost: CostDraft;
   setFormCost: Dispatch<SetStateAction<CostDraft>>;
   suppliers: string[];
+  supplierDetails?: SupplierDetails;
+  canAddSupplier?: boolean;
+  onAddSupplier?: (input: NewSupplierInput) => Promise<boolean>;
   reimbursers: string[];
   costTypes: string[];
   receiptAccounts: FundsAccountsData | null;
@@ -58,6 +64,9 @@ export function CostEditModal({
   formCost,
   setFormCost,
   suppliers,
+  supplierDetails,
+  canAddSupplier = false,
+  onAddSupplier,
   reimbursers,
   costTypes,
   receiptAccounts,
@@ -111,16 +120,16 @@ export function CostEditModal({
             ))}
           </select>
         </label>}
-        <div className="full cost-party-fields">
-          <label className="supplier-field">
-            <span>上下游</span>
-            <fieldset disabled={costModal !== "new" && !!costModal.paymentRecords?.length} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-              <select required aria-label="上下游" value={formCost.supplier} onChange={event => setFormCost(current => ({ ...current, supplier: event.target.value }))}>
-                <option value="">请选择上下游</option>
-                {suppliers.map(name => <option key={name} value={name}>{name}</option>)}
-              </select>
-            </fieldset>
-          </label>
+        <div className="cost-party-fields">
+          <CostSupplierField
+            value={formCost.supplier}
+            onChange={name => setFormCost(current => ({ ...current, supplier: name, invoiceSupplierId: "" }))}
+            suppliers={suppliers}
+            supplierDetails={supplierDetails}
+            canAdd={canAddSupplier}
+            onAddSupplier={onAddSupplier}
+            disabled={costModal !== "new" && !!costModal.paymentRecords?.length}
+          />
           <label className="cost-invoice-field">
             上下游发票要求
             <select

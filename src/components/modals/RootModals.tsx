@@ -281,6 +281,9 @@ export function RootModals({ ctx }: { ctx: PageAssemblyContext }) {
         formCost={ctx.formCost}
         setFormCost={ctx.setFormCost}
         suppliers={ctx.suppliers}
+        supplierDetails={ctx.supplierDetails}
+        canAddSupplier={ctx.canManageCostSuppliers}
+        onAddSupplier={ctx.addCostSupplier}
         reimbursers={ctx.reimbursers}
         costTypes={ctx.costTypes}
         receiptAccounts={ctx.receiptAccounts}
