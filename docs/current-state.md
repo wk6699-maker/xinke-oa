@@ -14,6 +14,13 @@
 
 ## 基线数字
 
+**采集日期：2026-12-30（关联费用出库撤销拦截修正 + 成本弹窗浅底色 / 客户退货重存 / UUID 兜底，232 gate 复验）。** 本节数字来自 232 上 `~/xinke-oa` 的 `npm run gate` 真实输出（退出码 0）：**247 个文件 / 1784 通过 + 2 跳过（1786 项）**；`check-size` 376；`check-boundaries` 352；`check-ui` 通过；`check-registry` 308（unit 247 / e2e 61）；eslint 0 error（5 条既有 warning）。改动：
+- `src/ui-ux-overrides.css`：给 `.form-grid .cost-supplier-add` 加浅底色（`--ui-brand-soft` + `--ui-brand-dark`、7px 圆角、hover 换 `--ui-border-hover-soft`）；票 62 的显式列序（`grid-column: 2/3`）收进 `@media (min-width: 761px)` 修 390 窄屏上下游被挤成 1/3 宽。
+- `src/components/InventoryPanel.tsx` 的 `customerReturnError` 对空明细返回「请添加至少一条退货商品明细」；`tests/unit/inventoryRegression.spec.ts` 新增「已撤销的客户退货不计入已退数量可重存」「已取消（删除）的退货草稿可重存」两例。
+- `src/App.tsx` 的 `addCostSupplier` 改用 `services/uuid` 的 `randomUUID()`（裸调 `crypto.randomUUID` 在 `http://10.1.5.232` 这类非安全上下文不存在）；`src/services/uuid.ts` 兜底分支按 8-4-4-4-12 正确切片；新增 `tests/unit/randomUuidFallback.spec.ts` 两例。
+- `server/inventory.mjs` 的 `reverseDocument`：关联费用出库（`mode=linked`）撤销不再被该费用单的收款/退款拦截（仅拦截已确认客户退货），撤销时整笔冲回出库确认记的成本行并回补库存，费用单原额与收退款不动；新增 `tests/unit/linkedDispatchReverseApi.spec.ts`（1 例，HTTP）与 `tests/unit/inventoryRegression.spec.ts` 两条（关联出库撤销、删除链路）。
+232 实测见 `docs/archive/acceptance/cost-plus-bg-and-customer-return-resave-2026-12-30.md`。
+
 **采集日期：2026-12-30（合并 ticket/61-permission-hierarchy 到 main 后的 gate 复核）。** 本节数字来自 232 上 `~/t61-merge`（`git archive` 导出的 main 合并提交 5a45b8b，`node_modules` 软链 `~/xinke-oa/node_modules`）的 `npm run gate` 真实输出（退出码 0，日志 `~/t61-merge-gate.log`）：**245 个文件 / 1777 通过 + 2 跳过（1779 项）**；`check-size` 376；`check-boundaries` 352；`check-ui` 通过；`check-registry` 306（unit 245 / e2e 61）；eslint 0 error（5 条既有 warning）。合并冲突解决：`permissions.ts` 保留票 61 财务树（退款管理/资金账户管理/借款还款管理/上下游付款管理/公司费用付款管理容器）与票 59 的 `refreshAncestors` 半选回写、`borrowingDelete` 联动，`selectionParentGroups` 同步票 61 树结构（`refundManagement` 容器、`dashboard` 直属 `costPaymentStatistics`），容器键不落权限集合；`PermissionTree.tsx` 保留票 61 容器键（无复选框）与票 59 `isGroupPartial` 层级半选；`PermissionGroupModal.tsx` 采用票 61 公司台账三分支；测试 `costPaymentPermissions` / `permissionHierarchySelection` / `customerRefundManagement` 按票 61 树结构更新断言。
 
 **采集日期：2026-12-29（票 60：权限树取消子项后父项半选与父键回写修复）。** 本节数字来自 232 上 `npm run gate` 的真实输出（`~/t58-gate60b.log`，`~/t58` 无 `dist/`）：退出码 0，241 文件 / 1755 passed + 2 skipped（1757）、check-size 375、check-boundaries 351、check-ui 通过、check-registry 301（unit 241 / e2e 60）。

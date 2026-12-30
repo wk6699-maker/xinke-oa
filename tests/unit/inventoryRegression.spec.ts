@@ -85,7 +85,47 @@ describe('进销存审核回归', () => {
     expect(record.fee - payments.reduce((sum, item) => sum + item.amount, 0)).toBe(40);
     expect(() => s.confirm(draft)).toThrow();
     expect(s.state().payments).toHaveLength(1);
-    expect(() => s.command('document.reverse', { id: sale.id, version: sale.version })).toThrow('单据已有退货、收款或退款');
+    expect(() => s.command('document.reverse', { id: sale.id, version: sale.version })).toThrow('单据已有收款或退款');
+  });
+  it('关联费用出库不受该费用单的收款或退款拦截，撤销后成本整笔冲回、库存回补', () => {
+    const s = scenario();
+    s.state().records.push({ id: 'fee', docId: 'fee', clientId: 'client', fee: 1000, paid: 500 });
+    s.state().payments.push({ id: 'receipt', docId: 'fee', clientId: 'client', amount: 500 });
+    s.state().inventory = { refunds: [{ id: 'refund', docId: 'fee', clientId: 'client', amount: 100 }] };
+    const product = s.command('product.save', { name: '关联出库商品', unit: '台' });
+    s.confirm(s.save({ kind: 'opening', lines: [{ productId: product.id, quantity: '5', unitPrice: '100' }] }));
+    const draft = s.save({ kind: 'dispatch', mode: 'linked', clientId: 'client', feeDocId: 'fee', employee: '经理', lines: [{ productId: product.id, quantity: '1', unitPrice: '150' }] });
+    const doc = s.confirm(draft);
+    expect(s.state().costs.filter(item => item.docId === 'fee').map(item => item.amount)).toEqual([100]);
+    expect(s.state().inventory.balances[0].sellable).toBe(4000);
+    const reversed = s.command('document.reverse', { id: doc.id, version: doc.version });
+    expect(reversed.status).toBe('reversed');
+    expect(s.state().costs.filter(item => item.docId === 'fee').reduce((sum, item) => sum + item.amount, 0)).toBe(0);
+    expect(s.state().inventory.balances[0].sellable).toBe(5000);
+    // 原费用单的收款、退款与费用额一条都不动
+    expect(s.state().records[0]).toMatchObject({ fee: 1000, paid: 500 });
+    expect(s.state().payments).toHaveLength(1);
+    expect(s.state().inventory.refunds).toHaveLength(1);
+  });
+  it('关联费用出库有已确认客户退货时仍拦截撤销，删除须等已撤销后走草稿→取消→删除', () => {
+    const s = scenario();
+    s.state().records.push({ id: 'fee', docId: 'fee', clientId: 'client', fee: 1000, paid: 0 });
+    const product = s.command('product.save', { name: '退货关联商品', unit: '台' });
+    s.confirm(s.save({ kind: 'opening', lines: [{ productId: product.id, quantity: '5', unitPrice: '100' }] }));
+    const base = { kind: 'dispatch', mode: 'linked', clientId: 'client', feeDocId: 'fee', employee: '经理' };
+    const returned = s.confirm(s.save({ ...base, lines: [{ productId: product.id, quantity: '1', unitPrice: '150' }] }));
+    s.confirm(s.save({ kind: 'customerReturn', sourceId: returned.id, bucket: 'sellable', lines: [{ productId: product.id, quantity: '1' }] }));
+    expect(() => s.command('document.reverse', { id: returned.id, version: returned.version })).toThrow('单据已有退货');
+    expect(() => s.command('document.cancel', { id: returned.id, version: returned.version })).toThrow('单据状态不允许此操作');
+    expect(() => s.command('document.delete', { id: returned.id, version: returned.version })).toThrow('单据状态不允许此操作');
+    const plain = s.confirm(s.save({ ...base, lines: [{ productId: product.id, quantity: '1', unitPrice: '150' }] }));
+    const reversed = s.command('document.reverse', { id: plain.id, version: plain.version });
+    expect(() => s.command('document.delete', { id: reversed.id, version: reversed.version })).toThrow('单据状态不允许此操作');
+    const draft = s.save(reversed);
+    const cancelled = s.command('document.cancel', { id: draft.id, version: draft.version });
+    expect(cancelled.status).toBe('cancelled');
+    s.command('document.delete', { id: cancelled.id, version: cancelled.version });
+    expect(s.state().inventory.documents.some(item => item.id === plain.id)).toBe(false);
   });
   it('独立销售的预计支付日期同步到客户费用单，已付销售保留支付方式及操作员', () => {
     const s = scenario();

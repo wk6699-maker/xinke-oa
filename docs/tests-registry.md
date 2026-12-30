@@ -2,7 +2,7 @@
 
 `npm run test:unit` 与 `npm run test:e2e` 的全部用例按文件名登记在此。新增用例必须在这里加一行，否则 `npm run check:registry` 会拒绝通过、`npm run audit:hi` 会把它算进「未被 docs 引用」。
 
-单元：245 个文件；E2E：61 个文件。
+单元：247 个文件；E2E：61 个文件。
 
 计数口径就是上面那句话：`test:unit` 与 `test:e2e` 各自实际会跑到的文件数，递归计入子目录（`tests/unit/telemetry/`）与非 `.spec` 命名（`*.test.ts`）。所以 `ls tests/unit/*.spec.*` 这种非递归 glob 数得比这里少 —— 差的正是 `tests/unit/telemetry/` 下的用例与 `*.test.ts` 命名的那些，不是账错了。这两个数由 `npm run check:registry` 与实测比对，写错即门禁失败，不必靠人记住。
 
@@ -129,6 +129,8 @@
 - `tests/unit/inventoryScopedPermissions.spec.ts`
 - `tests/unit/inventorySettlement.spec.ts`
 - `tests/unit/inventorySources.spec.ts`
+- `tests/unit/linkedDispatchReverseApi.spec.ts` —— 关联费用出库（`mode=linked`）在费用单已有收款、退款时仍可撤销并冲回成本，费用单原额不动；删除走「撤销 → 编辑成草稿 → 取消草稿 → 删除已取消单据」真实 HTTP 命令链路。
+- `tests/unit/randomUuidFallback.spec.ts` —— 非安全上下文（`http://10.1.5.232` 局域网 IP 预览）下 `crypto.randomUUID` 不存在时，`services/uuid` 的 `randomUUID()` 仍返回 RFC 4122 v4 形态且互不相同；原生实现可用时优先使用。
 - `tests/unit/invoiceAllocationAmounts.spec.ts` —— 票 39：改发票总金额时已勾选业务来源的分配金额按当前比例跟着重算（`followInvoiceTotalAmount`：按比例分摊、逐行封顶可登记金额后溢出再分、合计精确等于总金额、全 0 时按可登记金额比例、总金额非法或无行返回 null；`invoiceAllocationAmountMinor` 元转分与非法输入返回 null）。
 - `tests/unit/invoiceAllocationAudit.spec.ts`
 - `tests/unit/invoiceAllocationValidation.spec.ts`

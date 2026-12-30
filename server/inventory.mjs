@@ -693,7 +693,16 @@ function reverseDocument(payload, inventory, userId, data) {
     return document;
   }
   if (document.kind === 'purchase' && inventory.movements.slice(last + 1).some(item => affected.has(item.productId))) throw new Error('商品已有后续流水，请使用退货单');
-  if (document.kind === 'dispatch' && (inventory.documents.some(item => item.sourceId === document.id && item.status === 'confirmed') || inventory.refunds.some(item => item.docId === document.feeDocId) || payload.payments.some(item => item.docId === document.feeDocId) || payload.records.some(item => item.docId === document.feeDocId && Number(item.paid) > 0))) throw new Error('单据已有退货、收款或退款，请通过退货调整');
+  if (document.kind === 'dispatch') {
+    // 生效的客户退货（已确认、退回的是本单）一律挡撤销，两种出库模式相同。
+    if (inventory.documents.some(item => item.sourceId === document.id && item.status === 'confirmed')) throw new Error('单据已有退货，请通过退货调整');
+    // 客户收款/退款挂在费用单上，只有独立销售（mode=sale）的出库才是这些钱对应的那张费用单：
+    // 撤销时必须由下面那段把费用单置零并标 reversed，否则收过的款和撤掉的货两头对不上，所以独立销售照旧拦截。
+    // 关联费用出库只是按既有费用单出库（mode=linked，feeDocId 指向调用方选的那张费用单），
+    // 确认与撤销都不碰那张费用单的收入/收款，费用单原有的收款或退款与本单无关；
+    // 拿它当拦截理由，会让这类出库在费用单收过款或退过款之后永远撤不了。
+    if (document.mode === 'sale' && (inventory.refunds.some(item => item.docId === document.feeDocId) || payload.payments.some(item => item.docId === document.feeDocId) || payload.records.some(item => item.docId === document.feeDocId && Number(item.paid) > 0))) throw new Error('单据已有收款或退款，请通过退货调整');
+  }
   const reversal = { ...document, kind: 'reverse', sourceKind: document.kind, confirmedAt: new Date().toISOString(), confirmedBy: userId };
   for (const line of document.lines) {
     movement(inventory, reversal, line, document.kind === 'purchase' ? -line.qty : line.qty, document.kind === 'purchase' ? -line.cost : line.cost);
@@ -704,9 +713,11 @@ function reverseDocument(payload, inventory, userId, data) {
     }
   }
   if (document.kind === 'dispatch') {
-    for (const item of payload.costs.filter(item => item.sourceId === document.id && item.sourceVersion === document.confirmation && item.amount > 0)) {
-      payload.costs.push({ ...item, id: randomUUID(), amount: -item.amount, sourceId: document.id, adjustment: true, createdAt: reversal.confirmedAt, note: '出库撤销冲减' });
-    }
+    // 出库确认时记的成本行（金额=出库成本，sourceVersion=本次确认号）必须整笔冲回：
+    // 货回到库存而成本仍留在费用单上，账实就对不上。只认本次确认号，撤销重存再确认生成的旧行不会被误冲。
+    const costRows = payload.costs.filter(item => item.sourceId === document.id && item.sourceVersion === document.confirmation && item.amount > 0);
+    if ((document.mode !== 'sale' && !costRows.length) || document.lines.some(line => !costRows.some(item => item.sourceLineId === line.id))) throw new Error(`${document.mode === 'sale' ? '出库' : '关联出库'}成本记录${document.mode !== 'sale' && !costRows.length ? '缺失' : '不完整'}，暂不能撤销`);
+    for (const item of costRows) payload.costs.push({ ...item, id: randomUUID(), amount: -item.amount, sourceId: document.id, adjustment: true, createdAt: reversal.confirmedAt, note: '出库撤销冲减' });
     if (document.mode === 'sale') {
       const record = payload.records.find(item => item.docId === document.feeDocId);
       record.fee = 0;
